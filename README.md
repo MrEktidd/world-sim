@@ -1,13 +1,15 @@
-# World Sim — Alpha 0.2.0
+# World Sim — Alpha 0.2.3
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
+
+**[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
 
 ## Run and play
 
 Serve this directory with `python3 -m http.server 8080` and visit http://localhost:8080 in a modern WebGL 2 browser. No build step, account or API key is required. For static hosting such as GitHub Pages, serve the repository root over HTTPS.
 
-1. Enter a campaign name or accept the map name. Choose whether to display the original culture and religion layers. Select **New campaign from Azgaar** and choose a Full JSON export. Optional Rivers, Routes, Markers and Zones GeoJSON files can accompany it. Dawn masks imported nations, provinces, settlements, population and routes.
-2. Before founding, check the radius under **Settings → Planet settings**. Explore **Resources** and its filters. **Generative Rules** lets you change synthetic resource fields at this stage.
+1. Select **New campaign from Azgaar** and choose a Full JSON export. Optional Rivers, Routes, Markers and Zones GeoJSON files can accompany it. Dawn masks imported nations, provinces, settlements, population and routes.
+2. In world creation, name your campaign, choose whether to retain culture and religion layers, and configure planetary radius using the live land-coverage preview or **Fit landmass to planet**. Continue to resource generation and adjust global or individual resource rules before entering the globe.
 3. Enter a nation name, color and capital in **Nation**. Click land to inspect a cell and preview the claim. On mobile, tap the globe and return to Nation. Confirm with **Found nation**.
 4. Select the capital in the overview to inspect it. Click the nation link for geography, population and resources. Use **Chronicle** to read the founding event. Resume time at 1×, 2×, 5× or 10×. Population and goods remain fixed in this release.
 5. Campaigns autosave in this browser's IndexedDB. Use **Save** or Ctrl/Cmd+S to flush pending changes. **Export .world** makes a portable backup. **Campaigns → Open** continues a local save. Importing an archive creates a separate copy. Back up before clearing site data.
@@ -24,7 +26,7 @@ See [the simulation guide](docs/simulation.md), [legacy data notes](docs/world-d
 
 ## Alpha 0.2.1 — Campaign onboarding
 
-New and unfounded campaigns configure planetary scale and natural resource generation before entering the globe. The preview uses imported geography and the gameplay resource generator. Radius changes physical distances and area, not the imported coastline or land fraction. Frequency, size, richness, per-resource overrides and layout are retained. Canceling initial setup does not create a campaign. Founded campaigns skip setup. Select land or use the suggested site button in Nation, enter names and confirm founding. Reopen an unfounded campaign from the launcher to adjust settings.
+New and unfounded campaigns configure planetary scale and natural resource generation before entering the globe. The preview uses imported geography and the gameplay resource generator. At this version, radius changed physical distances and area, not the imported coastline or land fraction; Alpha 0.2.3 adds fixed-land-scale placement. Frequency, size, richness, per-resource overrides and layout are retained. Canceling initial setup does not create a campaign. Founded campaigns skip setup. Select land or use the suggested site button in Nation, enter names and confirm founding. Reopen an unfounded campaign from the launcher to adjust settings.
 
 ## Alpha 0.2.3 — Planet fit
 
