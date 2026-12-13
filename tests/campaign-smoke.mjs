@@ -78,6 +78,13 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await ready();
   assert.equal(await page.isVisible('#founding-guide'),true);
+  const globe=page.locator('#globe');
+  const fullSize=await globe.evaluate(canvas=>canvas.clientWidth);
+  await page.waitForFunction(width=>document.querySelector('#globe').width===width,fullSize);
+  await click('zoom-in');
+  await page.waitForFunction(width=>document.querySelector('#globe').width<width,fullSize);
+  await page.waitForFunction(width=>document.querySelector('#globe').width===width,fullSize);
+  await click('reset');
   await page.fill('#nation','Sola');
   await page.fill('#capital','Riva');
   assert.equal(await page.isVisible('#planet-open'),false);

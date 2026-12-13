@@ -5,9 +5,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.41';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.41';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.41';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.42';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.42';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.42';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
 import {buildRiverAtlas} from './river-geometry.js';
@@ -16,26 +16,27 @@ import {MeasurementTool} from './measurement-tool.js';
 import {ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.2.41';
+import {ResourceView} from './resource-view.js?v=0.2.42';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.2.41';
-import {stateAt} from './politics-model.js?v=0.2.41';
-import {WorldInspector} from './world-inspector.js?v=0.2.41';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.2.42';
+import {stateAt} from './politics-model.js?v=0.2.42';
+import {WorldInspector} from './world-inspector.js?v=0.2.42';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.2.41';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.41';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.2.42';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.42';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('setup-polar-note')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.2.41'){
-  current.searchParams.set('release','0.2.41');
+ if(current.searchParams.get('release')!=='0.2.42'){
+  current.searchParams.set('release','0.2.42');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
 }
-const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0;
+const $=id=>document.getElementById(id),canvas=$('globe'),view={...DEFAULT_VIEW},options={mode:0,clouds:true,atmosphere:true,sunlight:true,grid:false,rivers:true,sunLongitude:0,sunLatitude:15,geology:[]};let surface,renderer,spinning=false,drag=null,toastTimer,dirty=true;let quality='auto',adaptive=.72,lastMotion=-Infinity,wasMoving=false,lastDraw=0,lastAdjust=0,movingFrameTime=0;
+let pendingPointer;
 let atlasActive = false, openingAtlas = false;
 let frameRequest;
 const projects=new ProjectManager((message,error,detail)=>{
@@ -529,12 +530,16 @@ canvas.addEventListener('pointermove',e=>{
   drag.y=e.clientY;
   motion();
  }
+ pendingPointer=e;
+});
+
+function updatePointer(e){
  const p=point(e);
  if(!touchControls&&!drag&&!measure.active)cells.hoverAt(p);
  if (!touchControls && !drag && !spinning && !focusTarget && zoomTarget===null && !measure.active &&
       (politicalOverlayVisible()||!$('azgaar-overlay').hidden)) updatePoliticalHover(e,p);
  $('coordinates').textContent=p?coords(p):'LAT —   LON —';
-});
+}
 canvas.addEventListener('pointerup',e=>{
  if(e.isPrimary&&e.button===0&&drag&&!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=4){
   const p=point(e);
@@ -547,7 +552,7 @@ canvas.addEventListener('pointercancel',e=>{
  drag=null;
 });
 canvas.addEventListener('lostpointercapture',()=>{drag=null;});
-canvas.addEventListener('pointerleave',clearPoliticalHover);
+canvas.addEventListener('pointerleave',()=>{pendingPointer=null;clearPoliticalHover();});
 canvas.addEventListener('contextmenu',event=>event.preventDefault());
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-100,100)*.0028))},{passive:false});
 document.addEventListener('keydown',e=>{
@@ -643,6 +648,7 @@ let last=0,weatherTime=0;
 function frame(ms){
  if(!atlasActive||!surface)return;
  frameRequest=requestAnimationFrame(frame);
+ const previousFrameDrew=lastDraw===last&&lastDraw!==0;
  const elapsed=last?ms-last:16.7,dt=Math.min(elapsed/1000,.05);
  last=ms;
  if(focusTarget){
@@ -669,24 +675,39 @@ function frame(ms){
  }
  if(renderer?.photos.enabled&&!renderer.photos.loading&&options.mode===0&&view.distance<1.28)loadTerrainPhotos();
  if(spinning){view.yaw+=dt*.06;dirty=true;lastMotion=ms;}
- const moving=spinning||!!drag||ms-lastMotion<180;
- if(moving!==wasMoving){dirty=true;wasMoving=moving;}
- if(moving&&quality==='auto'&&lastDraw&&ms-lastDraw<300&&ms-lastAdjust>220){
-  adaptive=adjustScale(adaptive,elapsed);lastAdjust=ms;
+ const moving=spinning||Boolean(drag?.moved)||ms-lastMotion<110;
+ if(moving!==wasMoving){
+  dirty=true;
+  movingFrameTime=0;
+  lastAdjust=ms;
+  wasMoving=moving;
+ }else if(moving&&quality==='auto'&&previousFrameDrew&&elapsed<1000){
+  const sample=Math.min(elapsed,100);
+  movingFrameTime=movingFrameTime?movingFrameTime*.75+sample*.25:sample;
+  if(ms-lastAdjust>=140){
+   adaptive=adjustScale(adaptive,movingFrameTime);
+   lastAdjust=ms;
+  }
+ }
+ if(pendingPointer){
+  const event=pendingPointer;
+  pendingPointer=null;
+  updatePointer(event);
  }
  const animate=!reducedMotion.matches&&quality!=='performance'&&options.mode===0;
  if(animate)weatherTime+=Math.min(elapsed,200)/1000;
  const weather=options.clouds||(options.waterMotion&&view.distance<1.16);
  const weatherTick=animate&&weather&&ms-lastDraw>=(view.distance<1.16?140:270);
  if(renderer&&surface&&(dirty||weatherTick)){
-  const scale=renderScale(quality,moving,Math.round(adaptive*10)/10);
+  const scale=renderScale(quality,moving,Math.round(adaptive*20)/20);
+  options.interactiveDetail=moving&&quality!=='high';
   const time=weatherTime;
   const showPolitics = politicalOverlayVisible();
   options.politicalColors = showPolitics&&(options.mode<3&&$('politics-colors').checked||
    options.mode===4&&!thematic.cells);
   options.thematic=thematic.texture;
   options.cellFills=cells.draw(view,true,options.thematic?.cellColors??
-   (options.mode<3&&options.politicalColors?politicalFillColors:null));
+   (options.mode<3&&options.politicalColors?politicalFillColors:null),scale);
   renderer.render(view,options,time,scale);
   renderer.resourceView.draw(view,options.mode===3);
   politics.draw(view, showPolitics && $('politics-borders').checked, showPolitics && $('politics-labels').checked, showPolitics);
@@ -749,7 +770,9 @@ async function mountProject(record){
   cells.setWorld(entityInspector.directory.cells);
   $('atlas-app').inert=false;
   atlasActive=true;
-  last=0;
+  last=lastDraw=0;
+  pendingPointer=null;
+  adaptive=.72;
   dirty=true;
   frameRequest=requestAnimationFrame(frame);
  }catch(error){

@@ -29,8 +29,8 @@ export async function checkMapRendering(browser,baseUrl){
    globe.setSurface(source,fields);
    const gl=globe.gl,view={yaw:0,pitch:0,distance:1.009};
    const opts={mode:0,clouds:false,atmosphere:false,sunlight:false,grid:false,rivers:false};
-   const frame=(mode,extras={})=>{
-    globe.render(view,{...opts,...extras,mode},0);
+   const frame=(mode,extras={},scale=1)=>{
+    globe.render(view,{...opts,...extras,mode},0,scale);
     const pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
     gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL could not render map mode '+mode);
@@ -63,9 +63,9 @@ export async function checkMapRendering(browser,baseUrl){
    ]});
    const inspector=new CellInspector(document.querySelector('#cells'),{redraw:()=>{},remember:()=>{}});
    inspector.cells={data:cells};
-   const read=(pixels,lon,lat)=>{
-    const {x,y}=project(lon,lat,w,h,view);
-    const i=((h-1-Math.floor(y))*w+Math.floor(x))*4;
+   const read=(pixels,lon,lat,width=w,height=h)=>{
+    const {x,y}=project(lon,lat,width,height,view);
+    const i=((height-1-Math.floor(y))*width+Math.floor(x))*4;
     return [...pixels.slice(i,i+3)];
    };
    const orange=0xff1e50e6,blue=0xffee8030;
@@ -74,15 +74,31 @@ export async function checkMapRendering(browser,baseUrl){
    const political=frame(0,{politicalColors:true,cellFills:
     inspector.draw(view,true,Uint32Array.of(0,orange,0x80000000))});
    const bare=frame(0);
-   return {differences,west:read(regional,-1.4,0),east:read(regional,-.5,0),sea:read(regional,1,0),
+   const motionScale=.60;
+   view.yaw+=.001;
+   const movingFills=inspector.draw(view,true,Uint32Array.of(0,orange,blue),motionScale);
+   const movingFrame=frame(4,{thematic,cellFills:movingFills,interactiveDetail:true},motionScale);
+   const movingWidth=globe.canvas.width,movingHeight=globe.canvas.height;
+   const movingFillWidth=movingFills.canvas.width;
+   const movingEast=read(movingFrame,-.5,0,movingWidth,movingHeight);
+   const movingSea=read(movingFrame,1,0,movingWidth,movingHeight);
+   inspector.draw(view,true,Uint32Array.of(0,orange,blue));
+   view.yaw-=.001;
+   return {movingFillWidth,movingWidth,movingEast,movingSea,settledWidth:movingFills.canvas.width,
+    differences,west:read(regional,-1.4,0),east:read(regional,-.5,0),sea:read(regional,1,0),
     westTint:read(political,-1.4,0),westBare:read(bare,-1.4,0),eastTint:read(political,-.5,0),eastBare:read(bare,-.5,0)};
   });
   assert.ok(results.differences.every(delta=>delta<3),JSON.stringify(results));
   assert.deepEqual(results.west,[230,80,30]);
   assert.deepEqual(results.east,[48,128,238]);
   assert.ok(results.sea[2]>results.sea[0],JSON.stringify(results));
+  assert.equal(results.movingWidth,230);
+  assert.equal(results.movingFillWidth,results.movingWidth);
+  assert.equal(results.settledWidth,384);
+  assert.deepEqual(results.movingEast,[48,128,238]);
+  assert.ok(results.movingSea[2]>results.movingSea[0],JSON.stringify(results));
   assert.notDeepEqual(results.westTint,results.westBare);
   assert.ok(results.eastTint.every((channel,i)=>Math.abs(channel-results.eastBare[i])<=2),JSON.stringify(results));
-  console.log('Every map mode shares the Physical coastline. Regional fills and political tint use cell polygons.');
+  console.log('Every map mode shares the Physical coastline. Regional cell fills align at rest and during motion.');
  }finally{await page.close();}
 }

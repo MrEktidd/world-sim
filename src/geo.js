@@ -9,17 +9,30 @@ export function sample(surface,lon,lat){const [u,v]=toUV(lon,lat),x=Math.min(sur
 
 // Inverse of pick(): world longitude/latitude to canvas CSS pixels.
 export function project(lon,lat,w,h,view,clampToHorizon=false){
+ return projectPoint(lon,lat,clampToHorizon,w/2,h/2,h/.96,view.distance,
+  Math.cos(view.yaw),Math.sin(view.yaw),Math.cos(view.pitch),Math.sin(view.pitch));
+}
+
+// Reuse the camera transform when drawing a batch of points in the same view.
+export function viewportProjector(w,h,{yaw,pitch,distance}){
+ const a=Math.cos(yaw),b=Math.sin(yaw),c=Math.cos(pitch),s=Math.sin(pitch);
+ const centerX=w/2,centerY=h/2,scale=h/.96;
+ return (lon,lat,clampToHorizon=false)=>
+  projectPoint(lon,lat,clampToHorizon,centerX,centerY,scale,distance,a,b,c,s);
+}
+
+function projectPoint(lon,lat,clampToHorizon,centerX,centerY,scale,distance,a,b,c,s){
  const l=lon*Math.PI/180,p=lat*Math.PI/180,cp=Math.cos(p);
- const x=Math.sin(l)*cp,y=Math.sin(p),z=Math.cos(l)*cp,a=Math.cos(view.yaw),b=Math.sin(view.yaw),c=Math.cos(view.pitch),s=Math.sin(view.pitch);
+ const x=Math.sin(l)*cp,y=Math.sin(p),z=Math.cos(l)*cp;
  const vx=a*x-b*z,rz=b*x+a*z,vy=c*y-s*rz,vz=s*y+c*rz;
- if(vz<1/view.distance){
+ if(vz<1/distance){
   if(!clampToHorizon)return null;
-  // At close range the limb is outside the viewport. Keep edges that exit
-  // the visible hemisphere on that limb so the fill can still be closed.
+  // Keep off-globe vertices on the limb for regional polygon fills.
   const length=Math.hypot(vx,vy);
   if(!length)return null;
-  const limb=h/(.96*Math.sqrt(view.distance**2-1));
-  return {x:w/2+vx/length*limb,y:h/2-vy/length*limb};
+  const limb=scale/Math.sqrt(distance**2-1);
+  return {x:centerX+vx/length*limb,y:centerY-vy/length*limb};
  }
- const k=h/(.96*(view.distance-vz));return {x:w/2+vx*k,y:h/2-vy*k};
+ const k=scale/(distance-vz);
+ return {x:centerX+vx*k,y:centerY-vy*k};
 }
