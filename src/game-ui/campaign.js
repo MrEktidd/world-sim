@@ -24,6 +24,8 @@ export class Campaign {
   this.api=api;
   $('founding').onsubmit=e=>{e.preventDefault();this.found();};
   $('capital-focus').onclick=()=>api.focus(this.state);
+  $('founding-open').onclick=()=>{api.layout.navigate('atlas',true);$('nation').focus();};
+  $('found-suggest').onclick=()=>this.suggest();
   $('developer').onchange=()=>this.debug();
   $('speed').onchange=()=>{
    this.tick();
@@ -45,12 +47,13 @@ export class Campaign {
   $('founding').reset();
   $('developer').checked=false;
   this.cell=null;
-  $('site').textContent='';
+  $('site').textContent='Select an unoccupied land cell on the globe.';
+  $('founding-guide-status').textContent=$('site').textContent;
   $('found').disabled=true;
   this.api.layout.mount({});
   this.render();
   if(this.state.playerId)this.api.political();
-  else if(this.api.layout.mobile())this.api.toast('Tap land, then open Nation to found your capital.');
+  else this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
  close(){this.pause();this.record=this.state=this.clock=null;}
  pause(){
@@ -76,12 +79,27 @@ export class Campaign {
   if(this.cell!=null)this.preview();
  }
  pick(location){
-  if(this.state.playerId)return;
+  if(!this.state||this.state.playerId)return;
   const {cells}=this.record.world;
-  this.cell=location?cells.data.ids[cells.pick(location.lon,location.lat)]:null;
+  const row=location?cells.pick(location.lon,location.lat):-1;
+  this.cell=row>=0?cells.data.ids[row]:null;
   this.preview();
-  if(!this.api.layout.expanded()||this.api.layout.section!=='atlas')
-   this.api.toast($('site').textContent+' · Open Nation');
+ }
+ suggest(){
+  if(!this.state||this.state.playerId)return;
+  const {cells}=this.record.world,{data}=cells;
+  let best=-1,score=-Infinity;
+  for(let row=0;row<data.ids.length;row++){
+   if(data.kinds[row]!==1||Object.hasOwn(this.state.owners,data.ids[row]))continue;
+   const suitability=cells.value(row,'suitability')??0;
+   const lat=data.centers[row*2+1];
+   const value=suitability-(Number.isFinite(lat)?Math.abs(lat)/90:1);
+   if(value<=score)continue;
+   try{settlementPosition(cells,data.ids[row]);best=row;score=value;}catch{}
+  }
+  if(best<0){this.api.toast('No eligible settlement site was found.');return;}
+  this.cell=data.ids[best];this.preview();
+  this.api.focusSite(settlementPosition(cells,this.cell));
  }
  preview(){
   try{
@@ -93,6 +111,7 @@ export class Campaign {
    $('site').textContent=error.message;
    $('found').disabled=true;
   }
+  $('founding-guide-status').textContent=$('site').textContent;
  }
  found(){
   try{
@@ -113,7 +132,8 @@ export class Campaign {
   this.api.project(this.record);
   $('hud').hidden=$('overview').hidden=!active;
   $('founding').hidden=active;
-  $('planet-open').hidden=$('resource-rules-open').hidden=active;
+  $('founding-guide').hidden=active;
+  $('planet-open').hidden=$('resource-rules-open').hidden=true;
   $('planet-panel').hidden=true;
   $('planet-open').setAttribute('aria-expanded','false');
   for(const id of ['planet-apply','planet-restore','planet-units','planet-radius','planet-relief'])

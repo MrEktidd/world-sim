@@ -1,8 +1,8 @@
 import {prepareCampaign} from './campaign.js';
-import * as store from './project-store.js?v=0.2.0';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.2.0';
+import * as store from './project-store.js?v=0.2.1';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.2.1';
 import {validCellCache} from '../world/cell-data.js';
-import {importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.2.0';
+import {importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.2.1';
 
 async function loadLayers(edits,progress){
  const sources=edits.layers??{};
@@ -11,7 +11,20 @@ async function loadLayers(edits,progress){
 }
 
 export class ProjectWorkspace {
- constructor(mount){this.mount=mount;}
+ constructor(mount,setup){this.mount=mount;this.setup=setup;}
+ async configure(record,progress){
+  if(record.edits.simulation.playerId)return true;
+  progress('Configure your new world.');
+  const config=await this.setup.open(record);
+  if(!config)return false;
+  record.project.name=config.name;
+  record.project.keepCultures=config.keepCultures;
+  record.project.planet={radiusKm:config.radius};
+  record.edits.planet={...record.edits.planet,radius:config.radius};
+  record.edits.generation=config.generation;
+  record.world.radius=config.radius;
+  return true;
+ }
  async open(id,progress){
   const record=await store.openProject(id);
   const {foundation}=record;
@@ -39,12 +52,22 @@ export class ProjectWorkspace {
   record.mapLayers=await loadLayers(record.edits,progress);
   const legacy=!record.project.simulationVersion;
   prepareCampaign(record);
-  if(legacy){
-   record.project=await store.duplicateProject(id,record.project.name.slice(0,85)+' (Dawn)',null,()=>record.edits);
+  if(legacy)record.project.name=record.project.name.slice(0,85)+' (Dawn)';
+  if(!record.edits.simulation.playerId){
+   if(!await this.configure(record,progress))return;
+   if(legacy){
+    const keepCultures=record.project.keepCultures;
+    record.project=await store.duplicateProject(id,record.project.name,null,()=>record.edits);
+    await store.updateMetadata(record.project.id,{keepCultures});
+    record.project.keepCultures=keepCultures;
+   }else{
+    const {name,keepCultures,planet,revision}=record.project;
+    record.project=await store.saveEdits(id,revision,{planet:record.edits.planet,generation:record.edits.generation},{name,keepCultures,planet});
+   }
   }
   await this.mount(record);
  }
- async create(files,progress,previous,config){
+ async create(files,progress,previous){
   validateSourceFiles(files);
   const {surface,sourceFiles,layers,layerFiles}=await importGeography(files,progress);
   validateRaster(surface);
@@ -65,14 +88,14 @@ export class ProjectWorkspace {
   }else{
    project=newProject({surface,foundation});
    edits=defaultEdits();
-   project.name=config.name||project.name;
-   project.keepCultures=config.keepCultures;
+   project.keepCultures=false;
   }
   edits.layers={...edits.layers,...layerFiles};
   const mapLayers=previous?await loadLayers(edits,progress):layers;
   validateSourceFiles([...sourceFiles,...Object.values(edits.layers)]);
   const record={project,foundation,edits,surface,mapLayers};
   prepareCampaign(record);
+  if(!await this.configure(record,progress))return;
   progress('Saving the new campaign…');
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
@@ -101,6 +124,7 @@ export class ProjectWorkspace {
   const record={project,foundation,edits:restored.edits,surface,mapLayers};
   project.keepCultures=restored.project.keepCultures===true;
   prepareCampaign(record);
+  if(!await this.configure(record,progress))return;
   progress('Saving the imported campaign…');
   await store.createProject(record);
   if(foundation.type==='source')store.cacheSurface(foundation.id,surface).catch(()=>{});

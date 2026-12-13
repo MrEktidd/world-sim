@@ -25,8 +25,7 @@ export class ProjectLauncher {
    event.target.value='';
    const previous=this.upgradeId;
    this.upgradeId=null;
-   const config={name:$('campaign-name').value.trim(),keepCultures:$('keep-cultures').checked};
-   if(files.length)this.run('Reading world geography…',()=>actions.create(files,message=>this.message(message),previous,config));
+   if(files.length)this.run('Reading world geography…',()=>actions.create(files,message=>this.message(message),previous));
   };
   $('world-archive-file').onchange=event=>{
    const file=event.target.files[0];

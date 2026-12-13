@@ -21,3 +21,7 @@ The service worker installs the application shell on localhost or HTTPS. Reopen 
 Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic import and simulation benchmark. For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
 
 See [the simulation guide](docs/simulation.md), [legacy data notes](docs/world-data.md), [material credits](docs/materials.md), [Spectral license](assets/fonts/Spectral-OFL.txt) and [fflate license](src/vendor/fflate-LICENSE.txt).
+
+## Alpha 0.2.1 — Campaign onboarding
+
+New and unfounded campaigns configure planetary scale and natural resource generation before entering the globe. The preview uses imported geography and the gameplay resource generator. Radius changes physical distances and area, not the imported coastline or land fraction. Frequency, size, richness, per-resource overrides and layout are retained. Canceling initial setup does not create a campaign. Founded campaigns skip setup. Select land or use the suggested site button in Nation, enter names and confirm founding. Reopen an unfounded campaign from the launcher to adjust settings.

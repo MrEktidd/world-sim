@@ -5,7 +5,7 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {WorldEntities} from '../src/world-entities.js';
 import {command,restore,totals} from '../src/simulation/engine.js';
 import {advance,Clock,calendar} from '../src/simulation/clock.js';
-import {foundation,claim} from '../src/simulation/foundation.js';
+import {foundation,claim,settlementPosition} from '../src/simulation/foundation.js';
 import {prepareCampaign,projection} from '../src/projects/campaign.js';
 import {defaultEdits,newProject,sourceFoundation} from '../src/projects/project-schema.js';
 import {exportArchive,importArchive} from '../src/projects/project-archive.js';
@@ -191,4 +191,15 @@ test('claim expansion cannot cross water or another owner to reach free land',()
  const world=foundation(data,100),state=command(null,initialize,world);
  assert.deepEqual(claim(world,0,state.rules,{}).ids,[0,1]);
  assert.deepEqual(claim(world,0,state.rules,{1:'other'}).ids,[0]);
+});
+
+test('founding recovers a valid site when a source cell center is outside its polygon',()=>{
+ const data=geography();
+ data.centers.set([179,89],0);
+ const world=foundation(data,20);
+ const pos=settlementPosition(world.cells,10);
+ assert.equal(world.cells.pick(...pos),world.cells.row(10));
+ const state=start(world);
+ assert.deepEqual(state.settlements[0].position,pos);
+ assert.deepEqual(restore(state,world),state);
 });
