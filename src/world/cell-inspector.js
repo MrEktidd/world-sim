@@ -1,3 +1,4 @@
+import {landFraction} from './hydrology.js';
 import {BIOMES,viewportProjector} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
 import {renderDimensions} from '../render-quality.js';
@@ -78,6 +79,9 @@ export class CellInspector {
   const authoredPopulation=this.cells.patches.get(d.ids[i])?.population!==undefined;
   const center=d.centers.subarray(i*2,i*2+2);
   const square=d.areas[i]*planet.radius**2;
+  const fraction=landFraction(d,i);
+  const lake=this.api.lake?.(position);
+  const share=value=>format(value*100)+'%';
   const field=(key,unit='')=>value(key)===null?null:format(value(key))+unit;
   const ref=(type,id,{zeroIsNone=true}={})=>{
    if(id==null)return null;
@@ -121,7 +125,9 @@ export class CellInspector {
    ['Markers & zones',layers.length?list(layers):null],
    ['Coordinates',this.api.coordinates(position)],
    ['Source center',Number.isFinite(center[0])?this.api.coordinates({lon:center[0],lat:center[1]}):null],
-   ['Surface',kinds[d.kinds[i]]],['Area',square>0?'≈ '+planet.area(square):null],
+   ['Surface',lake?'Generated lake':kinds[d.kinds[i]]],['Cell area',square>0?'≈ '+planet.area(square):null],
+   ['Land coverage',share(fraction)],['Water coverage',share(1-fraction)],
+   ['Lake source',lake?(lake.origin==='spillway'?'River spill basin':'Generated inland basin'):null],
    [full?'Relative elevation':'Exported elevation',field('elevation',full?' / 100':'')],
    ['Source elevation',physical],['Biome',BIOMES[value('biome')]],
    ['Temperature',field('temperature',' '+d.temperatureUnit)],['Precipitation',field('precipitation',' · Azgaar scale')],
@@ -133,7 +139,7 @@ export class CellInspector {
    ['Culture',ref('culture',value('culture'))],['Religion',ref('religion',value('religion'))],
    ['Settlements',locations.length?list(locations.map(record=>ref('burg',record.id))):value('burg')>0?'Source site moved, removed or unavailable':null],
    [authoredPopulation||this.cells.mask.has('population')?'Rural population':full?'Imported rural population':'Exported population',population===null?(value('population')===null?null:'Scale unavailable'):format(population)],
-   ['Population density',population!==null&&square>0?format((population+residents)/square)+' people/km²':null]
+   ['Population density',population!==null&&square*fraction>0?format((population+residents)/(square*fraction))+' people/km²':null]
   ]);
   const painted=this.api.painted(position);
   const deposits=RESOURCES.filter(resource=>painted.get(resource.id)>=.01)
@@ -149,7 +155,7 @@ export class CellInspector {
    this.cells.mask.has('population')?'Imported population is inactive for Dawn.':full?'Azgaar Full JSON · cell population excludes settlements.':
    'Cells GeoJSON · exported population includes settlements. Named entity records may be unavailable.');
   status.className='quality-note';
-  $('inspect-title').textContent='Cell '+d.ids[i];
+  $('inspect-title').textContent=(lake?'Generated lake · cell ':'Cell ')+d.ids[i];
   $('inspect-data').replaceChildren(...[geo,civilization,economy,status].filter(Boolean));
   $('inspector').dataset.cell='true';
  }

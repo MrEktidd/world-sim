@@ -5,10 +5,12 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.42';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.42';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.42';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.5';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.5';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.5';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
+import {buildLakeAtlas} from './world/lake-atlas.js';
+import {lakeAt} from './world/hydrology.js';
 import {buildRenderFields} from './render-fields.js';
 import {buildRiverAtlas} from './river-geometry.js';
 import {PlanetSettings} from './planet-settings.js';
@@ -16,21 +18,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.2.42';
+import {ResourceView} from './resource-view.js?v=0.2.5';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.2.42';
-import {stateAt} from './politics-model.js?v=0.2.42';
-import {WorldInspector} from './world-inspector.js?v=0.2.42';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.2.5';
+import {stateAt} from './politics-model.js?v=0.2.5';
+import {WorldInspector} from './world-inspector.js?v=0.2.5';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.2.42';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.42';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.2.5';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.5';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('setup-polar-note')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.2.42'){
-  current.searchParams.set('release','0.2.42');
+ if(current.searchParams.get('release')!=='0.2.5'){
+  current.searchParams.set('release','0.2.5');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -146,7 +148,7 @@ const cells=new CellInspector($('cell-overlay'),{
  redraw:()=>{dirty=true;},remember:()=>{},planet:()=>planet,
  directory:()=>entityInspector.directory,coordinates:coords,open:entry=>inspectEntry(entry),
  settlements:index=>entityInspector.directory.settlementsAt(index),
- resources:p=>renderer.resourceView.details(p),
+ resources:p=>renderer.resourceView.details(p),lake:generatedLake,
  painted:position=>{
   const painter=renderer.resourceView.painter;
   return painter.valuesAt(position,new Set(painter.strokes.map(stroke=>stroke.resource)));
@@ -160,7 +162,7 @@ const planet=new PlanetSettings(()=>{
  dirty=true;
 },toast,settings=>{
  const record=projects.active;
- projects.update({planet:settings});
+ projects.update({planet:{...record.edits.planet,...settings}});
  if(record.world.radius!==planet.radius){
   game.radius(planet.radius);
   bindResources(record,nationResources.coast);
@@ -192,13 +194,13 @@ function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.1.78-r2',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.2.5',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
   };
   w.onerror=e=>{w.terminate();reject(Error(e.message||'Terrain preparation failed'));};
-  w.postMessage({width:s.width,height:s.height,data:s.data,temperature:s.temperature,riverSegments:s.riverSegments,riverModel:s.riverModel,regenerateRivers,profile:s.riverModel?.length?planet.profileFor(s,settings):null});
+  w.postMessage({width:s.width,height:s.height,data:s.data,temperature:s.temperature,riverSegments:s.riverSegments,riverModel:s.riverModel,regenerateRivers,geographicHydrology:true,profile:s.riverModel?.length?planet.profileFor(s,settings):null});
  });
 }
 
@@ -208,6 +210,7 @@ function installSurface(source,fields){
  const flow=fields.routing;
  const active=flow?{...source,data:source.data.slice(),routedRivers:flow.model}:source;
  if(flow)applyRiverAlpha(active.data,flow.alpha);
+ if(active.hydrology)fields.poolAtlas=buildLakeAtlas(active.hydrology);
  renderer.setSurface(active,fields);
  surface=active;
  $('river-count').textContent=active.rivers?active.rivers.toLocaleString():'Not loaded';
@@ -215,12 +218,12 @@ function installSurface(source,fields){
  if(!active.cellData)notes.push('Source cell inspection and cell-based map themes require Full JSON or Cells GeoJSON.');
  else if(active.cellData.format==='geojson')notes.push('Named civilization records and climate fields may be unavailable in Cells GeoJSON.');
  if(flow){
-  notes.push(flow.routed+' terrain-routed rivers. '+flow.lakeCount+' closed depressions filled to their spill elevations.');
+  notes.push(flow.routed+' terrain-routed rivers.');
   if(flow.routed<active.rivers)notes.push('Some routes still use their original guides.');
   if(flow.regional)notes.push('Routing used regional terrain.');
  }
  if(fields.routingNote)notes.push(fields.routingNote);
- if(fields.poolAtlas?.truncated)notes.push('Some lake shorelines exceeded the display atlas capacity.');
+ if(active.hydrology)notes.push(active.hydrology.features.length.toLocaleString()+' generated lakes.');
  if(fields.riverAtlas.overflow)notes.push('Some dense river areas use the legacy raster fallback.');
  $('source-note').textContent=notes.join(' ')||'Derived surface cache. Original source data is unchanged.';
  dirty=true;
@@ -290,6 +293,8 @@ function surfaceDetails(cell) {
   cell.river ? 'River present' : 'Source surface sample · visual detail is procedural'];
 }
 
+function generatedLake(p){return lakeAt(surface?.hydrology,p.lon,p.lat);}
+
 function inspect(p) {
  if (!p || !surface) return;
  entityInspector.close();
@@ -300,8 +305,8 @@ function inspect(p) {
   return;
  }
  const cell = sample(surface, p.lon, p.lat);
- const title = cell.type === 1 ? BIOMES[cell.biome] || 'Land' : cell.type === 2 ? 'Inland water' : 'Ocean';
- showInspection(title, [coords(p), ...surfaceDetails(cell), ...renderer.resourceView.details(p),
+ const title = cell.generatedLake?'Generated lake':cell.type === 1 ? BIOMES[cell.biome] || 'Land' : cell.type === 2 ? 'Inland water' : 'Ocean';
+ showInspection(title, [coords(p), ...(cell.generatedLake?['Persistent inland water']:surfaceDetails(cell)), ...renderer.resourceView.details(p),
   cells.cells?.data?'No source cell at this location.':'Source cell data is unavailable for this world.']);
 }
 
@@ -317,6 +322,7 @@ function inspectAtlas(event, location) {
  if(labelsVisible())politics.draw(view,$('politics-borders').checked,true);
  const rect = canvas.getBoundingClientRect();
  game.pick(location);
+ if(location&&generatedLake(location)){inspect(location);return;}
  const hit = labelsVisible() && politics.hit(event.clientX - rect.left, event.clientY - rect.top);
  if (hit) {
   entityInspector.select(hit);
@@ -352,7 +358,7 @@ function updatePoliticalHover(event, location) {
   location && nationAt(location);
  if(politics.hovered!==state){politics.hovered=state;dirty=true;}
  const feature=!label&&!cells.active&&entityInspector.directory.entry(imported.hit(x,y));
- const name=feature?.name??(label?.type==='burg'?entityInspector.directory.name(label):state?entityInspector.directory.name({type:'state',record:state}):null);
+ const name=(location&&generatedLake(location)?'Generated lake':null)??feature?.name??(label?.type==='burg'?entityInspector.directory.name(label):state?entityInspector.directory.name({type:'state',record:state}):null);
  politicalTooltip.hidden=!name;
  if(name){
   if(politicalTooltip.textContent!==name)politicalTooltip.textContent=name;
@@ -430,6 +436,7 @@ function refreshPoliticalUI(){
 }
 
 function nationAt(location){
+ if(generatedLake(location))return null;
  const directory=entityInspector.directory, index=directory.cells.pick(location.lon,location.lat);
  if(index>=0)return directory.states.get(directory.cells.value(index,'state'));
  if(directory.cells.layers.has('state'))return null;
@@ -537,7 +544,7 @@ function updatePointer(e){
  const p=point(e);
  if(!touchControls&&!drag&&!measure.active)cells.hoverAt(p);
  if (!touchControls && !drag && !spinning && !focusTarget && zoomTarget===null && !measure.active &&
-      (politicalOverlayVisible()||!$('azgaar-overlay').hidden)) updatePoliticalHover(e,p);
+      (surface?.hydrology||politicalOverlayVisible()||!$('azgaar-overlay').hidden)) updatePoliticalHover(e,p);
  $('coordinates').textContent=p?coords(p):'LAT —   LON —';
 }
 canvas.addEventListener('pointerup',e=>{

@@ -7,6 +7,8 @@ import {cellTransfers} from '../src/world/cell-data.js';
 import {ResolvedCells,applyTerritory} from '../src/world/territory.js';
 import {politicalGeometry} from '../src/world/political-geometry.js';
 import {rasterizeCellSlots,themePixels} from '../src/world/thematic-data.js';
+import {generateLakes,buildHydrology} from '../src/world/hydrology-generation.js';
+import {defaultHydrology} from '../src/world/hydrology.js';
 
 const columns=600,rows=500,n=columns*rows, vertices=[], cells=[],grid=[];
 const world={info:{mapName:'Benchmark atlas',width:columns,height:rows,seed:'8500'},
@@ -72,3 +74,11 @@ const running=performance.now();
 const result=advance(founded,100000);
 console.log({validationMs:ready-start,foundingMs:running-ready,days100kMs:performance.now()-running,
  simulationBytes:Buffer.byteLength(JSON.stringify(result))});
+
+const lakeStart=performance.now();
+const lakes=await generateLakes(message.result.surface,6371,defaultHydrology);
+const generated=performance.now();
+const {lakeArea}=buildHydrology(cellData,lakes);
+console.log({generatedLakes:lakes.length,mixedCells:lakeArea.size,
+ lakeGenerationMs:Math.round(generated-lakeStart),lakeIndexMs:Math.round(performance.now()-generated),
+ lakeCatalogBytes:Buffer.byteLength(JSON.stringify(lakes))});

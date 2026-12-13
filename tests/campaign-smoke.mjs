@@ -1,3 +1,4 @@
+import {project,DEFAULT_VIEW} from '../src/geo.js';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {createRequire} from 'node:module';
@@ -42,6 +43,11 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#atlas-app'),false);
   await page.fill('#campaign-name','First dawn');
   await page.check('#keep-cultures');
+  await page.uncheck('#setup-lakes-enabled');
+  assert.equal(await page.isDisabled('#setup-lakes-seed'),true);
+  await page.check('#setup-lakes-enabled');
+  await page.fill('#setup-lakes-seed','Westmark lakes');
+  await page.selectOption('#setup-lakes-size','large');
   const originalPreview=await page.locator('#setup-map').evaluate(c=>c.toDataURL());
   const landShare=()=>page.locator('#setup-metrics dt').filter({hasText:'Land / planet surface'}).evaluate(dt=>parseFloat(dt.nextElementSibling.textContent));
   const originalLand=await landShare();
@@ -85,6 +91,25 @@ export async function checkCampaign(browser,url){
   await page.waitForFunction(width=>document.querySelector('#globe').width<width,fullSize);
   await page.waitForFunction(width=>document.querySelector('#globe').width===width,fullSize);
   await click('reset');
+  const catalog=()=>page.evaluate(async()=>{
+   const store=await import('/src/projects/project-store.js');
+   const [record]=await store.listProjects();
+   return (await store.openProject(record.id)).edits.planet.hydrology;
+  });
+  const lakes=await catalog();
+  assert.equal(lakes.seed,'Westmark lakes');
+  assert.ok(lakes.features.length>0);
+  const {x,y,width,height}=await globe.boundingBox();
+  const point=lakes.features.map(lake=>project(lake.lon,lake.lat,width,height,DEFAULT_VIEW))
+   .find(p=>p&&p.x>40&&p.x<width-100&&p.y>150&&p.y<height-130);
+  assert.ok(point,'there is a generated lake visible on the starting globe');
+  await page.mouse.move(x+point.x,y+point.y);
+  await page.waitForFunction(()=>document.querySelector('#political-tooltip').textContent==='Generated lake');
+  await page.mouse.click(x+point.x,y+point.y);
+  assert.match(await text('inspect-title'),/Generated lake/);
+  assert.match(await text('inspect-data'),/Land coverage[\s\S]*Water coverage/);
+  assert.match(await text('site'),/Select dry land/);
+
   await page.fill('#nation','Sola');
   await page.fill('#capital','Riva');
   assert.equal(await page.isVisible('#planet-open'),false);
@@ -126,6 +151,7 @@ export async function checkCampaign(browser,url){
   await page.reload();
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
   await verify(date);
+  assert.deepEqual(await catalog(),lakes);
   await page.context().setOffline(false);
   await click('projects-back');
   await page.waitForSelector('#project-launcher:not([hidden]) #project-library[aria-busy=false]');

@@ -2,7 +2,7 @@ import {prepareCampaign} from './campaign.js';
 import {identityPlacement,transformRenderEdits} from '../world/world-placement.js';
 import {transformMapLayers} from '../world/map-layers.js';
 import * as store from './project-store.js?v=0.2.1';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.2.42';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.2.5';
 import {validCellCache} from '../world/cell-data.js';
 import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.2.1';
 
@@ -22,7 +22,12 @@ export class ProjectWorkspace {
   record.project.name=config.name;
   record.project.keepCultures=config.keepCultures;
   record.project.planet={radiusKm:config.radius};
-  record.edits.planet={...record.edits.planet,radius:config.radius,placement:config.placement};
+  const {planet}=record.edits;
+  const saved=planet.hydrology;
+  const sameSettings=saved&&Object.entries(config.hydrology).every(([key,value])=>saved[key]===value);
+  const samePlacement=JSON.stringify(planet.placement??null)===JSON.stringify(config.placement);
+  const hydrology=sameSettings&&samePlacement&&planet.radius===config.radius?saved:config.hydrology;
+  record.edits.planet={...planet,radius:config.radius,placement:config.placement,hydrology};
   record.edits.generation=config.generation;
   record.world.radius=config.radius;
   return true;
@@ -36,15 +41,30 @@ export class ProjectWorkspace {
    record.renderEdits=transformRenderEdits(record.edits,p);
   }
  }
+ async applyHydrology(record,progress){
+  const {planet}=record.edits,settings=planet.hydrology;
+  if(!settings?.enabled||!settings.abundance)return;
+  progress(settings.features?'Indexing generated lakes…':'Finding basins and tracing shorelines…');
+  const {width,height,data,cellData,name,planet:sourcePlanet,riverModel}=record.surface;
+  const surface={width,height,data,cellData,name,planet:sourcePlanet,
+   riverModel:(record.renderEdits??record.edits).rivers??riverModel};
+  const {features,hydrology,lakeArea}=await runWorker('../world/hydrology-worker.js?v=0.2.5',{
+   surface,radius:planet.radius??sourcePlanet?.radiusKm??6371,settings
+  });
+  planet.hydrology={...settings,features};
+  record.surface={...record.surface,hydrology,cellData:{...cellData,lakeArea}};
+ }
  async initialize(record,progress){
   if(record.edits.simulation?.playerId){
    await this.applyPlacement(record,progress);
+   await this.applyHydrology(record,progress);
    prepareCampaign(record);
    return true;
   }
   prepareCampaign(record);
   if(!await this.configure(record,progress))return false;
   await this.applyPlacement(record,progress);
+  await this.applyHydrology(record,progress);
   prepareCampaign(record);
   return true;
  }

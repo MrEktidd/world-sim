@@ -28,14 +28,15 @@ self.onmessage=async({data})=>{
      const now=performance.now();
      if(now-lastProgress<350)return;
      lastProgress=now;self.postMessage({progress:'Routing rivers '+done.toLocaleString()+' / '+total.toLocaleString()});
-    });
+    },{emitPools:!data.geographicHydrology,emitBasins:false});
     const {segments,alpha,stages}=deriveRivers(model,data.width,data.height);
     const atlas=buildRiverAtlas(segments,stages);
     if(atlas.gridWidth>1){
      fields.riverAtlas=atlas;
-     fields.poolAtlas=buildPoolAtlas(pools);
+     if(!data.geographicHydrology)fields.poolAtlas=buildPoolAtlas(pools);
      fields.routing={model,alpha,routed,lakeCount,regional:!sampler.exact};
-     transfer.push(alpha.buffer,fields.poolAtlas.data.buffer);
+     transfer.push(alpha.buffer);
+     if(fields.poolAtlas)transfer.push(fields.poolAtlas.data.buffer);
     }else fields.routingNote='This dense network uses the original river layer.';
    }catch(error){
     console.warn('River routing unavailable',error);

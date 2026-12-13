@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.42
+# World Sim — Alpha 0.2.5 — Geographical Detail & Hydrology
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -43,3 +43,11 @@ Physical, Resources, and the thematic maps share the procedural coastline at eve
 ## Alpha 0.2.42 — Smoother globe navigation
 
 Auto reduces the globe and projected cell fill resolution together during camera movement and adjusts it using recent frame times. Auto and Performance trim fine terrain shading during motion. Coastline and cell geometry stay aligned, and the globe restores its stationary detail after the camera settles. High keeps full detail during motion.
+
+## Alpha 0.2.5 — Geographical Detail & Hydrology
+
+In world creation, **Generated lakes** lets you choose abundance, size distribution and a seed offset, or turn generation off. Generation uses the imported world seed, elevation and available precipitation. It favors low terrain and wetter regions, with the existing drainage solver contributing river spill basins. Imported waters are preserved.
+
+Generated lakes are saved as geographic features with irregular shorelines. The globe fades them in based on projected size, so large lakes can appear from orbit and small ponds emerge as you get closer. In the inspector, hover or click a lake to identify the water beneath the pointer. Cells report land and water coverage. Territory area, founding eligibility and resource reports use that coverage and the lake footprint.
+
+The save stores the lake catalog alongside the planet settings. Reloading rebuilds the lookup and area estimates from the saved shoreline parameters. Mixed-cell coverage is a numerical estimate on the sphere. Generated shorelines are static and represent basin shapes at map scale. The release does not simulate rainfall, erosion, changing water levels or new river networks.

@@ -43,6 +43,9 @@ test('a closed basin forms one flat lake at its lowest spill and resumes downstr
  });
  assert.equal(result.routed,1);
  assert.equal(result.lakeCount,1);
+ assert.equal(result.basins.length,1);
+ assert.equal(result.basins[0].level,.28);
+ assert.ok(result.basins[0].area>0&&result.basins[0].aspect>0);
  assert.ok(result.pools.length>20);
  assert.ok(result.pools.every(cell=>cell.level===.28*STAGE_SCALE));
  const stages=result.model[0].stages;

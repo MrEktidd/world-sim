@@ -113,7 +113,7 @@ vec3 poolTierAt(vec3 p,vec2 uvPoint,float footprint,uint slots,uint tier){
 }
 vec3 poolAt(vec3 p,vec2 uvPoint,float footprint){
  uint slots=poolWord(0u);
- if(slots==0u)return vec3(0.);
+ if(slots==0u||slots==0xffffffffu)return vec3(0.);
  uint tiers=poolWord(1u);
  vec2 uvWrapped=vec2(fract(uvPoint.x),clamp(uvPoint.y,0.,.999999));
  vec3 result=vec3(0.);

@@ -1,3 +1,4 @@
+import {landArea} from './hydrology.js';
 import {CellData,cellPopulation} from './cell-data.js';
 import {BIOMES} from '../geo.js';
 
@@ -44,7 +45,7 @@ export class ResolvedCells extends CellData {
   if(!this.coverages.has(kind)){
    const group=new Map();
    for(let row=0;row<this.data.ids.length;row++){
-    const owner=this.value(row,kind), area=this.data.areas[row];
+    const owner=this.value(row,kind), area=landArea(this.data,row);
     if(!owner||!(area>0)||this.data.kinds[row]!==1)continue;
     if(!group.has(owner))group.set(owner,{count:0,area:0});
     const result=group.get(owner);
@@ -67,7 +68,7 @@ export class ResolvedCells extends CellData {
  population(row,radius,rural=false){
   if(!this.data||row<0||row>=this.data.ids.length)return null;
   const density=this.patches.get(this.data.ids[row])?.population;
-  if(density!==undefined)return Number.isFinite(this.data.areas[row])?density*this.data.areas[row]*radius**2:null;
+  if(density!==undefined)return Number.isFinite(this.data.areas[row])?density*landArea(this.data,row)*radius**2:null;
   if(this.mask.has('population'))return 0;
   if(rural&&this.data.format!=='fmg')return null;
   return cellPopulation(this.data,row);
@@ -117,7 +118,7 @@ export class ResolvedCells extends CellData {
   const result={radius,area:0,biomes:new Float64Array(BIOMES.length),minHeight:null,maxHeight:null,
    neighbours:new Set(),coastal:false,rural:0,count:0,culture:new Map(),religion:new Map()};
   for(const row of this.members.get(id)??[]){
-   const area=this.data.areas[row];
+   const area=landArea(this.data,row);
    if(!(area>0))continue;
    result.area+=area;
    result.count++;

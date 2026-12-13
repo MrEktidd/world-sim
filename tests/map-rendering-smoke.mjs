@@ -9,8 +9,8 @@ export async function checkMapRendering(browser,baseUrl){
   await page.goto(url);
   const results=await page.evaluate(async()=>{
    const root=new URL('../src/',location.href);
-   const [{GlobeRenderer},{buildRenderFields},{buildRiverAtlas},{CellInspector},{buildCellData},{project}]=
-    await Promise.all(['renderer.js','render-fields.js','river-geometry.js','world/cell-inspector.js','world/cell-data.js','geo.js']
+   const [{GlobeRenderer},{buildRenderFields},{buildRiverAtlas},{CellInspector},{buildCellData},{project},{indexLakes},{buildLakeAtlas}]=
+    await Promise.all(['renderer.js','render-fields.js','river-geometry.js','world/cell-inspector.js','world/cell-data.js','geo.js','world/hydrology.js','world/lake-atlas.js']
      .map(path=>import(new URL(path,root))));
    const width=2048,height=1024,data=new Uint8Array(width*height*4);
    for(let y=0;y<height;y++){
@@ -84,9 +84,22 @@ export async function checkMapRendering(browser,baseUrl){
    const movingSea=read(movingFrame,1,0,movingWidth,movingHeight);
    inspector.draw(view,true,Uint32Array.of(0,orange,blue));
    view.yaw-=.001;
-   return {movingFillWidth,movingWidth,movingEast,movingSea,settledWidth:movingFills.canvas.width,
-    differences,west:read(regional,-1.4,0),east:read(regional,-.5,0),sea:read(regional,1,0),
-    westTint:read(political,-1.4,0),westBare:read(bare,-1.4,0),eastTint:read(political,-.5,0),eastBare:read(bare,-.5,0)};
+   const westColor=read(regional,-1.4,0),eastColor=read(regional,-.5,0),seaColor=read(regional,1,0);
+   const westTint=read(political,-1.4,0),westBare=read(bare,-1.4,0),eastTint=read(political,-.5,0),eastBare=read(bare,-.5,0);
+   const large={lon:-20,lat:12,major:3.6,minor:2.8,angle:.7,phase:1,level:.3,origin:'spillway'};
+   const pond={...large,lon:-1.18,lat:0,major:.008,minor:.006};
+   globe.uploadPools(buildLakeAtlas(indexLakes([large,pond])));
+   const zoomRead=(mode,lake,distance)=>{
+    view.yaw=lake.lon*Math.PI/180;
+    view.pitch=lake.lat*Math.PI/180;
+    view.distance=distance;
+    return read(frame(mode),lake.lon,lake.lat);
+   };
+   const orbital=zoomRead(4,large,3.05),pondFar=zoomRead(4,pond,3.05);
+   const pondNear=Array.from({length:9},(_,mode)=>zoomRead(mode,pond,1.0013));
+   return {orbital,pondFar,pondNear,movingFillWidth,movingWidth,movingEast,movingSea,settledWidth:movingFills.canvas.width,
+    differences,west:westColor,east:eastColor,sea:seaColor,
+    westTint,westBare,eastTint,eastBare};
   });
   assert.ok(results.differences.every(delta=>delta<3),JSON.stringify(results));
   assert.deepEqual(results.west,[230,80,30]);
@@ -99,6 +112,10 @@ export async function checkMapRendering(browser,baseUrl){
   assert.ok(results.movingSea[2]>results.movingSea[0],JSON.stringify(results));
   assert.notDeepEqual(results.westTint,results.westBare);
   assert.ok(results.eastTint.every((channel,i)=>Math.abs(channel-results.eastBare[i])<=2),JSON.stringify(results));
+  assert.ok(results.orbital[0]<42&&results.orbital[2]>results.orbital[0],JSON.stringify(results));
+  assert.ok(results.pondFar[0]>64,JSON.stringify(results));
+  assert.ok(results.pondNear.every(([r,g,b])=>b>r&&r<50),JSON.stringify(results));
+  console.log('Generated lake coverage fades with projected size and stays visible in every map mode.');
   console.log('Every map mode shares the Physical coastline. Regional cell fills align at rest and during motion.');
  }finally{await page.close();}
 }
