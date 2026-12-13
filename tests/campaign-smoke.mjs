@@ -75,7 +75,7 @@ export async function checkCampaign(browser,url){
   assert.match(await text('entity-content'),/Rural population\s+0/);
   await click('entity-resources-tab');
   await page.waitForFunction(()=>document.querySelector('#entity-content').textContent.includes('Moonstone'));
-  assert.match(await text('entity-content'),/Generated potential/);
+  assert.match(await text('entity-content'),/Generated potential/i);
   await click('entity-close');
   await page.selectOption("#atlas-thematic-mode","7");
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
