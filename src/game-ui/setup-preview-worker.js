@@ -1,6 +1,7 @@
 import {generateField,RESOURCES,W,H} from '../resource-model.js';
 import {buildCoastField} from '../coast-field.js';
-import {resampleSurface,identityPlacement} from '../world/world-placement.js';
+import {resampleSurface,identityPlacement,transformRivers} from '../world/world-placement.js';
+import {deriveRivers,applyRiverAlpha} from '../river-model.js';
 let source,surface,coast,placementKey;
 self.onmessage=({data})=>{
  if(data.surface){source=data.surface;surface=null;coast=null;placementKey=null;return;}
@@ -11,6 +12,10 @@ self.onmessage=({data})=>{
   const key=JSON.stringify(placement);
   if(!surface||key!==placementKey){
    const raster=identityPlacement(placement)?source:resampleSurface(source,placement);
+   if(!identityPlacement(placement)){
+    const {alpha}=deriveRivers(transformRivers(source.riverModel??[],placement),source.width,source.height);
+    applyRiverAlpha(raster.data,alpha);
+   }
    surface={...source,data:raster.data};
    coast=null;placementKey=key;
   }

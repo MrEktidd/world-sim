@@ -51,3 +51,33 @@ test('scaled raster, source deposits and founding state share the same placement
  assert.equal(validPlacement(p),true);
  assert.equal(validPlacement({version:1,scale:-1,lon:0,lat:0}),false);
 });
+
+test('fit prioritizes land over a full-globe ocean margin without deleting cells',()=>{
+ const source={pack:{vertices:[],cells:[]}};
+ const xs=[0,100,200,260,360],ys=[0,40,140,180];
+ for(const y of ys)for(const x of xs)source.pack.vertices.push({p:[x,y]});
+ for(let y=0;y<3;y++)for(let x=0;x<4;x++){
+  const i=y*4+x,a=y*5+x,land=y===1&&(x===1||x===2);
+  const c=[x>0?i-1:null,x<3?i+1:null,y>0?i-4:null,y<2?i+4:null].filter(n=>n!==null);
+  source.pack.cells.push({i,p:[(xs[x]+xs[x+1])/2,(ys[y]+ys[y+1])/2],v:[a,a+1,a+6,a+5],h:land?40:5,c});
+ }
+ const data=buildCellData(source,([x,y])=>[x-180,90-y]);
+ const bounds=mappedBounds(data),radius=minimumRadius(bounds,6371);
+ assert.ok(radius<6371*.6);
+ const p=placementFor(bounds,6371,radius);
+ assert.ok(p.margins);
+ assert.ok(validPlacement(p));
+ const scaled=transformCells(data,p);
+ assert.equal(scaled.ids.length,data.ids.length);
+ assert.deepEqual(scaled.adjacency,data.adjacency);
+ assert.ok(scaled.areas.every(a=>a>0));
+ assert.ok(scaled.bounds.every((v,i)=>Math.abs(v)<=(i%2===0?180:90)));
+ assert.ok(landSolidAngle(scaled)>landSolidAngle(data));
+ assert.ok(Math.abs(scaled.areas.reduce((a,b)=>a+b,0)-4*Math.PI)<1e-5);
+ const cells=new CellData(scaled);
+ for(let i=0;i<data.ids.length;i++){
+  const before=[...data.centers.subarray(i*2,i*2+2)],after=mapPoint(before,p);
+  assert.equal(cells.pick(...after),i);
+  assert.ok(inversePoint(after,p).every((n,j)=>Math.abs(n-before[j])<1e-8));
+ }
+});

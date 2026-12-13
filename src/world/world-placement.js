@@ -7,53 +7,160 @@ import {validRadius,vector} from '../planet-model.js';
 import {geoPoint,toGeographic,deriveRivers,applyRiverAlpha} from '../river-model.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-const wrap=x=>((x+180)%360+360)%360-180;
 export function mappedBounds(data){
- let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;
- for(let i=0;i<data.bounds.length;i+=4){
-  const [w,s,e,n]=data.bounds.subarray(i,i+4);
+ const outer={west:Infinity,east:-Infinity,south:Infinity,north:-Infinity};
+ const land={...outer};
+ const extend=(target,w,s,e,n)=>{
+  target.west=Math.min(target.west,w);target.east=Math.max(target.east,e);
+  target.south=Math.min(target.south,s);target.north=Math.max(target.north,n);
+ };
+ for(let row=0;row<data.ids.length;row++){
+  const [w,s,e,n]=data.bounds.subarray(row*4,row*4+4);
   if(!Number.isFinite(w))continue;
-  west=Math.min(west,w);east=Math.max(east,e);south=Math.min(south,s);north=Math.max(north,n);
+  extend(outer,w,s,e,n);
+  // Lakes are part of the geographical core. Only ocean-only margins
+  // outside this envelope may be compressed by the automatic fit.
+  if(data.kinds[row]!==0)extend(land,w,s,e,n);
  }
- if(![west,south,east,north].every(Number.isFinite)||east<=west||north<=south)
-  throw Error('The imported map has no usable geographical footprint.');
- return {west,south,east,north};
+ if(!Object.values(outer).every(Number.isFinite)||outer.east<=outer.west||outer.north<=outer.south||
+    !Object.values(land).every(Number.isFinite))throw Error('The imported map has no usable geographical footprint.');
+ return {...outer,land};
+}
+const margin=(outer,core)=>Math.min(1,Math.max(0,Math.abs(outer-core)));
+function fitAxis(lo,hi,coreLo,coreHi,limit){
+ const full=(hi-lo)/(2*limit);
+ const core=(coreHi-coreLo)/(2*limit-margin(lo,coreLo)-margin(hi,coreHi));
+ return Math.min(full,core);
 }
 export function minimumRadius(bounds,reference){
- return Math.max(10,reference*Math.max((bounds.east-bounds.west)/360,(bounds.north-bounds.south)/180));
+ const {west,east,south,north,land=bounds}=bounds;
+ return Math.max(10,reference*Math.max(
+  fitAxis(west,east,land.west,land.east,180),fitAxis(south,north,land.south,land.north,90)));
+}
+function fitPlacementAxis(lo,hi,coreLo,coreHi,limit,scale){
+ const desired=(lo+hi)/2*(1-scale);
+ if((hi-lo)*scale<=2*limit+1e-7){
+  return {offset:clamp(desired,-limit-lo*scale,limit-hi*scale)};
+ }
+ const lowerMargin=margin(lo,coreLo),upperMargin=margin(hi,coreHi);
+ const offset=clamp(desired,-limit+lowerMargin-coreLo*scale,limit-upperMargin-coreHi*scale);
+ const targetLo=coreLo*scale+offset,targetHi=coreHi*scale+offset;
+ const lower=lo<coreLo&&lo*scale+offset< -limit?[coreLo,(targetLo+limit)/(coreLo-lo)]:null;
+ const upper=hi>coreHi&&hi*scale+offset>limit?[coreHi,(limit-targetHi)/(hi-coreHi)]:null;
+ return {offset,margins:{lower,upper}};
 }
 export function placementFor(bounds,reference,radius){
  if(!validRadius(radius)||!validRadius(reference)||radius+1e-7<minimumRadius(bounds,reference))
-  throw Error('Planet is too small for the mapped geography. Use Fit landmass or increase the radius.');
- const scale=reference/radius;
- const axis=(lo,hi,limit)=>clamp((lo+hi)/2*(1-scale),-limit-lo*scale,limit-hi*scale);
- return {version:1,scale,lon:axis(bounds.west,bounds.east,180),lat:axis(bounds.south,bounds.north,90)};
+  throw Error('Planet is too small for the mapped land. Use Fit landmass or increase the radius.');
+ const scale=reference/radius,{west,east,south,north,land=bounds}=bounds;
+ const x=fitPlacementAxis(west,east,land.west,land.east,180,scale);
+ const y=fitPlacementAxis(south,north,land.south,land.north,90,scale);
+ const p={version:1,scale,lon:x.offset,lat:y.offset};
+ if(x.margins||y.margins)p.margins={lon:x.margins??null,lat:y.margins??null};
+ return p;
 }
 export function validPlacement(p){
- return p==null||p.version===1&&Number.isFinite(p.scale)&&p.scale>0&&p.scale<=1000000&&
-  Number.isFinite(p.lon)&&Number.isFinite(p.lat)&&Math.abs(p.lon)<=180000180&&Math.abs(p.lat)<=90000090;
+ if(p==null)return true;
+ if(p.version!==1||!Number.isFinite(p.scale)||p.scale<=0||p.scale>1000000||
+  !Number.isFinite(p.lon)||!Number.isFinite(p.lat)||Math.abs(p.lon)>180000180||Math.abs(p.lat)>90000090)return false;
+ if(p.margins==null)return true;
+ const validAxis=(axis,limit)=>{
+  if(axis==null)return true;
+  if(typeof axis!=='object'||Array.isArray(axis))return false;
+  const edge=e=>e==null||Array.isArray(e)&&e.length===2&&Number.isFinite(e[0])&&Math.abs(e[0])<=limit+1e-5&&
+   Number.isFinite(e[1])&&e[1]>0&&e[1]<=p.scale+1e-7;
+  return edge(axis.lower)&&edge(axis.upper)&&(!axis.lower||!axis.upper||axis.lower[0]<axis.upper[0]);
+ };
+ return typeof p.margins==='object'&&!Array.isArray(p.margins)&&validAxis(p.margins.lon,360)&&validAxis(p.margins.lat,90);
 }
-export const identityPlacement=p=>!p||(p.scale===1&&p.lon===0&&p.lat===0);
+export const identityPlacement=p=>!p||(p.scale===1&&p.lon===0&&p.lat===0&&!p.margins);
+function mapAxis(value,scale,offset,axis){
+ for(const [edge,lower] of [[axis?.lower,true],[axis?.upper,false]]){
+  if(edge&&(lower?value<edge[0]:value>edge[0]))return edge[0]*scale+offset+(value-edge[0])*edge[1];
+ }
+ return value*scale+offset;
+}
+function inverseAxis(value,scale,offset,axis){
+ for(const [edge,lower] of [[axis?.lower,true],[axis?.upper,false]]){
+  if(!edge)continue;
+  const target=edge[0]*scale+offset;
+  if(lower?value<target:value>target)return edge[0]+(value-target)/edge[1];
+ }
+ return (value-offset)/scale;
+}
 export function mapPoint(p,placement){
  if(!placement)return [...p];
- return [p[0]*placement.scale+placement.lon,p[1]*placement.scale+placement.lat];
+ const {scale,lon,lat,margins}=placement;
+ return [mapAxis(p[0],scale,lon,margins?.lon),mapAxis(p[1],scale,lat,margins?.lat)];
 }
 export function inversePoint(p,placement){
  if(!placement)return [...p];
- return [(p[0]-placement.lon)/placement.scale,(p[1]-placement.lat)/placement.scale];
+ const {scale,lon,lat,margins}=placement;
+ return [inverseAxis(p[0],scale,lon,margins?.lon),inverseAxis(p[1],scale,lat,margins?.lat)];
 }
 function transformedVertices(array,p){
  const out=array.slice();
  for(let i=0;i<out.length;i+=2){
   if(!Number.isFinite(array[i]))continue;
-  out[i]=array[i]*p.scale+p.lon;
-  out[i+1]=clamp(array[i+1]*p.scale+p.lat,-90,90);
+  out[i]=mapAxis(array[i],p.scale,p.lon,p.margins?.lon);
+  out[i+1]=mapAxis(array[i+1],p.scale,p.lat,p.margins?.lat);
  }
  return out;
 }
+// A piecewise-linear axis warp bends an edge at each margin boundary.
+// Split crossing edges at those exact boundaries, reusing inserted vertex IDs
+// for both neighboring polygons, so the transformed topology stays watertight.
+function transformTopology(data,p){
+ const vertices=transformedVertices(data.vertices,p);
+ if(!p.margins)return {vertices};
+ const cuts=[[],[]];
+ for(const [axis,index] of [[p.margins.lon,0],[p.margins.lat,1]]){
+  for(const edge of [axis?.lower,axis?.upper])if(edge)cuts[index].push(edge[0]);
+ }
+ const extra=[],expanded=[],ringStarts=new Uint32Array(data.ringStarts.length),shared=new Map();
+ const source=data.vertices;
+ const split=(a,b)=>{
+  if(a===b)return [];
+  const forward=a<b,lo=Math.min(a,b),hi=Math.max(a,b),key=lo*(source.length/2)+hi;
+  if(shared.has(key)){const points=shared.get(key);return forward?points:[...points].reverse();}
+  const from=[source[lo*2],source[lo*2+1]],to=[source[hi*2],source[hi*2+1]],times=[];
+  for(let axis=0;axis<2;axis++){
+   const delta=to[axis]-from[axis];
+   if(!delta)continue;
+   for(const cut of cuts[axis]){
+    const t=(cut-from[axis])/delta;
+    if(t>1e-8&&t<1-1e-8)times.push(t);
+   }
+  }
+  if(!times.length)return [];
+  times.sort((a,b)=>a-b);
+  const ids=[];
+  let last=-1;
+  for(const t of times){
+   if(t-last<1e-8)continue;
+   last=t;
+   const point=mapPoint(from.map((x,axis)=>x+(to[axis]-x)*t),p);
+   ids.push(vertices.length/2+extra.length/2);extra.push(...point);
+  }
+  shared.set(key,ids);
+  return forward?ids:[...ids].reverse();
+ };
+ for(let ring=0;ring<data.ringStarts.length-1;ring++){
+  const start=data.ringStarts[ring],end=data.ringStarts[ring+1];
+  for(let i=start;i<end;i++){
+   const a=data.ringVertices[i],b=data.ringVertices[i+1<end?i+1:start];
+   expanded.push(a,...split(a,b));
+  }
+  ringStarts[ring+1]=expanded.length;
+ }
+ if(!extra.length)return {vertices};
+ const all=new Float32Array(vertices.length+extra.length);
+ all.set(vertices);all.set(extra,vertices.length);
+ return {vertices:all,ringStarts,ringVertices:Uint32Array.from(expanded)};
+}
 export function transformCells(data,p){
  if(identityPlacement(p))return data;
- const result={...data,vertices:transformedVertices(data.vertices,p),centers:transformedVertices(data.centers,p),
+ const result={...data,...transformTopology(data,p),centers:transformedVertices(data.centers,p),
   bounds:new Float32Array(data.bounds.length),areas:new Float64Array(data.areas.length)};
  for(let row=0;row<data.ids.length;row++){
   const rings=cellRings(result,row);
@@ -85,7 +192,7 @@ export function landSolidAngle(data,p){
   for(let r=0;r<rings.length;r++){
    const ring=rings[r];
    for(let i=0;i<ring.length;i+=2){
-    ring[i]=ring[i]*p.scale+p.lon;ring[i+1]=clamp(ring[i+1]*p.scale+p.lat,-90,90);
+    const [lon,lat]=mapPoint([ring[i],ring[i+1]],p);ring[i]=lon;ring[i+1]=lat;
    }
    land+=(r===0?1:-1)*ringArea(ring);
   }
@@ -138,6 +245,7 @@ function transformPolitics(source,p,raster){
 }
 export function transformSurface(source,p){
  if(identityPlacement(p))return source;
+ if(!validPlacement(p))throw Error('Invalid campaign geography placement.');
  const raster=resampleSurface(source,p);
  const cellData=transformCells(source.cellData,p);
  const riverModel=transformRivers(source.riverModel??[],p);

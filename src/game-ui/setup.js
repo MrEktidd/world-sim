@@ -102,7 +102,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  metrics(){
   const radius=Number($('setup-radius').value),list=$('setup-metrics');
   list.replaceChildren();
-  $('setup-fit-note').textContent='Smallest non-clipping radius: '+fmt(Math.ceil(this.fitRadius*100)/100)+' km (fits all mapped cells, including water).';
+  $('setup-fit-note').textContent='Smallest non-clipping radius: '+fmt(Math.ceil(this.fitRadius*100)/100)+' km (fits the land and lakes; outer ocean margins compress if necessary).';
   $('setup-error').textContent='';
   $('setup-next').disabled=true;
   try{
@@ -172,8 +172,8 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
     $('setup-preview-status').textContent=RESOURCES.find(r=>r.id===data.id).name+' · '+fmt(data.coverage)+'% of planet samples show notable potential (area-weighted).';
    };
    worker.onerror=()=>{if(worker===this.worker){worker.terminate();this.worker=null;$('setup-preview-status').textContent='Preview unavailable. Settings can still be saved.';}};
-   const {width,height,data,name,source,planet}=this.record.surface;
-   worker.postMessage({surface:{width,height,data,name,source,planet}});
+   const {width,height,data,name,source,planet,riverModel}=this.record.surface;
+   worker.postMessage({surface:{width,height,data,name,source,planet,riverModel}});
   }
   this.worker.postMessage({sequence,id:$('setup-resource').value,radius:Number($('setup-radius').value),placement:this.placement(Number($('setup-radius').value)),generation:{resources:RESOURCE_GENERATION_VERSION,rules:this.rules}});
  }
