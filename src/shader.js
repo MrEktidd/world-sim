@@ -14,7 +14,7 @@ uniform highp sampler2DArray photographs;
 uniform int photoMask;
 uniform sampler2D orbitBackground;
 uniform sampler2D politicalTint,cellFills;
-uniform bool useCellFills;
+uniform bool useCellFills,interactiveDetail;
 uniform vec3 fishAtlas;
 uniform float fishRichness;
 uniform int politicalColors;
@@ -179,12 +179,16 @@ if(mode==3){
 vec3 landColor=mat.color;
 float groundRugged=0.,groundWet=0.;
 if(mode==0&&coverage>0.){
- Ground ground=groundAt(wn,t,elev,fp);groundRugged=ground.rugged;groundWet=ground.wet;
+ float detailFP=interactiveDetail?max(fp,.00010):fp;
+ Ground ground=groundAt(wn,t,elev,detailFP);groundRugged=ground.rugged;groundWet=ground.wet;
  vec3 east=normalize(vec3(wn.z+1e-6,0.,-wn.x)),north=normalize(cross(wn,east));
  vec3 direction=worldLightTangent(wn,east,north);
- float stepSize=max(.00059,fp*1.9);
- float hs=shapeAt(normalize(wn+direction*stepSize),fp,ground.rugged).height-shapeAt(normalize(wn-direction*stepSize),fp,ground.rugged).height;
- float upSlope=dot(ground.slope,vec2(dot(direction,east),dot(direction,north)))+hs/(2.*stepSize);
+ float upSlope=dot(ground.slope,vec2(dot(direction,east),dot(direction,north)));
+ if(!interactiveDetail&&sunlight==1){
+  float stepSize=max(.00059,fp*1.9);
+  float hs=shapeAt(normalize(wn+direction*stepSize),fp,ground.rugged).height-shapeAt(normalize(wn-direction*stepSize),fp,ground.rugged).height;
+  upSlope+=hs/(2.*stepSize);
+ }
  float strength=smoothstep(.10,.80,ground.rugged);
  float shade=1.-(.19+.12*strength)*upSlope/(25.+abs(upSlope))-ground.shelter*.085;
  // No terrain shading or wet-darkening at the shoreline: land isn't a raised sticker.

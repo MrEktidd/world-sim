@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.41
+# World Sim — Alpha 0.2.42
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -39,3 +39,7 @@ Fixed-land-scale world creation keeps land and lakes between 60° S and 60° N, 
 ## Alpha 0.2.41 — Shared coastline and map overlays
 
 Physical, Resources, and the thematic maps share the procedural coastline at every zoom level. Regional territory fills use the projected cell polygons, with the globe clipping coastal fills to land. The orbital view uses cached map textures. Political border lines separate land territories, while the shoreline defines their seaward edge.
+
+## Alpha 0.2.42 — Smoother globe navigation
+
+Auto reduces the globe and projected cell fill resolution together during camera movement and adjusts it using recent frame times. Auto and Performance trim fine terrain shading during motion. Coastline and cell geometry stay aligned, and the globe restores its stationary detail after the camera settles. High keeps full detail during motion.

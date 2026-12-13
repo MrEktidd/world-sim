@@ -1,3 +1,3 @@
-export function renderScale(quality,moving,adaptive=.72){if(quality==='high')return 1;if(quality==='performance')return moving?.50:.78;return moving?Math.max(.46,Math.min(.82,adaptive)):1;}
+export function renderScale(quality,moving,adaptive=.72){if(quality==='high')return 1;if(quality==='performance')return moving?.50:.78;return moving?Math.max(.40,Math.min(.82,adaptive)):1;}
 export function renderDimensions(width,height,dpr,scale,maxPixels=3000000){const ratio=Math.min(dpr||1,2);let w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));if(w*h>maxPixels){const factor=Math.sqrt(maxPixels/(w*h));w=Math.max(1,Math.floor(w*factor));h=Math.max(1,Math.floor(h*factor));}return {w:Math.max(1,Math.floor(w*scale)),h:Math.max(1,Math.floor(h*scale))};}
-export function adjustScale(value,elapsed){if(elapsed>28)return Math.max(.46,value-.045);if(elapsed<18)return Math.min(.82,value+.012);return value;}
+export function adjustScale(value,elapsed){if(elapsed>24)return Math.max(.40,value-.075);if(elapsed<17.5)return Math.min(.82,value+.025);return value;}

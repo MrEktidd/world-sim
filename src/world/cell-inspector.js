@@ -1,7 +1,6 @@
-import {BIOMES,project} from '../geo.js';
+import {BIOMES,viewportProjector} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
 import {renderDimensions} from '../render-quality.js';
-import {cellRings} from './cell-data.js';
 import {cellsInView,viewportRaySlope} from './cell-index.js';
 
 const $=id=>document.getElementById(id);
@@ -161,7 +160,7 @@ export class CellInspector {
   this.api.redraw();
  }
 
- draw(view,visible,colors){
+ draw(view,visible,colors,scale=1){
   const d=this.cells?.data, enabled=$('cell-boundaries').checked;
   const showBoundaries=enabled&&view.distance<1.18;
   const {clientWidth:width,clientHeight:height}=this.canvas.parentElement;
@@ -170,10 +169,12 @@ export class CellInspector {
   // with a margin so the projected horizon stays outside the canvas.
   const regionalFill=Boolean(colors&&viewportRaySlope(aspect)*Math.sqrt(view.distance**2-1)<.97);
   const cellLimit=regionalFill?MAX_CELL_FILLS:MAX_CELL_OUTLINES;
-  this.canvas.hidden=!visible||!d||!width||!height||(!regionalFill&&!showBoundaries&&this.selected<0&&!this.draft?.size);
-  if(this.canvas.hidden){this.key=null;return null;}
+  const showOutlines=showBoundaries||this.selected>=0||Boolean(this.draft?.size);
+  const canDraw=visible&&d&&width&&height;
+  this.canvas.hidden=!canDraw||!showOutlines;
+  if(!canDraw||(!regionalFill&&!showOutlines)){this.key=null;return null;}
   const viewKey=[view.yaw,view.pitch,view.distance,width,height,ratio,cellLimit].join('/');
-  const key=[viewKey,this.selected,this.hover,enabled].join('/');
+  const key=[viewKey,this.selected,this.hover,enabled,scale].join('/');
   if(key===this.key&&colors===this.colors)return this.fillLayer;
   this.key=key;
   this.colors=colors;
@@ -182,40 +183,46 @@ export class CellInspector {
    this.visibleCells=cellsInView(d.index,view,aspect,cellLimit+1,d.bounds);
   }
   this.polygonFill=regionalFill&&this.visibleCells?.size<=MAX_CELL_FILLS;
-  if(this.canvas.width!==Math.round(width*ratio))this.canvas.width=Math.round(width*ratio);
-  if(this.canvas.height!==Math.round(height*ratio))this.canvas.height=Math.round(height*ratio);
+  const {w,h}=renderDimensions(width,height,ratio,scale);
+  const prepare=(canvas,context)=>{
+   if(canvas.width!==w)canvas.width=w;
+   if(canvas.height!==h)canvas.height=h;
+   context.setTransform(w/width,0,0,h/height,0,0);
+   context.clearRect(0,0,width,height);
+  };
   const context=this.context;
-  context.setTransform(ratio,0,0,ratio,0,0);
-  context.clearRect(0,0,width,height);
+  if(showOutlines)prepare(this.canvas,context);
+  const project=viewportProjector(width,height,view);
+  const {cellRings,ringStarts,ringVertices,vertices}=d;
   const trace=(target,index,fill=false)=>{
-   for(const ring of cellRings(d,index)){
-    let previous=null;
-    for(let a=0,b=ring.length-2;a<ring.length;b=a,a+=2){
-     const ax=ring[b],ay=ring[b+1],dx=ring[a]-ax,dy=ring[a+1]-ay;
+   for(let ring=cellRings[index];ring<cellRings[index+1];ring++){
+    const start=ringStarts[ring],end=ringStarts[ring+1];
+    let a=ringVertices[end-1]*2,previous=null;
+    for(let i=start;i<end;i++){
+     const b=ringVertices[i]*2;
+     const ax=vertices[a],ay=vertices[a+1],dx=vertices[b]-ax,dy=vertices[b+1]-ay;
      const steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/1.5));
-     for(let i=0;i<steps;i++){
-      const point=project(ax+i/steps*dx,ay+i/steps*dy,width,height,view,fill);
+     for(let step=0;step<steps;step++){
+      const point=project(ax+step/steps*dx,ay+step/steps*dy,fill);
       if(point){
        if(previous)target.lineTo(point.x,point.y);
        else target.moveTo(point.x,point.y);
       }
       previous=point;
      }
+     a=b;
     }
     if(fill)target.closePath();
     else if(previous){
-     const start=project(ring.at(-2),ring.at(-1),width,height,view);
-     if(start)target.lineTo(start.x,start.y);
+     const point=project(vertices[a],vertices[a+1]);
+     if(point)target.lineTo(point.x,point.y);
     }
    }
   };
-  const fillKey=this.polygonFill?viewKey:null;
+  const fillKey=this.polygonFill?viewKey+'/'+w+'/'+h:null;
   if(fillKey&&(fillKey!==this.fillKey||colors!==this.fillColors)){
-   const {w,h}=renderDimensions(width,height,ratio,1);
-   this.fills.width=w;
-   this.fills.height=h;
    const target=this.fills.getContext('2d');
-   target.setTransform(w/width,0,0,h/height,0,0);
+   prepare(this.fills,target);
    const groups=new Map();
    for(const index of this.visibleCells){
     if(d.kinds[index]!==1)continue;

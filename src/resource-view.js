@@ -1,5 +1,5 @@
 import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
-import {project,sample} from './geo.js';
+import {viewportProjector,sample} from './geo.js';
 import {ResourcePainter} from './resource-painter.js?v=0.1.78-r3';
 import {rulesFor,changedResourceFields,sameResourceRules} from './resource-rules.js?v=0.1.77-r2';
 import {ResourceRulesDialog} from './resource-rules-dialog.js?v=0.1.77-r3';
@@ -222,9 +222,10 @@ export class ResourceView {
   const c=this.canvas,w=c.clientWidth,h=c.clientHeight,d=Math.min(2,devicePixelRatio||1),ctx=this.ctx;
   if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);}
   ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);const occupied=new Set();
+  const project=viewportProjector(w,h,view);
   for(const dep of this.surface?.goods?.deposits??[]){
    const id=String(dep.goodId);if(!this.imported.has(id))continue;
-   const p=project(...dep.position,w,h,view);if(!p||p.x<0||p.y<0||p.x>w||p.y>h)continue;
+   const p=project(...dep.position);if(!p||p.x<0||p.y<0||p.x>w||p.y>h)continue;
    const key=Math.floor(p.x/7)+','+Math.floor(p.y/7)+','+id;if(occupied.has(key))continue;occupied.add(key);
    ctx.beginPath();ctx.arc(p.x,p.y,3.5,0,Math.PI*2);ctx.fillStyle=this.byId.get(id)?.color??'#ddd';ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle='#fff';ctx.stroke();
   }

@@ -1,5 +1,5 @@
 import {TERRAIN_START_RANGE} from '../terrain-camera.js';
-import {project,clamp} from '../geo.js';
+import {viewportProjector,clamp} from '../geo.js';
 import {vector,dot} from '../planet-model.js';
 import {viewportRadius} from '../world/cell-index.js';
 import {LAYER_KEYS} from '../world/map-layers.js';
@@ -149,7 +149,8 @@ export class AzgaarOverlay {
   const center=camera?.center??vector({lon:view.yaw*180/Math.PI,lat:view.pitch*180/Math.PI});
   const span=camera?.span??viewportRadius(view,w/h);
   const candidate=record=>inView(record,center,span);
-  const screen=terrain?p=>terrainProject(p,w,h,terrain):p=>project(p[0],p[1],w,h,view);
+  const project=viewportProjector(w,h,view);
+  const screen=terrain?p=>terrainProject(p,w,h,terrain):p=>project(p[0],p[1]);
   const trace=(record,points,path,fill)=>{
    if(!this.outlines.has(points))this.outlines.set(points,regionOutline(points,false));
    const outline=this.outlines.get(points);
@@ -159,7 +160,7 @@ export class AzgaarOverlay {
    for(let i=0;i<dots.length;i++){
     const p=dots[i];
     if(fill){
-     const q=p??project(outline[i][0],outline[i][1],w,h,view,true);
+     const q=p??project(outline[i][0],outline[i][1],true);
      if(q){if(first)fill.moveTo(q.x,q.y);else fill.lineTo(q.x,q.y);first=false;}
     }
     if(p&&previous&&Math.max(p.x,previous.x)>=-8&&Math.min(p.x,previous.x)<=w+8&&
