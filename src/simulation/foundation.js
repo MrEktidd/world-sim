@@ -1,14 +1,16 @@
+import {lakeAt,landArea} from '../world/hydrology.js';
 import {CellData,validCellCache,cellRings} from '../world/cell-data.js';
 
-export function foundation(data,radius){
+export function foundation(data,radius,hydrology){
  if(!validCellCache(data)||!data.adjacency.length||!Number.isFinite(radius)||radius<=0)
   throw Error('Dawn requires Azgaar Full JSON with cell polygons, land classification and adjacency.');
  const cells=new CellData(data);
+ cells.hydrology=hydrology;
  let land=false;
  for(let row=0;row<data.ids.length;row++){
   if(data.kinds[row]>2||!(data.areas[row]>0)||!Number.isFinite(data.areas[row])||!data.columns.adjacency?.[row])
    throw Error('Missing geometry, land classification or neighbors for cell '+data.ids[row]+'. Export Full JSON.');
-  land ||= data.kinds[row]===1;
+  land ||= landArea(data,row)>0;
   for(let j=data.neighbors[row];j<data.neighbors[row+1];j++){
    const other=cells.row(data.adjacency[j]);
    if(other<0||other===row)throw Error('Invalid adjacency at cell '+data.ids[row]+'.');
@@ -25,11 +27,11 @@ export function claim({cells,radius},id,rules,owners){
  for(const candidate of queue){
   const row=cells.row(candidate);
   if(row<0)throw Error('Select a mapped cell.');
-  if(data.kinds[row]!==1||Object.hasOwn(owners,candidate)){
+  if(!landArea(data,row)||Object.hasOwn(owners,candidate)){
    if(candidate===id)throw Error('Select unoccupied land.');
    continue;
   }
-  const size=data.areas[row]*radius**2;
+  const size=landArea(data,row)*radius**2;
   // The capital cell is indivisible even on a coarse map.
   if(ids.length&&area+size>rules.areaKm2)continue;
   ids.push(candidate);
@@ -52,9 +54,10 @@ export function settlementPosition(cells,id){
   lon=((west+east)/2+540)%360-180;
   lat=(south+north)/2;
  }
+ const habitable=(x,y)=>!lakeAt(cells.hydrology,x,y)&&cells.pick(x,y)===row;
  const wrap=x=>((x+180)%360+360)%360-180;
- if(lon>=-180&&lon<=180&&cells.pick(lon,lat)===row)return [lon,lat];
- if(cells.pick(wrap(lon),lat)===row)return [wrap(lon),lat];
+ if(lon>=-180&&lon<=180&&habitable(lon,lat))return [lon,lat];
+ if(habitable(wrap(lon),lat))return [wrap(lon),lat];
  // A rounded or concave source center need not prevent founding.
  // Find a deterministic interior point using actual polygon scanlines.
  const [,south,,north]=data.bounds.subarray(row*4,row*4+4);
@@ -67,8 +70,10 @@ export function settlementPosition(cells,id){
   }
   hits.sort((a,b)=>a-b);
   for(let i=0;i+1<hits.length;i+=2){
-   const x=wrap((hits[i]+hits[i+1])/2);
-   if(cells.pick(x,y)===row)return [x,y];
+   for(const offset of cells.hydrology?[.5,.25,.75,.125,.875]:[.5]){
+    const x=wrap(hits[i]+(hits[i+1]-hits[i])*offset);
+    if(habitable(x,y))return [x,y];
+   }
   }
  }
  throw Error('This cell lacks a valid settlement site. Select nearby land.');

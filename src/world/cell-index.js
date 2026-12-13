@@ -1,4 +1,5 @@
-const COLUMNS = 90, ROWS = 45, SIZE = 4;
+export const COLUMNS = 90, ROWS = 45;
+const SIZE = 4;
 const radians = Math.PI / 180;
 export const longitude = lon => ((lon + 180) % 360 + 360) % 360 - 180;
 export const nearLongitude = (lon, reference) => reference + longitude(lon - reference);
@@ -32,6 +33,23 @@ export function buildCellIndex(bounds) {
 export function cellCandidates(index,lon,lat) {
  const slot = row(lat)*COLUMNS + column(longitude(lon));
  return index.cells.subarray(index.offsets[slot],index.offsets[slot+1]);
+}
+
+// Test a geographic box against indexed cell bounds, including the dateline.
+export function anyCellInBounds(index,bounds,[west,south,east,north],predicate) {
+ let found=false;
+ const center=(west+east)/2,half=(east-west)/2;
+ visit(west,south,east,north,slot=>{
+  if(found)return;
+  for(let i=index.offsets[slot];i<index.offsets[slot+1];i++){
+   const cell=index.cells[i],b=cell*4;
+   if(bounds[b+3]<south||bounds[b+1]>north||!predicate(cell))continue;
+   const span=(bounds[b+2]-bounds[b])/2;
+   const middle=nearLongitude(bounds[b]+span,center);
+   if(Math.abs(middle-center)<=half+span){found=true;break;}
+  }
+ });
+ return found;
 }
 
 export const viewportRaySlope=aspect=>.48*Math.hypot(1,aspect);

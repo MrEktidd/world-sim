@@ -33,7 +33,7 @@ export class NationResources {
   if(!slot||!model?.ownership.length)return Promise.resolve(null);
   if(this.requests.has(slot))return this.requests.get(slot).promise;
   if(!this.worker){
-   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.2.2',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.2.5',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -45,8 +45,8 @@ export class NationResources {
     }else request?.resolve(data.result);
    };
    worker.onerror=()=>{if(this.worker===worker)this.reset();};
-   const {width,height,data,name,source,planet,goods}=this.surface;
-   worker.postMessage({surface:{width,height,data,ownership:model.ownership,name,source,planet,goods},coast:this.coast});
+   const {width,height,data,name,source,planet,goods,hydrology}=this.surface;
+   worker.postMessage({surface:{width,height,data,ownership:model.ownership,name,source,planet,goods,hydrology},coast:this.coast});
   }
   let resolve;
   const promise=new Promise(done=>{resolve=done;});

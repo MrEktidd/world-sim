@@ -1,3 +1,4 @@
+import {landArea} from './hydrology.js';
 import {readGeographicId} from './civilization.js';
 import {DENSITY_STOPS,THEMATIC_FIELDS,UNKNOWN_COLOR,UNASSIGNED_COLOR,thematicColor} from './thematic-data.js';
 
@@ -61,7 +62,7 @@ export class ThematicMap {
     const weights=new Map();
     for(let index=0;index<cells.ids.length;index++){
      const value=resolved.value(index,kind);
-     const area=cells.areas[index];
+     const area=landArea(cells,index);
      if(value&&cells.kinds[index]!==0&&cells.kinds[index]!==2)weights.set(value,(weights.get(value)??0)+(area>0?area:0));
     }
     for(const key of this.values.keys())if(key.startsWith(kind+'/'))this.values.delete(key);
@@ -87,7 +88,7 @@ export class ThematicMap {
   this.image=null;
   $('thematic-status').textContent='Preparing map…';
   if(!this.worker){
-   this.worker=new Worker(new URL('./thematic-worker.js?v=0.2.0',import.meta.url),{type:'module'});
+   this.worker=new Worker(new URL('./thematic-worker.js?v=0.2.5',import.meta.url),{type:'module'});
    this.worker.postMessage({cells});
    this.worker.onmessage=({data})=>{
     if(data.request!==this.request)return;
@@ -102,7 +103,7 @@ export class ThematicMap {
   if(kind==='population'&&directory.cells.mask.has(kind)){
    for(const town of directory.burgs.values()){
     const row=directory.cells.pick(...town.position);
-    if(row>=0)patches.push([row,town.population/(cells.areas[row]*radius**2)]);
+    if(row>=0)patches.push([row,town.population/(landArea(cells,row)*radius**2)]);
    }
   }
   this.worker.postMessage({request:++this.request,settings:{kind,radius,selected,colors,patches,

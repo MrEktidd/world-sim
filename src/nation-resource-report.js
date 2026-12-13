@@ -1,3 +1,4 @@
+import {lakeAt,visitLakeArea} from './world/hydrology.js';
 import {toUV} from './geo.js';
 import {brushPartOpacity,segments} from './resource-brush-shape.js';
 
@@ -13,7 +14,7 @@ function owns({width,height,data,ownership},slot,x,y){
 
 function inside(surface,slot,lon,lat){
  const [u,v]=toUV(lon,lat);
- return owns(surface,slot,Math.min(surface.width-1,Math.floor(u*surface.width)),
+ return !lakeAt(surface.hydrology,lon,lat)&&owns(surface,slot,Math.min(surface.width-1,Math.floor(u*surface.width)),
   Math.min(surface.height-1,Math.floor(v*surface.height)));
 }
 
@@ -57,6 +58,7 @@ function partTouches(surface,slot,part,{radius,phase}){
    const x=(col+width)%width;
    if(!owns(surface,slot,x,y))continue;
    const lambda=((x+.5)/width-.5)*tau;
+   if(lakeAt(surface.hydrology,lambda/radians,phi/radians))continue;
    if(brushPartOpacity([Math.sin(lambda)*cp,sp,Math.cos(lambda)*cp],part,radius,phase,c,s)>0)return true;
   }
  }
@@ -79,7 +81,20 @@ export function territoryWeights(surface,slot,fieldWidth,fieldHeight){
    land+=weight;
   }
  }
- return {weights,land};
+ // Subtract sub-texel lake coverage using the same spherical quadrature
+ // as cell land area, assigned to the already-resolved territorial raster.
+ for(const lake of surface.hydrology?.features??[]){
+  visitLakeArea(lake,(lon,lat,area)=>{
+   const [u,v]=toUV(lon,lat);
+   const x=Math.min(width-1,Math.floor(u*width)),y=Math.min(height-1,Math.floor(v*height));
+   if(!owns(surface,slot,x,y))return;
+   const index=Math.floor((y+.5)*fieldHeight/height)*fieldWidth+columns[x];
+   const removed=Math.min(weights[index],area*width/tau);
+   weights[index]-=removed;
+   land-=removed;
+  });
+ }
+ return {weights,land:Math.max(0,land)};
 }
 
 export function generatedShare(field,{weights,land}){

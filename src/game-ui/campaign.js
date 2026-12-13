@@ -1,3 +1,4 @@
+import {lakeAt} from '../world/hydrology.js';
 import {command,totals} from '../simulation/engine.js';
 import {advance,Clock,calendar} from '../simulation/clock.js';
 import {claim,settlementPosition} from '../simulation/foundation.js';
@@ -81,6 +82,12 @@ export class Campaign {
  pick(location){
   if(!this.state||this.state.playerId)return;
   const {cells}=this.record.world;
+  if(location&&lakeAt(cells.hydrology,location.lon,location.lat)){
+   this.cell=null;
+   $('found').disabled=true;
+   $('founding-guide-status').textContent=$('site').textContent='Select dry land to found a settlement.';
+   return;
+  }
   const row=location?cells.pick(location.lon,location.lat):-1;
   this.cell=row>=0?cells.data.ids[row]:null;
   this.preview();

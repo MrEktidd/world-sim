@@ -135,9 +135,34 @@ function closestLand(grid,from){
  return chosen;
 }
 
-function collectPools(grid,path){
+function summarizeBasin({position,dx,dy},queue,tail,level){
+ let meanX=0,meanY=0,xx=0,xy=0,yy=0;
+ for(let j=0;j<tail;j++){
+  const [x,y]=position(queue[j]);
+  meanX+=x;meanY+=y;xx+=x*x;xy+=x*y;yy+=y*y;
+ }
+ meanX/=tail;meanY/=tail;
+ const cosLat=Math.cos((.5-meanY/RIVER_H)*Math.PI);
+ const eastVariance=Math.max(0,xx/tail-meanX**2)*cosLat**2;
+ const northVariance=Math.max(0,yy/tail-meanY**2);
+ const covariance=-(xy/tail-meanX*meanY)*cosLat;
+ const split=Math.hypot(eastVariance-northVariance,2*covariance);
+ const major=eastVariance+northVariance+split,minor=eastVariance+northVariance-split;
+ const aspect=clamp(Math.sqrt(Math.max(0,minor)/Math.max(.000001,major)),.35,1);
+ const angle=(Math.atan2(2*covariance,eastVariance-northVariance)*.5+2*Math.PI)%(2*Math.PI);
+ // A bent or crescent-shaped basin can have a centroid on its own bank.
+ let x=meanX,y=meanY,closest=Infinity;
+ for(let j=0;j<tail;j++){
+  const [px,py]=position(queue[j]);
+  const distance=((px-meanX)*cosLat)**2+(py-meanY)**2;
+  if(distance<closest){x=px;y=py;closest=distance;}
+ }
+ return {x,y,area:tail*dx*dy,level:level/STAGE_SCALE,aspect,angle};
+}
+
+function collectPools(grid,path,emitPools,emitBasins){
  const {width:w,height:h,kind,levels,position,dx,dy}=grid;
- const claimed=new Int32Array(w*h),queue=new Int32Array(w*h),collar=new Int32Array(w*h),pools=[];
+ const claimed=new Int32Array(w*h),queue=new Int32Array(w*h),collar=emitPools?new Int32Array(w*h):null,pools=[],basins=[];
  let count=0,clipped=false;
  const corner=(col,row)=>{
   let sum=0,count=0;
@@ -171,6 +196,8 @@ function collectPools(grid,path){
   if(open){clipped=true;continue;}
   if(tail<2)continue;
   count++;
+  if(emitBasins)basins.push(summarizeBasin(grid,queue,tail,level));
+  if(!emitPools)continue;
   const banks=[];
   const addBank=k=>{
    if(kind[k]!==1||levels[k]<level||collar[k]>=level)return;
@@ -192,10 +219,10 @@ function collectPools(grid,path){
   const innerBank=banks.length;
   for(let j=0;j<innerBank;j++)edgeCells(banks[j],addBank);
  }
- return {pools,count,clipped};
+ return {pools,basins,count,clipped};
 }
 
-function routePlan(plan,surface,sampled,join){
+function routePlan(plan,surface,sampled,join,emitPools,emitBasins){
  const {width:w,height:h,size,position,points,cell}=plan;
  const kind=new Uint8Array(size),levels=new Int32Array(size);
  for(let i=0;i<size;i++){
@@ -224,17 +251,17 @@ function routePlan(plan,surface,sampled,join){
  }
  if(path.length<2)return null;
  for(let i=path.length-2;i>=0;i--)path[i].level=Math.max(path[i].level,path[i+1].level);
- let lakes=collectPools(grid,path);
+ let lakes=collectPools(grid,path,emitPools,emitBasins);
  if(lakes.clipped&&opens.length){
   const alternative=trace(floodDrainage(grid,opens,start),start);
   if(alternative.length>1&&alternative[0].level+minLakeDepth<path[0].level){
-   path=alternative;lakes=collectPools(grid,path);
+   path=alternative;lakes=collectPools(grid,path,emitPools,emitBasins);
   }
  }
  const nodes=path.map(({i})=>{const [x,y]=position(i);return [wrap(x,RIVER_W),y];});
  if(join)nodes[nodes.length-1]=join.point;
  else if(path.at(-1).i===end&&kind[end]!==1)nodes[nodes.length-1]=plan.river.nodes.at(-1);
- return {river:{...plan.river,nodes,stages:path.map(p=>p.level/STAGE_SCALE)},pools:lakes.pools,count:lakes.count};
+ return {river:{...plan.river,nodes,stages:path.map(p=>p.level/STAGE_SCALE)},pools:lakes.pools,basins:lakes.basins,count:lakes.count};
 }
 
 function networkOrder(model){
@@ -257,8 +284,8 @@ function networkOrder(model){
  return {ordered,parents};
 }
 
-export async function routeRiverNetwork(surface,profile,sample,onProgress=()=>{}){
- const {ordered,parents}=networkOrder(surface.riverModel),results=new Map(),pools=[];
+export async function routeRiverNetwork(surface,profile,sample,onProgress=()=>{},{sampleBudget=2_000_000,emitPools=true,emitBasins=true}={}){
+ const {ordered,parents}=networkOrder(surface.riverModel),results=new Map(),pools=[],basins=[];
  let lakeCount=0,routed=0;
  const weight=ordered.reduce((sum,river)=>sum+Math.sqrt(river.nodes.length),0);
  function attachment(r){
@@ -283,22 +310,22 @@ export async function routeRiverNetwork(surface,profile,sample,onProgress=()=>{}
   const heights=await sample(points);
   offset=0;
   for(const {plan,join} of batch){
-   const result=routePlan(plan,surface,heights.subarray(offset,offset+plan.size),join);
+   const result=routePlan(plan,surface,heights.subarray(offset,offset+plan.size),join,emitPools,emitBasins);
    offset+=plan.size;
    results.set(plan.river,result?.river??plan.river);
-   if(result){routed++;lakeCount+=result.count;for(const pool of result.pools)pools.push(pool);}
+   if(result){routed++;lakeCount+=result.count;for(const pool of result.pools)pools.push(pool);for(const basin of result.basins)basins.push(basin);}
   }
   onProgress(results.size,ordered.length);
   batch=[];total=0;
  };
  for(const river of ordered){
   if(parents.has(river)&&!results.has(parents.get(river)))await flush();
-  const budget=Math.max(260,2_000_000*Math.sqrt(river.nodes.length)/Math.max(1,weight));
+  const budget=Math.max(260,sampleBudget*Math.sqrt(river.nodes.length)/Math.max(1,weight));
   const join=attachment(river),plan=makePlan(river,profile.radiusM,join,budget);
   if(!plan)continue;
   if(total+plan.size>65536)await flush();
   batch.push({plan,join});total+=plan.size;
  }
  await flush();
- return {model:surface.riverModel.map(r=>results.get(r)??r),routed,pools,lakeCount};
+ return {model:surface.riverModel.map(r=>results.get(r)??r),routed,pools,basins,lakeCount};
 }

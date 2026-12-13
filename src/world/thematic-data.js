@@ -1,3 +1,4 @@
+import {landArea} from './hydrology.js';
 import {cellPopulation,cellRings,cellValue} from './cell-data.js';
 
 export const THEMATIC_FIELDS={4:'state',5:'culture',6:'religion',7:'population',8:'province'};
@@ -79,7 +80,7 @@ export function themeCellColors(data,{kind,radius,selected,colors,patches=[],mas
   let color=unavailable;
   if(kind==='population'){
    const population=masked?0:cellPopulation(data,index);
-   const area=data.areas[index]*radius**2;
+   const area=landArea(data,index)*radius**2;
    if(edited!==undefined)color=densityPixel(edited);
    else if(population!==null&&area>0)color=densityPixel(population/area);
   }else if(value!==null){

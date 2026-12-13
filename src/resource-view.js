@@ -1,3 +1,4 @@
+import {lakeAt} from './world/hydrology.js';
 import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
 import {viewportProjector,sample} from './geo.js';
 import {ResourcePainter} from './resource-painter.js?v=0.1.78-r3';
@@ -139,7 +140,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.1.77-r4',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.2.5',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -157,8 +158,8 @@ export class ResourceView {
     this.worker=null;
     this.refresh();
    };
-   const {width,height,data,name,source,planet}=this.surface;
-   worker.postMessage({surface:{width,height,data,name,source,planet},coast:this.coast});
+   const {width,height,data,name,source,planet,hydrology}=this.surface;
+   worker.postMessage({surface:{width,height,data,name,source,planet,hydrology},coast:this.coast});
   }
   this.pending.add(id);
   this.worker.postMessage({id,generation:this.generation});
@@ -224,7 +225,7 @@ export class ResourceView {
   ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);const occupied=new Set();
   const project=viewportProjector(w,h,view);
   for(const dep of this.surface?.goods?.deposits??[]){
-   const id=String(dep.goodId);if(!this.imported.has(id))continue;
+   const id=String(dep.goodId);if(!this.imported.has(id)||lakeAt(this.surface.hydrology,...dep.position))continue;
    const p=project(...dep.position);if(!p||p.x<0||p.y<0||p.x>w||p.y>h)continue;
    const key=Math.floor(p.x/7)+','+Math.floor(p.y/7)+','+id;if(occupied.has(key))continue;occupied.add(key);
    ctx.beginPath();ctx.arc(p.x,p.y,3.5,0,Math.PI*2);ctx.fillStyle=this.byId.get(id)?.color??'#ddd';ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle='#fff';ctx.stroke();

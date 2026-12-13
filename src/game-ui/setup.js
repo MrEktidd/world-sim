@@ -1,3 +1,4 @@
+import {defaultHydrology,validHydrology} from '../world/hydrology.js';
 import {RESOURCES,W,H} from '../resource-model.js';
 import {RULE_SLIDERS,defaultResourceRules,RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 import {dimensions,validRadius} from '../planet-model.js';
@@ -20,6 +21,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    input.oninput=()=>{this.profile()[key]=input.valueAsNumber;output.value=input.value+'%';this.schedule();};
    return {key,input,output};
   });
+  $('setup-lakes-enabled').onchange=()=>this.refreshHydrologyControls();
   $('setup-radius').oninput=()=>this.metrics();
   $('setup-fixed-land').onchange=()=>this.metrics();
   $('setup-fit').onclick=()=>{
@@ -51,9 +53,17 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
     if(this.step===1){this.show(2);return;}
     const generation={resources:RESOURCE_GENERATION_VERSION,rules:structuredClone(this.rules)};
     if(!validResourceGeneration(generation))throw Error('Invalid resource rules.');
-    this.finish({name,radius,placement,keepCultures:$('keep-cultures').checked,generation});
+    const hydrology={version:defaultHydrology.version,enabled:$('setup-lakes-enabled').checked,
+     abundance:$('setup-lakes-abundance').valueAsNumber,size:$('setup-lakes-size').value,
+     seed:$('setup-lakes-seed').value.trim()};
+    if(!validHydrology(hydrology))throw Error('Enter valid lake settings.');
+    this.finish({name,radius,placement,keepCultures:$('keep-cultures').checked,generation,hydrology});
    }catch(error){$('setup-error').textContent=error.message;}
   };
+ }
+ refreshHydrologyControls(){
+  const enabled=$('setup-lakes-enabled').checked;
+  for(const id of ['setup-lakes-abundance','setup-lakes-size','setup-lakes-seed'])$(id).disabled=!enabled;
  }
  open(record){
   if(this.resolve)throw Error('A campaign setup is already open.');
@@ -71,6 +81,12 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    Math.max(initialRadius,Math.ceil(this.fitRadius*100)/100):initialRadius;
   $('setup-radius-source').textContent=surface.planet?.radiusKm?'Inferred from the Azgaar distance scale.':'The map has no usable distance scale; Earth is the default.';
   $('keep-cultures').checked=project.keepCultures===true;
+  const hydrology=edits.planet.hydrology??defaultHydrology;
+  $('setup-lakes-enabled').checked=hydrology.enabled;
+  $('setup-lakes-abundance').value=hydrology.abundance;
+  $('setup-lakes-size').value=hydrology.size;
+  $('setup-lakes-seed').value=hydrology.seed;
+  this.refreshHydrologyControls();
   $('setup-resource').value='copper';
   this.refreshRules();
   this.show(1);

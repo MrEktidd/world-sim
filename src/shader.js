@@ -1,5 +1,6 @@
 import {terrainGLSL} from './terrain-shader.js?v=0.1.69';
 import {riverGLSL} from './river-shader.js?v=0.1.69';
+import {lakeGLSL} from './world/lake-atlas.js';
 import {poolGLSL} from './drainage-pools.js?v=0.1.69';
 import {environmentGLSL,cloudGLSL} from './environment-shader.js';
 export const vertex=`#version 300 es
@@ -15,6 +16,7 @@ uniform int photoMask;
 uniform sampler2D orbitBackground;
 uniform sampler2D politicalTint,cellFills;
 uniform bool useCellFills,interactiveDetail;
+uniform float pixelsPerCssPixel;
 uniform vec3 fishAtlas;
 uniform float fishRichness;
 uniform int politicalColors;
@@ -52,6 +54,7 @@ ${terrainGLSL}
 ${cloudGLSL}
 ${riverGLSL}
 ${poolGLSL}
+${lakeGLSL}
 vec3 worldLightTangent(vec3 normal,vec3 east,vec3 north){
  vec3 solar=normalize(sunWorld);
  vec3 tangent=solar-normal*dot(normal,solar);
@@ -146,7 +149,13 @@ float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coas
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
 float flooded=0.;
 vec3 pool=vec3(0.);
-if(rivers==1&&coverage>0.&&distance<1.5){
+if(hasGeographicLakes()){
+ if(coverage>0.){
+  vec2 lakeShape=geographicLakeAt(t,fp,pixelsPerCssPixel);
+  flooded=lakeShape.x;
+  pool.z=lakeShape.y*.006;
+ }
+}else if(rivers==1&&coverage>0.&&distance<1.5){
  pool=poolAt(wn,t,fp);
  flooded=smoothstep(-.00012,.00020,pool.z)*smoothstep(.18,.68,pool.y);
 }
@@ -213,7 +222,10 @@ if(rivers==1&&coverage>0.){
  if(mode==0&&distance<1.23){RiverSample stream=sampleRiver(t);float blend=(1.-smoothstep(1.09,1.23,distance))*stream.valid;vec3 detailColor=stream.edge<.8?shadeRiver(landColor,wn,stream,fp,groundRugged,groundWet):landColor;landColor=mix(legacy,detailColor,blend);}else landColor=legacy;
 }
 col=mix(sea,landColor,coverage);
-if(flooded>0.)col=mix(col,waterAt(wn,max(0.,pool.z)*950.,1.,fp,0.),coverage*flooded);
+if(flooded>0.){
+ vec3 inlandWater=mode==0?waterAt(wn,max(0.,pool.z)*950.,1.,fp,0.):vec3(.062,.19,.24);
+ col=mix(col,inlandWater,coverage*flooded);
+}
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
 vec3 worldLight=normalize(sunWorld);
 float daylight=daylightAt(wn);

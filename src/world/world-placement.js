@@ -1,3 +1,4 @@
+import {landArea} from './hydrology.js';
 // Campaign map placement: uniform angular rescaling of the immutable source.
 // The source's latitude/longitude projection is retained; physical distances
 // away from the reference latitude are approximations, not an isometric warp.
@@ -208,7 +209,7 @@ export function transformCells(data,p){
 export function landSolidAngle(data,p){
  let land=0;
  if(identityPlacement(p)){
-  for(let row=0;row<data.ids.length;row++)if(data.kinds[row]===1)land+=data.areas[row];
+  for(let row=0;row<data.ids.length;row++)land+=landArea(data,row);
   return land;
  }
  for(let row=0;row<data.ids.length;row++){

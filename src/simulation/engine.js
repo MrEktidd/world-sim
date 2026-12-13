@@ -1,3 +1,4 @@
+import {landArea} from '../world/hydrology.js';
 import {dawn} from '../definitions/dawn.js';
 import {claim,settlementPosition} from './foundation.js';
 
@@ -59,6 +60,6 @@ export function totals(state,world,id=state.playerId){
  const available=Math.floor(population*state.rules.workforceFraction);
  let area=0;
  for(const [cell,owner] of Object.entries(state.owners))
-  if(owner===id)area+=world.cells.data.areas[world.cells.row(Number(cell))]*world.radius**2;
+  if(owner===id)area+=landArea(world.cells.data,world.cells.row(Number(cell)))*world.radius**2;
  return {population,available,assigned,unassigned:available-assigned,area,count:towns.length};
 }
