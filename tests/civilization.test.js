@@ -60,6 +60,18 @@ test('editable political boundaries and thematic pixels support authored IDs',()
  assert.ok(pixels.some((color,i)=>i%4===0&&color===255));
 });
 
+test('political strokes retain land borders against unclaimed cells and omit coastal edges',()=>{
+ const data=build(),raster=rasterizeCellSlots(data,72,36);
+ const settings={states:[west],masked:true,patches:[[0,west]]};
+ const land=politicalGeometry(data,raster,settings);
+ assert.equal(land.coastalEdges.filter(flag=>flag===0).length,1);
+ assert.ok(land.coastalEdges.includes(1));
+ data.kinds[1]=2;
+ const lake=politicalGeometry(data,raster,settings);
+ assert.ok(lake.coastalEdges.every(Boolean));
+ assert.deepEqual(lake.boundaries,land.boundaries);
+});
+
 test('authored civilizations calculate population, support unowned nations, and round-trip in an archive',async()=>{
  const source=fixture(),data=build();
  const surface={name:'Coast',source:'FMG full JSON',cellData:data};

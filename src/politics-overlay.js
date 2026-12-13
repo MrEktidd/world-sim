@@ -13,24 +13,32 @@ function sphericalEdges(model) {
   const boundaries = model?.boundaries ?? [];
   const result = [];
   const groups = new Map();
+  const extents = new Map();
   for (let index = 0; index < boundaries.length; index += 4) {
     const [lon, lat, rawEnd, endLat] = boundaries.subarray(index, index + 4);
     const endLon=nearLongitude(rawEnd,lon);
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(endLon - lon), Math.abs(endLat - lat)) / 2));
-    const owners = boundaryOwnerIds(model,index).filter(Boolean).map(id => {
-      if (!groups.has(id)) groups.set(id,[]);
-      return groups.get(id);
+    const coastal=Boolean(model.coastalEdges?.[index/4]);
+    const ids=boundaryOwnerIds(model,index).filter(Boolean);
+    const owners=ids.map(id=>{
+      if(!groups.has(id))groups.set(id,[]);
+      if(!extents.has(id))extents.set(id,[]);
+      return {border:groups.get(id),extent:extents.get(id)};
     });
     let start = vector({lon, lat});
     for (let step = 1; step <= steps; step++) {
       const fraction = step / steps;
       const end = vector({lon: lon + (endLon - lon) * fraction, lat: lat + (endLat - lat) * fraction});
-      result.push(...start, ...end);
-      for (const edges of owners) edges.push(...start, ...end);
+      if(!coastal)result.push(...start, ...end);
+      for(const {border,extent} of owners){
+        extent.push(...start, ...end);
+        if(!coastal)border.push(...start, ...end);
+      }
       start = end;
     }
   }
-  return {all:Float32Array.from(result),byState:new Map([...groups].map(([id, edges]) => [id, Float32Array.from(edges)]))};
+  const typed=map=>new Map([...map].map(([id,edges])=>[id,Float32Array.from(edges)]));
+  return {all:Float32Array.from(result),byState:typed(groups),extents:typed(extents)};
 }
 
 function drawBoundaries(context, edges, width, height, view, highlight) {
@@ -150,7 +158,7 @@ export class PoliticsOverlay {
 
   focusDistance(place, aspect) {
     if (place.type === 'burg') return 1.18;
-    const edges = this.edges.byState.get(place.record.id);
+    const edges = this.edges.extents.get(place.record.id);
     if (!edges?.length) return 1.38;
     const [lon,lat] = place.record.position;
     const center = vector({lon,lat});

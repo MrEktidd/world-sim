@@ -5,9 +5,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.4';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.4';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.4';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.41';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.41';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.41';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
 import {buildRiverAtlas} from './river-geometry.js';
@@ -16,20 +16,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.2.4';
+import {ResourceView} from './resource-view.js?v=0.2.41';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.2.4';
-import {stateAt} from './politics-model.js?v=0.2.4';
-import {WorldInspector} from './world-inspector.js?v=0.2.4';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.2.41';
+import {stateAt} from './politics-model.js?v=0.2.41';
+import {WorldInspector} from './world-inspector.js?v=0.2.41';
 import {CellInspector} from './world/cell-inspector.js';
+import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.2.4';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.4';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.2.41';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.41';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('setup-polar-note')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.2.4'){
-  current.searchParams.set('release','0.2.4');
+ if(current.searchParams.get('release')!=='0.2.41'){
+  current.searchParams.set('release','0.2.41');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -390,9 +391,13 @@ function refreshPoliticalControls() {
  dirty = true;
 }
 
+let politicalFillColors;
+
 function refreshResolvedPolitics(){
  const directory=entityInspector.directory;
  directory.refreshGeography(planet.radius);
+ politicalFillColors=directory.cells.data&&directory.states.size
+  ?politicalCellColors(directory.cells,[...directory.states.values()]):null;
  politicalLayer.update(directory);
  politics.setSettlements(directory.burgs.values());
  refreshPoliticalUI();
@@ -678,9 +683,10 @@ function frame(ms){
   const time=weatherTime;
   const showPolitics = politicalOverlayVisible();
   options.politicalColors = showPolitics&&(options.mode<3&&$('politics-colors').checked||
-   options.mode===4&&!thematic.cells?.columns.state);
+   options.mode===4&&!thematic.cells);
   options.thematic=thematic.texture;
-  options.thematicPolygons=cells.draw(view,true,options.thematic?.cellColors);
+  options.cellFills=cells.draw(view,true,options.thematic?.cellColors??
+   (options.mode<3&&options.politicalColors?politicalFillColors:null));
   renderer.render(view,options,time,scale);
   renderer.resourceView.draw(view,options.mode===3);
   politics.draw(view, showPolitics && $('politics-borders').checked, showPolitics && $('politics-labels').checked, showPolitics);

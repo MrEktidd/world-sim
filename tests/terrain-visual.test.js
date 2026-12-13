@@ -8,10 +8,10 @@ test('mountain relief is independent of cellular vegetation features',()=>{
  assert.ok(!shape.includes('featureBand('));
  assert.ok(!shape.includes('featureVolume'));
 });
-test('satellite land and shoreline depth sample identical coordinates',()=>{
+test('sample land and shoreline depth in every mode sample identical coordinates',()=>{
  assert.ok(fragment.includes('Material mat=material(coastUV)'));
  assert.ok(fragment.includes('shoreUnits(coastUV)'));
- assert.ok(fragment.includes('mode==0?naturalShoreUV(wn,t,fp,sourceShore):t'));
+ assert.ok(fragment.includes('vec2 coastUV=naturalShoreUV(wn,t,fp,sourceShore);'));
 });
 
 test('bedrock and snow have no periodic height or world-position color waves',()=>{

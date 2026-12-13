@@ -1,5 +1,6 @@
 import {BIOMES,project} from '../geo.js';
 import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
+import {renderDimensions} from '../render-quality.js';
 import {cellRings} from './cell-data.js';
 import {cellsInView,viewportRaySlope} from './cell-index.js';
 
@@ -17,6 +18,7 @@ export class CellInspector {
  constructor(canvas,api) {
   this.canvas=canvas;
   this.context=canvas.getContext('2d');
+  this.fills=document.createElement('canvas');
   this.api=api;
   this.selected=-1;
   this.hover=-1;
@@ -32,6 +34,7 @@ export class CellInspector {
   this.selected=this.hover=-1;
   this.key=this.viewKey=null;
   this.visibleCells=null;
+  this.fillLayer=this.fillColors=this.fillKey=null;
   this.colors=null;
   this.draft=null;
   this.position=null;
@@ -168,10 +171,10 @@ export class CellInspector {
   const regionalFill=Boolean(colors&&viewportRaySlope(aspect)*Math.sqrt(view.distance**2-1)<.97);
   const cellLimit=regionalFill?MAX_CELL_FILLS:MAX_CELL_OUTLINES;
   this.canvas.hidden=!visible||!d||!width||!height||(!regionalFill&&!showBoundaries&&this.selected<0&&!this.draft?.size);
-  if(this.canvas.hidden){this.key=null;return false;}
+  if(this.canvas.hidden){this.key=null;return null;}
   const viewKey=[view.yaw,view.pitch,view.distance,width,height,ratio,cellLimit].join('/');
   const key=[viewKey,this.selected,this.hover,enabled].join('/');
-  if(key===this.key&&colors===this.colors)return this.polygonFill;
+  if(key===this.key&&colors===this.colors)return this.fillLayer;
   this.key=key;
   this.colors=colors;
   if((regionalFill||showBoundaries)&&this.viewKey!==viewKey){
@@ -184,7 +187,7 @@ export class CellInspector {
   const context=this.context;
   context.setTransform(ratio,0,0,ratio,0,0);
   context.clearRect(0,0,width,height);
-  const trace=(index,fill=false)=>{
+  const trace=(target,index,fill=false)=>{
    for(const ring of cellRings(d,index)){
     let previous=null;
     for(let a=0,b=ring.length-2;a<ring.length;b=a,a+=2){
@@ -193,49 +196,60 @@ export class CellInspector {
      for(let i=0;i<steps;i++){
       const point=project(ax+i/steps*dx,ay+i/steps*dy,width,height,view,fill);
       if(point){
-       if(previous)context.lineTo(point.x,point.y);
-       else context.moveTo(point.x,point.y);
+       if(previous)target.lineTo(point.x,point.y);
+       else target.moveTo(point.x,point.y);
       }
       previous=point;
      }
     }
-    if(fill)context.closePath();
+    if(fill)target.closePath();
     else if(previous){
      const start=project(ring.at(-2),ring.at(-1),width,height,view);
-     if(start)context.lineTo(start.x,start.y);
+     if(start)target.lineTo(start.x,start.y);
     }
    }
   };
-  if(this.polygonFill){
+  const fillKey=this.polygonFill?viewKey:null;
+  if(fillKey&&(fillKey!==this.fillKey||colors!==this.fillColors)){
+   const {w,h}=renderDimensions(width,height,ratio,1);
+   this.fills.width=w;
+   this.fills.height=h;
+   const target=this.fills.getContext('2d');
+   target.setTransform(w/width,0,0,h/height,0,0);
    const groups=new Map();
    for(const index of this.visibleCells){
+    if(d.kinds[index]!==1)continue;
     const color=colors[index+1];
     if(!groups.has(color))groups.set(color,[]);
     groups.get(color).push(index);
    }
    for(const [color,indices] of groups){
-    context.beginPath();
-    for(const index of indices)trace(index,true);
-    context.fillStyle='rgb('+[color&255,(color>>>8)&255,(color>>>16)&255].join(',')+')';
-    context.fill('evenodd');
+    target.beginPath();
+    for(const index of indices)trace(target,index,true);
+    target.fillStyle='rgba('+[color&255,(color>>>8)&255,(color>>>16)&255,(color>>>24)/255].join(',')+')';
+    target.fill('evenodd');
    }
+   this.fillLayer={canvas:this.fills};
+   this.fillColors=colors;
   }
+  this.fillKey=fillKey;
+  if(!fillKey)this.fillLayer=null;
   if(this.draft?.size){
    context.beginPath();
-   for(const index of this.draft.keys())trace(index);
+   for(const index of this.draft.keys())trace(context,index);
    context.lineWidth=2;context.strokeStyle='#fff0a9';context.stroke();
   }
   if(showBoundaries&&this.visibleCells?.size<=MAX_CELL_OUTLINES){
    context.beginPath();
-   for(const index of this.visibleCells)trace(index);
+   for(const index of this.visibleCells)trace(context,index);
    context.lineWidth=.8;context.strokeStyle='#d0e9e075';context.stroke();
   }
   for(const [index,color] of [[enabled?this.hover:-1,'#c9d9ec'],[this.selected,'#99f0dd']]){
    if(index<0)continue;
-   context.beginPath();trace(index);
+   context.beginPath();trace(context,index);
    context.strokeStyle='#141b26';context.lineWidth=3.5;context.stroke();
    context.strokeStyle=color;context.lineWidth=1.7;context.stroke();
   }
-  return this.polygonFill;
+  return this.fillLayer;
  }
 }

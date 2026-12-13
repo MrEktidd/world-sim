@@ -1,6 +1,7 @@
 // The atlas shader samples political ownership on the same sphere as terrain.
 // The terrain renderer uses its own shader and leaves this texture unit free.
 const TEXTURE_UNIT = 16;
+const CELL_FILL_UNIT = 17;
 
 export class PoliticalTint {
   constructor(gl, program) {
@@ -12,6 +13,17 @@ export class PoliticalTint {
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.fillTexture = gl.createTexture();
+    this.useFills = gl.getUniformLocation(program, 'useCellFills');
+    gl.uniform1i(gl.getUniformLocation(program, 'cellFills'), CELL_FILL_UNIT);
+    gl.activeTexture(gl.TEXTURE0 + CELL_FILL_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, this.fillTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+    gl.activeTexture(gl.TEXTURE0);
     this.setModel(null);
   }
 
@@ -39,15 +51,32 @@ export class PoliticalTint {
     gl.activeTexture(gl.TEXTURE0);
   }
 
-  bind(show,theme=null,polygons=false) {
+  bindFills(layer) {
+    const gl=this.gl;
+    gl.uniform1i(this.useFills,Number(Boolean(layer)));
+    if(!layer||this.fills===layer)return;
+    gl.activeTexture(gl.TEXTURE0 + CELL_FILL_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D,this.fillTexture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+    const canvas=layer.canvas;
+    if(this.fillWidth===canvas.width&&this.fillHeight===canvas.height){
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+    }else{
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
+      this.fillWidth=canvas.width;
+      this.fillHeight=canvas.height;
+    }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+    gl.activeTexture(gl.TEXTURE0);
+    this.fills=layer;
+  }
+
+  bind(show,theme=null,layer=null) {
     const model = this.model;
     this.gl.activeTexture(this.gl.TEXTURE0 + TEXTURE_UNIT);
     this.gl.bindTexture(this.gl.TEXTURE_2D, this.texture);
     this.gl.activeTexture(this.gl.TEXTURE0);
-    if(polygons){
-      this.gl.uniform1i(this.enabled,3);
-      return;
-    }
+    this.bindFills(layer);
     if(theme){
       if(this.theme!==theme||this.uploaded)this.upload(theme.width,theme.height,theme.pixels,true);
       this.theme=theme;
@@ -55,9 +84,12 @@ export class PoliticalTint {
       this.gl.uniform1i(this.enabled,2);
       return;
     }
+    const previousTheme=this.theme;
     this.theme=null;
-    const enabled = Boolean(show && model?.ownership.length);
-    if (enabled && !this.uploaded) {
+    const raster = Boolean(show && model?.ownership.length);
+    const enabled = raster||Boolean(layer);
+    if(!raster&&previousTheme)this.upload(1,1,new Uint8Array(4));
+    if (raster && !this.uploaded) {
       const canvas = document.createElement('canvas');
       canvas.width = 1;
       canvas.height = 1;

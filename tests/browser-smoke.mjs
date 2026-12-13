@@ -1,10 +1,12 @@
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 import {checkCampaign} from './campaign-smoke.mjs';
+import {checkMapRendering} from './map-rendering-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
 const executablePath=process.env.WORLDBUILDER_CHROMIUM;
 const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
+ await checkMapRendering(browser,baseUrl);
  const page=await browser.newPage({viewport:{width:780,height:493}});
  page.on('console',msg=>console.log('[browser]',msg.type(),msg.text()));
  page.on('pageerror',err=>console.error('[pageerror]',err));
