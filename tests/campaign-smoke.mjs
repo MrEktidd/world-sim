@@ -75,8 +75,17 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await page.waitForFunction(()=>document.querySelector('#setup-preview-status').textContent.includes('area-weighted'));
   await page.locator('#setup-rule-frequency').evaluate(e=>{e.value=125;e.dispatchEvent(new Event('input'));});
+  const randomize=()=>page.locator('#setup-randomize').evaluate(button=>{
+   const random=Math.random;
+   try{Math.random=()=>.2;button.click();}finally{Math.random=random;}
+  });
+  await randomize();
+  assert.equal(await page.inputValue('#setup-rule-frequency'),'80');
+  assert.equal(await page.inputValue('#setup-rule-size'),'70');
+  assert.equal(await page.inputValue('#setup-rule-richness'),'60');
   await page.selectOption('#setup-resource','iron');
   await page.check('#setup-override');
+  await randomize();
   await page.locator('#setup-rule-richness').evaluate(e=>{e.value=80;e.dispatchEvent(new Event('input'));});
   await click('setup-back');
   assert.equal(await page.inputValue('#setup-radius'),'40');

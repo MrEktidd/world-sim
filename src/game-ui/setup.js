@@ -38,6 +38,14 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    else delete this.rules.overrides[id];
    this.refreshRules();this.schedule();
   };
+  $('setup-randomize').onclick=()=>{
+   const profile=this.profile();
+   for(const {key,min,max} of RULE_SLIDERS){
+    profile[key]=min+Math.floor(Math.random()*(max-min+1));
+   }
+   this.refreshRules();
+   this.schedule();
+  };
   $('setup-reroll').onclick=()=>{this.rules.layout=(this.rules.layout+1)>>>0;this.refreshRules();this.schedule();};
   $('setup-defaults').onclick=()=>{this.rules=defaultResourceRules();this.refreshRules();this.schedule();};
   $('setup-back').onclick=()=>this.show(1);
