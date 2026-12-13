@@ -164,3 +164,17 @@ test('a continuous paint stroke has an even center and builds opacity on a secon
  painter.strokes.push(stroke);
  assert.ok(Math.abs(value(.4)-(1-.64**2))<1e-8);
 });
+
+// National reports may sample only owned texels, but must use identical values.
+test('masked resource fields exactly match atlas potential on selected samples',()=>{
+ for(const radiusKm of [20,6371]){
+  const surface=terrain();surface.planet.radiusKm=radiusKm;
+  const w=128,h=64,mask=Float64Array.from({length:w*h},(_,i)=>i%7===0||i%13===0?1:0);
+  const rules=generation();rules.rules.world.frequency=125;
+  for(const id of ['copper','iron','clay','timber','fish']){
+   const r=resource(id),full=generateField(surface,r,w,h,undefined,rules);
+   const subset=generateField(surface,r,w,h,undefined,rules,mask);
+   assert.deepEqual(subset,full.map((value,i)=>mask[i]?value:0),id+' at '+radiusKm+' km');
+  }
+ }
+});

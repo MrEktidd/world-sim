@@ -145,9 +145,31 @@ function depositPatches(surface, resource, radius, seed, rules) {
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-function paintDeposits(data, surface, resource, radius, seed, width, height, rules) {
+// Precompute eligible raster samples once per resource. A small planet can
+// make a deposit cover most of the atlas; iterating every ocean texel for
+// every deposit made national resource reports exceptionally expensive.
+function paintDeposits(data, surface, resource, radius, seed, width, height, rules, mask) {
  const step = 2 * Math.PI / width;
- for (const patch of depositPatches(surface, resource, radius, seed, rules)) {
+ const patches=depositPatches(surface,resource,radius,seed,rules);
+ if(!patches.length)return;
+ const lons=Float64Array.from({length:width},(_,x)=>(x+.5)*step-Math.PI);
+ const sinLon=lons.map(Math.sin),cosLon=lons.map(Math.cos);
+ const rows=[];
+ const suitability=new Float64Array(width*height);
+ for(let y=0;y<height;y++){
+  const lat=Math.PI/2-(y+.5)*Math.PI/height;
+  const eligible=[];
+  for(let x=0;x<width;x++){
+   const i=y*width+x;
+   if(mask&&!mask[i])continue;
+   const value=rockSuitability(sample(surface,lons[x]/radians,lat/radians),resource.province,lat);
+   if(!value)continue;
+   suitability[i]=value;
+   eligible.push(x);
+  }
+  rows.push({eligible,sin:Math.sin(lat),cos:Math.cos(lat)});
+ }
+ for (const patch of patches) {
   const reach = patch.major * 1.22;
   const north = Math.max(0, Math.floor((Math.PI / 2 - patch.lat - reach) * height / Math.PI));
   const south = Math.min(height - 1, Math.floor((Math.PI / 2 - patch.lat + reach) * height / Math.PI));
@@ -156,23 +178,33 @@ function paintDeposits(data, surface, resource, radius, seed, width, height, rul
   const span = fullLongitude ? 0 : Math.asin(Math.sin(reach) / Math.cos(patch.lat)) / step;
   const west = fullLongitude ? 0 : Math.floor(center - span);
   const east = fullLongitude ? width - 1 : Math.floor(center + span);
+  const threshold=Math.cos(reach);
+  const [cx,cy,cz]=patch.center,[ax,ay,az]=patch.axis,[bx,by,bz]=patch.cross;
   for (let y = north; y <= south; y++) {
-   const lat = Math.PI / 2 - (y + .5) * Math.PI / height;
-   for (let col = west; col <= east; col++) {
-    const x = (col + width) % width;
-    const lon = (x + .5) * step - Math.PI;
-    const direction = vector(lon, lat);
-    if (dot(direction, patch.center) < Math.cos(reach)) continue;
-    const a = dot(direction, patch.axis) / patch.major;
-    const b = dot(direction, patch.cross) / patch.minor;
-    const ripple = 1 + .14 * Math.sin(6 * a + 4 * b + patch.phase) + .07 * Math.cos(8 * b - 3 * a + patch.phase);
-    const distance = (a * a + b * b) / (ripple * ripple);
-    if (distance >= 1) continue;
-    const suitability = rockSuitability(sample(surface, lon / radians, lat / radians), resource.province, lat);
-    if (!suitability) continue;
-    const value = (1 - distance) ** 1.6 * patch.strength * (.50 + .50 * Math.sqrt(suitability));
-    const index = y * width + x;
-    data[index] = Math.max(data[index], Math.round(value * 255));
+   const {eligible,sin,cos}=rows[y];
+   if(!eligible.length)continue;
+   const offset=y*width;
+   const paint=x=>{
+    const index=offset+x,rock=suitability[index];
+    if(!rock)return;
+    const dx=sinLon[x]*cos,dz=cosLon[x]*cos;
+    if(dx*cx+sin*cy+dz*cz<threshold)return;
+    const a=(dx*ax+sin*ay+dz*az)/patch.major;
+    const b=(dx*bx+sin*by+dz*bz)/patch.minor;
+    const ripple=1+.14*Math.sin(6*a+4*b+patch.phase)+.07*Math.cos(8*b-3*a+patch.phase);
+    const distance=(a*a+b*b)/(ripple*ripple);
+    if(distance>=1)return;
+    const value=(1-distance)**1.6*patch.strength*(.50+.50*Math.sqrt(rock));
+    data[index]=Math.max(data[index],Math.round(value*255));
+   };
+   // Use the cheaper of walking the bounding interval or eligible samples.
+   if(east-west+1<eligible.length){
+    for(let col=west;col<=east;col++)paint((col+width)%width);
+   }else{
+    for(const x of eligible){
+     const col=x<west?x+width:x>east?x-width:x;
+     if(col>=west&&col<=east)paint(x);
+    }
    }
   }
  }
@@ -236,7 +268,7 @@ function habitatAt(surface, u, v, province, lat, patch, shore) {
  return total ? result / total : 0;
 }
 
-function paintHabitat(data, surface, resource, radius, seed, width, height, coast, rules) {
+function paintHabitat(data, surface, resource, radius, seed, width, height, coast, rules, mask) {
  const layoutSeed = rules.layout ? seed+'|layout-'+rules.layout : seed;
  const salt = seedHash(layoutSeed + '|habitat-v2|' + resource.id);
  const scale = radius/(rules.size/100);
@@ -246,6 +278,7 @@ function paintHabitat(data, surface, resource, radius, seed, width, height, coas
  for (let y = 0; y < height; y++) {
   const v = (y + .5) / height, lat = (.5 - v) * Math.PI;
   for (let x = 0; x < width; x++) {
+   if(mask&&!mask[y*width+x])continue;
    const u = (x + .5) / width, lon = (u * 2 - 1) * Math.PI;
    const cell = sample(surface, lon / radians, lat / radians);
    if ((cell.type === 1) === water) continue;
@@ -260,15 +293,15 @@ function paintHabitat(data, surface, resource, radius, seed, width, height, coas
  }
 }
 
-export function generateField(surface, resource, width = W, height = H, coast, generation) {
+export function generateField(surface, resource, width = W, height = H, coast, generation, mask) {
  const rules = rulesFor(generation,resource.id);
  const data = new Uint8Array(width * height);
  if (!rules.richness) return data;
  const planet = surface.planet ?? (surface.source === 'Built-in overview' ? DAMIA_PLANET : null);
  const radius = validRadius(planet?.radiusKm) ? planet.radiusKm : 6371;
  const seed = String(planet?.seed || planet?.id || surface.name || 'world');
- if (resource.count) paintDeposits(data, surface, resource, radius, seed, width, height, rules);
- else paintHabitat(data, surface, resource, radius, seed, width, height, coast, rules);
+ if (resource.count) paintDeposits(data, surface, resource, radius, seed, width, height, rules,mask);
+ else paintHabitat(data, surface, resource, radius, seed, width, height, coast, rules,mask);
  if (rules.richness !== 100) {
   const richness = rules.richness/100;
   for (let i=0;i<data.length;i++)data[i]=Math.min(255,Math.round(data[i]*richness));
