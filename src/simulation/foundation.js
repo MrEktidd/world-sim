@@ -1,4 +1,4 @@
-import {CellData,validCellCache} from '../world/cell-data.js';
+import {CellData,validCellCache,cellRings} from '../world/cell-data.js';
 
 export function foundation(data,radius){
  if(!validCellCache(data)||!data.adjacency.length||!Number.isFinite(radius)||radius<=0)
@@ -52,6 +52,24 @@ export function settlementPosition(cells,id){
   lon=((west+east)/2+540)%360-180;
   lat=(south+north)/2;
  }
- if(cells.pick(lon,lat)!==row)throw Error('This cell lacks a valid settlement center.');
- return [lon,lat];
+ const wrap=x=>((x+180)%360+360)%360-180;
+ if(lon>=-180&&lon<=180&&cells.pick(lon,lat)===row)return [lon,lat];
+ if(cells.pick(wrap(lon),lat)===row)return [wrap(lon),lat];
+ // A rounded or concave source center need not prevent founding.
+ // Find a deterministic interior point using actual polygon scanlines.
+ const [,south,,north]=data.bounds.subarray(row*4,row*4+4);
+ const rings=cellRings(data,row);
+ for(const fraction of [.5,.25,.75,.125,.875,.375,.625]){
+  const y=south+(north-south)*fraction,hits=[];
+  for(const ring of rings)for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
+   const ax=ring[j],ay=ring[j+1],bx=ring[i],by=ring[i+1];
+   if((ay>y)!==(by>y))hits.push(ax+(y-ay)*(bx-ax)/(by-ay));
+  }
+  hits.sort((a,b)=>a-b);
+  for(let i=0;i+1<hits.length;i+=2){
+   const x=wrap((hits[i]+hits[i+1])/2);
+   if(cells.pick(x,y)===row)return [x,y];
+  }
+ }
+ throw Error('This cell lacks a valid settlement site. Select nearby land.');
 }
