@@ -100,3 +100,18 @@ export function themePixels(data,slots,settings,byCell=themeCellColors(data,sett
  for(let i=0;i<slots.length;i++)pixels[i]=byCell[slots[i]];
  return new Uint8Array(pixels.buffer);
 }
+
+// Half alpha marks projected unclaimed land. Zero alpha is outside the
+// projected land polygons, where the globe can sample a coastal fallback.
+export function politicalCellColors(cells,states){
+ const byCell=new Uint32Array(cells.data.ids.length+1);
+ const palette=new Map(states.map(({id,source})=>[id,hexPixel(thematicColor('state',id,source.color))]));
+ const paint=(row,id)=>{byCell[row+1]=palette.get(id)??0x80000000;};
+ if(cells.mask.has('state')){
+  byCell.fill(0x80000000,1);
+  for(const [row,patch] of cells.rowPatches())paint(row,patch.state);
+ }else{
+  for(let row=0;row<cells.data.ids.length;row++)paint(row,cells.value(row,'state'));
+ }
+ return byCell;
+}

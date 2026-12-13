@@ -13,7 +13,8 @@ uniform highp sampler3D detailVolume;
 uniform highp sampler2DArray photographs;
 uniform int photoMask;
 uniform sampler2D orbitBackground;
-uniform sampler2D politicalTint;
+uniform sampler2D politicalTint,cellFills;
+uniform bool useCellFills;
 uniform vec3 fishAtlas;
 uniform float fishRichness;
 uniform int politicalColors;
@@ -56,6 +57,63 @@ vec3 worldLightTangent(vec3 normal,vec3 east,vec3 north){
  vec3 tangent=solar-normal*dot(normal,solar);
  return length(tangent)>.001?normalize(tangent):normalize(-east+north);
 }
+// The CPU projects the actual cell polygons into a screen-sized texture.
+vec4 projectedFill(vec2 t){
+ vec2 angles=vec2((t.x-.5)*2.*PI,(.5-t.y)*PI);
+ float c=cos(angles.y);
+ vec3 p=vec3(sin(angles.x)*c,sin(angles.y),cos(angles.x)*c);
+ vec3 camera=vec3(dot(p,world(vec3(1,0,0))),dot(p,world(vec3(0,1,0))),dot(p,world(vec3(0,0,1))));
+ if(camera.z<1./distance)return vec4(0);
+ vec2 screen=.5+camera.xy*vec2(resolution.y/resolution.x,1.)/(.96*(distance-camera.z));
+ if(any(lessThan(screen,vec2(0)))||any(greaterThan(screen,vec2(1))))return vec4(0);
+ return textureLod(cellFills,vec2(screen.x,1.-screen.y),0.);
+}
+
+vec2 shoreInward(vec2 t){
+ vec2 texel=1./vec2(textureSize(surface,0));
+ vec2 gradient=vec2(shoreDistance(t+vec2(texel.x,0))-shoreDistance(t-vec2(texel.x,0)),
+  shoreDistance(t+vec2(0,texel.y))-shoreDistance(t-vec2(0,texel.y)));
+ return gradient/max(length(gradient),.0001)*texel;
+}
+
+vec4 territoryColor(vec2 coastUV,float sourceShore,vec2 screen){
+ bool tint=politicalColors==1;
+ // Keep inland edges on the same projection as the cell grid.
+ if(useCellFills){
+  vec4 fill=textureLod(cellFills,vec2(screen.x,1.-screen.y),0.);
+  if(!tint&&fill.a>=.999)return fill;
+  if(abs(sourceShore)<4.&&fill.a<.49){
+   // Procedural land can extend beyond the source polygon. Look just
+   // inside the nearest shore for a cell before using the orbital raster.
+   vec2 inward=shoreInward(coastUV);
+   for(int step=0;step<=3;step++){
+    vec4 nearby=projectedFill(coastUV+inward*float(step));
+    if(nearby.a>=.49){fill=nearby;break;}
+   }
+  }
+  if(tint&&(fill.a>0.||abs(sourceShore)>=4.)){
+   float alpha=clamp(2.*fill.a-1.,0.,1.);
+   return vec4(min(fill.rgb,vec3(alpha)),alpha);
+  }
+  if(fill.a>0.){
+   vec4 fallback=textureLod(politicalTint,coastUV,0.);
+   return fill+fallback*(1.-fill.a);
+  }
+ }
+ vec4 color=textureLod(politicalTint,coastUV,0.);
+ // On the orbital raster, a newly visible coastal sliver can lie between
+ // texel centers. Borrow the neighboring land color along the coast gradient.
+ if(abs(sourceShore)<4.&&color.a<.99&&(!tint||nearestData(coastUV).b!=1.)){
+  vec2 inward=shoreInward(coastUV);
+  for(int step=1;step<=3;step++){
+   vec4 nearby=textureLod(politicalTint,coastUV+inward*float(step),0.);
+   if(nearby.a>color.a)color=nearby;
+   if(color.a>=.99)break;
+  }
+ }
+ return tint?vec4(color.rgb*color.a,color.a):color;
+}
+
 void main(){vec2 p=(2.*gl_FragCoord.xy-resolution)/resolution.y*.48;vec3 ray=normalize(vec3(p,-1.)),origin=vec3(0,0,distance);float b=dot(origin,ray),d=b*b-dot(origin,origin)+1.;vec3 light=normalize(vec3(dot(sunWorld,world(vec3(1.,0.,0.))),dot(sunWorld,world(vec3(0.,1.,0.))),dot(sunWorld,world(vec3(0.,0.,1.)))));vec3 col=vec3(.018,.027,.046);vec2 star=floor(gl_FragCoord.xy);float st=hash(vec3(star,13.));if(st>.9984)col+=vec3(.35,.44,.55)*pow((st-.9984)/.0016,3.);if(orbitBackgroundEnabled==1){vec2 imageUV=gl_FragCoord.xy/resolution;imageUV.y=1.-imageUV.y;float viewportAspect=resolution.x/resolution.y;vec2 fit=vec2(min(1.,viewportAspect/orbitBackgroundAspect),min(1.,orbitBackgroundAspect/viewportAspect));imageUV=(imageUV-.5)*fit+.5;col=texture(orbitBackground,imageUV).rgb;}float halo=b*b-dot(origin,origin)+1.025;
 if(d<0.){
  if(mode!=3&&atmosphere==1&&halo>0.){
@@ -77,7 +135,7 @@ vec3 n=origin+ray*(-b-sqrt(d)),wn=normalize(world(n));vec2 t=uv(wn);
 vec3 dx=dFdx(wn),dy=dFdy(wn);
 float fp=max(length(dx),length(dy));
 float sourceShore=shoreDistance(t);
-vec2 coastUV=mode==0?naturalShoreUV(wn,t,fp,sourceShore):t;
+vec2 coastUV=naturalShoreUV(wn,t,fp,sourceShore);
 Material mat=material(coastUV);
 float elev=clamp((mat.height-20.)/80.,0.,1.);
 float shore=shoreUnits(coastUV);
@@ -86,32 +144,36 @@ float coastWidth=clamp(fwidth(landMask)*.8,.012,.24),coverage=smoothstep(.5-coas
 // Normalize lake membership among WATER samples. Prevents a dark ocean-colored
 // border when a bilinear sample contains both freshwater and land.
 float lake=clamp(mat.lake/max(1.-mat.land,.0001),0.,1.);
+float flooded=0.;
+vec3 pool=vec3(0.);
+if(rivers==1&&coverage>0.&&distance<1.5){
+ pool=poolAt(wn,t,fp);
+ flooded=smoothstep(-.00012,.00020,pool.z)*smoothstep(.18,.68,pool.y);
+}
+float visibleLand=coverage*(1.-flooded);
+if(mode>=3)lake=mix(lake,1.,flooded);
 if(mode>=4){
- if(politicalColors==3){frag=vec4(vec3(14.,27.,41.)/255.,1.);return;}
- vec4 thematic=politicalColors!=0?texture(politicalTint,t):vec4(0.);
- vec3 base=mix(vec3(.055,.105,.16),vec3(.10,.20,.24),lake);
- if(coverage>.5)base=vec3(.314,.341,.396);
- // The cell raster stores opaque colors and transparent black, so
- // filtering already weights the sampled color by its coverage.
- vec3 color=politicalColors==2?base*(1.-thematic.a)+thematic.rgb:mix(base,thematic.rgb,thematic.a);
- frag=vec4(color,1.);
+ vec4 thematic=politicalColors!=0&&visibleLand>0.?territoryColor(coastUV,sourceShore,gl_FragCoord.xy/resolution):vec4(0.);
+ vec3 water=mix(vec3(.055,.105,.16),vec3(.10,.20,.24),lake);
+ vec3 land=vec3(.314,.341,.396)*(1.-thematic.a)+thematic.rgb;
+ frag=vec4(mix(water,land,visibleLand),1.);
  return;
 }
 if(mode==3){
- float coastLight=exp(-abs(shoreDistance(t))*.53);
+ float coastLight=exp(-abs(shoreDistance(coastUV))*.53);
  // Use the same source elevation as Elevation view. Equal heights get equal gray.
  vec3 land=vec3(mix(.19,.45,elev));
  vec3 water=mix(vec3(.077,.098,.124),vec3(.123,.154,.177),max(lake*.85,coastLight*.75));
- vec3 base=mix(water,land,coverage);
- if(rivers==1)base=mix(base,vec3(.27,.33,.37),mat.river*.5*coverage);
+ vec3 base=mix(water,land,visibleLand);
+ if(rivers==1)base=mix(base,vec3(.27,.33,.37),mat.river*.5*visibleLand);
  float halfPixel=min(.25,.5/float(textureSize(politicalTint,0).y));
- float layerV=clamp(t.y*.5,halfPixel,.5-halfPixel);
- vec4 landHeat=textureLod(politicalTint,vec2(t.x,layerV),0.);
- vec4 waterHeat=textureLod(politicalTint,vec2(t.x,layerV+.5),0.);
+ float layerV=clamp(coastUV.y*.5,halfPixel,.5-halfPixel);
+ vec4 landHeat=textureLod(politicalTint,vec2(coastUV.x,layerV),0.);
+ vec4 waterHeat=textureLod(politicalTint,vec2(coastUV.x,layerV+.5),0.);
  // Small water bodies can fall between samples in the resource raster.
  float fishFloor=.76*pow(clamp(mix(.075,.20,lake)*fishRichness,0.,1.),.88);
  if(fishAtlas.b>0.&&waterHeat.a<fishFloor)waterHeat=vec4(fishAtlas*fishFloor,fishFloor);
- vec4 heat=mix(waterHeat,landHeat,coverage);
+ vec4 heat=mix(waterHeat,landHeat,visibleLand);
  frag=vec4(base*(1.-heat.a)+heat.rgb,1.);return;
 }
 vec3 landColor=mat.color;
@@ -147,11 +209,7 @@ if(rivers==1&&coverage>0.){
  if(mode==0&&distance<1.23){RiverSample stream=sampleRiver(t);float blend=(1.-smoothstep(1.09,1.23,distance))*stream.valid;vec3 detailColor=stream.edge<.8?shadeRiver(landColor,wn,stream,fp,groundRugged,groundWet):landColor;landColor=mix(legacy,detailColor,blend);}else landColor=legacy;
 }
 col=mix(sea,landColor,coverage);
-if(rivers==1&&coverage>0.&&distance<1.5){
- vec3 pool=poolAt(wn,t,fp);
- float flooded=smoothstep(-.00012,.00020,pool.z)*smoothstep(.18,.68,pool.y);
- col=mix(col,waterAt(wn,max(0.,pool.z)*950.,1.,fp,0.),coverage*flooded);
-}
+if(flooded>0.)col=mix(col,waterAt(wn,max(0.,pool.z)*950.,1.,fp,0.),coverage*flooded);
 if(grid==1){vec2 lines=abs(fract(vec2(t.x*24.,t.y*12.)+.5)-.5);float line=1.-smoothstep(.012,.033,min(lines.x,lines.y));col=mix(col,vec3(.70,.85,.85),line*.35);}
 vec3 worldLight=normalize(sunWorld);
 float daylight=daylightAt(wn);
@@ -170,9 +228,9 @@ if(clouds==1&&mode==0){
  vec4 cloud=orbitalCloud(world(origin),world(ray),-b-sqrt(d),worldLight,clock,fp,sunlight==1?daylight:1.);
  col=col*(1.-cloud.a)+cloud.rgb;
 }
-if(politicalColors==1){
- vec4 tint=texture(politicalTint,t);
- col=mix(col,tint.rgb,tint.a*.48);
+if(politicalColors==1&&visibleLand>0.){
+ vec4 tint=territoryColor(coastUV,sourceShore,gl_FragCoord.xy/resolution);
+ col=col*(1.-tint.a*.48*visibleLand)+tint.rgb*.48*visibleLand;
 }
 frag=vec4(col,1.);}
 `;

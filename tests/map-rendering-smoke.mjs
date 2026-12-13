@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+
+export async function checkMapRendering(browser,baseUrl){
+ const page=await browser.newPage({viewport:{width:450,height:320}});
+ const url=baseUrl+'/tests/map-rendering';
+ await page.route(url,route=>route.fulfill({contentType:'text/html',body:
+  '<div style="position:relative;width:384px;height:256px"><canvas id="map" style="width:100%;height:100%"></canvas><canvas id="cells" style="position:absolute;inset:0"></canvas></div><input id="cell-boundaries" type="checkbox">'}));
+ try{
+  await page.goto(url);
+  const results=await page.evaluate(async()=>{
+   const root=new URL('../src/',location.href);
+   const [{GlobeRenderer},{buildRenderFields},{buildRiverAtlas},{CellInspector},{buildCellData},{project}]=
+    await Promise.all(['renderer.js','render-fields.js','river-geometry.js','world/cell-inspector.js','world/cell-data.js','geo.js']
+     .map(path=>import(new URL(path,root))));
+   const width=2048,height=1024,data=new Uint8Array(width*height*4);
+   for(let y=0;y<height;y++){
+    for(let x=0;x<width;x++){
+     const land=x<width/2+(y%4<2?0:1);
+     const index=(y*width+x)*4;
+     data[index]=land?42:0;
+     data[index+1]=land?4:0;
+     data[index+2]=Number(land);
+    }
+   }
+   const source={width,height,data};
+   const fields=buildRenderFields(source);
+   fields.riverAtlas=buildRiverAtlas(null);
+   const globe=new GlobeRenderer(document.querySelector('#map'));
+   globe.setSurface(source,fields);
+   const gl=globe.gl,view={yaw:0,pitch:0,distance:1.009};
+   const opts={mode:0,clouds:false,atmosphere:false,sunlight:false,grid:false,rivers:false};
+   const frame=(mode,extras={})=>{
+    globe.render(view,{...opts,...extras,mode},0);
+    const pixels=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+    gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    if(gl.getError()!==gl.NO_ERROR)throw Error('WebGL could not render map mode '+mode);
+    return pixels;
+   };
+   const colors=new Uint8Array([230,80,30,255]);
+   const thematic={width:1,height:1,pixels:colors};
+   const w=globe.canvas.clientWidth,h=globe.canvas.clientHeight;
+   const coast=(pixels,isLand)=>{
+    const edges=[];
+    for(let y=0;y<h;y+=2){
+     let x=w-1;
+     while(x>0&&!isLand(pixels,(y*w+x)*4))x--;
+     edges.push(x);
+    }
+    return edges;
+   };
+   const physical=coast(frame(0),(p,i)=>p[i+1]>p[i+2]+3);
+   const differences=[];
+   for(let mode=1;mode<=8;mode++){
+    const pixels=frame(mode,mode>=4?{thematic}:{});
+    const edges=coast(pixels,mode===3?(p,i)=>p[i]>47:(p,i)=>p[i]>p[i+2]);
+    differences.push(physical.reduce((sum,x,i)=>sum+Math.abs(x-edges[i]),0)/physical.length);
+   }
+   view.distance=1.06;
+   const shape=coordinates=>({geometry:{type:'Polygon',coordinates:[coordinates]},properties:{type:'land'}});
+   const cells=buildCellData({features:[
+    shape([[-4,-4],[-.85,-4],[-1.15,4],[-4,4],[-4,-4]]),
+    shape([[-.85,-4],[0,-4],[0,4],[-1.15,4],[-.85,-4]])
+   ]});
+   const inspector=new CellInspector(document.querySelector('#cells'),{redraw:()=>{},remember:()=>{}});
+   inspector.cells={data:cells};
+   const read=(pixels,lon,lat)=>{
+    const {x,y}=project(lon,lat,w,h,view);
+    const i=((h-1-Math.floor(y))*w+Math.floor(x))*4;
+    return [...pixels.slice(i,i+3)];
+   };
+   const orange=0xff1e50e6,blue=0xffee8030;
+   const cellFills=inspector.draw(view,true,Uint32Array.of(0,orange,blue));
+   const regional=frame(4,{thematic,cellFills});
+   const political=frame(0,{politicalColors:true,cellFills:
+    inspector.draw(view,true,Uint32Array.of(0,orange,0x80000000))});
+   const bare=frame(0);
+   return {differences,west:read(regional,-1.4,0),east:read(regional,-.5,0),sea:read(regional,1,0),
+    westTint:read(political,-1.4,0),westBare:read(bare,-1.4,0),eastTint:read(political,-.5,0),eastBare:read(bare,-.5,0)};
+  });
+  assert.ok(results.differences.every(delta=>delta<3),JSON.stringify(results));
+  assert.deepEqual(results.west,[230,80,30]);
+  assert.deepEqual(results.east,[48,128,238]);
+  assert.ok(results.sea[2]>results.sea[0],JSON.stringify(results));
+  assert.notDeepEqual(results.westTint,results.westBare);
+  assert.ok(results.eastTint.every((channel,i)=>Math.abs(channel-results.eastBare[i])<=2),JSON.stringify(results));
+  console.log('Every map mode shares the Physical coastline. Regional fills and political tint use cell polygons.');
+ }finally{await page.close();}
+}

@@ -2,7 +2,7 @@ import {prepareCampaign} from './campaign.js';
 import {identityPlacement,transformRenderEdits} from '../world/world-placement.js';
 import {transformMapLayers} from '../world/map-layers.js';
 import * as store from './project-store.js?v=0.2.1';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.2.1';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.2.41';
 import {validCellCache} from '../world/cell-data.js';
 import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.2.1';
 
