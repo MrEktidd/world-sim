@@ -7,6 +7,11 @@ import {validRadius,vector} from '../planet-model.js';
 import {geoPoint,toGeographic,deriveRivers,applyRiverAlpha} from '../river-model.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+// Avoid the equirectangular projection's polar singularity. A degree of
+// longitude becomes progressively shorter toward the poles, so fitting
+// land to ±90° produces needle-shaped cells. Keep land/lakes equatorward
+// of 60°, all imported cells equatorward of 75°, and leave the caps ocean.
+export const LAND_LATITUDE_LIMIT=60, MAP_LATITUDE_LIMIT=75;
 export function mappedBounds(data){
  const outer={west:Infinity,east:-Infinity,south:Infinity,north:-Infinity};
  const land={...outer};
@@ -35,7 +40,8 @@ function fitAxis(lo,hi,coreLo,coreHi,limit){
 export function minimumRadius(bounds,reference){
  const {west,east,south,north,land=bounds}=bounds;
  return Math.max(10,reference*Math.max(
-  fitAxis(west,east,land.west,land.east,180),fitAxis(south,north,land.south,land.north,90)));
+  fitAxis(west,east,land.west,land.east,180),
+  (land.north-land.south)/(2*LAND_LATITUDE_LIMIT)));
 }
 function fitPlacementAxis(lo,hi,coreLo,coreHi,limit,scale){
  const desired=(lo+hi)/2*(1-scale);
@@ -49,12 +55,31 @@ function fitPlacementAxis(lo,hi,coreLo,coreHi,limit,scale){
  const upper=hi>coreHi&&hi*scale+offset>limit?[coreHi,(limit-targetHi)/(hi-coreHi)]:null;
  return {offset,margins:{lower,upper}};
 }
+// Fit the geographical core into a safe latitude band. Prefer a single
+// uniform affine transformation, but if that would push mapped ocean into
+// the reserved caps, compress only the ocean-only margins. This preserves
+// cell IDs, adjacency and shared boundaries without clipping or wrapping.
+function fitLatitude(lo,hi,coreLo,coreHi,scale){
+ const desired=(lo+hi)/2*(1-scale);
+ const minCore=-LAND_LATITUDE_LIMIT-coreLo*scale;
+ const maxCore= LAND_LATITUDE_LIMIT-coreHi*scale;
+ const minFull=Math.max(minCore,-MAP_LATITUDE_LIMIT-lo*scale);
+ const maxFull=Math.min(maxCore, MAP_LATITUDE_LIMIT-hi*scale);
+ if(minFull<=maxFull)return {offset:clamp(desired,minFull,maxFull)};
+ const offset=clamp(desired,minCore,maxCore);
+ const targetLo=coreLo*scale+offset,targetHi=coreHi*scale+offset;
+ const lower=lo<coreLo&&lo*scale+offset< -MAP_LATITUDE_LIMIT?
+  [coreLo,(targetLo+MAP_LATITUDE_LIMIT)/(coreLo-lo)]:null;
+ const upper=hi>coreHi&&hi*scale+offset> MAP_LATITUDE_LIMIT?
+  [coreHi,(MAP_LATITUDE_LIMIT-targetHi)/(hi-coreHi)]:null;
+ return {offset,margins:{lower,upper}};
+}
 export function placementFor(bounds,reference,radius){
  if(!validRadius(radius)||!validRadius(reference)||radius+1e-7<minimumRadius(bounds,reference))
-  throw Error('Planet is too small for the mapped land. Use Fit landmass or increase the radius.');
+  throw Error('Planet is too small to fit the mapped land with polar buffers. Use Fit landmass or increase the radius.');
  const scale=reference/radius,{west,east,south,north,land=bounds}=bounds;
  const x=fitPlacementAxis(west,east,land.west,land.east,180,scale);
- const y=fitPlacementAxis(south,north,land.south,land.north,90,scale);
+ const y=fitLatitude(south,north,land.south,land.north,scale);
  const p={version:1,scale,lon:x.offset,lat:y.offset};
  if(x.margins||y.margins)p.margins={lon:x.margins??null,lat:y.margins??null};
  return p;

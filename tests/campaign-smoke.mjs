@@ -51,6 +51,19 @@ export async function checkCampaign(browser,url){
   assert.notEqual(await page.locator('#setup-map').evaluate(c=>c.toDataURL()),originalPreview);
   await click('setup-fit');
   assert.equal(await page.inputValue('#setup-radius'),'10');
+  assert.match(await text('setup-polar-note'),/60° north\/south/);
+  assert.ok(await page.locator('#setup-map').evaluate(canvas=>{
+   const {width,height}=canvas;
+   const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data;
+   for(let y=0;y<height;y++){
+    if(y>=Math.floor(height/12)&&y<Math.ceil(height*11/12))continue;
+    for(let x=0;x<width;x++){
+     const i=(y*width+x)*4;
+     if(pixels[i]!==36||pixels[i+1]!==59||pixels[i+2]!==75)return false;
+    }
+   }
+   return true;
+  }));
   assert.ok(await landShare()>originalLand);
   await page.fill('#setup-radius','40');
   await click('setup-next');

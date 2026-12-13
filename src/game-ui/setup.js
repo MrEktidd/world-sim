@@ -66,7 +66,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   this.step=1;
   this.rules=structuredClone(edits.generation.rules??defaultResourceRules());
   $('campaign-name').value=project.name;
-  $('setup-radius').value=edits.planet.radius??this.importedRadius;
+  const initialRadius=edits.planet.radius??this.importedRadius;
+  $('setup-radius').value=$('setup-fixed-land').checked?
+   Math.max(initialRadius,Math.ceil(this.fitRadius*100)/100):initialRadius;
   $('setup-radius-source').textContent=surface.planet?.radiusKm?'Inferred from the Azgaar distance scale.':'The map has no usable distance scale; Earth is the default.';
   $('keep-cultures').checked=project.keepCultures===true;
   $('setup-resource').value='copper';
@@ -102,7 +104,8 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  metrics(){
   const radius=Number($('setup-radius').value),list=$('setup-metrics');
   list.replaceChildren();
-  $('setup-fit-note').textContent='Smallest non-clipping radius: '+fmt(Math.ceil(this.fitRadius*100)/100)+' km (fits the land and lakes; outer ocean margins compress if necessary).';
+  $('setup-fit-note').textContent='Smallest non-clipping radius: '+fmt(Math.ceil(this.fitRadius*100)/100)+' km (includes polar ocean buffers; outer ocean margins compress if necessary).';
+  $('setup-polar-note').hidden=!$('setup-fixed-land').checked;
   $('setup-error').textContent='';
   $('setup-next').disabled=true;
   try{

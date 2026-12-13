@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.3
+# World Sim — Alpha 0.2.4
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -31,3 +31,7 @@ New and unfounded campaigns configure planetary scale and natural resource gener
 ## Alpha 0.2.3 — Planet fit
 
 The default for new worlds preserves imported map scale approximately by rescaling longitude and latitude against the source radius. Larger planets show more surrounding ocean; land percentage uses spherical polygon area. Fit landmass finds the minimum radius that fits the mapped land and lakes without clipping; when needed, it compresses only the surrounding ocean-only margins and retains all source cells. Shared edges are subdivided where the piecewise projection bends them. This is an angular rescaling, not a distortion-free spherical projection. Disable fixed land scale to keep the old constant angular coverage behavior. Existing founded campaigns remain unchanged. Placement is saved in planet settings and applied to derived geography, never the source cache.
+
+## Alpha 0.2.4 — Polar buffers
+
+Fixed-land-scale world creation keeps land and lakes between 60° S and 60° N, and all imported ocean cells between 75° S and 75° N. Unmapped polar caps are ocean. Fit landmass accounts for these limits and can increase the minimum radius; only outer ocean margins may compress. Unfounded campaigns recalculate placement when reopened in setup; founded campaigns retain their saved coordinates. The legacy unchecked fixed-land-scale mode retains the original projection.
