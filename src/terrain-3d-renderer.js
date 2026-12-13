@@ -19,7 +19,8 @@ uniform float opacity;
 out vec4 frag;
 void main(){frag=vec4(texelFetch(orbitColor,ivec2(gl_FragCoord.xy),0).rgb,opacity);}`;
 const samplers={surface:0,visualColor:1,visualHeight:2,detailVolume:3,visualClimate:4,visualCoast:5,riverGrid:7,riverRecords:8,lakeLevels:9,drainagePools:POOL_UNIT,photographs:PHOTO_UNIT,terrainShadow:SHADOW_UNIT,visualTemperature:TEMPERATURE_UNIT,reliefDetail:RELIEF_UNIT,weatherMap:WEATHER_UNIT};
-export function program(gl,vs,fs,varyings=null){const shaders=[];let p;try{for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const s=gl.createShader(type);shaders.push(s);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));}p=gl.createProgram();for(const s of shaders)gl.attachShader(p,s);if(varyings)gl.transformFeedbackVaryings(p,varyings,gl.INTERLEAVED_ATTRIBS);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p;}catch(e){if(p)gl.deleteProgram(p);throw e;}finally{for(const s of shaders)gl.deleteShader(s);}}
+import {program} from './gl-program.js';
+export {program};
 const cameraVectors={terrainCenter:'center',terrainEast:'east',terrainNorth:'north',camForward:'forward',camRight:'right',camUp:'up',camEye:'eye'};
 const cameraUniforms=[...Object.keys(cameraVectors),'patchSpan','nearClip','farClip','meshAspect','reliefAmplitude','reliefPower','physicalRelief','canopyAmplitude','planetRadiusM','worldDetailSeed','localDetailGain','ringMode','ringScale','ringResolution'];
 function uniformLocations(gl,program,names){

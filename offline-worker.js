@@ -1,8 +1,8 @@
-import {OFFLINE_FILES} from './offline-files.js?v=0.1.85-r9';
+import {OFFLINE_FILES} from './offline-files.js?v=0.2.0';
 
 const scope=self.registration.scope;
 const PREFIX='worldbuilder-shell-'+encodeURIComponent(scope)+'-';
-const CACHE=PREFIX+'0.1.85-r9';
+const CACHE=PREFIX+'0.2.0';
 
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{

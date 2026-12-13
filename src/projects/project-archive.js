@@ -1,9 +1,9 @@
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.1.85-r9';
-import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.1.85-r9';
-import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.1.85';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.2.0';
+import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.2.0';
+import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.2.0';
 
 const mediaPath=id=>'studio/media/'+id;
 const mediaEntry=/^studio\/media\/[A-Za-z0-9_-]{1,128}$/;
@@ -27,7 +27,7 @@ const binary={
  boundaries:['civilizations/boundaries.f32',Float32Array]
 };
 const layerPath=kind=>'sources/'+kind+'.geojson';
-const allowed=new Set([...LAYER_KEYS.map(layerPath),'manifest.json','geography/raster.json','assets/thumbnail.webp',
+const allowed=new Set(['simulation/state.json',...LAYER_KEYS.map(layerPath),'manifest.json','geography/raster.json','assets/thumbnail.webp',
  'sources/geography.json','sources/rivers.geojson',...Object.values(properties),...Object.values(binary).map(([path])=>path)]);
 const bytes=value=>new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
 const json=value=>encoder.encode(JSON.stringify(value));
@@ -48,7 +48,11 @@ function archiveEntries(record) {
  if(foundation.type==='source')manifest.sourceNames=foundation.files.map(file=>file.name);
  const layers=Object.entries(edits.layers??{});
  if(layers.length)manifest.layerNames=Object.fromEntries(layers.map(([kind,file])=>[kind,file.name]));
+ if(project.simulationVersion!==undefined&&project.simulationVersion!==edits.simulation?.version)
+  throw Error('Missing or incompatible simulation module.');
+ if(edits.simulation)manifest.simulationVersion=edits.simulation.version;
  const files=new Map([['manifest.json',json(manifest)]]);
+ if(edits.simulation)files.set('simulation/state.json',json(edits.simulation));
  for(const [kind,file] of layers)files.set(layerPath(kind),file);
  for(const [key,path] of Object.entries(properties)){
   if(key!=='studio'){files.set(path,json(edits[key]));continue;}
@@ -184,7 +188,10 @@ export async function importArchive(blob,progress=()=>{}){
  };
  const readJson=async path=>JSON.parse(decoder.decode(await read(path)));
  const project=validateManifest(await readJson('manifest.json'));
- const edits={layers:{}};
+ if(project.simulationVersion!==undefined&&project.simulationVersion!==1)throw Error('Unsupported simulation module.');
+ if(entries.has('simulation/state.json')!==Boolean(project.simulationVersion))throw Error('Missing or unexpected simulation module.');
+ const edits={layers:{},simulation:project.simulationVersion?await readJson('simulation/state.json'):null};
+ if(project.simulationVersion&&!edits.simulation)throw Error('Missing simulation state.');
  if(project.layerNames!==undefined){
   if(!project.layerNames||typeof project.layerNames!=='object'||Array.isArray(project.layerNames))throw Error('Invalid layer manifest.');
   for(const [kind,name] of Object.entries(project.layerNames)){

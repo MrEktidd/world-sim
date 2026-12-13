@@ -2,7 +2,7 @@ import {icon} from './radial.js';
 import {clamp} from '../geo.js';
 import {$} from './dialog.js';
 
-const names={atlas:'Atlas',library:'Library',data:'World Data',history:'History',settings:'Settings'};
+const names={atlas:'Nation',library:'Library',data:'World Data',history:'Chronicle',settings:'Settings'};
 const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel'};
 
 export class WorkspaceLayout {
@@ -48,7 +48,6 @@ export class WorkspaceLayout {
   window.addEventListener('resize',()=>{
    if(this.width&&!this.mobile())this.resize(this.width,false);
   });
-  $('studio-opacity').oninput=event=>this.setOpacity(+event.target.value);
   this.setupResize();
  }
 
@@ -57,8 +56,6 @@ export class WorkspaceLayout {
   this.desktopOpen=layout.expanded!==false;
   this.navigate(Object.hasOwn(names,layout.section)?layout.section:'atlas',!this.mobile()&&layout.expanded!==false,false);
   this.resize(Number.isFinite(layout.width)?layout.width:274,false);
-  this.setOpacity(Number.isFinite(layout.opacity)?layout.opacity:94,false);
-  $('studio-markers').checked=layout.markers!==false;
  }
 
  mobile(){return innerWidth<=760;}
@@ -99,13 +96,6 @@ export class WorkspaceLayout {
   else if(this.menu==='studio-resource-toggle')this.popover();
  }
 
- setOpacity(value,remember=true) {
-  this.opacity=clamp(value,82,100);
-  $('studio-opacity').value=this.opacity;
-  $('studio-opacity-value').textContent=this.opacity+'%';
-  this.app.style.setProperty('--article-opacity',this.opacity/100);
-  if(remember)this.onChange();
- }
 
  resize(width,remember=true) {
   this.width=clamp(width,220,this.mobile()?420:Math.min(420,innerWidth*.52));

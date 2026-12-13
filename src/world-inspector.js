@@ -1,4 +1,4 @@
-import {WorldEntities} from './world-entities.js?v=0.1.85-r9';
+import {WorldEntities} from './world-entities.js?v=0.2.0';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
 import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
@@ -15,7 +15,7 @@ const make = (tag, text, className) => {
 };
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, articleContent, editSettlement, openEntity}) {
+  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.back = $('entity-back');
@@ -30,9 +30,7 @@ export class WorldInspector {
     this.importedGoods = importedGoods;
     this.onResource = onResource;
     this.authored = authored;
-    this.articleContent = articleContent;
     this.openEntity = openEntity;
-    $('entity-edit-settlement').onclick=()=>editSettlement(this.entry.key);
     this.history = [];
     this.back.onclick = () => this.goBack();
     this.focus.onclick = () => this.onFocus(this.selection);
@@ -172,14 +170,13 @@ export class WorldInspector {
     const place = this.selection, state = place.type === 'state';
     const {record} = place;
     const kind = state ? record.source.form || record.source.formName || 'Nation' : record.type || (record.capital ? 'Capital' : 'Settlement');
-    $('entity-edit-settlement').hidden=state;
     $('entity-kind').textContent = kind;
     $('entity-name').textContent = this.directory.name(place);
     const color = record.source.color ?? this.directory.states.get(record.stateId)?.source.color;
     $('entity-color').style.backgroundColor = /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : '';
     $('entity-tabs').setAttribute('aria-label',state?'Nation information':'Settlement information');
     for (const tab of this.tabs) {
-      tab.hidden = !state && !['overview','article'].includes(tab.dataset.tab);
+      tab.hidden = !state && !['overview'].includes(tab.dataset.tab);
       const active = tab.dataset.tab === this.entry.tab;
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
@@ -192,7 +189,6 @@ export class WorldInspector {
     if (this.entry.tab === 'settlements') content = this.settlementList(record);
     else if (this.entry.tab === 'geography') content = this.nationGeography(record);
     else if (this.entry.tab === 'resources') content = this.nationResources(record);
-    else if (this.entry.tab === 'article') content = this.articleContent(this.directory.key(place),make('div',undefined,'studio-entity-lore'));
     else content = state ? this.nationOverview(place) : this.settlementOverview(place);
     this.body.replaceChildren(content);
   }
@@ -403,10 +399,10 @@ export class WorldInspector {
       const territory=this.directory.cells.value(cell,'state');
       if(territory&&territory!==record.stateId)rows.push(['Territorial nation',this.entityReference('state',territory)]);
     }
-    rows.push(...this.siteDetails(record.position));
+    rows.push(...this.siteDetails(record.position,record.id));
     if(record.capital)rows.push(['Capital','Yes']);
     if(record.populationSource==='authored'||record.imported&&population!==null)
-      rows.push(['Population basis',record.populationSource==='authored'?'Authored':'Imported']);
+      rows.push(['Population basis',record.populationSource==='authored'?'Campaign':'Imported']);
     for(const [kind,label] of [['province','Province'],['culture','Culture'],['religion','Religion']]){
       const id=record[kind+'Id'];
       if(id!=null)rows.push([label,this.entityReference(kind,id)]);

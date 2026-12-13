@@ -17,13 +17,13 @@ export function runWorker(path, data, progress=()=>{}){
  });
 }
 
-export const importGeography=(files,progress)=>runWorker('../import-worker.js?v=0.1.85-r9',{files},progress);
-export const importLayers=(files,progress,expected)=>runWorker('../import-worker.js?v=0.1.85-r9',{files,layersOnly:true,expected},progress);
-export const importRiverGuides=(file,progress)=>runWorker('../import-worker.js?v=0.1.85-r9',{files:[file],riversOnly:true},progress);
-export const importCells=(file,progress)=>runWorker('../import-worker.js?v=0.1.85-r9',{files:[file],cellsOnly:true},progress);
-export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.1.85-r9',{archive},progress);
-export const estimateArchive=record=>runWorker('./archive-worker.js?v=0.1.85-r9',{record,usage:true});
-export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.1.85-r9',{record},progress);
+export const importGeography=(files,progress)=>runWorker('../import-worker.js?v=0.2.0',{files},progress);
+export const importLayers=(files,progress,expected)=>runWorker('../import-worker.js?v=0.2.0',{files,layersOnly:true,expected},progress);
+export const importRiverGuides=(file,progress)=>runWorker('../import-worker.js?v=0.2.0',{files:[file],riversOnly:true},progress);
+export const importCells=(file,progress)=>runWorker('../import-worker.js?v=0.2.0',{files:[file],cellsOnly:true},progress);
+export const readArchive=(archive,progress)=>runWorker('./archive-worker.js?v=0.2.0',{archive},progress);
+export const estimateArchive=record=>runWorker('./archive-worker.js?v=0.2.0',{record,usage:true});
+export const writeArchive=(record,progress)=>runWorker('./archive-worker.js?v=0.2.0',{record},progress);
 
 export class ProjectManager {
  saveThumbnail(id,thumbnail){return store.saveThumbnail(id,thumbnail);}
@@ -38,14 +38,17 @@ export class ProjectManager {
  }
  update(patch){
   if(!this.active)return;
+  if(this.active.edits.simulation?.playerId&&Object.keys(patch).some(key=>key!=='simulation'))
+   throw Error('Dawn foundation settings are locked after founding.');
   Object.assign(this.active.edits,patch);
   Object.assign(this.pending,patch);
   this.status('Saving changes…',false);
-  clearTimeout(this.timer);
+  if(this.timer)return;
   this.timer=setTimeout(()=>this.flush().catch(()=>{}),240);
  }
  flush(){
   clearTimeout(this.timer);
+  this.timer=null;
   if(this.inFlight)return this.inFlight;
   const active=this.active;
   if(!active||!Object.keys(this.pending).length)return Promise.resolve();
@@ -107,6 +110,7 @@ export class ProjectManager {
  }
  leaveWithoutSaving(){
   clearTimeout(this.timer);
+  this.timer=null;
   this.pending={};
   this.active=null;
  }

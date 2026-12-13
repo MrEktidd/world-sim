@@ -7,25 +7,23 @@ const $=id=>document.getElementById(id);
 const fishColor=RESOURCES.find(resource=>resource.id==='fish').color;
 const fishRGB=[1,3,5].map(offset=>parseInt(fishColor.slice(offset,offset+2),16)/255);
 export class ResourceView {
- constructor(gl,program,change,saveEdits,activateBrush){
+ constructor(gl,program,change,saveEdits){
   this.gl=gl;this.change=change;this.texture=gl.createTexture();this.fields=new Map();this.selected=new Set(['copper']);this.imported=new Set();
   this.pending=new Set();this.failed=new Set();
   this.fishUniform=gl.getUniformLocation(program,'fishAtlas');
   this.fishRichnessUniform=gl.getUniformLocation(program,'fishRichness');
   this.canvas=$('resource-overlay');this.ctx=this.canvas.getContext('2d');this.generated=$('resource-generated');
-  this.painter=new ResourcePainter(gl,()=>{this.paintControls();change();},paint=>saveEdits({paint}));
-  this.activateBrush=activateBrush;
+  this.painter=new ResourcePainter(gl,change,()=>{});
   this.saveEdits=saveEdits;
   this.rules=new ResourceRulesDialog(RESOURCES,(generation,target,clearPaint)=>this.regenerate(generation,target,clearPaint));
   $('resource-rules-open').onclick=()=>{
-   if(this.surface)this.rules.open(this.generation,
+   if(this.surface&&!$('resource-rules-open').hidden)this.rules.open(this.generation,
     this.painter.resource?.id??this.selected.values().next().value,this.painter.strokes.length>0);
   };
   this.generated.onchange=()=>this.refresh();this.naturalFilters();
   $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.naturalFilters();this.refresh();};
-  $('resource-undo-paint').onclick=()=>this.painter.undo();
  }
- filters(container,records,selection,change,brushes=false){
+ filters(container,records,selection,change){
   container.replaceChildren(...records.map(r=>{
    const label=document.createElement('label');label.className='resource-filter';
    const input=document.createElement('input');input.type='checkbox';input.checked=selection.has(r.id);
@@ -33,33 +31,12 @@ export class ResourceView {
     if(input.checked)selection.add(r.id);
     else {
      selection.delete(r.id);
-     if(brushes&&this.painter.resource?.id===r.id)this.stopPainting();
     }
     change();
    };
    const dot=document.createElement('span');dot.className='resource-dot';dot.style.backgroundColor=r.color;
    const name=document.createElement('span');name.textContent=r.name;label.append(input,dot,name);
-   if(!brushes)return label;
-   const row=document.createElement('div');
-   row.className='resource-filter-row';
-   const brush=document.createElement('button');
-   brush.type='button';brush.className='resource-brush';
-   brush.dataset.resource=r.id;
-   brush.setAttribute('aria-label','Paint '+r.name);
-   brush.setAttribute('aria-pressed',String(this.painter.resource?.id===r.id));
-   brush.title='Paint '+r.name;
-   brush.innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6 4-4 4 4-10 10-4-4zM8 12c-3 0-4 2-4 4s-1 3-2 4c5 1 9-1 10-4"/></svg>';
-   brush.onclick=()=>{
-    if(this.painter.resource?.id===r.id){this.stopPainting();return;}
-    if(!this.activateBrush())return;
-    this.selected.add(r.id);
-    input.checked=true;
-    this.painter.select(r);
-    document.querySelector('.app').classList.remove('sidebar-open');
-    this.refresh();
-   };
-   row.append(label,brush);
-   return row;
+   return label;
   }));
  }
  naturalFilters(){
@@ -74,28 +51,13 @@ export class ResourceView {
    this.filters(filters,RESOURCES.filter(resource=>resource.group===group),this.selected,()=>{
     for (const id of this.failed) if (!this.selected.has(id)) this.failed.delete(id);
     this.refresh();
-   },true);
+   });
    section.append(title,filters);
    return section;
   }));
  }
- paintControls(){
-  const {resource,strokes,stroke}=this.painter;
-  const state=[resource?.id,Boolean(strokes.length),Boolean(stroke)].join(',');
-  if(this.paintState===state)return;
-  this.paintState=state;
-  $('globe').classList.toggle('resource-painting',Boolean(resource));
-  $('resource-paint-mode').hidden=!resource;
-  $('resource-paint-name').textContent=resource?.name??'';
-  $('resource-undo-paint').hidden=!strokes.length;
-  $('resource-undo-paint').disabled=Boolean(stroke);
-  for(const button of $('resource-filters').querySelectorAll('.resource-brush')){
-   button.setAttribute('aria-pressed',String(button.dataset.resource===resource?.id));
-  }
- }
  stopPainting(){
   this.painter.stop();
-  this.paintControls();
   this.change();
  }
  clearWorld(){

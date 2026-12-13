@@ -2,7 +2,7 @@ import {clamp, pick} from './geo.js';
 import {angle, vector} from './planet-model.js';
 import {brushPartOpacity,segments} from './resource-brush-shape.js';
 import {RESOURCES} from './resource-model.js?v=0.1.73';
-import {program} from './terrain-3d-renderer.js';
+import {program} from './gl-program.js';
 
 const colors = new Map(RESOURCES.map(resource => [resource.id,
  [1, 3, 5].map(index => parseInt(resource.color.slice(index, index + 2), 16) / 255)]));

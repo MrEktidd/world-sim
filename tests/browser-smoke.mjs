@@ -1,12 +1,6 @@
-import {checkMapLayers} from './map-layers-smoke.mjs';
-import {chromium} from 'playwright';
-import {checkMobilePinch} from './mobile-pinch-smoke.mjs';
-import {checkProjectLibrary} from './project-library-smoke.mjs';
-import {checkWorldInspector} from './world-inspector-smoke.mjs';
-import {checkAtlasZoom,checkCellsGeoJSON,checkOfflineWorldData,checkWorldData} from './world-data-smoke.mjs';
-import {checkStudio} from './studio-smoke.mjs';
-import {checkCivilization} from './civilization-smoke.mjs';
-import {checkSourceImport} from './source-import-smoke.mjs';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');
+import {checkCampaign} from './campaign-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
 const executablePath=process.env.WORLDBUILDER_CHROMIUM;
 const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -29,15 +23,6 @@ try{
  const preview=await page.evaluate(()=>window.forestPreview||null);
  if(preview){const {writeFile,mkdir}=await import('node:fs/promises');await mkdir('test-results',{recursive:true});await writeFile('test-results/local-forest.jpg',Buffer.from(preview.split(',')[1],'base64'));console.log('Forest preview saved');}
  if(state!=='pass')throw Error(message);
- await checkMobilePinch(browser,baseUrl);
- await checkProjectLibrary(browser,baseUrl);
- await checkWorldInspector(browser,baseUrl);
- await checkStudio(browser,baseUrl);
- await checkAtlasZoom(browser,baseUrl);
- await checkWorldData(browser,baseUrl);
- await checkCellsGeoJSON(browser,baseUrl);
- await checkSourceImport(browser,baseUrl);
- await checkMapLayers(browser,baseUrl);
- await checkCivilization(browser,baseUrl);
- await checkOfflineWorldData(browser,process.env.WORLDBUILDER_OFFLINE_TEST_URL??baseUrl);
+ await page.close();
+ await checkCampaign(browser,baseUrl);
 }finally{await browser.close();}

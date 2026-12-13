@@ -1,9 +1,10 @@
+import {goods} from '../definitions/dawn.js';
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.1.85-r9';
+import {emptyStudio,validateStudio} from '../studio/model.js?v=0.2.0';
 
-export const APP_VERSION = '0.1.85';
+export const APP_VERSION = '0.2.0';
 export const FORMAT_VERSION = 1;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
 export const MODULES = Object.freeze({...LEGACY_MODULES, studio:4});
@@ -22,12 +23,12 @@ export function validateSourceFiles(files) {
 }
 
 export function defaultEdits() {
- return {layers:{}, planet:{}, rivers:null, paint:[], geology:[], labels:[], generation:{resources:RESOURCE_GENERATION_VERSION}, studio:emptyStudio()};
+ return {simulation:null,layers:{}, planet:{}, rivers:null, paint:[], geology:[], labels:[], generation:{resources:RESOURCE_GENERATION_VERSION}, studio:emptyStudio()};
 }
 
 export function metadata(name, description = '') {
  name = String(name).trim();
- if (!name || name.length > 100) throw Error('Enter a world name between 1 and 100 characters.');
+ if (!name || name.length > 100) throw Error('Enter a campaign name between 1 and 100 characters.');
  if (typeof description !== 'string' || description.length > 1000) throw Error('Keep the description under 1,000 characters.');
  return {name, description:description.trim()};
 }
@@ -87,6 +88,17 @@ export function validateEdits(edits) {
   Number.isInteger(zone.profile) && zone.profile>=1 && zone.profile<=4 && point(zone.position,4) &&
   zone.position[3]>=Math.cos(Math.PI/30) && zone.position[3]<1), 'geological zones');
  accept(validResourceGeneration(edits.generation), 'resource generation rules');
+ if(edits.simulation!=null){
+  const state=edits.simulation;
+  accept(state.version===1,'simulation version');
+  accept(Number.isSafeInteger(state.day)&&state.day>=0&&Array.isArray(state.nations)&&
+   Array.isArray(state.events)&&Array.isArray(state.settlements)&&object(state.owners),'campaign state');
+  for(const town of state.settlements){
+   accept(Number.isSafeInteger(town?.population)&&town.population>=0,'settlement population');
+   accept(object(town.inventory)&&Object.entries(town.inventory).every(([id,quantity])=>
+    Object.hasOwn(goods,id)&&Number.isSafeInteger(quantity)&&quantity>=0),'settlement inventory');
+  }
+ }
  validateStudio(edits.studio);
  return edits;
 }

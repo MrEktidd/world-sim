@@ -2,7 +2,7 @@ import {collectionKind,LAYER_KEYS,parseLayer} from './world/map-layers.js';
 // The raster is a derived render cache, not the canonical world model.
 import {derivePlanet} from './planet-model.js';
 import {makeRiver,fromGeoJSON,deriveRivers,applyRiverAlpha} from './river-model.js';
-import {importPolitics,importPoliticalDetails} from './politics-model.js?v=0.1.85';
+import {importPolitics,importPoliticalDetails} from './politics-model.js?v=0.2.0';
 import {buildCellData,cellRings,cellTransfers} from './world/cell-data.js';
 import {importGoods} from './resource-model.js?v=0.1.72';
 const W=4096,H=2048;

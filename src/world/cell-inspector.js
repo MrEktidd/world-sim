@@ -106,6 +106,7 @@ export class CellInspector {
   const elevation=value('elevation');
   const physical=full&&elevation!==null?planet.elevation({height:elevation,type:d.kinds[i]}):null;
   const locations=this.api.settlements(i);
+  const residents=locations.reduce((sum,town)=>sum+town.population,0);
   const routeLink=!this.cells.mask.has('route')&&value('routeLinks')!==null;
   const routes=Array.from(d.routeIds.subarray(d.routes[i],d.routes[i+1]),id=>ref('route',id,{zeroIsNone:false}));
   const list=values=>{
@@ -130,19 +131,20 @@ export class CellInspector {
    ['Culture',ref('culture',value('culture'))],['Religion',ref('religion',value('religion'))],
    ['Settlements',locations.length?list(locations.map(record=>ref('burg',record.id))):value('burg')>0?'Source site moved, removed or unavailable':null],
    [authoredPopulation||this.cells.mask.has('population')?'Rural population':full?'Imported rural population':'Exported population',population===null?(value('population')===null?null:'Scale unavailable'):format(population)],
-   ['Population density',population!==null&&square>0?format(population/square)+' people/km²':null]
+   ['Population density',population!==null&&square>0?format((population+residents)/square)+' people/km²':null]
   ]);
   const painted=this.api.painted(position);
   const deposits=RESOURCES.filter(resource=>painted.get(resource.id)>=.01)
    .map(resource=>resource.name+' · '+format(painted.get(resource.id)*100)+'% paint');
   const economy=group('Economy and resources',[
    ['Imported good',ref('good',value('good'))],
+   ...(this.api.resources(position).map(detail=>['Potential',detail])),
    ['Authored deposits',deposits.length?list(deposits):null],
    ['Development',field('development')],['Prosperity',field('prosperity')],
    ['Market',ref('market',value('market'))],['Routes',routeLink?(routes.length?list(routes):'None'):null]
   ]);
-  const status=make('p',authoredPopulation?'Rural density assigned in WorldBuilder.':
-   this.cells.mask.has('population')?'Imported population is inactive for this project.':full?'Azgaar Full JSON · cell population excludes settlements.':
+  const status=make('p',authoredPopulation?'Scenario rural density.':
+   this.cells.mask.has('population')?'Imported population is inactive for Dawn.':full?'Azgaar Full JSON · cell population excludes settlements.':
    'Cells GeoJSON · exported population includes settlements. Named entity records may be unavailable.');
   status.className='quality-note';
   $('inspect-title').textContent='Cell '+d.ids[i];

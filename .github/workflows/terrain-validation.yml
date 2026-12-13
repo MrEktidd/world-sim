@@ -1,4 +1,4 @@
-name: Terrain validation
+name: World Sim validation
 on:
   push:
     branches: [main, terrain-lod-0.1.65, orbital-background-0.1.65.1, living-landscapes-0.1.66]
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: forest-visual-preview
+          name: webgl-regression-preview
           path: test-results/*.jpg
           if-no-files-found: ignore
           retention-days: 7

@@ -229,7 +229,7 @@ export class WorldEntities {
    if(changed||!record.imported)rural=this.cells.stats(record.id,this.radius)?.rural??null;
 
    const settlements=this.settlements.get(record.id)??[];
-   urban=this.model?.settlementCoverage!==false&&settlements.every(burg=>burg.population!==null)?settlements.reduce((sum,burg)=>sum+burg.population,0):null;
+   urban=(this.cells.mask.has('burg')||this.model?.settlementCoverage!==false)&&settlements.every(burg=>burg.population!==null)?settlements.reduce((sum,burg)=>sum+burg.population,0):null;
   }
   if(!calculated&&this.cells.mask.has('population'))return {value:null,provenance:'unknown'};
   return {value:rural!==null&&urban!==null&&Number.isFinite(rural+urban)?rural+urban:null,

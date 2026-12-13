@@ -2,7 +2,7 @@ import {nearLongitude} from './world/cell-index.js';
 import {project} from './geo.js';
 import {settlementId} from './world/settlements.js';
 import {vector} from './planet-model.js';
-import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.1.85';
+import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.2.0';
 
 const within = (x, y, box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -257,7 +257,7 @@ export class PoliticsOverlay {
     context.font = labelFont(state ? 10 : record.capital ? 10 : 10);
     const textWidth = Math.min(190, context.measureText(text).width);
     const candidates = positioned ? [[x - textWidth / 2, y - 8]] :
-      state ? [[x - textWidth / 2, y - 9], [x - textWidth / 2, y - 24]] :
+      state ? [[x - textWidth / 2, y - 33], [x - textWidth / 2, y + 12]] :
       [[x + 9, y - 8], [x - textWidth - 9, y - 8], [x - textWidth / 2, y - 23]];
     for (const [left, top] of candidates) {
       const box = {left: left - 4, top: top - 2, right: left + textWidth + 4, bottom: top + 18};

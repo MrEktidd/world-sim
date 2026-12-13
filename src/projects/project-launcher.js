@@ -1,4 +1,3 @@
-import {SOURCE_SYSTEMS} from '../world/civilization.js';
 import * as store from './project-store.js';
 import {metadata} from './project-schema.js';
 
@@ -19,39 +18,20 @@ export class ProjectLauncher {
  constructor(actions){
   this.actions=actions;
   this.urls=[];
-  const systems=$('civilization-source-systems');
-  for(const [kind,name] of Object.entries(SOURCE_SYSTEMS)){
-   const label=element('label',name);
-   const control=element('input');
-   control.type='checkbox';
-   control.value=kind;
-   control.checked=true;
-   label.prepend(control);
-   systems.append(label);
-  }
-  $('civilization-preset').onchange=()=>{
-   const populated=$('civilization-preset').value==='populated';
-   for(const control of systems.querySelectorAll('input'))control.checked=populated;
-  };
-  systems.onchange=()=>{
-   const count=systems.querySelectorAll(':checked').length;
-   $('civilization-preset').value=count===Object.keys(SOURCE_SYSTEMS).length?'populated':count?'custom':'uninhabited';
-  };
   $('create-world').onclick=()=>{this.upgradeId=null;$('create-world-files').click();};
   $('open-world-file').onclick=()=>$('world-archive-file').click();
-  $('demo-world').onclick=()=>this.run('Creating Damia…',()=>actions.demo());
   $('create-world-files').onchange=event=>{
    const files=Array.from(event.target.files);
    event.target.value='';
    const previous=this.upgradeId;
    this.upgradeId=null;
-   const mask=[...systems.querySelectorAll('input:not(:checked)')].map(control=>control.value);
-   if(files.length)this.run('Reading world geography…',()=>actions.create(files,message=>this.message(message),previous,mask));
+   const config={name:$('campaign-name').value.trim(),keepCultures:$('keep-cultures').checked};
+   if(files.length)this.run('Reading world geography…',()=>actions.create(files,message=>this.message(message),previous,config));
   };
   $('world-archive-file').onchange=event=>{
    const file=event.target.files[0];
    event.target.value='';
-   if(file)this.run('Reading the world archive…',()=>actions.import(file,message=>this.message(message)));
+   if(file)this.run('Reading the archive…',()=>actions.import(file,message=>this.message(message)));
   };
   $('project-dialog').addEventListener('close',()=>{
    const previous=this.dialogTrigger;
@@ -77,7 +57,7 @@ export class ProjectLauncher {
    await operation();
    this.message('');
    if(!$('project-launcher').hidden)await this.refresh();
-  }catch(error){this.message(error.message||'The world operation failed.',true);}
+  }catch(error){this.message(error.message||'The campaign operation failed.',true);}
   finally {this.setBusy(false);}
  }
  async show(){
@@ -131,9 +111,9 @@ export class ProjectLauncher {
   if(!project.description)info.hidden=true;
   const size=project.planet.radiusKm?number.format(project.planet.radiusKm)+' km radius':'Planet size unset';
   const stats=element('p',size+' · '+bytes(project.foundationBytes)+' foundation','project-meta');
-  const changed=element('p','Edited '+date.format(new Date(project.modifiedAt))+' · Created '+date.format(new Date(project.createdAt)),'project-meta');
+  const changed=element('p','Saved '+date.format(new Date(project.modifiedAt))+' · Created '+date.format(new Date(project.createdAt)),'project-meta');
   const buttons=element('div',null,'project-card-actions');
-  const open=this.action('Open',()=>this.run('Opening '+project.name+'…',()=>this.actions.open(project.id,message=>this.message(message))));
+  const open=this.action(project.simulationVersion?'Open':'Start Dawn copy',()=>this.run('Opening '+project.name+'…',()=>this.actions.open(project.id,message=>this.message(message))));
   open.className='primary';
   const more=element('details',null,'project-menu');
   more.append(element('summary','Manage'));
@@ -144,14 +124,13 @@ export class ProjectLauncher {
   }));
   menu.append(
    this.action('Edit details',event=>this.edit(project,event.currentTarget)),
-   this.action('Duplicate',()=>this.run('Duplicating world…',()=>store.duplicateProject(project.id,project.name.length>93?project.name.slice(0,93)+' copy':project.name+' copy'))),
-   this.action('Make uninhabited copy',()=>this.run('Creating uninhabited copy…',()=>this.actions.uninhabitedCopy(project.id,project.name))),
-   this.action('Export .world',()=>this.run('Packing world…',()=>this.actions.export(project.id,message=>this.message(message)))),
+   this.action('Duplicate',()=>this.run('Duplicating campaign…',()=>store.duplicateProject(project.id,project.name.length>93?project.name.slice(0,93)+' copy':project.name+' copy'))),
+   this.action('Export .world',()=>this.run('Packing campaign…',()=>this.actions.export(project.id,message=>this.message(message)))),
    this.action('Checkpoints',event=>this.checkpoints(project,event.currentTarget)),
    this.action(project.archived?'Unarchive':'Archive',()=>this.run('Updating library…',()=>store.updateMetadata(project.id,{archived:!project.archived}))),
    this.action('Delete',()=>{
     if(confirm('Permanently delete “'+project.name+'” and its local checkpoints? Export a backup first if you want to keep it.'))
-     this.run('Deleting world…',()=>store.deleteProject(project.id));
+     this.run('Deleting campaign…',()=>store.deleteProject(project.id));
    })
   );
   more.append(menu);
@@ -170,7 +149,7 @@ export class ProjectLauncher {
   return body;
  }
  edit(project,trigger){
-  const body=this.dialog('World details',trigger);
+  const body=this.dialog('Campaign details',trigger);
   const form=element('form',null,'project-form');
   const name=element('input'), description=element('textarea');
   name.value=project.name;
