@@ -9,6 +9,8 @@ export async function checkCampaign(browser,url){
  page.setDefaultTimeout(60000);
  page.on('pageerror',e=>errors.push(e.message));
  const fixture=structuredClone(inspectorFixture);
+ fixture.settings.distanceUnit='km';
+ fixture.settings.distanceScale=Math.PI/9; // Imported radius is 20 km.
  fixture.pack.cells[0].c=[11];
  fixture.pack.cells[1].c=[10];
  const ready=()=>page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
@@ -40,8 +42,17 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#atlas-app'),false);
   await page.fill('#campaign-name','First dawn');
   await page.check('#keep-cultures');
-  await page.fill('#setup-radius','20');
-  assert.match(await text('setup-metrics'),/Diameter\s+40 km/);
+  const originalPreview=await page.locator('#setup-map').evaluate(c=>c.toDataURL());
+  const landShare=()=>page.locator('#setup-metrics dt').filter({hasText:'Land / planet surface'}).evaluate(dt=>parseFloat(dt.nextElementSibling.textContent));
+  const originalLand=await landShare();
+  await page.fill('#setup-radius','40');
+  assert.match(await text('setup-metrics'),/Diameter\s+80 km/);
+  assert.ok(await landShare()<originalLand);
+  assert.notEqual(await page.locator('#setup-map').evaluate(c=>c.toDataURL()),originalPreview);
+  await click('setup-fit');
+  assert.equal(await page.inputValue('#setup-radius'),'10');
+  assert.ok(await landShare()>originalLand);
+  await page.fill('#setup-radius','40');
   await click('setup-next');
   await page.waitForFunction(()=>document.querySelector('#setup-preview-status').textContent.includes('area-weighted'));
   await page.locator('#setup-rule-frequency').evaluate(e=>{e.value=125;e.dispatchEvent(new Event('input'));});
@@ -49,7 +60,7 @@ export async function checkCampaign(browser,url){
   await page.check('#setup-override');
   await page.locator('#setup-rule-richness').evaluate(e=>{e.value=80;e.dispatchEvent(new Event('input'));});
   await click('setup-back');
-  assert.equal(await page.inputValue('#setup-radius'),'20');
+  assert.equal(await page.inputValue('#setup-radius'),'40');
   await click('setup-next');
   await click('setup-next');
   await ready();
@@ -105,7 +116,8 @@ export async function checkCampaign(browser,url){
    const point=(await store.listCheckpoints(original.id)).find(c=>c.name==='Dawn');
    const copy=await store.duplicateProject(original.id,'Checkpoint test',point.id);
    const before=await store.openProject(original.id),after=await store.openProject(copy.id);
-   if(JSON.stringify(before.edits.simulation)!==JSON.stringify(after.edits.simulation)||
+   if(before.edits.planet.placement?.scale!==.5||JSON.stringify(before.edits.planet)!==JSON.stringify(after.edits.planet)||
+      JSON.stringify(before.edits.simulation)!==JSON.stringify(after.edits.simulation)||
       before.foundation.id!==after.foundation.id)throw Error('Checkpoint copy lost state.');
    await store.deleteProject(copy.id);
   });

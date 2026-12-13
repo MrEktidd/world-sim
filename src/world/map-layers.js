@@ -1,4 +1,5 @@
 import {routeLength,polygonArea,vector,angle} from '../planet-model.js';
+import {mapPoint} from './world-placement.js';
 
 export const LAYER_TYPES={routes:'route',markers:'poi',zones:'zone'};
 export const LAYER_KEYS=Object.keys(LAYER_TYPES);
@@ -90,4 +91,28 @@ export function parseLayer(kind,json){
   const position=[Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI];
   return {...record,...cap,position,polygons,area,color:text(p.color),cells:p.cells};
  });
+}
+
+export function transformMapLayers(layers,placement){
+ const transform=p=>{
+  const [lon,lat]=mapPoint(p,placement);
+  return [Math.max(-180,Math.min(180,lon)),Math.max(-90,Math.min(90,lat))];
+ };
+ return Object.fromEntries(Object.entries(layers??{}).map(([kind,records])=>[kind,records.map(record=>{
+  if(kind==='markers'){
+   const position=transform(record.position);
+   return {...record,position,center:normal(position)};
+  }
+  if(kind==='routes'){
+   const points=record.points.map(transform);
+   return {...record,...bounds(points),points,radians:routeLength(points.map(coordinate),1),position:points[Math.floor(points.length/2)]};
+  }
+  const polygons=record.polygons.map(part=>part.map(ring=>ring.map(transform)));
+  const cap=bounds(polygons.flatMap(part=>part[0]));
+  const [x,y,z]=cap.center;
+  const position=[Math.atan2(x,z)*180/Math.PI,Math.atan2(y,Math.hypot(x,z))*180/Math.PI];
+  let area=0;
+  for(const part of polygons)part.forEach((ring,i)=>{area+=(i?-1:1)*polygonArea(ring.map(coordinate),1);});
+  return {...record,...cap,polygons,position,area};
+ })]));
 }

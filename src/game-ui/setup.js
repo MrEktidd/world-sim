@@ -2,17 +2,14 @@ import {RESOURCES,W,H} from '../resource-model.js';
 import {RULE_SLIDERS,defaultResourceRules,RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 import {dimensions,validRadius} from '../planet-model.js';
 import {metadata} from '../projects/project-schema.js';
+import {mappedBounds,minimumRadius,placementFor,landSolidAngle,resampleSurface} from '../world/world-placement.js';
+export {landSolidAngle} from '../world/world-placement.js';
 
 const $=id=>document.getElementById(id);
 const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:1});
 const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[74,128,75],[78,126,86],[48,106,72],[65,112,91],[79,105,89],[143,153,138],[213,224,228],[89,139,109]];
 
-export function landSolidAngle(data){
- let land=0;
- for(let i=0;i<data.ids.length;i++)if(data.kinds[i]===1)land+=data.areas[i];
- return land;
-}
-export class CampaignSetup {
+ export class CampaignSetup {
  constructor(){
   this.dialog=$('campaign-setup');
   for(const resource of RESOURCES)$('setup-resource').append(new Option(resource.name,resource.id));
@@ -24,6 +21,12 @@ export class CampaignSetup {
    return {key,input,output};
   });
   $('setup-radius').oninput=()=>this.metrics();
+  $('setup-fixed-land').onchange=()=>this.metrics();
+  $('setup-fit').onclick=()=>{
+   $('setup-fixed-land').checked=true;
+   $('setup-radius').value=Math.ceil(this.fitRadius*100)/100;
+   this.metrics();
+  };
   $('setup-imported-radius').onclick=()=>{ $('setup-radius').value=this.importedRadius;this.metrics(); };
   $('setup-earth').onclick=()=>{ $('setup-radius').value=6371;this.metrics(); };
   $('setup-resource').onchange=()=>{this.refreshRules();this.schedule();};
@@ -43,11 +46,12 @@ export class CampaignSetup {
    try{
     const radius=Number($('setup-radius').value);
     if(!validRadius(radius))throw Error('Enter a valid planetary radius.');
+    const placement=this.placement(radius);
     const name=metadata($('campaign-name').value,this.record.project.description).name;
     if(this.step===1){this.show(2);return;}
     const generation={resources:RESOURCE_GENERATION_VERSION,rules:structuredClone(this.rules)};
     if(!validResourceGeneration(generation))throw Error('Invalid resource rules.');
-    this.finish({name,radius,keepCultures:$('keep-cultures').checked,generation});
+    this.finish({name,radius,placement,keepCultures:$('keep-cultures').checked,generation});
    }catch(error){$('setup-error').textContent=error.message;}
   };
  }
@@ -56,15 +60,16 @@ export class CampaignSetup {
   this.record=record;
   const {surface,edits,project}=record;
   this.importedRadius=surface.planet?.radiusKm??6371;
-  this.land=landSolidAngle(surface.cellData);
+  this.bounds=mappedBounds(surface.cellData);
+  this.fitRadius=minimumRadius(this.bounds,this.importedRadius);
+  $('setup-fixed-land').checked=edits.planet.placement!==undefined?Boolean(edits.planet.placement):edits.planet.radius==null;
+  this.step=1;
   this.rules=structuredClone(edits.generation.rules??defaultResourceRules());
   $('campaign-name').value=project.name;
   $('setup-radius').value=edits.planet.radius??this.importedRadius;
   $('setup-radius-source').textContent=surface.planet?.radiusKm?'Inferred from the Azgaar distance scale.':'The map has no usable distance scale; Earth is the default.';
   $('keep-cultures').checked=project.keepCultures===true;
   $('setup-resource').value='copper';
-  this.base=this.makeBase(surface);
-  this.metrics();
   this.refreshRules();
   this.show(1);
   this.dialog.showModal();
@@ -88,16 +93,33 @@ export class CampaignSetup {
   $('setup-legend').textContent=step===1?'Land, inland water and ocean · equirectangular map':'Gray terrain · brighter resource color indicates richer potential.';
   $('setup-preview-status').textContent='';
   this.sequence=(this.sequence??0)+1;clearTimeout(this.timer);
-  this.draw();
-  if(step===2)this.schedule();
+  this.metrics();
+  if(step===2&&!$('setup-next').disabled)this.schedule();
+ }
+ placement(radius){
+  return $('setup-fixed-land').checked?placementFor(this.bounds,this.importedRadius,radius):null;
  }
  metrics(){
   const radius=Number($('setup-radius').value),list=$('setup-metrics');
   list.replaceChildren();
-  if(!validRadius(radius))return;
-  const d=dimensions(radius);
-  for(const [name,value] of [['Diameter',fmt(d.diameter)+' km'],['Circumference',fmt(d.circumference)+' km'],['Planet surface',fmt(d.area)+' km²'],['Mapped land area',fmt(this.land*radius**2)+' km²'],['Land / planet surface',fmt(this.land/(4*Math.PI)*100)+'%'],['Earth radius',fmt(radius/6371*100)+'%']]){
-   const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;list.append(dt,dd);
+  $('setup-fit-note').textContent='Smallest non-clipping radius: '+fmt(Math.ceil(this.fitRadius*100)/100)+' km (fits the land and lakes; outer ocean margins compress if necessary).';
+  $('setup-error').textContent='';
+  $('setup-next').disabled=true;
+  try{
+   if(!validRadius(radius))throw Error('Enter a radius between 10 and 10,000,000 km.');
+   const p=this.placement(radius);
+   const land=landSolidAngle(this.record.surface.cellData,p),d=dimensions(radius);
+   this.base=this.makeBase(this.record.surface,p);
+   this.draw();
+   $('setup-preview-status').textContent='';
+   for(const [name,value] of [['Diameter',fmt(d.diameter)+' km'],['Circumference',fmt(d.circumference)+' km'],['Planet surface',fmt(d.area)+' km²'],['Mapped land area',fmt(land*radius**2)+' km²'],['Land / planet surface',(land/(4*Math.PI)*100).toLocaleString(undefined,{maximumFractionDigits:4})+'%'],['Earth radius',fmt(radius/6371*100)+'%']]){
+    const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;list.append(dt,dd);
+   }
+   $('setup-next').disabled=false;
+  }catch(error){
+   $('setup-error').textContent=error.message;
+   this.base=this.makeBase(this.record.surface,null);this.draw();
+   $('setup-preview-status').textContent='Original map shown until a valid radius is selected.';
   }
  }
  profile(){return this.rules.overrides[$('setup-resource').value]??this.rules.world;}
@@ -108,8 +130,9 @@ export class CampaignSetup {
   $('setup-layout').textContent='Distribution seed offset: '+this.rules.layout;
   for(const {key,input,output} of this.controls){input.value=this.profile()[key];output.value=input.value+'%';}
  }
- makeBase(surface){
+ makeBase(surface,placement){
   const {width,height}= $('setup-map'),pixels=new Uint8ClampedArray(width*height*4);
+  surface=resampleSurface(surface,placement,width,height);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
    const i=(y*width+x)*4,j=(Math.floor((y+.5)*surface.height/height)*surface.width+Math.floor((x+.5)*surface.width/width))*4;
    const land=surface.data[j+2]===1,c=land?(palette[surface.data[j+1]]??palette[4]):surface.data[j+2]===2?[69,105,125]:palette[0];
@@ -149,9 +172,9 @@ export class CampaignSetup {
     $('setup-preview-status').textContent=RESOURCES.find(r=>r.id===data.id).name+' · '+fmt(data.coverage)+'% of planet samples show notable potential (area-weighted).';
    };
    worker.onerror=()=>{if(worker===this.worker){worker.terminate();this.worker=null;$('setup-preview-status').textContent='Preview unavailable. Settings can still be saved.';}};
-   const {width,height,data,name,source,planet}=this.record.surface;
-   worker.postMessage({surface:{width,height,data,name,source,planet}});
+   const {width,height,data,name,source,planet,riverModel}=this.record.surface;
+   worker.postMessage({surface:{width,height,data,name,source,planet,riverModel}});
   }
-  this.worker.postMessage({sequence,id:$('setup-resource').value,radius:Number($('setup-radius').value),generation:{resources:RESOURCE_GENERATION_VERSION,rules:this.rules}});
+  this.worker.postMessage({sequence,id:$('setup-resource').value,radius:Number($('setup-radius').value),placement:this.placement(Number($('setup-radius').value)),generation:{resources:RESOURCE_GENERATION_VERSION,rules:this.rules}});
  }
 }

@@ -25,3 +25,7 @@ See [the simulation guide](docs/simulation.md), [legacy data notes](docs/world-d
 ## Alpha 0.2.1 — Campaign onboarding
 
 New and unfounded campaigns configure planetary scale and natural resource generation before entering the globe. The preview uses imported geography and the gameplay resource generator. Radius changes physical distances and area, not the imported coastline or land fraction. Frequency, size, richness, per-resource overrides and layout are retained. Canceling initial setup does not create a campaign. Founded campaigns skip setup. Select land or use the suggested site button in Nation, enter names and confirm founding. Reopen an unfounded campaign from the launcher to adjust settings.
+
+## Alpha 0.2.3 — Planet fit
+
+The default for new worlds preserves imported map scale approximately by rescaling longitude and latitude against the source radius. Larger planets show more surrounding ocean; land percentage uses spherical polygon area. Fit landmass finds the minimum radius that fits the mapped land and lakes without clipping; when needed, it compresses only the surrounding ocean-only margins and retains all source cells. Shared edges are subdivided where the piecewise projection bends them. This is an angular rescaling, not a distortion-free spherical projection. Disable fixed land scale to keep the old constant angular coverage behavior. Existing founded campaigns remain unchanged. Placement is saved in planet settings and applied to derived geography, never the source cache.
