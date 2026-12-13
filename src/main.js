@@ -26,7 +26,7 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js?v=0.2.1';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.1';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(!document.getElementById('founding')){
+if(!document.getElementById('campaign-setup')){
  const current=new URL(location.href);
  if(current.searchParams.get('release')!=='0.2.1'){
   current.searchParams.set('release','0.2.1');
