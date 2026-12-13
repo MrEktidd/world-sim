@@ -32,7 +32,7 @@ export class ThematicMap {
  refreshAvailability(){
   for(const option of $('atlas-thematic-mode').options){
    const kind=THEMATIC_FIELDS[option.value];
-   if(kind)option.disabled=!this.supported(kind);
+   if(kind)option.disabled=!this.supported(kind)||(['culture','religion','province'].includes(kind)&&(this.directory?.cells.mask.has(kind)||!this.cells?.columns[kind]));
   }
  }
  supported(kind) {
@@ -78,7 +78,7 @@ export class ThematicMap {
   const selected=field&&this.select.value!==''?readGeographicId(this.select.value):null;
   const colors=Object.fromEntries([...directory.entries.values()].filter(entry=>entry.type===kind)
    .map(entry=>[entry.record.id??entry.record.i,entry.record.source?.color??entry.record.color]));
-  const key=[kind,selected,directory.cells.layerRevision(kind),JSON.stringify(colors),kind==='population'?radius:''].join('/');
+  const key=[kind,kind==='population'?directory.burgs.size:'',selected,directory.cells.layerRevision(kind),JSON.stringify(colors),kind==='population'?radius:''].join('/');
   $('thematic-open').hidden=!field||!selected||!directory.entry(kind+':'+selected);
   this.renderLegend(kind,selected,colors,field);
   if(rasterPolitics)$('thematic-note').textContent='Imported territory · atlas raster';
@@ -87,7 +87,7 @@ export class ThematicMap {
   this.image=null;
   $('thematic-status').textContent='Preparing map…';
   if(!this.worker){
-   this.worker=new Worker(new URL('./thematic-worker.js?v=0.1.85',import.meta.url),{type:'module'});
+   this.worker=new Worker(new URL('./thematic-worker.js?v=0.2.0',import.meta.url),{type:'module'});
    this.worker.postMessage({cells});
    this.worker.onmessage=({data})=>{
     if(data.request!==this.request)return;
@@ -99,6 +99,12 @@ export class ThematicMap {
    this.worker.onerror=()=>this.failed();
   }
   const patches=directory.cells.rowPatches().flatMap(([row,patch])=>Object.hasOwn(patch,kind)?[[row,patch[kind]]]:[]);
+  if(kind==='population'&&directory.cells.mask.has(kind)){
+   for(const town of directory.burgs.values()){
+    const row=directory.cells.pick(...town.position);
+    if(row>=0)patches.push([row,town.population/(cells.areas[row]*radius**2)]);
+   }
+  }
   this.worker.postMessage({request:++this.request,settings:{kind,radius,selected,colors,patches,
    masked:directory.cells.mask.has(kind)}});
   this.onChange();
@@ -124,7 +130,7 @@ export class ThematicMap {
   if(kind==='population'){
    for(const [value,color] of DENSITY_STOPS)swatch(String(value)+(value===500?'+':''),color);
    $('thematic-note').textContent=this.directory.cells.layers.has('population')?
-    'People/km² · authored rural density where painted. Unedited cells use the active source population.':this.cells?.format==='geojson'?
+    'People/km² · settlement population divided by cell area.':this.cells?.format==='geojson'?
     'People/km² · exported population includes settlements.':'People/km² · imported rural population with settlements excluded.';
   }else{
    const visible=selected?[selected]:field?this.legendValues.slice(0,5):[];

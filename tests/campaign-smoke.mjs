@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import {inspectorFixture} from './world-inspector-smoke.mjs';
+import {createRequire} from 'node:module';
+import {readFile} from 'node:fs/promises';
+
+export async function checkCampaign(browser,url){
+ const page=await browser.newPage({viewport:{width:1140,height:760},reducedMotion:'reduce'});
+ const errors=[];
+ page.setDefaultTimeout(60000);
+ page.on('pageerror',e=>errors.push(e.message));
+ const fixture=structuredClone(inspectorFixture);
+ fixture.pack.cells[0].c=[11];
+ fixture.pack.cells[1].c=[10];
+ const ready=()=>page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
+ const text=id=>page.innerText('#'+id);
+ const click=id=>page.click('#'+id);
+ const verify=async date=>{
+  await ready();
+  assert.equal(await text('date'),date);
+  assert.equal(await text('pause'),'Resume');
+  assert.match(await text('overview'),/Riva[\s\S]*240[\s\S]*144[\s\S]*Food\s+480/);
+  assert.equal(await page.locator('#entity-edit-settlement,.resource-brush,[data-workspace="library"],#edit-rivers,#territory-tools').count(),0);
+  assert.equal(await page.isVisible('#planet-open'),false);
+  assert.equal(await page.isVisible('#resource-rules-open'),false);
+  await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
+  assert.equal(await page.isVisible('#politics-overlay'),true);
+  assert.match(await text('thematic-keys'),/Sola/);
+  await page.click('[data-workspace="history"]');
+  assert.equal((await text('chronicle')).split('Sola was founded at Riva.').length,2);
+  await page.click('[data-workspace="atlas"]');
+ };
+ try{
+  await page.goto(url);
+  await page.waitForSelector('#project-library[aria-busy=false]');
+  await page.setInputFiles('#create-world-files',{name:'incomplete.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(inspectorFixture))});
+  await page.waitForFunction(()=>document.querySelector('#project-message').textContent.includes('adjacency'));
+  assert.equal(await page.locator('.project-card').count(),0);
+  await page.fill('#campaign-name','First dawn');
+  await page.check('#keep-cultures');
+  await page.setInputFiles('#create-world-files',{name:'dawn.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await ready();
+  await page.fill('#nation','Sola');
+  await page.fill('#capital','Riva');
+  await page.click('[data-workspace="settings"]');
+  await click('planet-open');
+  await page.fill('#planet-radius','20');
+  await click('planet-apply');
+  await click('planet-close');
+  await page.click('[data-workspace="atlas"]');
+  await page.selectOption('#atlas-thematic-mode','5');
+  await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
+  assert.match(await text('thematic-keys'),/Valley kin/);
+  await page.click('[data-mode="3"]');
+  await page.waitForSelector('#resource-filters input',{state:'attached'});
+  assert.match(await page.textContent('#resource-imported'),/Moonstone/);
+  await page.click('[data-mode="0"]');
+  await click('globe');
+  assert.match(await text('site'),/Cell 10 .*2 cells/);
+  assert.match(await text('inspect-data'),/Moonstone/);
+  await click('found');
+  await click('capital-focus');
+  assert.match(await text('entity-content'),/Sola[\s\S]*240[\s\S]*480/);
+  await page.getByRole('button',{name:'Sola',exact:true}).first().click();
+  assert.match(await text('entity-content'),/Rural population\s+0/);
+  await click('entity-resources-tab');
+  await page.waitForFunction(()=>document.querySelector('#entity-content').textContent.includes('Moonstone'));
+  await click('entity-close');
+  await page.selectOption("#atlas-thematic-mode","7");
+  await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
+  await page.selectOption("#atlas-thematic-mode","4");
+  await page.selectOption('#speed','10');
+  await click('pause');
+  await page.waitForFunction(()=>!document.querySelector('#date').textContent.startsWith('Day 1 ·'));
+  await click('pause');
+  const date=await text('date');
+  await verify(date);
+  await click('project-save');
+  const download=page.waitForEvent('download');
+  await click('project-backup');
+  const archive=await readFile(await (await download).path());
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await page.context().setOffline(true);
+  await page.reload();
+  await page.getByRole('button',{name:'Open',exact:true}).first().click();
+  await verify(date);
+  await page.context().setOffline(false);
+  await click('projects-back');
+  await page.waitForSelector('#project-launcher:not([hidden]) #project-library[aria-busy=false]');
+  await page.evaluate(async()=>{
+   const store=await import('/src/projects/project-store.js');
+   const [original]=await store.listProjects();
+   await store.createCheckpoint(original.id,'Dawn');
+   const point=(await store.listCheckpoints(original.id)).find(c=>c.name==='Dawn');
+   const copy=await store.duplicateProject(original.id,'Checkpoint test',point.id);
+   const before=await store.openProject(original.id),after=await store.openProject(copy.id);
+   if(JSON.stringify(before.edits.simulation)!==JSON.stringify(after.edits.simulation)||
+      before.foundation.id!==after.foundation.id)throw Error('Checkpoint copy lost state.');
+   await store.deleteProject(copy.id);
+  });
+  await page.setInputFiles('#world-archive-file',{name:'copy.world',mimeType:'application/zip',buffer:archive});
+  await verify(date);
+  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===1).length;}),2);
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForTimeout(300);
+  assert.equal(await page.isVisible('#pause'),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
+  console.log('Campaign import, founding, inspection, clock, offline reload, archive and narrow layout passed.');
+ }catch(error){
+  console.error(errors,await page.innerText('body'));
+  throw error;
+ }finally{await page.close();}
+}
+
+if(import.meta.main){
+ const {chromium}=createRequire(import.meta.url)('playwright');
+ const browser=await chromium.launch({executablePath:process.env.WORLDBUILDER_CHROMIUM??'/usr/bin/chromium',
+  args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+ try{await checkCampaign(browser,process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080');}
+ finally{await browser.close();}
+}

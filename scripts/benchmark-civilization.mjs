@@ -1,3 +1,6 @@
+import {foundation} from "../src/simulation/foundation.js";
+import {command} from "../src/simulation/engine.js";
+import {advance} from "../src/simulation/clock.js";
 // Deterministic 300k-cell Azgaar-shaped fixture. Run with npm run benchmark:world.
 import {performance} from 'node:perf_hooks';
 import {cellTransfers} from '../src/world/cell-data.js';
@@ -60,3 +63,12 @@ console.log(JSON.stringify({
  importMs:Math.round(imported-importStart),resolveMs:Math.round(initialized-imported),pick1000Ms:Math.round(picked-initialized),
  paint5000AndReportMs:Math.round(painted-picked),derivedPoliticalAndThemeMs:Math.round(derived-painted)
 },null,2));
+const start=performance.now();
+const geography=foundation(cellData,6371);
+const ready=performance.now();
+const initial=command(null,{type:'initialize',id:'benchmark',seed:8500},geography);
+const founded=command(initial,{type:'found',cell:0,nation:'Test',capital:'Port',color:'#fafafa'},geography);
+const running=performance.now();
+const result=advance(founded,100000);
+console.log({validationMs:ready-start,foundingMs:running-ready,days100kMs:performance.now()-running,
+ simulationBytes:Buffer.byteLength(JSON.stringify(result))});

@@ -1,37 +1,31 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>WorldBuilder — Worldbuilding studio</title><link rel="stylesheet" href="./src/theme.css?v=0.1.85"><link rel="stylesheet" href="./src/studio/studio.css?v=0.1.85-r9"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10141c"><title>World Sim — Alpha 0.2.0</title><link rel="stylesheet" href="./src/theme.css?v=0.2.0"><link rel="stylesheet" href="./src/studio/studio.css?v=0.2.0"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.2.0"></head>
 <body class="launcher-open">
-<main id="project-launcher" aria-label="WorldBuilder project manager">
+<main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
-  <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>world<span class="accent">builder</span><small>PROJECT MANAGER</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.1.85</p>
+  <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
+  <p>Local library <span>·</span> Alpha 0.2.0</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
    <section class="project-intro" aria-labelledby="projects-title">
-    <h1 id="projects-title">Your worlds</h1>
+    <h1 id="projects-title">Your campaigns</h1>
     <div class="project-start">
-     <button id="create-world" type="button" class="primary">Create from Azgaar</button>
+     <button id="create-world" type="button" class="primary">New campaign from Azgaar</button>
      <button id="open-world-file" type="button">Import .world</button>
-     <button id="demo-world" type="button">Explore Damia</button>
     </div>
-    <p>Choose Full JSON or Cells GeoJSON. You can include Rivers, Routes, Markers and Zones GeoJSON in the same selection.</p>
-    <div class="civilization-initialization">
-     <label>Start with <select id="civilization-preset"><option value="populated">All imported civilization data</option><option value="uninhabited">An uninhabited world</option><option value="custom" disabled>Custom selection</option></select></label>
-     <details><summary>Civilization import options</summary>
-      <p>Terrain, climate, water, and natural resources always load. Your original files stay intact.</p>
-      <fieldset id="civilization-source-systems"><legend>Include imported systems</legend></fieldset>
-     </details>
-    </div>
+    <p>Dawn of Civilization · Import Azgaar Full JSON with cell polygons and neighbors. Start on an uninhabited globe.</p>
+    <div class="campaign-options"><label>Campaign name <input id="campaign-name" maxlength="100" placeholder="Default to map name"></label>
+    <label><input type="checkbox" id="keep-cultures"> Show imported cultures and religions</label></div>
     <input id="create-world-files" type="file" accept=".json,.geojson" multiple hidden>
     <input id="world-archive-file" type="file" accept=".world,.zip" hidden>
    </section>
-   <p id="world-list-empty">Your saved worlds will appear here.</p>
+   <p id="world-list-empty">Your saved campaigns will appear here.</p>
    <div id="world-list" class="project-grid"></div>
-   <details id="archived-worlds" hidden><summary>Archived worlds</summary><div id="archived-world-list" class="project-grid"></div></details>
+   <details id="archived-worlds" hidden><summary>Archived campaigns</summary><div id="archived-world-list" class="project-grid"></div></details>
   </div>
   <p id="project-message" role="status"></p>
-  <p class="project-local">Projects are stored in this browser. Export a .world file for a portable backup.</p>
+  <p class="project-local">Campaigns are stored in this browser. Export a .world file for a portable backup.</p>
  </div>
 </main>
 <dialog id="project-dialog" aria-labelledby="project-dialog-title">
@@ -81,64 +75,58 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>world<span class="accent">builder</span><small>PLANETARY WORKSPACE</small></span></div><div class="breadcrumb">Workspace <span> / </span> <strong id="world-name">Damia</strong></div><div class="top-right"><button type="button" id="studio-search" data-search aria-keyshortcuts="Control+k Meta+k" aria-label="Search world" title="Search world (Ctrl or Command + K)">⌕ <span>Search</span></button><span class="version">ALPHA 0.1.85</span><button id="projects-back" type="button">Worlds</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="import" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import</button><button id="project-backup" type="button">Export .world</button></div></header>
-<nav class="rail" aria-label="Workspace"><button class="rail-btn" type="button" data-workspace="atlas" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◎</span><small>Atlas</small></button><button class="rail-btn" type="button" data-workspace="library" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▤</span><small>Library</small></button><button class="rail-btn" type="button" data-workspace="data" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">▦</span><small>World Data</small></button><button class="rail-btn" type="button" data-workspace="history" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◴</span><small>History</small></button><div class="rail-bottom"><button class="rail-btn" type="button" data-workspace="settings" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">⚙︎</span><small>Settings</small></button><button class="rail-btn" type="button" id="help"><span aria-hidden="true">?</span><small>Help</small></button></div></nav>
-<aside class="sidebar studio-sidebar" id="sidebar" aria-label="Workspace panel">
- <header class="studio-side-header"><h1 id="studio-section-title">Atlas</h1><button id="studio-fold" class="studio-icon" type="button" title="Collapse workspace panel (Esc)" aria-label="Collapse workspace panel">«</button></header>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.2.0</small></span></div><strong id="world-name" hidden></strong>
+ <div id="hud" hidden><strong id="nation-summary"></strong><time id="date"></time>
+ <button id="pause">Resume</button><select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></div>
+ <div class="top-right"><button id="projects-back" type="button">Campaigns</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="project-backup" type="button">Export .world</button></div></header>
+<nav class="rail" aria-label="Campaign"><button class="rail-btn" type="button" data-workspace="atlas" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◎</span><small>Nation</small></button><button class="rail-btn" type="button" data-workspace="history" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">◴</span><small>Chronicle</small></button><div class="rail-bottom"><button class="rail-btn" type="button" data-workspace="settings" aria-controls="sidebar" aria-pressed="false"><span aria-hidden="true">⚙︎</span><small>Settings</small></button><button class="rail-btn" type="button" id="help"><span aria-hidden="true">?</span><small>Help</small></button></div></nav>
+<aside class="sidebar studio-sidebar" id="sidebar" aria-label="Campaign panel">
+ <header class="studio-side-header"><h1 id="studio-section-title">Atlas</h1><button id="studio-fold" class="studio-icon" type="button" title="Collapse campaign panel" aria-label="Collapse campaign panel">«</button></header>
  <section data-panel="atlas">
-  <button class="studio-search-trigger" type="button" data-search><span>⌕</span> Search world <kbd>Ctrl K</kbd></button>
-  <div class="studio-side-section"><h2>Saved places</h2><div id="studio-places"></div></div>
-  <div class="studio-side-section" id="studio-place-finder" hidden>  <form id="place-search-form" class="place-search" role="search" aria-label="Find a state or burg">
-   <label for="place-search">Find a state or burg</label>
+  <form id="founding" class="campaign-panel">
+   <h2>Dawn of Civilization</h2>
+   <label>Nation <input id="nation" maxlength="60" required placeholder="Nation name"></label>
+   <label>National color <input id="color" type="color" value="#e1a44b"></label>
+   <label>Capital <input id="capital" maxlength="60" required placeholder="Settlement name"></label>
+   <p>Explore the map and resources. Select land on the globe to preview your territory.</p>
+   <output id="site"></output>
+   <button class="primary" id="found" disabled>Found nation</button>
+   <p>Set planetary scale in Settings and generation rules in Resources before founding.</p>
+  </form>
+  <section id="overview" class="campaign-panel" hidden>
+   <h2 id="nation-title"></h2><button id="capital-focus"></button>
+   <dl id="statistics"></dl><h3>Capital inventory · units</h3><dl id="inventory"></dl>
+  </section>
+  <div class="studio-side-section" id="studio-place-finder" hidden>  <form id="place-search-form" class="place-search" role="search" aria-label="Find a nation or settlement">
+   <label for="place-search">Find a nation or settlement</label>
    <input id="place-search" type="search" placeholder="Enter a name" autocomplete="off">
    <select id="place-results" aria-label="Matching places"></select>
    <button type="submit" id="place-focus">Focus on place</button>
   </form></div>
   <div class="section data"><div class="section-title">SOURCE DATA</div><div class="data-line"><span>Source</span><strong id="source">Built-in overview</strong></div><div class="data-line"><span>Cells</span><strong id="cell-count">100,173</strong></div><div class="data-line"><span>Surface</span><strong id="resolution">192 × 96</strong></div><div class="data-line"><span>Rivers</span><strong id="river-count">Not loaded</strong></div><p id="source-note" class="note">Import the original FMG JSON or cell GeoJSON for a detailed surface. Add river GeoJSON for exact river geometry.</p></div>
  </section>
- <section data-panel="library" hidden>
-  <div class="studio-actions"><button id="studio-new-article" type="button" class="primary">＋ Article</button></div>
-  <input id="studio-library-filter" type="search" placeholder="Filter articles…" aria-label="Filter articles">
-  <div id="studio-library"></div>
- </section>
- <section data-panel="data" hidden>
-  <div class="studio-actions"><button id="studio-add-settlement" type="button" class="primary">＋ Settlement</button><button id="studio-new-civilization" type="button">＋ Civilization</button><button id="territory-open" type="button">Paint territory</button><button id="studio-new-entity" type="button">＋ Entity</button><button id="studio-data-expand" type="button" aria-pressed="false">Expand</button><button id="studio-removed-settlements" type="button" hidden>Restore settlement</button>
-  <button id="studio-data-undo" type="button" aria-label="Undo world data change" title="Undo world data change">↶</button>
-  <button id="studio-data-redo" type="button" aria-label="Redo world data change" title="Redo world data change">↷</button></div>
-  <div class="database-filters">
-  <input id="studio-data-filter" type="search" placeholder="Find world data…" aria-label="Filter world data">
-  <select id="studio-data-kind" aria-label="Entity type"><option value="">All types</option></select>
-  <select id="studio-data-affiliation" aria-label="Nation affiliation" hidden></select>
-  <select id="studio-data-properties" aria-label="Classification or status" hidden></select>
-  </div>
-  <button id="studio-clear-filters" type="button" hidden>Clear filters</button>
-  <div id="studio-data"></div>
- </section>
- <section data-panel="history" hidden>
-  <div class="studio-actions"><button id="studio-new-event" type="button" class="primary">＋ Event</button></div>
-  <div id="studio-events"></div>
+ <section data-panel="history" hidden><div id="chronicle" class="campaign-panel"></div>
  </section>
  <section data-panel="settings" hidden>
   <details id="world-storage" class="environment-controls"><summary>Portable backup size</summary>
    <p id="world-storage-status" class="quality-note" role="status"></p>
    <button id="world-storage-refresh" type="button" class="studio-chip">Recalculate</button>
   </details>
-  <label class="studio-opacity">Article opacity <output id="studio-opacity-value">94%</output><input id="studio-opacity" type="range" min="82" max="100" value="94"></label>
-  <div class="studio-actions"><button type="button" class="studio-tool" id="planet-open" title="Planet settings" aria-label="Planet settings" aria-expanded="false">Planet settings</button><button id="import-settings" type="button" aria-haspopup="dialog" aria-controls="world-import-dialog">Import world data</button></div>
-  <div class="section"><details class="environment-controls"><summary>Environment</summary><label class="toggle"><span>Terrain shadows</span><input id="shadows" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Ambient occlusion</span><input id="occlusion" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Forest canopy</span><input id="vegetation" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Animated water</span><input id="waterMotion" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Valley fog</span><input id="fog" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Cliffs, dunes, salt flats and rapids</span><input id="landforms" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Planetary day and night</span><input id="celestial" type="checkbox"><span class="switch"></span></label><div id="sun-position" hidden><label class="effect-range" for="sun-longitude">Sun longitude <output id="sun-longitude-value">0°</output></label><input id="sun-longitude" type="range" min="-180" max="180" value="0"><label class="effect-range" for="sun-latitude">Sun latitude <output id="sun-latitude-value">15°</output></label><input id="sun-latitude" type="range" min="-80" max="80" value="15"></div></details></div><div class="section"><div class="section-title">RENDERING</div><label class="toggle"><span>Terrain diagnostics</span><input id="diagnostics-toggle" type="checkbox"><span class="switch"></span></label><label class="quality-control" for="quality"><span>Graphics quality</span><select id="quality"><option value="auto">Adaptive</option><option value="high">High</option><option value="performance">Performance</option></select></label><p class="quality-note">Adaptive reduces render resolution while moving and restores it when still.</p><label class="toggle"><span>Photographic materials</span><input type="checkbox" id="terrain-photos" checked><span class="switch"></span></label><p class="quality-note" id="terrain-material-status">Loads as you zoom in</p><details class="environment-controls forest-controls"><summary>Living landscapes</summary><label class="toggle"><span>3D forest meshes</span><input id="forest3d" type="checkbox" checked><span class="switch"></span></label><label class="quality-control"><span>Forest quality</span><select id="forest-quality"><option value="auto">Adaptive</option><option value="low">Low</option><option value="high">High</option><option value="ultra">Ultra</option></select></label><label class="effect-range" for="forest-density">Visual density <output id="forest-density-value">100%</output></label><input id="forest-density" type="range" min="0" max="100" step="5" value="100"><label class="toggle"><span>Undergrowth and deadwood</span><input id="forestProps" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Foliage wind</span><input id="forestWind" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Leaf translucency</span><input id="forestTranslucency" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Vegetation shadows</span><input id="forestShadows" type="checkbox" checked><span class="switch"></span></label></details><div class="orbit-background-controls"><label class="toggle"><span>Orbital background</span><input id="orbit-background-toggle" type="checkbox" checked><span class="switch"></span></label><div class="river-buttons"><button id="orbit-background-choose">Choose image</button><button id="orbit-background-reset">Reset</button></div><input id="orbit-background-file" type="file" accept="image/webp,image/png,image/jpeg,image/avif" hidden><p class="quality-note" id="orbit-background-status">Procedural stars</p></div></div>
+  <label><input type="checkbox" id="developer"> Developer mode</label><pre id="snapshot" hidden></pre>
+  <div class="studio-actions"><button type="button" class="studio-tool" id="planet-open" title="Planet settings" aria-label="Planet settings" aria-expanded="false">Planet settings</button></div>
+  <div class="section"><details class="environment-controls"><summary>Environment</summary><label class="toggle"><span>Terrain shadows</span><input id="shadows" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Ambient occlusion</span><input id="occlusion" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Forest canopy</span><input id="vegetation" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Animated water</span><input id="waterMotion" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Valley fog</span><input id="fog" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Cliffs, dunes, salt flats and rapids</span><input id="landforms" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Planetary day and night</span><input id="celestial" type="checkbox"><span class="switch"></span></label><div id="sun-position" hidden><label class="effect-range" for="sun-longitude">Sun longitude <output id="sun-longitude-value">0°</output></label><input id="sun-longitude" type="range" min="-180" max="180" value="0"><label class="effect-range" for="sun-latitude">Sun latitude <output id="sun-latitude-value">15°</output></label><input id="sun-latitude" type="range" min="-80" max="80" value="15"></div></details></div><div class="section"><div class="section-title">RENDERING</div><label class="quality-control" for="quality"><span>Graphics quality</span><select id="quality"><option value="auto">Adaptive</option><option value="high">High</option><option value="performance">Performance</option></select></label><p class="quality-note">Adaptive reduces render resolution while moving and restores it when still.</p><label class="toggle"><span>Photographic materials</span><input type="checkbox" id="terrain-photos" checked><span class="switch"></span></label><p class="quality-note" id="terrain-material-status">Loads as you zoom in</p><div class="orbit-background-controls"><label class="toggle"><span>Orbital background</span><input id="orbit-background-toggle" type="checkbox" checked><span class="switch"></span></label><div class="river-buttons"><button id="orbit-background-choose">Choose image</button><button id="orbit-background-reset">Reset</button></div><input id="orbit-background-file" type="file" accept="image/webp,image/png,image/jpeg,image/avif" hidden><p class="quality-note" id="orbit-background-status">Procedural stars</p></div></div>
  </section>
  <div id="studio-sidebar-resize" role="separator" aria-label="Resize workspace panel" aria-orientation="vertical" aria-valuemin="220" aria-valuemax="420" aria-valuenow="274" tabindex="0"></div>
 </aside>
-<main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="river-overlay" aria-hidden="true" hidden></canvas><div id="studio-mapbar" aria-label="Map controls"><div class="map-modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="0" aria-pressed="true">Satellite</button><button type="button" data-mode="1" aria-pressed="false">Elevation</button><button type="button" data-mode="2" aria-pressed="false">Biomes</button><button type="button" data-mode="3" aria-pressed="false">Resources</button><select id="atlas-thematic-mode" aria-label="Thematic map view">
+<main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><div id="studio-mapbar" aria-label="Map controls"><div class="map-modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="0" aria-pressed="true">Physical</button><button type="button" data-mode="1" aria-pressed="false">Elevation</button><button type="button" data-mode="2" aria-pressed="false">Biomes</button><button type="button" data-mode="3" aria-pressed="false">Resources</button><select id="atlas-thematic-mode" aria-label="Thematic map view">
  <option value="">Themes</option><option value="4">Political</option><option value="5">Cultures</option><option value="6">Religions</option><option value="7">Population density</option><option value="8">Provinces</option></select></div>
  <div class="map-tool-group">
   <button type="button" id="show-layers" aria-controls="studio-layers" aria-expanded="false">Layers</button>
   <button type="button" class="studio-tool" id="measure-open" title="Measure geography" aria-label="Measure geography" aria-pressed="false">Measure</button>
   <button type="button" id="studio-tools-toggle" aria-controls="studio-tools" aria-expanded="false">Tools</button>
   <button type="button" id="studio-resource-toggle" aria-controls="studio-resource-panel" aria-expanded="false" hidden>Filters</button>
-  <button type="button" id="studio-map-actions" aria-label="Map actions at view center" title="Map actions at view center">✦</button>
  </div>
- <div id="studio-layers" class="studio-popover" hidden><div class="section"><div class="section-title">OVERLAYS</div><label class="toggle"><span>Cloud cover</span><input id="clouds" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Atmosphere</span><input id="atmosphere" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Sunlight</span><input id="sunlight" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Coordinate grid</span><input id="grid" type="checkbox"><span class="switch"></span></label><label class="toggle"><span>Rivers</span><input id="rivers" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Cell boundaries</span><input id="cell-boundaries" type="checkbox"><span class="switch"></span></label><label class="toggle"><span>Locations and regions</span><input id="studio-markers" type="checkbox" checked><span class="switch"></span></label></div>
+ <div id="studio-layers" class="studio-popover" hidden><div class="section"><div class="section-title">OVERLAYS</div><label class="toggle"><span>Cloud cover</span><input id="clouds" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Atmosphere</span><input id="atmosphere" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Sunlight</span><input id="sunlight" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Coordinate grid</span><input id="grid" type="checkbox"><span class="switch"></span></label><label class="toggle"><span>Rivers</span><input id="rivers" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Cell boundaries</span><input id="cell-boundaries" type="checkbox"><span class="switch"></span></label></div>
   <div id="azgaar-layers" class="section" hidden>
    <div class="section-title">AZGAAR LAYERS</div>
    <label class="toggle"><span>Routes</span><input id="layer-routes" type="checkbox"><span class="switch"></span></label>
@@ -148,59 +136,28 @@
    <p class="quality-note" id="layer-hint"></p>
   </div>
 <div class="section" id="politics-controls">
- <div class="section-title">STATES AND BURGS</div>
- <p class="quality-note" id="politics-source">Import Azgaar Full JSON to show states and burgs.</p>
+ <div class="section-title">NATIONS AND SETTLEMENTS</div>
+ <p class="quality-note" id="politics-source">Found a nation to reveal borders.</p>
  <div id="politics-options" hidden>
   <label class="toggle" id="politics-borders-label"><span>Borders</span><input id="politics-borders" type="checkbox" checked><span class="switch"></span></label>
   <label class="toggle"><span>Labels</span><input id="politics-labels" type="checkbox" checked><span class="switch"></span></label>
-  <label class="toggle" id="politics-colors-label"><span>Azgaar state colors</span><input id="politics-colors" type="checkbox"><span class="switch"></span></label>
-
+  <label class="toggle" id="politics-colors-label"><span>National colors</span><input id="politics-colors" type="checkbox"><span class="switch"></span></label>
  </div>
 </div>
 </div>
- <div id="studio-tools" class="studio-popover" hidden><div class="studio-tool-list"><button type="button" id="studio-select-tool">Select</button><button type="button" class="studio-tool" id="show-info" title="World information" aria-label="World information">Surface inspector</button><button type="button" id="cell-inspect-mode" aria-pressed="false">Inspect cells</button><button type="button" class="studio-tool" id="edit-rivers" title="River editor" aria-label="River editor" aria-pressed="false">River editor</button><button type="button" class="studio-tool" id="terrain-settings" title="Terrain settings" aria-label="Terrain settings" aria-controls="terrain-panel" aria-expanded="false" hidden>Terrain settings</button><button type="button" id="studio-draw-region">Draw region</button><button type="button" id="territory-tools">Paint territory</button></div></div>
- <div id="studio-resource-panel" class="studio-popover" hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter color means higher estimated resource potential.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><div id="resource-paint-mode" class="resource-paint-mode" hidden><strong>Painting <span id="resource-paint-name"></span></strong><p>Click or drag. Alt-drag to orbit. Esc to stop.</p></div><button id="resource-undo-paint" type="button" hidden>Undo paint stroke</button><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
-</div>
-</div>
+ <div id="studio-tools" class="studio-popover" hidden><div class="studio-tool-list"><button type="button" id="studio-select-tool">Select</button><button type="button" class="studio-tool" id="show-info" title="World information" aria-label="World information">Surface inspector</button><button type="button" id="cell-inspect-mode" aria-pressed="false">Inspect cells</button></div></div>
+ <div id="studio-resource-panel" class="studio-popover" hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter color means higher estimated resource potential.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
+</div></div>
 <aside id="thematic-legend" aria-label="Thematic map legend" hidden><button type="button" id="legend-toggle" aria-expanded="true" aria-controls="legend-detail"><strong id="thematic-title"></strong><span aria-hidden="true">⌄</span></button>
  <div id="legend-detail"><p id="thematic-note" class="quality-note"></p>
  <select id="thematic-selection" aria-label="Highlight territory"></select><button id="thematic-open" type="button">Inspect</button>
  <div id="thematic-keys"></div></div><p id="thematic-status" role="status"></p></aside>
-<aside id="territory-editor" aria-label="Territory editor" hidden>
- <header><strong>Territory editor</strong><button type="button" id="territory-close" aria-label="Close territory editor">×</button></header>
- <div class="territory-controls">
- <label>Layer<select id="territory-layer"><option value="state">Nations</option><option value="culture">Cultures</option><option value="religion">Religions</option><option value="province">Provinces</option><option value="population">Rural population</option></select></label>
- <label>Action<select id="territory-action"><option value="assign">Assign / transfer</option><option value="erase">Erase</option><option value="restore">Restore source</option></select></label>
- <label id="territory-target-field">Assign to<select id="territory-target"></select></label>
- <label id="territory-density-field" hidden>People per km²<input id="territory-density" type="number" min="0" max="1000000" step="any" value="25"></label>
- <label>Brush<select id="territory-brush"><option value="0">Single cell</option><option value=".25">0.25°</option><option value="1">1°</option><option value="3">3°</option><option value="8">8°</option></select></label>
- </div>
- <p id="territory-summary" role="status"></p>
- <div class="studio-actions"><button type="button" id="territory-apply" class="primary">Apply changes</button><button type="button" id="territory-clear">Clear preview</button>
- <button type="button" id="territory-undo" aria-label="Undo world edit">↶</button><button type="button" id="territory-redo" aria-label="Redo world edit">↷</button></div>
-</aside>
-<div id="studio-placebar" class="studio-drawbar" hidden><span role="status">Select a settlement site</span><button id="studio-place-center" type="button">Use view center</button><button id="studio-place-cancel" type="button">Cancel</button></div>
-<div class="studio-drawbar" id="studio-drawbar" hidden><span id="studio-draw-status" role="status"></span><button id="studio-draw-undo" type="button">Undo point</button><button id="studio-draw-finish" type="button" class="primary">Finish</button><button id="studio-draw-cancel" type="button">Cancel</button></div>
-<canvas id="studio-map-overlay" aria-hidden="true" hidden></canvas><div class="view-header"><div class="view-tag"><span class="live"></span> <span id="view-kind">ORBITAL VIEW</span></div><h2 id="view-name">Damia</h2><div class="view-sub">WORLD ATLAS <span>·</span> <span id="mode-label">SATELLITE</span></div></div>
-<canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="planet-panel" class="planet-panel" hidden><div class="section-title">PLANETARY SCALE <button id="planet-close" aria-label="Close planet settings">×</button></div><h2>Planet settings</h2><p class="note" id="planet-source"></p><label for="planet-radius">Radius (km)</label><input id="planet-radius" type="number" min="10" max="10000000" step="any"><div class="river-buttons"><button id="planet-apply" class="primary">Apply</button><button id="planet-restore">Restore</button></div><p id="planet-warning" class="note"></p><div class="data-line"><span>Diameter</span><strong id="planet-diameter"></strong></div><div class="data-line"><span>Circumference</span><strong id="planet-circumference"></strong></div><div class="data-line"><span>Surface area</span><strong id="planet-area"></strong></div><div class="data-line"><span>Sample spacing</span><strong id="planet-sample"></strong></div><label for="planet-units">Display units</label><select id="planet-units"><option value="km">Metric</option><option value="mi">Imperial</option></select><label for="planet-relief">Terrain relief</label><select id="planet-relief"><option value="cinematic">Original cinematic</option><option value="physical">Physical-scale approximation</option></select><label for="planet-exaggeration">Vertical exaggeration (×)</label><input id="planet-exaggeration" type="number" min="1" max="20" step="0.5" value="1"><p class="note">Physical relief uses source height scale plus synthetic detail. Cinematic relief preserves the original visual profile.</p></aside><aside id="measure-panel" class="planet-panel measure-panel" hidden><div class="section-title">MEASURE <button id="measure-close" aria-label="Close measurement">×</button></div><h2>Geographical measurement</h2><select id="measure-mode"><option value="route">Route distance</option><option value="area">Polygon area</option></select><p class="note">Click globe to add points. Drag to orbit. Uses shortest great-circle segments; draw a simple polygon for area.</p><p id="measure-result"></p><div class="river-buttons"><button id="measure-undo">Undo point</button><button id="measure-clear">Clear</button></div></aside><aside id="terrain-diagnostics" hidden><div class="section-title">TERRAIN DIAGNOSTICS</div><pre id="terrain-diagnostics-data"></pre></aside><div id="planet-hud"><div id="planet-altitude"></div></div><div id="scale-ruler" role="button" tabindex="0" aria-label="Drag geographical ruler; scroll while dragging to rotate; release to dock" title="Drag to measure between the ends. Scroll while holding to rotate. Release to dock."><span id="scale-ruler-label">—</span><div class="ruler-line"><i></i><i></i><i></i><i></i><i></i></div><span id="scale-ruler-note">Centre scale · drag</span></div><aside id="terrain-panel" class="terrain-panel" hidden><div class="section-title">TERRAIN EXPLORER <button id="terrain-close" aria-label="Close terrain settings">×</button></div><h2>3D terrain</h2><div class="river-width-label"><label for="terrain-angle">Camera tilt</label><strong id="terrain-angle-value">60°</strong></div><input type="range" id="terrain-angle" min="0" max="175" value="60" step="1"><div class="river-width-label"><label for="terrain-heading">Heading</label><strong id="terrain-heading-value">0°</strong></div><input type="range" id="terrain-heading" min="-180" max="180" value="0" step="1"><div class="river-divider"></div><p class="quality-note">Drag to grab the terrain. Right-drag or Shift-drag to tilt and turn. 90° looks toward the horizon; higher angles look up. Zoom out to return to orbit. Heights are illustrative.</p><p class="quality-note">River editing and source inspection return to the orbital atlas.</p><details class="environment-controls geology-controls">
- <summary>Regional geology</summary>
- <label class="effect-range" for="geology-profile">Rock type</label>
- <select id="geology-profile"><option value="1">Granite</option><option value="2">Sandstone</option><option value="3">Basalt</option><option value="4">Limestone</option></select>
- <label class="effect-range" for="geology-radius">Radius in degrees</label>
- <input id="geology-radius" type="number" min=".25" max="6" step=".25" value="1.5" required>
- <button id="geology-add" type="button" class="primary">Apply at view center</button>
- <label class="effect-range" for="geology-zones">Saved regions</label>
- <select id="geology-zones" disabled></select>
- <button id="geology-remove" type="button" disabled>Remove selected region</button>
-</details></aside><aside id="river-panel" class="river-panel" hidden aria-label="River editing"><div class="section-title">HYDROGRAPHY <button id="river-close" aria-label="Close river editor">×</button></div><h2>River editor</h2><p class="muted" id="river-state">Click a river to select it.</p><div class="river-buttons"><button id="river-select">Select</button><button id="river-new" class="primary">＋ New river</button></div><label class="river-label" for="river-search">Find river</label><input id="river-search" type="search" placeholder="Name or ID"><select id="river-results" aria-label="Matching rivers"><option value="">Select a matching river…</option></select><div id="river-detail" hidden><div class="river-divider"></div><label class="river-label" for="river-name">River name</label><input id="river-name" maxlength="120"><div class="river-label river-width-label"><label for="river-width">Channel width</label><strong id="river-width-value">1.00×</strong></div><input id="river-width" type="range" min="0.25" max="4" step="0.05" value="1"><p class="quality-note">Relative to the estimated source width.</p><div class="river-width-label"><span id="river-node-count">0 nodes</span><button id="river-focus">Focus</button></div><div class="river-buttons"><button id="river-insert">＋ Insert node</button><button id="river-extend">Extend</button><button id="river-remove-node">− Remove node</button></div><p class="note" id="river-diagnostics"></p><div class="river-buttons"><button id="river-apply" class="primary">Apply changes</button><button id="river-cancel">Cancel</button></div><button id="river-delete" class="river-danger">Delete river</button></div><div class="river-divider"></div><div class="river-buttons"><button id="river-undo">↶ Undo</button><button id="river-redo">↷ Redo</button><button id="river-export">Export GeoJSON</button></div><p class="quality-note">Drag empty space to orbit; Alt + drag while drawing. Scroll to zoom. Changes are local; export for a backup.</p></aside><div class="nav-controls"><button id="reset" title="Reset view" aria-label="Reset view" class="compass"><span>N</span>▲</button><button id="zoom-in" title="Zoom in" aria-label="Zoom in">＋</button><button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button id="spin" title="Toggle rotation" aria-label="Toggle rotation">▷</button></div>
+<div class="view-header"><div class="view-tag"><span class="live"></span> <span id="view-kind">ORBITAL VIEW</span></div><h2 id="view-name">Damia</h2><div class="view-sub">WORLD ATLAS <span>·</span> <span id="mode-label">PHYSICAL</span></div></div>
+<canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="planet-panel" class="planet-panel" hidden><div class="section-title">PLANETARY SCALE <button id="planet-close" aria-label="Close planet settings">×</button></div><h2>Planet settings</h2><p class="note" id="planet-source"></p><label for="planet-radius">Radius (km)</label><input id="planet-radius" type="number" min="10" max="10000000" step="any"><div class="river-buttons"><button id="planet-apply" class="primary">Apply</button><button id="planet-restore">Restore</button></div><p id="planet-warning" class="note"></p><div class="data-line"><span>Diameter</span><strong id="planet-diameter"></strong></div><div class="data-line"><span>Circumference</span><strong id="planet-circumference"></strong></div><div class="data-line"><span>Surface area</span><strong id="planet-area"></strong></div><div class="data-line"><span>Sample spacing</span><strong id="planet-sample"></strong></div><label for="planet-units">Display units</label><select id="planet-units"><option value="km">Metric</option><option value="mi">Imperial</option></select><label for="planet-relief">Terrain relief</label><select id="planet-relief"><option value="cinematic">Original cinematic</option><option value="physical">Physical-scale approximation</option></select><label for="planet-exaggeration">Vertical exaggeration (×)</label><input id="planet-exaggeration" type="number" min="1" max="20" step="0.5" value="1"><p class="note">Physical relief uses source height scale plus synthetic detail. Cinematic relief preserves the original visual profile.</p></aside><aside id="measure-panel" class="planet-panel measure-panel" hidden><div class="section-title">MEASURE <button id="measure-close" aria-label="Close measurement">×</button></div><h2>Geographical measurement</h2><select id="measure-mode"><option value="route">Route distance</option><option value="area">Polygon area</option></select><p class="note">Click globe to add points. Drag to orbit. Uses shortest great-circle segments; draw a simple polygon for area.</p><p id="measure-result"></p><div class="river-buttons"><button id="measure-undo">Undo point</button><button id="measure-clear">Clear</button></div></aside><div id="planet-hud"><div id="planet-altitude"></div></div><div id="scale-ruler" role="button" tabindex="0" aria-label="Drag geographical ruler; scroll while dragging to rotate; release to dock" title="Drag to measure between the ends. Scroll while holding to rotate. Release to dock."><span id="scale-ruler-label">—</span><div class="ruler-line"><i></i><i></i><i></i><i></i><i></i></div><span id="scale-ruler-note">Centre scale · drag</span></div><div class="nav-controls"><button id="reset" title="Reset view" aria-label="Reset view" class="compass"><span>N</span>▲</button><button id="zoom-in" title="Zoom in" aria-label="Zoom in">＋</button><button id="zoom-out" title="Zoom out" aria-label="Zoom out">−</button><button id="spin" title="Toggle rotation" aria-label="Toggle rotation">▷</button></div>
 <div class="inspector" id="inspector" hidden><div class="section-title">SURFACE INSPECTOR <button id="close-inspector" aria-label="Close inspector">×</button></div><div id="inspect-title">Select a location</div><div id="inspect-data" class="muted">Click anywhere on the globe.</div>
 </div>
 <div class="view-hint" id="hint">Drag to orbit <b>·</b> Scroll to zoom <b>·</b> Click to inspect</div><div id="toast" role="status" hidden></div>
-<div id="political-tooltip" role="tooltip" hidden></div><div id="terrain-loading" role="status" hidden>
- <strong id="terrain-loading-title">Preparing 3D terrain</strong>
- <progress aria-labelledby="terrain-loading-title"></progress>
- <small>First-time setup for this session. Zooming back in reuses the terrain renderer.</small>
-</div><div id="loading" class="loading"><span class="loader"></span><strong>Preparing planetary surface</strong><small id="loading-detail">Initializing atlas</small></div></main>
+<div id="political-tooltip" role="tooltip" hidden></div><div id="loading" class="loading"><span class="loader"></span><strong>World Sim · Preparing geography</strong><small id="loading-detail">Initializing atlas</small></div></main>
 <aside id="world-inspector" aria-label="World inspector" data-collapsed="false" hidden>
  <div id="entity-resize" role="separator" aria-label="Resize world inspector" aria-orientation="vertical" aria-controls="world-inspector" aria-valuemin="270" aria-valuemax="540" aria-valuenow="320" tabindex="0"></div>
  <div class="entity-toolbar">
@@ -211,145 +168,110 @@
  <header class="entity-header">
   <div class="entity-kicker"><i id="entity-color" aria-hidden="true"></i><span id="entity-kind"></span></div>
   <h2 id="entity-name" tabindex="-1"></h2>
-  <button id="entity-focus" type="button" class="entity-action">Focus on globe</button><button id="entity-edit-settlement" type="button" class="entity-action" hidden>Edit settlement</button>
+  <button id="entity-focus" type="button" class="entity-action">Focus on globe</button>
  </header>
  <div id="entity-tabs" role="tablist" aria-label="Nation information">
   <button id="entity-overview-tab" type="button" role="tab" data-tab="overview" aria-controls="entity-content" aria-selected="true">Overview</button>
   <button id="entity-geography-tab" type="button" role="tab" data-tab="geography" aria-controls="entity-content" aria-selected="false" tabindex="-1">Geography</button>
   <button id="entity-settlements-tab" type="button" role="tab" data-tab="settlements" aria-controls="entity-content" aria-selected="false" tabindex="-1">Settlements</button>
   <button id="entity-resources-tab" type="button" role="tab" data-tab="resources" aria-controls="entity-content" aria-selected="false" tabindex="-1">Resources</button>
-   <button id="entity-article-tab" type="button" role="tab" data-tab="article" aria-controls="entity-content" aria-selected="false" tabindex="-1">Article</button>
  </div>
  <div id="entity-content"></div>
- <div id="label-placement" hidden><p class="quality-note">Drag the highlighted label.</p><button id="label-reset" type="button" hidden>Reset label position</button></div>
 </aside>
-<section id="studio-article" class="studio-article" data-mode="docked" aria-label="Article editor" hidden>
- <header id="studio-article-header">
-  <div id="studio-tabs" class="studio-tabs" aria-label="Open articles"></div>
-  <div class="studio-window-controls">
-   <button type="button" class="studio-icon" id="studio-undo" title="Undo studio change" aria-label="Undo studio change">↶</button>
-   <button type="button" class="studio-icon" id="studio-redo" title="Redo studio change" aria-label="Redo studio change">↷</button>
-   <label><span class="studio-sr">Article view</span><select id="studio-presentation"><option value="docked">Docked</option><option value="floating">Floating</option><option value="focus">Focus</option></select></label>
-   <button type="button" class="studio-icon" id="studio-pin" title="Pin window position" aria-label="Pin window position" aria-pressed="false" hidden>⌖</button>
-   <button type="button" class="studio-icon" id="studio-minimize" title="Minimize article" aria-label="Minimize article">−</button>
-   <button type="button" class="studio-icon" id="studio-close" title="Close article" aria-label="Close article">×</button>
-  </div>
- </header>
- <div id="studio-article-scroll">
-  <div class="studio-document">
-   <div id="studio-article-meta"></div>
-   <div id="studio-article-cover" hidden></div>
-   <input id="studio-article-title" placeholder="Untitled article" aria-label="Article title" maxlength="120">
-   <div id="studio-format" role="toolbar" aria-label="Article tools">
-    <button type="button" data-format="bold" title="Bold" aria-label="Bold"><strong>B</strong></button>
-    <button type="button" data-format="italic" title="Italic" aria-label="Italic"><em>I</em></button>
-    <button type="button" data-format="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list">☷</button>
-    <button type="button" data-format="underline" title="Underline" aria-label="Underline"><u>U</u></button>
-    <button type="button" data-format="insertOrderedList" title="Numbered list" aria-label="Numbered list">1.</button>
-    <button type="button" data-format="quote" title="Quote" aria-label="Quote">❝</button>
-    <button type="button" id="studio-mention" title="Mention an article or entity" aria-label="Insert mention">@</button>
-    <button type="button" id="studio-insert" title="Insert a block (/)">＋ Insert</button>
-    <button type="button" id="studio-article-settings">Properties</button>
-   </div>
-   <div id="studio-blocks"></div>
-   <div class="studio-document-actions"><button type="button" id="studio-add-child">＋ Subarticle</button><button type="button" id="studio-move-article">Move article</button></div>
-   <div id="studio-subarticles" class="studio-backlinks"></div>
-   <div id="studio-backlinks" class="studio-backlinks"></div>
-  </div>
- </div>
-</section>
-<button type="button" id="studio-resume" hidden></button>
-<dialog id="world-import-dialog" class="studio-dialog" aria-labelledby="world-import-title">
- <header><h2 id="world-import-title">Import world data</h2><form method="dialog"><button type="submit" aria-label="Close import panel">×</button></form></header>
- <p id="world-import-source"></p>
- <p class="muted">Geography imports open an updated copy with your saved edits. The original world keeps its source and checkpoints.</p>
- <div class="world-import-options">
-  <section class="world-import-option">
-   <h3>Azgaar Full JSON</h3><p>Import or refresh terrain, cells, and named civilizations.</p>
-   <button type="button" data-world-import="import-full-file">Choose Full JSON</button>
-   <input id="import-full-file" type="file" accept=".json" hidden>
-  </section>
-  <section class="world-import-option">
-   <h3>Cells GeoJSON</h3><p>Import or refresh geography from cell polygons. Links to imported civilizations may become unavailable.</p>
-   <button type="button" data-world-import="import-cells-file">Choose Cells GeoJSON</button>
-   <input id="import-cells-file" type="file" accept=".geojson,.json" hidden>
-  </section>
-  <section class="world-import-option">
-   <h3>Rivers GeoJSON</h3><p>Update river guides in this world. Replacing edited rivers requires confirmation.</p>
-   <button type="button" data-world-import="files">Choose Rivers GeoJSON</button>
-   <input id="files" type="file" accept=".geojson,.json" hidden>
-  </section>
-  <section class="world-import-option">
-   <h3>Routes GeoJSON</h3><p>Import roads, trails and other routes from this Azgaar map.</p>
-   <button type="button" data-world-import="import-routes-file">Choose Routes GeoJSON</button>
-   <input id="import-routes-file" type="file" accept=".geojson,.json" hidden>
-  </section>
-  <section class="world-import-option">
-   <h3>Markers GeoJSON</h3><p>Import locations and their notes from this Azgaar map.</p>
-   <button type="button" data-world-import="import-markers-file">Choose Markers GeoJSON</button>
-   <input id="import-markers-file" type="file" accept=".geojson,.json" hidden>
-  </section>
-  <section class="world-import-option">
-   <h3>Zones GeoJSON</h3><p>Import zone boundaries from this Azgaar map.</p>
-   <button type="button" data-world-import="import-zones-file">Choose Zones GeoJSON</button>
-   <input id="import-zones-file" type="file" accept=".geojson,.json" hidden>
-  </section>
- </div>
- <p id="world-import-status" role="status"></p>
-</dialog>
-<dialog id="studio-dialog" class="studio-dialog" aria-labelledby="studio-dialog-title"><header><h2 id="studio-dialog-title"></h2><form method="dialog"><button type="submit" aria-label="Close dialog">×</button></form></header><div id="studio-dialog-body"></div></dialog>
 <footer><span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="importmap">
 {
   "imports": {
-    "./src/forest-assets.js": "./src/forest-assets.js?v=0.1.69",
-    "./src/forest-textures.js": "./src/forest-textures.js?v=0.1.69",
-    "./src/forest-ecology.js": "./src/forest-ecology.js?v=0.1.69",
-    "./src/vegetation-mesh.js": "./src/vegetation-mesh.js?v=0.1.69",
-    "./src/vegetation-shader.js": "./src/vegetation-shader.js?v=0.1.69",
-    "./src/forest-renderer.js": "./src/forest-renderer.js?v=0.1.69",
-    "./src/orbit-background.js": "./src/orbit-background.js?v=0.1.69",
-    "./src/terrain-lod.js": "./src/terrain-lod.js?v=0.1.69",
-    "./src/local-detail.js": "./src/local-detail.js?v=0.1.69",
-    "./src/local-vegetation.js": "./src/local-vegetation.js?v=0.1.69",
-    "./src/scale-ruler.js": "./src/scale-ruler.js?v=0.1.69",
-    "./src/planet-model.js": "./src/planet-model.js?v=0.1.69",
-    "./src/planet-settings.js": "./src/planet-settings.js?v=0.1.69",
-    "./src/measurement-tool.js": "./src/measurement-tool.js?v=0.1.69",
-    "./src/environment-shader.js": "./src/environment-shader.js?v=0.1.69",
-    "./src/photo-materials.js": "./src/photo-materials.js?v=0.1.85-r5",
-    "./src/political-tint.js": "./src/political-tint.js?v=0.1.85",
-    "./src/politics-model.js": "./src/politics-model.js?v=0.1.85",
-    "./src/politics-overlay.js": "./src/politics-overlay.js?v=0.1.85",
-    "./src/projects/project-store.js": "./src/projects/project-store.js?v=0.1.85",
-    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.1.85-r9",
-    "./src/world/cell-index.js": "./src/world/cell-index.js?v=0.1.85-r9",
-    "./src/world/cell-inspector.js": "./src/world/cell-inspector.js?v=0.1.85-r9",
-    "./src/studio/map-overlay.js": "./src/studio/map-overlay.js?v=0.1.85-r9",
-    "./src/studio/world-database.js": "./src/studio/world-database.js?v=0.1.85-r9",
-    "./src/studio/article-editor.js": "./src/studio/article-editor.js?v=0.1.85",
-    "./src/studio/dialog.js": "./src/studio/dialog.js?v=0.1.85",
-    "./src/studio/model.js": "./src/studio/model.js?v=0.1.85-r9",
-    "./src/studio/storage.js": "./src/studio/storage.js?v=0.1.85",
-    "./src/studio/studio.js": "./src/studio/studio.js?v=0.1.85-r9",
-    "./src/world-entities.js": "./src/world-entities.js?v=0.1.85-r9",
-    "./src/world-inspector.js": "./src/world-inspector.js?v=0.1.85-r9",
-    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.1.85-r9",
-    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.1.85-r9",
-    "./src/renderer.js": "./src/renderer.js?v=0.1.85",
-    "./src/relief-detail.js": "./src/relief-detail.js?v=0.1.85-r5",
-    "./src/shader.js": "./src/shader.js?v=0.1.85",
-    "./src/river-geometry.js": "./src/river-geometry.js?v=0.1.69",
-    "./src/drainage.js": "./src/drainage.js?v=0.1.69",
-    "./src/drainage-pools.js": "./src/drainage-pools.js?v=0.1.69",
-    "./src/river-model.js": "./src/river-model.js?v=0.1.69",
-    "./src/river-editor.js": "./src/river-editor.js?v=0.1.69",
-    "./src/river-shader.js": "./src/river-shader.js?v=0.1.69",
-    "./src/river-terrain-shader.js": "./src/river-terrain-shader.js?v=0.1.69",
-    "./src/terrain-3d-renderer.js": "./src/terrain-3d-renderer.js?v=0.1.69",
-    "./src/terrain-3d-shader.js": "./src/terrain-3d-shader.js?v=0.1.69",
-    "./src/terrain-camera.js": "./src/terrain-camera.js?v=0.1.69",
-    "./src/terrain-shader.js": "./src/terrain-shader.js?v=0.1.69",
-    "./src/weather-map.js": "./src/weather-map.js?v=0.1.85-r5"
+    "./src/coast-field.js": "./src/coast-field.js?v=0.2.0",
+    "./src/definitions/dawn.js": "./src/definitions/dawn.js?v=0.2.0",
+    "./src/drainage-pools.js": "./src/drainage-pools.js?v=0.2.0",
+    "./src/drainage-sampler.js": "./src/drainage-sampler.js?v=0.2.0",
+    "./src/drainage.js": "./src/drainage.js?v=0.2.0",
+    "./src/environment-shader.js": "./src/environment-shader.js?v=0.2.0",
+    "./src/environment.js": "./src/environment.js?v=0.2.0",
+    "./src/forest-textures.js": "./src/forest-textures.js?v=0.2.0",
+    "./src/game-ui/campaign.js": "./src/game-ui/campaign.js?v=0.2.0",
+    "./src/geo.js": "./src/geo.js?v=0.2.0",
+    "./src/geology.js": "./src/geology.js?v=0.2.0",
+    "./src/gl-program.js": "./src/gl-program.js?v=0.2.0",
+    "./src/import-worker.js": "./src/import-worker.js?v=0.2.0",
+    "./src/lake-levels.js": "./src/lake-levels.js?v=0.2.0",
+    "./src/local-detail.js": "./src/local-detail.js?v=0.2.0",
+    "./src/main.js": "./src/main.js?v=0.2.0",
+    "./src/measurement-tool.js": "./src/measurement-tool.js?v=0.2.0",
+    "./src/nation-geography.js": "./src/nation-geography.js?v=0.2.0",
+    "./src/nation-resource-report.js": "./src/nation-resource-report.js?v=0.2.0",
+    "./src/nation-resource-worker.js": "./src/nation-resource-worker.js?v=0.2.0",
+    "./src/nation-resources.js": "./src/nation-resources.js?v=0.2.0",
+    "./src/orbit-background.js": "./src/orbit-background.js?v=0.2.0",
+    "./src/photo-materials.js": "./src/photo-materials.js?v=0.2.0",
+    "./src/pinch-zoom.js": "./src/pinch-zoom.js?v=0.2.0",
+    "./src/planet-model.js": "./src/planet-model.js?v=0.2.0",
+    "./src/planet-settings.js": "./src/planet-settings.js?v=0.2.0",
+    "./src/political-tint.js": "./src/political-tint.js?v=0.2.0",
+    "./src/politics-model.js": "./src/politics-model.js?v=0.2.0",
+    "./src/politics-overlay.js": "./src/politics-overlay.js?v=0.2.0",
+    "./src/preview.js": "./src/preview.js?v=0.2.0",
+    "./src/projects/archive-worker.js": "./src/projects/archive-worker.js?v=0.2.0",
+    "./src/projects/campaign.js": "./src/projects/campaign.js?v=0.2.0",
+    "./src/projects/project-archive.js": "./src/projects/project-archive.js?v=0.2.0",
+    "./src/projects/project-launcher.js": "./src/projects/project-launcher.js?v=0.2.0",
+    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.2.0",
+    "./src/projects/project-migrations.js": "./src/projects/project-migrations.js?v=0.2.0",
+    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.2.0",
+    "./src/projects/project-store.js": "./src/projects/project-store.js?v=0.2.0",
+    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.2.0",
+    "./src/relief-detail.js": "./src/relief-detail.js?v=0.2.0",
+    "./src/render-fields.js": "./src/render-fields.js?v=0.2.0",
+    "./src/render-quality.js": "./src/render-quality.js?v=0.2.0",
+    "./src/render-worker.js": "./src/render-worker.js?v=0.2.0",
+    "./src/renderer.js": "./src/renderer.js?v=0.2.0",
+    "./src/resource-brush-shape.js": "./src/resource-brush-shape.js?v=0.2.0",
+    "./src/resource-model.js": "./src/resource-model.js?v=0.2.0",
+    "./src/resource-painter.js": "./src/resource-painter.js?v=0.2.0",
+    "./src/resource-rules-dialog.js": "./src/resource-rules-dialog.js?v=0.2.0",
+    "./src/resource-rules.js": "./src/resource-rules.js?v=0.2.0",
+    "./src/resource-view.js": "./src/resource-view.js?v=0.2.0",
+    "./src/resource-worker.js": "./src/resource-worker.js?v=0.2.0",
+    "./src/river-geometry.js": "./src/river-geometry.js?v=0.2.0",
+    "./src/river-model.js": "./src/river-model.js?v=0.2.0",
+    "./src/river-shader.js": "./src/river-shader.js?v=0.2.0",
+    "./src/river-terrain-shader.js": "./src/river-terrain-shader.js?v=0.2.0",
+    "./src/scale-ruler.js": "./src/scale-ruler.js?v=0.2.0",
+    "./src/shader.js": "./src/shader.js?v=0.2.0",
+    "./src/simulation/clock.js": "./src/simulation/clock.js?v=0.2.0",
+    "./src/simulation/engine.js": "./src/simulation/engine.js?v=0.2.0",
+    "./src/simulation/foundation.js": "./src/simulation/foundation.js?v=0.2.0",
+    "./src/studio/azgaar-overlay.js": "./src/studio/azgaar-overlay.js?v=0.2.0",
+    "./src/studio/dialog.js": "./src/studio/dialog.js?v=0.2.0",
+    "./src/studio/map-overlay.js": "./src/studio/map-overlay.js?v=0.2.0",
+    "./src/studio/model.js": "./src/studio/model.js?v=0.2.0",
+    "./src/studio/radial.js": "./src/studio/radial.js?v=0.2.0",
+    "./src/studio/storage.js": "./src/studio/storage.js?v=0.2.0",
+    "./src/studio/workspace-layout.js": "./src/studio/workspace-layout.js?v=0.2.0",
+    "./src/surface-cache.js": "./src/surface-cache.js?v=0.2.0",
+    "./src/terrain-3d-shader.js": "./src/terrain-3d-shader.js?v=0.2.0",
+    "./src/terrain-camera.js": "./src/terrain-camera.js?v=0.2.0",
+    "./src/terrain-lod.js": "./src/terrain-lod.js?v=0.2.0",
+    "./src/terrain-material.js": "./src/terrain-material.js?v=0.2.0",
+    "./src/terrain-shader.js": "./src/terrain-shader.js?v=0.2.0",
+    "./src/vendor/fflate.js": "./src/vendor/fflate.js?v=0.2.0",
+    "./src/weather-map.js": "./src/weather-map.js?v=0.2.0",
+    "./src/world-entities.js": "./src/world-entities.js?v=0.2.0",
+    "./src/world-inspector.js": "./src/world-inspector.js?v=0.2.0",
+    "./src/world/cell-data.js": "./src/world/cell-data.js?v=0.2.0",
+    "./src/world/cell-index.js": "./src/world/cell-index.js?v=0.2.0",
+    "./src/world/cell-inspector.js": "./src/world/cell-inspector.js?v=0.2.0",
+    "./src/world/civilization.js": "./src/world/civilization.js?v=0.2.0",
+    "./src/world/map-layers.js": "./src/world/map-layers.js?v=0.2.0",
+    "./src/world/map-tools.js": "./src/world/map-tools.js?v=0.2.0",
+    "./src/world/political-geometry.js": "./src/world/political-geometry.js?v=0.2.0",
+    "./src/world/political-layer.js": "./src/world/political-layer.js?v=0.2.0",
+    "./src/world/political-worker.js": "./src/world/political-worker.js?v=0.2.0",
+    "./src/world/settlements.js": "./src/world/settlements.js?v=0.2.0",
+    "./src/world/territory.js": "./src/world/territory.js?v=0.2.0",
+    "./src/world/thematic-data.js": "./src/world/thematic-data.js?v=0.2.0",
+    "./src/world/thematic-map.js": "./src/world/thematic-map.js?v=0.2.0",
+    "./src/world/thematic-worker.js": "./src/world/thematic-worker.js?v=0.2.0"
   }
 }
-</script><script type="module" src="./src/main.js?v=0.1.85-r9"></script></body></html>
+</script><script type="module" src="./src/main.js?v=0.2.0"></script></body></html>

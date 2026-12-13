@@ -130,7 +130,7 @@ async function existing(store,id) {
 export function saveEdits(id,revision,patch,metadata = {},previousStudio) {
  return transaction(['projects','edits','checkpoints'],'readwrite',async ({projects,edits,checkpoints})=>{
   const current=await existing(projects,id);
-  if(current.revision!==revision)throw Error('This world changed in another tab. Export this session as a backup before reopening.');
+  if(current.revision!==revision)throw Error('This campaign changed in another tab. Export this session as a backup before reopening.');
   const now=new Date();
   const next={...current,...metadata,appVersion:APP_VERSION,modules:MODULES,revision:revision+1,modifiedAt:now.toISOString()};
   // Keep one automatic recovery point. Larger authored modules are copied at
@@ -163,7 +163,7 @@ export function duplicateProject(id,name,checkpointId,transform) {
   const source=checkpoint?.edits??await getEdits(stores.edits,id);
   const edits=transform?transform(source):source;
   const {recoveredAt,...metadata}=project;
-  const copy={...metadata,id:crypto.randomUUID(),name,createdAt:now,modifiedAt:now,archived:false,revision:0,
+  const copy={...metadata,...(edits.simulation?{simulationVersion:1}:{}),id:crypto.randomUUID(),name,createdAt:now,modifiedAt:now,archived:false,revision:0,
    planet:{radiusKm:edits.planet.radius??(checkpoint?.planet??project.planet).radiusKm}};
   stores.projects.add(copy);
   putEdits(stores.edits,copy.id,edits);
@@ -208,7 +208,7 @@ async function checkpoint(stores,project,name,recoveryId) {
  if(!recoveryId){
   const ids=await request(stores.checkpoints.index('project').getAllKeys(project.id));
   const count=ids.filter(key=>!RECOVERY_CHECKPOINTS.has(key[1])).length;
-  if(count>=5)throw Error('A world can hold five named checkpoints. Remove one before creating another.');
+  if(count>=5)throw Error('A campaign can hold five named checkpoints. Remove one before creating another.');
  }
  const edits=await getEdits(stores.edits,project.id);
  stores.checkpoints.put({projectId:project.id,id:recoveryId??crypto.randomUUID(),name,createdAt:new Date().toISOString(),planet:project.planet,edits});

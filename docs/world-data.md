@@ -1,3 +1,5 @@
+> Historical WorldBuilder reference. For the current campaign workflow and save model, see [World Sim](simulation.md).
+
 # World data in Alpha 0.1.85
 
 ## Authoring civilizations
