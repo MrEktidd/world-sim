@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.51 — Geographical Detail & Hydrology
+# World Sim — Alpha 0.2.52 — Geographical Detail & Hydrology
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -55,3 +55,7 @@ The save stores the lake catalog alongside the planet settings. Reloading rebuil
 ## Alpha 0.2.51 — Random resource settings
 
 During campaign setup, **Randomize resource settings** rolls Frequency, Size, and Richness for the profile shown in the sliders. It refreshes the preview, and you can still adjust the values before starting. Use **Reroll distribution** to change deposit locations while keeping the slider values.
+
+## Alpha 0.2.52 — Terrain material recovery
+
+The original photographic rock, cliff, snow, grass and canopy materials and signed elevation atlas are retained. Terrain materials begin loading when a campaign opens, retry failed layers without reloading successful ones, and show their loading status. Bundled terrain assets are cached when available for offline use. The elevation loader accepts both gzip and already-decoded responses. Browser regression coverage checks that elevation and photographic textures change actual globe pixels and recover from transient download failures.

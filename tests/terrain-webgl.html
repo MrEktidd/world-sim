@@ -15,7 +15,46 @@ try{
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){const u=(x-width/2)/width,v=(y-height/2)/height,i=(y*width+x)*4;const land=Math.hypot(u,v)<.35,lake=land&&Math.hypot(u-.013,v+.004)<.006;const mountain=Math.exp(-((u+.009)**2+(v-.001)**2)/.0004);data.set([land&&!lake?Math.round(26+68*mountain):12,6,lake?2:land?1:0,0],i);}
  const source={width,height,data},fields=buildRenderFields(source);fields.riverAtlas=buildRiverAtlas(null);fields.lakes=buildLakeLevels(source);
  const globe=new GlobeRenderer(document.getElementById('canvas'));globe.setSurface(source,fields);
- if(!await globe.relief.load())throw Error('Could not load signed elevation detail');
+ // Verify that a temporary server failure is recoverable rather than sticky.
+ const nativeFetch=globalThis.fetch;
+ let rejectRelief=true,rejectRock=true;
+ globalThis.fetch=(input,init)=>{
+  const url=String(input instanceof Request?input.url:input);
+  if(rejectRelief&&url.includes('relief-detail.rgba.gz')){
+   rejectRelief=false;return Promise.resolve(new Response('',{status:503}));
+  }
+  if(rejectRock&&url.includes('mountain-rock-color.jpg')){
+   rejectRock=false;return Promise.resolve(new Response('',{status:503}));
+  }
+  return nativeFetch(input,init);
+ };
+ try{
+  if(await globe.relief.load())throw Error('Expected first relief download to fail');
+  const options={mode:0,clouds:false,atmosphere:false,sunlight:true,grid:false,rivers:false};
+  const view={yaw:-.009*2*Math.PI,pitch:0,distance:1.009};
+  const gl=globe.gl;
+  const pixels=()=>{
+   globe.render(view,options,0,.6);
+   const data=new Uint8Array(gl.drawingBufferWidth*gl.drawingBufferHeight*4);
+   gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,data);
+   if(gl.getError()!==gl.NO_ERROR)throw Error('Globe material regression GL error');
+   return data;
+  };
+  const different=(a,b)=>a.some((v,i)=>Math.abs(v-b[i])>3);
+  const flat=pixels();
+  if(!await globe.relief.load())throw Error('Relief download did not recover');
+  const relief=pixels();
+  if(!different(flat,relief))throw Error('Loaded elevation detail does not affect globe pixels');
+  if(await globe.photos.load())throw Error('Expected first rock download to fail');
+  if(globe.photos.mask&2)throw Error('Failed rock layer incorrectly marked ready');
+  if(!await globe.photos.load()||!globe.photos.ready)throw Error('Rock material download did not recover');
+  const photo=pixels();
+  if(!different(relief,photo))throw Error('Loaded photographic materials do not affect globe pixels');
+  globe.photos.enabled=false;
+  const noPhotos=pixels();
+  if(different(relief,noPhotos))throw Error('Photo toggle did not restore the relief-only globe');
+  globe.photos.enabled=true;
+ }finally{globalThis.fetch=nativeFetch;}
  if(!await globe.weather.load())throw Error('Could not load the cloud map');
  const terrain=new TerrainRenderer(globe);terrain.setSurface(source,fields);const gl=globe.gl,options={mode:0,clouds:false,atmosphere:true,sunlight:true,grid:false,rivers:true},view={yaw:0,pitch:0,distance:1.009};
  const check=name=>{const error=gl.getError();if(error!==gl.NO_ERROR)throw Error(name+' GL error '+error);const pixels=new Uint8Array(4*gl.drawingBufferWidth*gl.drawingBufferHeight);gl.readPixels(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);const colors=new Set();for(let i=0;i<pixels.length;i+=4*19)colors.add((pixels[i]<<16)|(pixels[i+1]<<8)|pixels[i+2]);if(colors.size<12)throw Error(name+' rendered a nearly uniform image');return pixels;};

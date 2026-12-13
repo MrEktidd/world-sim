@@ -106,3 +106,15 @@ export const OFFLINE_FILES = [
  "./assets/fonts/spectral-latin-600.woff2",
  "./assets/fonts/spectral-latin-ext-600.woff2"
 ];
+
+// Optional visual assets must never prevent installation of the core shell.
+export const OPTIONAL_TERRAIN_FILES=[
+ "./assets/materials/relief-detail.rgba.gz",
+ "./assets/materials/turf-color.jpg",
+ "./assets/materials/mountain-rock-color.jpg",
+ "./assets/materials/dry-ground-color.jpg",
+ "./assets/materials/cliff-face.jpg",
+ "./assets/materials/alpine-snow.jpg",
+ "./assets/materials/appalachian-canopy.jpg",
+ "./assets/materials/cascade-canopy.jpg"
+];

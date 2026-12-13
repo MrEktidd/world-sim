@@ -1,8 +1,8 @@
-import {OFFLINE_FILES} from './offline-files.js?v=0.2.51';
+import {OFFLINE_FILES,OPTIONAL_TERRAIN_FILES} from './offline-files.js?v=0.2.52';
 
 const scope=self.registration.scope;
 const PREFIX='worldbuilder-shell-'+encodeURIComponent(scope)+'-';
-const CACHE=PREFIX+'0.2.51';
+const CACHE=PREFIX+'0.2.52';
 
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
@@ -10,6 +10,8 @@ self.addEventListener('install',event=>{
   for(let i=0;i<OFFLINE_FILES.length;i+=8)
    await cache.addAll(OFFLINE_FILES.slice(i,i+8)
     .map(path=>new Request(new URL(path,scope),{cache:'reload'})));
+  await Promise.allSettled(OPTIONAL_TERRAIN_FILES.map(path=>
+   cache.add(new Request(new URL(path,scope),{cache:'reload'}))));
  })());
 });
 
@@ -32,7 +34,8 @@ self.addEventListener('fetch',event=>{
   const cache=await caches.open(CACHE);
   const key=navigation?new URL('./index.html',scope).href:request;
   const shell=navigation||path.startsWith('src/');
-  if(shell){
+  const terrainAsset=OPTIONAL_TERRAIN_FILES.includes('./'+path);
+  if(shell||terrainAsset){
    const installed=await cache.match(key,{ignoreSearch:true});
    if(installed)return installed;
   }

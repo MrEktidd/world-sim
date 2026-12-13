@@ -5,9 +5,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.51';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.51';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.51';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.52';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.52';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.52';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -18,21 +18,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.2.51';
+import {ResourceView} from './resource-view.js?v=0.2.52';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.2.51';
-import {stateAt} from './politics-model.js?v=0.2.51';
-import {WorldInspector} from './world-inspector.js?v=0.2.51';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.2.52';
+import {stateAt} from './politics-model.js?v=0.2.52';
+import {WorldInspector} from './world-inspector.js?v=0.2.52';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.2.51';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.51';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.2.52';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.52';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(!document.getElementById('setup-polar-note')){
+if(!document.getElementById('terrain-relief-status')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.2.51'){
-  current.searchParams.set('release','0.2.51');
+ if(current.searchParams.get('release')!=='0.2.52'){
+  current.searchParams.set('release','0.2.52');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -186,15 +186,27 @@ const touchControls=matchMedia('(pointer: coarse)').matches;
 const orbitHint=touchControls?'Drag to orbit · Pinch to zoom · Tap to inspect':'Drag to orbit · Scroll to zoom · Click to inspect';
 $('hint').textContent=orbitHint;
 
-function loadTerrainPhotos(){
- renderer.photos.load(message=>{$('terrain-material-status').textContent=message;dirty=true;});
+function loadTerrainPhotos(force=false){
+ const photos=renderer?.photos;
+ if(!photos?.enabled||photos.ready||photos.loading||(!force&&Date.now()<(photos.retryAt??0)))return;
+ photos.load(message=>{$('terrain-material-status').textContent=message;dirty=true;});
+}
+
+function loadTerrainRelief(force=false){
+ const relief=renderer?.relief;
+ if(!relief||relief.data||relief.loading||(!force&&Date.now()<(relief.retryAt??0)))return;
+ $('terrain-relief-status').textContent='Loading mountain elevation detail…';
+ relief.load().then(ok=>{
+  $('terrain-relief-status').textContent=ok?'Mountain elevation detail ready':'Mountain elevation unavailable · retrying';
+  dirty=true;
+ });
 }
 
 function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.2.51',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.2.52',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
@@ -644,6 +656,7 @@ $('orbit-background-reset').onclick=async()=>{if(!renderer)return;$('orbit-backg
 $('terrain-photos').onchange=e=>{
  if(!renderer)return;
  renderer.photos.enabled=e.target.checked;
+ if(renderer.photos.enabled)loadTerrainPhotos(true);
  dirty=true;
 };
 
@@ -680,7 +693,10 @@ function frame(ms){
   }else view.distance+=delta*(1-Math.exp(-dt*18));
   lastMotion=ms;dirty=true;
  }
- if(renderer?.photos.enabled&&!renderer.photos.loading&&options.mode===0&&view.distance<1.28)loadTerrainPhotos();
+ if(options.mode===0&&view.distance<1.65){
+  loadTerrainPhotos();
+  loadTerrainRelief();
+ }
  if(spinning){view.yaw+=dt*.06;dirty=true;lastMotion=ms;}
  const moving=spinning||Boolean(drag?.moved)||ms-lastMotion<110;
  if(moving!==wasMoving){
@@ -744,7 +760,7 @@ function initializeRenderer(){
  try{$('orbit-background-toggle').checked=localStorage.getItem('worldbuilder.orbitBackground.enabled')!=='false';}catch{}
  renderer.background.enabled=$('orbit-background-toggle').checked;
  renderer.background.restore().then(name=>{$('orbit-background-status').textContent=name;dirty=true;});
- renderer.relief.load().then(()=>{dirty=true;});
+ renderer.photos.enabled=$('terrain-photos').checked;
  renderer.weather.load().then(()=>{dirty=true;});
 }
 
@@ -759,6 +775,8 @@ async function mountProject(record){
  reportAtlasLoading('Preparing campaign geography…');
  try{
   initializeRenderer();
+  loadTerrainRelief(true);
+  loadTerrainPhotos(true);
   reset();
   setMapMode(0);
   await setSurface(record);

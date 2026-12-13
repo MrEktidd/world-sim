@@ -1,5 +1,6 @@
 // Two signed height fields packed as high/low byte pairs. Interpolating each
 // byte before decoding preserves linear filtering even across byte boundaries.
+import {gunzipSync} from './vendor/fflate.js';
 export const RELIEF_UNIT=14;
 export const RELIEF_SIZE=768;
 const ATLAS_URL=new URL('../assets/materials/relief-detail.rgba.gz',import.meta.url);
@@ -69,7 +70,11 @@ export class ReliefDetail{
   gl.activeTexture(gl.TEXTURE0);
  }
  load(){
-  if(!this.loading)this.loading=this.loadAtlas();
+  if(this.data)return Promise.resolve(true);
+  if(!this.loading)this.loading=this.loadAtlas().finally(()=>{
+   this.loading=null;
+   this.retryAt=Date.now()+15000;
+  });
   return this.loading;
  }
  async loadAtlas(){
@@ -77,9 +82,10 @@ export class ReliefDetail{
   const timer=setTimeout(()=>controller.abort(),15000);
   try{
    const response=await fetch(ATLAS_URL,{credentials:'same-origin',signal:controller.signal});
-   if(!response.ok||!response.body)throw Error('Elevation detail is unavailable');
-   const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
-   const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+   if(!response.ok)throw Error('Elevation detail is unavailable');
+   // Some hosts transparently decompress .gz responses. Accept both forms.
+   const payload=new Uint8Array(await response.arrayBuffer());
+   const bytes=payload[0]===0x1f&&payload[1]===0x8b?gunzipSync(payload):payload;
    if(bytes.length!==RELIEF_SIZE*RELIEF_SIZE*4)throw Error('Unexpected elevation detail size');
    if(this.gl.isContextLost())return false;
    this.upload(RELIEF_SIZE,bytes);
