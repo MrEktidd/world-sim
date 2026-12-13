@@ -1,12 +1,19 @@
 import {generateField,RESOURCES,W,H} from '../resource-model.js';
 import {buildCoastField} from '../coast-field.js';
-let surface,coast;
+import {resampleSurface,identityPlacement} from '../world/world-placement.js';
+let source,surface,coast,placementKey;
 self.onmessage=({data})=>{
- if(data.surface){surface=data.surface;return;}
- const {sequence,id,radius,generation}=data;
+ if(data.surface){source=data.surface;surface=null;coast=null;placementKey=null;return;}
+ const {sequence,id,radius,generation,placement}=data;
  try{
   const resource=RESOURCES.find(r=>r.id===id);
-  if(!resource||!surface)throw Error('Preview data is unavailable.');
+  if(!resource||!source)throw Error('Preview data is unavailable.');
+  const key=JSON.stringify(placement);
+  if(!surface||key!==placementKey){
+   const raster=identityPlacement(placement)?source:resampleSurface(source,placement);
+   surface={...source,data:raster.data};
+   coast=null;placementKey=key;
+  }
   if(!resource.count&&resource.province!=='forest')coast??=buildCoastField(surface);
   const scaled={...surface,planet:{...surface.planet,radiusKm:radius}};
   const field=generateField(scaled,resource,W,H,coast,generation);

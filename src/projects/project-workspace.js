@@ -1,8 +1,10 @@
 import {prepareCampaign} from './campaign.js';
+import {identityPlacement,transformRenderEdits} from '../world/world-placement.js';
+import {transformMapLayers} from '../world/map-layers.js';
 import * as store from './project-store.js?v=0.2.1';
 import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.2.1';
 import {validCellCache} from '../world/cell-data.js';
-import {importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.2.1';
+import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.2.1';
 
 async function loadLayers(edits,progress){
  const sources=edits.layers??{};
@@ -20,9 +22,30 @@ export class ProjectWorkspace {
   record.project.name=config.name;
   record.project.keepCultures=config.keepCultures;
   record.project.planet={radiusKm:config.radius};
-  record.edits.planet={...record.edits.planet,radius:config.radius};
+  record.edits.planet={...record.edits.planet,radius:config.radius,placement:config.placement};
   record.edits.generation=config.generation;
   record.world.radius=config.radius;
+  return true;
+ }
+ async applyPlacement(record,progress){
+  const p=record.edits.planet.placement;
+  if(!identityPlacement(p)){
+   progress('Rescaling campaign geography…');
+   record.surface=validateRaster(await runWorker('../world/world-placement-worker.js?v=0.2.3',{surface:record.surface,placement:p}));
+   record.mapLayers=transformMapLayers(record.mapLayers,p);
+   record.renderEdits=transformRenderEdits(record.edits,p);
+  }
+ }
+ async initialize(record,progress){
+  if(record.edits.simulation?.playerId){
+   await this.applyPlacement(record,progress);
+   prepareCampaign(record);
+   return true;
+  }
+  prepareCampaign(record);
+  if(!await this.configure(record,progress))return false;
+  await this.applyPlacement(record,progress);
+  prepareCampaign(record);
   return true;
  }
  async open(id,progress){
@@ -51,10 +74,9 @@ export class ProjectWorkspace {
   }
   record.mapLayers=await loadLayers(record.edits,progress);
   const legacy=!record.project.simulationVersion;
-  prepareCampaign(record);
   if(legacy)record.project.name=record.project.name.slice(0,85)+' (Dawn)';
+  if(!await this.initialize(record,progress))return;
   if(!record.edits.simulation.playerId){
-   if(!await this.configure(record,progress))return;
    if(legacy){
     const keepCultures=record.project.keepCultures;
     record.project=await store.duplicateProject(id,record.project.name,null,()=>record.edits);
@@ -94,8 +116,7 @@ export class ProjectWorkspace {
   const mapLayers=previous?await loadLayers(edits,progress):layers;
   validateSourceFiles([...sourceFiles,...Object.values(edits.layers)]);
   const record={project,foundation,edits,surface,mapLayers};
-  prepareCampaign(record);
-  if(!await this.configure(record,progress))return;
+  if(!await this.initialize(record,progress))return;
   progress('Saving the new campaign…');
   await store.createProject(record);
   store.cacheSurface(foundation.id,surface).catch(()=>{});
@@ -123,8 +144,7 @@ export class ProjectWorkspace {
   const mapLayers=await loadLayers(restored.edits,progress);
   const record={project,foundation,edits:restored.edits,surface,mapLayers};
   project.keepCultures=restored.project.keepCultures===true;
-  prepareCampaign(record);
-  if(!await this.configure(record,progress))return;
+  if(!await this.initialize(record,progress))return;
   progress('Saving the imported campaign…');
   await store.createProject(record);
   if(foundation.type==='source')store.cacheSurface(foundation.id,surface).catch(()=>{});

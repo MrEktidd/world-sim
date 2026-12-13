@@ -1,10 +1,11 @@
 import {goods} from '../definitions/dawn.js';
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
+import {validPlacement} from '../world/world-placement.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.2.2';
+import {emptyStudio,validateStudio} from '../studio/model.js?v=0.2.3';
 
-export const APP_VERSION = '0.2.2';
+export const APP_VERSION = '0.2.3';
 export const FORMAT_VERSION = 1;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
 export const MODULES = Object.freeze({...LEGACY_MODULES, studio:4});
@@ -71,7 +72,7 @@ export function validateEdits(edits) {
  if(edits.layers!==undefined)accept(object(edits.layers)&&Object.entries(edits.layers).every(([key,file])=>
   LAYER_KEYS.includes(key)&&file instanceof File&&file.size<=MAX_ARCHIVE_ENTRY),'map layers');
  accept(object(edits.planet) && (edits.planet.radius == null ||
-  (Number.isFinite(edits.planet.radius) && edits.planet.radius >= 10 && edits.planet.radius <= 10000000)), 'planet settings');
+  (Number.isFinite(edits.planet.radius) && edits.planet.radius >= 10 && edits.planet.radius <= 10000000)) && validPlacement(edits.planet.placement), 'planet settings');
  accept(edits.rivers === null || (Array.isArray(edits.rivers) && edits.rivers.every(river =>
   object(river) && typeof river.id === 'string' && typeof river.name === 'string' &&
   Number.isFinite(river.widthScale) && Array.isArray(river.nodes) && river.nodes.length >= 2 &&

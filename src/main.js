@@ -5,9 +5,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.2';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.2';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.2';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.2.3';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.2.3';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.2.3';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildRenderFields} from './render-fields.js';
 import {buildRiverAtlas} from './river-geometry.js';
@@ -16,20 +16,20 @@ import {MeasurementTool} from './measurement-tool.js';
 import {ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.2.2';
+import {ResourceView} from './resource-view.js?v=0.2.3';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.2.2';
-import {stateAt} from './politics-model.js?v=0.2.2';
-import {WorldInspector} from './world-inspector.js?v=0.2.2';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.2.3';
+import {stateAt} from './politics-model.js?v=0.2.3';
+import {WorldInspector} from './world-inspector.js?v=0.2.3';
 import {CellInspector} from './world/cell-inspector.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.2.2';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.2';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.2.3';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.2.3';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(!document.getElementById('campaign-setup')){
+if(!document.getElementById('setup-fit')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.2.2'){
-  current.searchParams.set('release','0.2.2');
+ if(current.searchParams.get('release')!=='0.2.3'){
+  current.searchParams.set('release','0.2.3');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -238,17 +238,18 @@ async function prepareProjectSurface(base,edits){
 // Both the field worker and the national report sample the same scale.
 
 function bindResources(record,coast){
- const {surface:base,edits}=record;
+ const {surface:base}=record,edits=record.renderEdits??record.edits;
  const scaled={...base,planet:{...base.planet,radiusKm:planet.radius}};
  nationResources.setWorld(scaled,coast,edits);
  renderer.resourceView.setSurface(scaled,coast,edits);
 }
 
 async function setSurface(record){
- const {working,fields}=await prepareProjectSurface(record.surface,record.edits);
+ const renderEdits=record.renderEdits??record.edits;
+ const {working,fields}=await prepareProjectSurface(record.surface,renderEdits);
  installSurface(working,fields);
  ruler.release();measure.toggle(false);planet.setSurface(working,record.edits.planet);
- options.geology=record.edits.geology;
+ options.geology=renderEdits.geology;
  installPolitics(working.politics??null);
  bindResources(record,fields.coast);
  for(const id of ['world-name','view-name'])$(id).textContent=record.project.name;
