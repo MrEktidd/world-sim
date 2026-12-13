@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {buildCellData,CellData} from '../src/world/cell-data.js';
-import {mappedBounds,minimumRadius,placementFor,landSolidAngle,transformCells,mapPoint,inversePoint,resampleSurface,transformSurface,validPlacement} from '../src/world/world-placement.js';
+import {mappedBounds,minimumRadius,placementFor,landSolidAngle,transformCells,mapPoint,inversePoint,resampleSurface,transformSurface,validPlacement,LAND_LATITUDE_LIMIT,MAP_LATITUDE_LIMIT} from '../src/world/world-placement.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {command,restore} from '../src/simulation/engine.js';
 
@@ -63,7 +63,7 @@ test('fit prioritizes land over a full-globe ocean margin without deleting cells
  }
  const data=buildCellData(source,([x,y])=>[x-180,90-y]);
  const bounds=mappedBounds(data),radius=minimumRadius(bounds,6371);
- assert.ok(radius<6371*.6);
+ assert.ok(radius>6371*.8&&radius<6371*.9);
  const p=placementFor(bounds,6371,radius);
  assert.ok(p.margins);
  assert.ok(validPlacement(p));
@@ -73,11 +73,50 @@ test('fit prioritizes land over a full-globe ocean margin without deleting cells
  assert.ok(scaled.areas.every(a=>a>0));
  assert.ok(scaled.bounds.every((v,i)=>Math.abs(v)<=(i%2===0?180:90)));
  assert.ok(landSolidAngle(scaled)>landSolidAngle(data));
- assert.ok(Math.abs(scaled.areas.reduce((a,b)=>a+b,0)-4*Math.PI)<1e-5);
+ assert.ok(Math.abs(scaled.areas.reduce((a,b)=>a+b,0)-4*Math.PI*Math.sin(MAP_LATITUDE_LIMIT*Math.PI/180))<1e-5);
+ for(let i=0;i<scaled.ids.length;i++){
+  const limit=scaled.kinds[i]===1?LAND_LATITUDE_LIMIT:MAP_LATITUDE_LIMIT;
+  assert.ok(Math.abs(scaled.bounds[i*4+1])<=limit+1e-5);
+  assert.ok(Math.abs(scaled.bounds[i*4+3])<=limit+1e-5);
+ }
  const cells=new CellData(scaled);
  for(let i=0;i<data.ids.length;i++){
   const before=[...data.centers.subarray(i*2,i*2+2)],after=mapPoint(before,p);
   assert.equal(cells.pick(...after),i);
   assert.ok(inversePoint(after,p).every((n,j)=>Math.abs(n-before[j])<1e-8));
+ }
+});
+
+test('polar protection recenters high-latitude land without changing cell IDs or adjacency',()=>{
+ for(const sign of [-1,1]){
+  const original=fixture();
+  const data=transformCells(original,{version:1,scale:.3,lon:0,lat:sign*76});
+  const bounds=mappedBounds(data),p=placementFor(bounds,6371,6371);
+  const scaled=transformCells(data,p);
+  assert.deepEqual(scaled.ids,data.ids);
+  assert.deepEqual(scaled.adjacency,data.adjacency);
+  assert.ok(scaled.bounds.every((value,i)=>i%2===0||Math.abs(value)<=LAND_LATITUDE_LIMIT+1e-5));
+  const cells=new CellData(scaled);
+  for(let i=0;i<data.ids.length;i++){
+   const source=[...data.centers.subarray(i*2,i*2+2)],target=mapPoint(source,p);
+   assert.equal(cells.pick(...target),i);
+   assert.ok(inversePoint(target,p).every((x,j)=>Math.abs(x-source[j])<1e-8));
+  }
+ }
+});
+test('a fitted globe with land across all source latitudes reserves both polar caps',()=>{
+ const bounds={west:-180,east:180,south:-90,north:90,land:{west:-180,east:180,south:-90,north:90}};
+ const radius=minimumRadius(bounds,6371);
+ assert.equal(radius,6371*1.5);
+ const p=placementFor(bounds,6371,radius);
+ assert.ok(Math.abs(mapPoint([0,-90],p)[1]+LAND_LATITUDE_LIMIT)<1e-8);
+ assert.ok(Math.abs(mapPoint([0,90],p)[1]-LAND_LATITUDE_LIMIT)<1e-8);
+ assert.throws(()=>placementFor(bounds,6371,6371),/polar buffers/);
+ const surface={width:360,height:180,data:new Uint8Array(360*180*4)};
+ for(let i=2;i<surface.data.length;i+=4)surface.data[i]=1;
+ const preview=resampleSurface(surface,p,360,180);
+ for(let y=0;y<180;y++){
+  if(y>=30&&y<150)continue;
+  for(let x=0;x<360;x++)assert.equal(preview.data[(y*360+x)*4+2],0);
  }
 });
