@@ -43,6 +43,17 @@
  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
  padding:0 var(--inset) var(--inset);
 }
+/* Keep data and controls at the same density as the contextual inspector. */
+#management-content, #management-content .campaign-panel,
+#management-content :is(button,input,select,textarea,label,p) {
+ font-size:12px;
+}
+#management-content .campaign-panel {line-height:1.4;padding-block:10px}
+#management-content .campaign-panel h2 {font-size:17px;margin-bottom:10px}
+#management-content .campaign-panel h3 {font-size:12px}
+#management-content .campaign-panel :is(input,button) {min-height:30px}
+#management-content .campaign-panel dl {gap:5px 8px}
+#management-content .campaign-panel label {margin-block:7px}
 .management-links {display:flex;gap:4px;flex-wrap:wrap}
 .management-links button {width:auto;min-height:30px;padding:5px 8px}
 #appearance-page,#storage-page,#environment-page {padding-top:var(--gap)}
@@ -113,8 +124,47 @@
 .ui-progress {display:block;width:100%;height:6px;accent-color:var(--focus)}
 
 @media(min-width:961px){
+ #atlas-app {
+  --management-frame:365px;
+  --management-extra:clamp(0px,calc(var(--studio-sidebar-width) - var(--management-frame)),
+   max(0px,calc(var(--map-chrome-width, 0px) - 270px)));
+  --management-body-top:max(42px,calc(var(--mapbar-height,35px) + 10px));
+  grid-template-columns:var(--studio-rail-width) var(--management-frame) minmax(0,1fr) auto;
+ }
+ #atlas-app #sidebar {
+  overflow:visible;background:none;backdrop-filter:none;border-right:0;
+ }
+ #atlas-app :is(#management-navigation,#management-content,.studio-side-header) {
+  background:var(--dock-surface);backdrop-filter:var(--frost);
+ }
+ #atlas-app .studio-side-header {
+  min-height:var(--management-body-top);height:var(--management-body-top);
+  border-right:1px solid var(--line);
+ }
+ #management-content {
+  width:calc(100% + var(--management-extra));
+  border-right:1px solid var(--line);
+ }
+ #studio-sidebar-resize {
+  inset:var(--management-body-top) auto 0 calc(100% + var(--management-extra) - 6px);
+ }
+ #viewport #studio-mapbar {top:5px}
  #atlas-app:not(.collapsed) #world-inspector:not([data-collapsed=true]) {
-  max-width:max(240px,calc(100vw - var(--studio-rail-width) - var(--studio-sidebar-width) - 280px));
+  max-width:max(240px,calc(100vw - var(--studio-rail-width) - var(--management-frame) - 280px));
+ }
+ #atlas-app:not(.collapsed) #viewport :is(.view-header,#planet-hud,.planet-panel) {
+  left:calc(16px + var(--management-extra));
+  max-width:calc(100% - var(--management-extra) - 26px);
+ }
+ #atlas-app:not(.collapsed) #studio-mapbar .studio-popover {
+  left:max(0px,calc(var(--management-extra) - 7px));
+  max-width:calc(var(--map-chrome-width, 100vw) - var(--management-extra) - 22px);
+ }
+ #atlas-app:not(.collapsed) #viewport .view-hint {
+  left:calc(50% + var(--management-extra) / 2);
+ }
+ #atlas-app:not(.collapsed) #viewport :is(#founding-guide,#toast) {
+  max-width:calc(100% - var(--management-extra) - 24px);
  }
 }
 .management-context-link {margin-top:var(--gap)}

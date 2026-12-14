@@ -3,14 +3,14 @@
 const founded = ({founded}) => founded;
 export const departments = [
  {id:'atlas', label:'Nation', icon:'globe', order:10, pages:[
-  {id:'overview', width:365, label:'Overview', component:'nation-page', keywords:'capital founding settlement'},
+  {id:'overview', width:465, label:'Overview', component:'nation-page', keywords:'capital founding settlement'},
   {id:'places', label:'Find places', component:'places-page', keywords:'focus nation settlement map', available:founded}
  ]},
  {id:'population', label:'Population', icon:'people', order:20, pages:[
   {id:'workforce', label:'Workforce', component:'population-page', keywords:'workers assigned unassigned census', available:founded}
  ]},
  {id:'economy', label:'Economy', icon:'resource', order:30, pages:[
-  {id:'stockpile', width:350, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food timber stone tools', available:founded}
+  {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food timber stone tools', available:founded}
  ]},
  {id:'territory', label:'Territory', icon:'region', order:40, pages:[
   {id:'holdings', label:'Holdings', component:'holdings-page', keywords:'claimed land area borders settlements', available:founded},
@@ -21,8 +21,8 @@ export const departments = [
  ]},
  {id:'settings', label:'Settings', icon:'settings', order:60, utility:true, pages:[
   {id:'appearance', label:'Appearance', component:'appearance-page', keywords:'theme transparency opacity blur highlight color'},
-  {id:'graphics', label:'Graphics', width:405, component:'graphics-page', keywords:'terrain rendering resolution orbital background'},
-  {id:'environment', parent:'graphics', label:'Environment', width:395, component:'environment-page', keywords:'shadows canopy water fog sunlight day night'},
+  {id:'graphics', label:'Graphics', width:460, component:'graphics-page', keywords:'terrain rendering resolution orbital background'},
+  {id:'environment', parent:'graphics', label:'Environment', width:440, component:'environment-page', keywords:'shadows canopy water fog sunlight day night'},
   {id:'storage', label:'Storage', component:'storage-page', keywords:'portable backup developer debug planet'}
  ]}
 ];
