@@ -15,6 +15,8 @@ export const OFFLINE_FILES = [
  "./src/forest-textures.js",
  "./src/game-ui/campaign.js",
  "./src/game-ui/setup.js",
+ "./src/game-ui/appearance.js",
+ "./src/game-ui/identity.css",
  "./src/game-ui/setup-preview-worker.js",
  "./src/geo.js",
  "./src/geology.js",
