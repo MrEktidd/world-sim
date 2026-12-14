@@ -32,11 +32,11 @@ export class WorkspaceLayout {
   });
   const mapHeight=new ResizeObserver(entries=>{
    for(const {target} of entries){
-    const property=target===$('viewport')?'--globe-height':'--mapbar-height';
+    const property=target===$('map-chrome')?'--globe-height':'--mapbar-height';
     $('viewport').style.setProperty(property,target.offsetHeight+'px');
    }
   });
-  mapHeight.observe($('viewport'));
+  mapHeight.observe($('map-chrome'));
   mapHeight.observe($('studio-mapbar'));
   $('studio-sidebar-resize').title='Drag to resize · Double-click to reset';
   $('studio-sidebar-resize').ondblclick=()=>this.resize(274);
