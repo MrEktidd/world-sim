@@ -75,6 +75,10 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await page.waitForFunction(()=>document.querySelector('#setup-preview-status').textContent.includes('area-weighted'));
   await page.locator('#setup-rule-frequency').evaluate(e=>{e.value=125;e.dispatchEvent(new Event('input'));});
+  for(const id of ['setup-randomize','setup-randomize-individual']){
+   assert.ok(await page.isVisible('#'+id));
+   await page.click('#'+id,{trial:true});
+  }
   const randomize=()=>page.locator('#setup-randomize').evaluate(button=>{
    const random=Math.random;
    try{Math.random=()=>.2;button.click();}finally{Math.random=random;}
@@ -86,6 +90,17 @@ export async function checkCampaign(browser,url){
   await page.selectOption('#setup-resource','iron');
   await page.check('#setup-override');
   await randomize();
+  assert.equal(await page.isChecked('#setup-override'),false);
+  await page.locator('#setup-randomize-individual').evaluate(button=>{
+   const random=Math.random;
+   let calls=0;
+   try{Math.random=()=>calls++<3?.2:.6;button.click();}finally{Math.random=random;}
+  });
+  assert.equal(await page.isChecked('#setup-override'),true);
+  assert.equal(await page.inputValue('#setup-rule-frequency'),'190');
+  await page.selectOption('#setup-resource','copper');
+  assert.equal(await page.inputValue('#setup-rule-frequency'),'80');
+  await page.selectOption('#setup-resource','iron');
   await page.locator('#setup-rule-richness').evaluate(e=>{e.value=80;e.dispatchEvent(new Event('input'));});
   await click('setup-back');
   assert.equal(await page.inputValue('#setup-radius'),'40');
@@ -151,6 +166,26 @@ export async function checkCampaign(browser,url){
   await click('pause');
   const date=await text('date');
   await verify(date);
+  await page.click('[data-workspace=settings]');
+  const surface=selector=>page.locator(selector).evaluate(el=>{
+   const style=getComputedStyle(el);
+   return [style.backgroundColor,style.backdropFilter];
+  });
+  await page.fill('#ui-transparency','0');
+  assert.equal((await surface('#sidebar'))[1],'none');
+  await click("appearance-reset");
+  assert.equal(await page.inputValue("#ui-transparency"),"12");
+  await page.fill('#ui-transparency','30');
+  await page.fill('#ui-blur','8');
+  await page.mouse.move(0,0);
+  const selectedBefore=await surface("[data-workspace=settings]");
+  await page.fill('#ui-highlight','#bb7030');
+  assert.notDeepEqual(await surface("[data-workspace=settings]"),selectedBefore);
+  assert.equal((await surface('#sidebar'))[1],'blur(8px)');
+  assert.match((await surface('#sidebar'))[0],/0\.7/);
+  for(const selector of ['#atlas-app .top','#atlas-app .rail','#atlas-app footer'])
+   assert.match((await surface(selector))[0],/0\.9/);
+  await page.click('[data-workspace=atlas]');
   await click('project-save');
   const download=page.waitForEvent('download');
   await click('project-backup');
@@ -158,6 +193,10 @@ export async function checkCampaign(browser,url){
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await page.context().setOffline(true);
   await page.reload();
+  await page.waitForSelector('#project-library[aria-busy=false]');
+  assert.equal(await page.inputValue('#ui-highlight'),'#bb7030');
+  assert.equal(await page.inputValue('#ui-blur'),'8');
+  assert.equal(await page.inputValue('#ui-transparency'),'30');
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
   await verify(date);
   assert.deepEqual(await catalog(),lakes);

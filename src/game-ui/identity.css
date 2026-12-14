@@ -1,0 +1,115 @@
+/* Theme contract. Component styles own geometry, these tokens own appearance.
+   Only the four user preference properties are changed at runtime. */
+:root {
+ color-scheme:dark;
+ --font:Inter,"Segoe UI",system-ui,sans-serif;
+ --mono:"SFMono-Regular",Consolas,monospace;
+ --bg:#161617;
+ --field:#19191a;
+ --panel:#242425;
+ --panel-2:#303031;
+ --line:#383839;
+ --edge:#505052;
+ --wash:#ffffff0e;
+ --text:#f4f4f2;
+ --secondary:#d1d1cf;
+ --muted:#aeaeaf;
+ --ink:#151516;
+ --warning:#edc888;
+ --danger:#ffac99;
+ --highlight:#dededb;
+ /* Mix against light ink so even a black highlight leaves labels legible. */
+ --accent:color-mix(in srgb,var(--highlight) 28%,white);
+ --focus:color-mix(in srgb,var(--highlight) 46%,white);
+ --hover:color-mix(in srgb,var(--highlight) 16%,#343435);
+ --selected:color-mix(in srgb,var(--highlight) 22%,#282829);
+ --selected-edge:color-mix(in srgb,var(--highlight) 50%,#686869);
+ --panel-alpha:.88;
+ --bar-alpha:.96;
+ --frost:blur(6px);
+ --surface:rgb(from var(--panel) r g b / var(--panel-alpha));
+ --perimeter:rgb(from var(--field) r g b / var(--bar-alpha));
+ --radius:8px;
+ --control-radius:5px;
+ --gap:8px;
+ --inset:16px;
+ --lift:inset 0 1px #ffffff0d,0 1px 2px #0003;
+ --floating:0 12px 32px #0004,0 2px 6px #0002;
+ --scrim:#080808a8;
+ --action:#e7e7e4;
+ --action-hover:color-mix(in srgb,var(--highlight) 32%,white);
+ accent-color:var(--focus);
+ scrollbar-color:var(--edge) transparent;
+}
+body {font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button,input,select,textarea {font-family:var(--font)}
+button,select,summary {font-weight:500}
+button {border-radius:var(--control-radius)}
+select,option,textarea {background:var(--field);color:var(--text)}
+input[type=range],input[type=checkbox] {cursor:pointer}
+:is(#atlas-app,#project-launcher,dialog) :is(button,input,select,summary,textarea):focus-visible {
+ outline:2px solid var(--focus);outline-offset:2px;
+}
+#atlas-app :is(.top,.rail,footer),.project-header {
+ background:var(--perimeter);border-color:var(--line);
+}
+#atlas-app :is(#sidebar,#world-inspector),#studio-mapbar,#viewport :is(.studio-popover,
+ .inspector,.planet-panel,.river-panel,.terrain-panel,#political-tooltip,#thematic-legend,
+ #founding-guide,#toast,#terrain-loading,.view-tag),body :is(dialog,#project-dialog,.project-menu-items,#project-message) {
+ background:var(--surface);backdrop-filter:var(--frost);
+}
+#studio-mapbar,#viewport :is(.studio-popover,.inspector,.planet-panel,#political-tooltip,
+ #thematic-legend,#founding-guide,#toast),body :is(dialog,#project-dialog,.project-menu-items) {
+ box-shadow:var(--floating);border-color:var(--edge);
+}
+body :is(dialog,#project-dialog)::backdrop {background:var(--scrim)}
+.studio-side-header {background:var(--panel)}
+#atlas-app .brand small,.project-header small,.section-title,.setup-kicker,.entity-kicker {
+ font:600 10px/1.4 var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+}
+.brand,.studio-side-header h1,.setup-header h2,.campaign-panel h2 {letter-spacing:-.035em}
+.project-intro h1 {font-weight:550;line-height:1.1;margin-bottom:24px}
+.project-intro p {max-width:66ch;font-size:14px;margin:6px 0}
+.project-start {margin-bottom:20px}
+.project-card {border-radius:var(--radius);background:var(--panel)}
+.project-art {border-radius:var(--radius) var(--radius) 0 0}
+#world-list-empty {padding-block:24px;border-top:1px solid var(--line)}
+.setup-presets {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.setup-presets button {padding:10px 4px;font-size:12px;line-height:1.4}
+.setup-controls fieldset {border:0;border-top:1px solid var(--edge);padding:0}
+.setup-controls legend {padding:0 var(--gap) 0 0;color:var(--muted)}
+.setup-footer {background:transparent;letter-spacing:normal;font:13px var(--font)}
+.appearance {display:grid;gap:var(--gap);padding-bottom:var(--inset);margin-bottom:var(--inset);border-bottom:1px solid var(--line)}
+.appearance label {display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.appearance output {color:var(--secondary)}
+.appearance input[type=range] {width:100%;margin:0 0 var(--gap)}
+.appearance input[type=color] {cursor:pointer;width:44px;height:28px;border:1px solid var(--edge);border-radius:var(--control-radius);background:var(--field)}
+.appearance button,#hud button {padding:7px 10px}
+#atlas-app .rail-btn small {font-size:10px}
+#atlas-app .nav-controls button,#atlas-app .top-right button,#hud button,
+.appearance button,.campaign-panel button,.setup-presets button,.setup-footer button,
+.project-start button,.project-card-actions button,.project-menu summary,#project-dialog button {
+ background:var(--panel-2);border:1px solid var(--edge);border-radius:var(--control-radius);
+ color:var(--text);box-shadow:var(--lift);
+}
+#atlas-app .nav-controls button {background:var(--surface)}
+#atlas-app :is(.rail-btn,#studio-mapbar button,#entity-tabs button):is([aria-pressed=true],[aria-selected=true],[aria-expanded=true]) {
+ background:var(--selected);color:var(--text);border-color:var(--selected-edge);
+}
+.toggle input:checked+.switch {background:var(--focus)}
+.toggle input:checked+.switch:after {background:var(--ink)}
+:is(#atlas-app,#project-launcher,dialog) button:not(:disabled):hover,
+#atlas-app #studio-mapbar button:not(:disabled):hover,.project-menu summary:hover {
+ background:var(--hover);border-color:var(--selected-edge);color:var(--text);
+}
+:is(#atlas-app,#project-launcher,dialog,#project-dialog) button.primary {
+ background:var(--action);color:var(--ink);border-color:transparent;box-shadow:var(--lift);font-weight:650;
+}
+:is(#atlas-app,#project-launcher,dialog,#project-dialog) button.primary:not(:disabled):hover {
+ background:var(--action-hover);color:var(--ink);
+}
+button:not(:disabled):active {box-shadow:inset 0 1px 3px #0004}
+button:disabled {cursor:default;opacity:.54}
+@supports not (color:rgb(from white r g b / .5)) {
+ :root {--surface:rgba(36,36,37,var(--panel-alpha));--perimeter:rgba(25,25,26,var(--bar-alpha))}
+}

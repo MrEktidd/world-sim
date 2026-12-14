@@ -38,11 +38,16 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    else delete this.rules.overrides[id];
    this.refreshRules();this.schedule();
   };
+  const rollProfile=()=>Object.fromEntries(RULE_SLIDERS.map(({key,min,max})=>
+   [key,min+Math.floor(Math.random()*(max-min+1))]));
   $('setup-randomize').onclick=()=>{
-   const profile=this.profile();
-   for(const {key,min,max} of RULE_SLIDERS){
-    profile[key]=min+Math.floor(Math.random()*(max-min+1));
-   }
+   this.rules.world=rollProfile();
+   this.rules.overrides={};
+   this.refreshRules();
+   this.schedule();
+  };
+  $('setup-randomize-individual').onclick=()=>{
+   this.rules.overrides=Object.fromEntries(RESOURCES.map(({id})=>[id,rollProfile()]));
    this.refreshRules();
    this.schedule();
   };
