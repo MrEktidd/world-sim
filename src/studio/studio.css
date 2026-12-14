@@ -18,7 +18,7 @@
 #project-backup.backup-needed { color:var(--danger);border-color:var(--danger); }
 #atlas-app .rail { grid-column:1;grid-row:2;gap:5px;padding:10px 5px;min-height:0;overflow:auto; }
 #atlas-app .rail-btn {
- width:55px;height:51px;display:grid;place-content:center;gap:4px;padding:0;
+ width:55px;height:51px;display:grid;place-content:center;justify-items:center;gap:4px;padding:0;
  border:1px solid transparent;border-radius:var(--control-radius);font-size:21px;line-height:1;
 }
 #atlas-app .rail-btn small { font-size:9px;letter-spacing:.01em;line-height:1.1; }
@@ -328,7 +328,20 @@
 #atlas-app .rail-btn[aria-pressed=true] svg { stroke-width:1.75; }
 
 /* World data stays beside the atlas. Wider tables can scroll independently. */
-#viewport { container-type:inline-size; }
+/* Draw one globe behind both docks. Keep the controls in the open map
+   column and above the bottom dock on narrow screens. */
+#viewport {
+ grid-column:2/-1;grid-row:2/-2;z-index:0;
+ display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;
+}
+#viewport #globe { position:absolute;inset:0; }
+#map-chrome {
+ grid-column:2;grid-row:1;position:relative;min-width:0;min-height:0;
+ container-type:inline-size;pointer-events:none;z-index:3;
+}
+#map-chrome > :is(#studio-mapbar,#founding-guide,aside,.inspector,.nav-controls,#scale-ruler) {
+ pointer-events:auto;
+}
 .database-expanded .database-filters {
  display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:7px;margin-bottom:8px;
 }

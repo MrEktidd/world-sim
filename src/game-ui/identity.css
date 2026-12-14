@@ -1,5 +1,5 @@
 /* Theme contract. Component styles own geometry, these tokens own appearance.
-   Only the four user preference properties are changed at runtime. */
+   Only the three user preference properties are changed at runtime. */
 :root {
  color-scheme:dark;
  --font:Inter,"Segoe UI",system-ui,sans-serif;
@@ -24,10 +24,15 @@
  --hover:color-mix(in srgb,var(--highlight) 16%,#343435);
  --selected:color-mix(in srgb,var(--highlight) 22%,#282829);
  --selected-edge:color-mix(in srgb,var(--highlight) 50%,#686869);
- --panel-alpha:.88;
- --bar-alpha:.96;
+ --ui-transparency:.12;
+ --perimeter-transparency:calc(var(--ui-transparency) / 10);
+ --dock-transparency:calc((var(--perimeter-transparency) + var(--ui-transparency)) / 2);
+ --panel-alpha:calc(1 - var(--ui-transparency));
+ --bar-alpha:calc(1 - var(--perimeter-transparency));
+ --dock-alpha:calc(1 - var(--dock-transparency));
  --frost:blur(6px);
  --surface:rgb(from var(--panel) r g b / var(--panel-alpha));
+ --dock-surface:rgb(from var(--panel) r g b / var(--dock-alpha));
  --perimeter:rgb(from var(--field) r g b / var(--bar-alpha));
  --radius:8px;
  --control-radius:5px;
@@ -39,7 +44,16 @@
  --action:#e7e7e4;
  --action-hover:color-mix(in srgb,var(--highlight) 32%,white);
  accent-color:var(--focus);
- scrollbar-color:var(--edge) transparent;
+ --scroll-thumb:#636365;
+ --scroll-track:transparent;
+}
+/* Keep scrollbars visible, including on translucent panels. */
+* {
+ scrollbar-width:thin;
+ scrollbar-color:var(--scroll-thumb) var(--scroll-track);
+}
+@media (forced-colors:active) {
+ * {scrollbar-width:auto;scrollbar-color:auto}
 }
 body {font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 button,input,select,textarea {font-family:var(--font)}
@@ -53,7 +67,10 @@ input[type=range],input[type=checkbox] {cursor:pointer}
 #atlas-app :is(.top,.rail,footer),.project-header {
  background:var(--perimeter);border-color:var(--line);
 }
-#atlas-app :is(#sidebar,#world-inspector),#studio-mapbar,#viewport :is(.studio-popover,
+#atlas-app :is(#sidebar,#world-inspector) {
+ background:var(--dock-surface);backdrop-filter:var(--frost);
+}
+#studio-mapbar,#viewport :is(.studio-popover,
  .inspector,.planet-panel,.river-panel,.terrain-panel,#political-tooltip,#thematic-legend,
  #founding-guide,#toast,#terrain-loading,.view-tag),body :is(dialog,#project-dialog,.project-menu-items,#project-message) {
  background:var(--surface);backdrop-filter:var(--frost);
@@ -63,7 +80,7 @@ input[type=range],input[type=checkbox] {cursor:pointer}
  box-shadow:var(--floating);border-color:var(--edge);
 }
 body :is(dialog,#project-dialog)::backdrop {background:var(--scrim)}
-.studio-side-header {background:var(--panel)}
+.studio-side-header {background:var(--dock-surface)}
 #atlas-app .brand small,.project-header small,.section-title,.setup-kicker,.entity-kicker {
  font:600 10px/1.4 var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
 }
@@ -111,5 +128,9 @@ body :is(dialog,#project-dialog)::backdrop {background:var(--scrim)}
 button:not(:disabled):active {box-shadow:inset 0 1px 3px #0004}
 button:disabled {cursor:default;opacity:.54}
 @supports not (color:rgb(from white r g b / .5)) {
- :root {--surface:rgba(36,36,37,var(--panel-alpha));--perimeter:rgba(25,25,26,var(--bar-alpha))}
+ :root {
+  --surface:rgba(36,36,37,var(--panel-alpha));
+  --dock-surface:rgba(36,36,37,var(--dock-alpha));
+  --perimeter:rgba(25,25,26,var(--bar-alpha));
+ }
 }

@@ -49,7 +49,14 @@ export class ScaleRuler {
   this.x=Math.max(0,Math.min(map.width,e.clientX-map.left-this.dx));this.y=Math.max(0,Math.min(map.height,e.clientY-map.top-this.dy));
   this.position();this.refresh();
  }
- position(){this.el.style.left=this.x+'px';this.el.style.top=this.y+'px';this.el.style.transform='translate(-50%,-50%) rotate('+this.angle+'rad)';this.el.style.setProperty('--ruler-angle',-this.angle+'rad');}
+ position(){
+  const map=this.canvas.getBoundingClientRect();
+  const dock=this.el.offsetParent.getBoundingClientRect();
+  this.el.style.left=(this.x+map.left-dock.left)+'px';
+  this.el.style.top=(this.y+map.top-dock.top)+'px';
+  this.el.style.transform='translate(-50%,-50%) rotate('+this.angle+'rad)';
+  this.el.style.setProperty('--ruler-angle',-this.angle+'rad');
+ }
  release(){
   if(this.pointer===null)return;const p=this.pointer;this.pointer=null;this.angle=0;
   if(this.el.hasPointerCapture(p))this.el.releasePointerCapture(p);

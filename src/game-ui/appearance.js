@@ -8,9 +8,8 @@ const theme = document.documentElement.style;
 
 function apply() {
  const amount = transparency.valueAsNumber;
- theme.setProperty('--panel-alpha', 1 - amount / 100);
- theme.setProperty('--bar-alpha', 1 - amount / 300);
- theme.setProperty('--frost', amount && blur.valueAsNumber ? 'blur(' + blur.value + 'px)' : 'none');
+ theme.setProperty('--ui-transparency', amount / 100);
+ theme.setProperty('--frost', blur.valueAsNumber ? 'blur(' + blur.value + 'px)' : 'none');
  theme.setProperty('--highlight', highlight.value);
  transparency.labels[0].querySelector('output').value = amount + '%';
  blur.labels[0].querySelector('output').value = blur.value + ' px';

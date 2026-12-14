@@ -144,6 +144,7 @@ export async function checkCampaign(browser,url){
   await page.waitForSelector('#resource-filters input',{state:'attached'});
   assert.match(await page.textContent('#resource-imported'),/Moonstone/);
   await page.click('[data-mode="0"]');
+  await click('close-inspector');
   await click('globe');
   assert.match(await text('site'),/Cell 10 .*2 cells/);
   assert.match(await text('inspect-data'),/Moonstone/);
@@ -171,7 +172,7 @@ export async function checkCampaign(browser,url){
    const style=getComputedStyle(el);
    return [style.backgroundColor,style.backdropFilter];
   });
-  await page.fill('#ui-transparency','0');
+  await page.fill('#ui-blur','0');
   assert.equal((await surface('#sidebar'))[1],'none');
   await click("appearance-reset");
   assert.equal(await page.inputValue("#ui-transparency"),"12");
@@ -182,9 +183,26 @@ export async function checkCampaign(browser,url){
   await page.fill('#ui-highlight','#bb7030');
   assert.notDeepEqual(await surface("[data-workspace=settings]"),selectedBefore);
   assert.equal((await surface('#sidebar'))[1],'blur(8px)');
-  assert.match((await surface('#sidebar'))[0],/0\.7/);
+  assert.match((await surface('#sidebar'))[0],/0\.835/);
+  assert.match((await surface('#studio-mapbar'))[0],/0\.7/);
+  await page.fill('#ui-transparency','90');
+  assert.match((await surface('#sidebar'))[0],/0\.505/);
+  assert.match((await surface('#world-inspector'))[0],/0\.505/);
+  assert.match((await surface('#studio-mapbar'))[0],/0\.1/);
+  await page.fill('#ui-transparency','30');
+  assert.equal(await page.locator('#sidebar').evaluate(el=>getComputedStyle(el).scrollbarWidth),'thin');
+  const leftDock=await page.locator('#sidebar').boundingBox();
+  const map=await globe.boundingBox();
+  const chrome=await page.locator('#map-chrome').boundingBox();
+  assert.ok(map.x < chrome.x && map.x <= leftDock.x);
+  const iconOffsets=await page.locator('.rail-btn').evaluateAll(buttons=>buttons.map(button=>{
+   const icon=button.firstElementChild.getBoundingClientRect();
+   const label=button.lastElementChild.getBoundingClientRect();
+   return Math.abs(icon.left+icon.width/2-label.left-label.width/2);
+  }));
+  assert.ok(iconOffsets.every(offset=>offset<1));
   for(const selector of ['#atlas-app .top','#atlas-app .rail','#atlas-app footer'])
-   assert.match((await surface(selector))[0],/0\.9/);
+   assert.match((await surface(selector))[0],/0\.97/);
   await page.click('[data-workspace=atlas]');
   await click('project-save');
   const download=page.waitForEvent('download');
