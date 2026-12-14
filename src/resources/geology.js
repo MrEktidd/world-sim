@@ -26,4 +26,5 @@ export const geology = [
  ['obsidian', 'Obsidian', '#a399c6', 'Stone and soil', 'volcanic', 36, 205],
  ['timber', 'Timber', '#74d894', 'Living resources', 'forest'],
  ['fish', 'Fish', '#5bc8ed', 'Living resources', 'water']
-].map(([id, name, color, group, province, count, radiusKm]) => ({kind:province==="water"||province==="forest"?"legacy":"deposit",components:{geology:{province}},id, name, color, group, province, count, radiusKm}));
+].map(([id, name, color, group, province, count, radiusKm]) => ({kind:province==="water"||province==="forest"?"legacy":"deposit",components:{geology:{province},quantity:{density:group==='Metals'?52000:group==='Gemstones'?600:group==='Fuels'?68000:140000,
+ unit:'t',fraction:group==='Gemstones'?.12:.25}},id, name, color, group, province, count, radiusKm}));

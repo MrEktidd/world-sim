@@ -385,6 +385,8 @@ export class WorldInspector {
         const resource=catalog.get(id);
         return {id,name:resource?.name??id,value:count.toLocaleString()+' '+unit+(count===1?'':'s')};
       }).sort((a,b)=>a.name.localeCompare(b.name));
+      const quantities=(result.quantities??[]).map(({id,name,label})=>({id,name,value:label}));
+      const accessible=(result.accessible??[]).map(({id,name,label})=>({id,name,value:label}));
       const generated=result.generated.map(({id,share})=>({id,name:resourceById.get(id).name,
         value:share<.001?'<'+(.001).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1}):
           share.toLocaleString(undefined,{style:'percent',maximumFractionDigits:1})}));
@@ -392,6 +394,8 @@ export class WorldInspector {
         this.resourceSection('Original Azgaar deposits','imported',counted(result.imported,this.importedGoods(),'site')),
         this.resourceSection('Painted resources','painted',counted(result.painted,resourceById,'stroke')),
         this.resourceSection('Generated potential','generated',generated),
+        this.resourceSection('Estimated territorial quantities','generated',quantities),
+        this.resourceSection('Accessible waters near capital','generated',accessible),
         make('p','Generated percentages show the share of mapped land with potential of about 10/100 or higher. Select a resource to view its layer.','quality-note')
       );
     });

@@ -1,12 +1,12 @@
 import {validHydrology} from '../world/hydrology.js';
-import {goods} from '../definitions/dawn.js';
+import {restore} from '../simulation/engine.js';
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 import {validPlacement} from '../world/world-placement.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.3.0';
+import {emptyStudio,validateStudio} from '../studio/model.js?v=0.3.01';
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.3.01';
 export const FORMAT_VERSION = 1;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
 export const MODULES = Object.freeze({...LEGACY_MODULES, studio:4});
@@ -91,17 +91,7 @@ export function validateEdits(edits) {
   Number.isInteger(zone.profile) && zone.profile>=1 && zone.profile<=4 && point(zone.position,4) &&
   zone.position[3]>=Math.cos(Math.PI/30) && zone.position[3]<1), 'geological zones');
  accept(validResourceGeneration(edits.generation), 'resource generation rules');
- if(edits.simulation!=null){
-  const state=edits.simulation;
-  accept(state.version===1,'simulation version');
-  accept(Number.isSafeInteger(state.day)&&state.day>=0&&Array.isArray(state.nations)&&
-   Array.isArray(state.events)&&Array.isArray(state.settlements)&&object(state.owners),'campaign state');
-  for(const town of state.settlements){
-   accept(Number.isSafeInteger(town?.population)&&town.population>=0,'settlement population');
-   accept(object(town.inventory)&&Object.entries(town.inventory).every(([id,quantity])=>
-    Object.hasOwn(goods,id)&&Number.isSafeInteger(quantity)&&quantity>=0),'settlement inventory');
-  }
- }
+ if(edits.simulation!=null)restore(edits.simulation);
  validateStudio(edits.studio);
  return edits;
 }

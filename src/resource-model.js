@@ -229,11 +229,10 @@ function paintHabitat(data, surface, resource, radius, seed, width, height, coas
 export function generateField(surface, resource, width = W, height = H, coast, generation, mask) {
  if(resource.kind==='wild')return biologicalField(surface,resource,width,height,generation,mask);
  if(!['deposit','legacy'].includes(resource.kind)||resource.kind==='legacy'&&generation?.rules?.ecosystem)return new Uint8Array(width*height);
- const rules = rulesFor(generation,resource.id);
+ const rules = rulesFor(generation,resource.id,false,resource.group);
  const data = new Uint8Array(width * height);
- const eco=generation?.rules?.ecosystem;
- rules.richness*=(eco?.categories[resource.group]??100)*(eco?.abundance??100)/10000;
- if(eco?.offsets[resource.id])rules.layout=seedHash(rules.layout+':'+eco.offsets[resource.id]);
+ rules.richness*=rules.category*rules.abundance/10000;
+ if(rules.offset)rules.layout=seedHash(rules.layout+':'+rules.offset);
  if (!rules.richness) return data;
  const planet = surface.planet ?? (surface.source === 'Built-in overview' ? DAMIA_PLANET : null);
  const radius = validRadius(planet?.radiusKm) ? planet.radiusKm : 6371;
@@ -278,4 +277,44 @@ export function compositeFields(entries, width = W, height = H) {
   out[o + 3] = Math.round(255 * alpha);
  }
  return out;
+}
+
+// Analytical point evaluation shares the same patch equations as the atlas.
+export function depositSampler(surface,resource,generation,coast){
+ const rules=rulesFor(generation,resource.id,false,resource.group);
+ const richness=rules.richness*rules.category*rules.abundance/1000000;
+ if(!richness)return ()=>null;
+ if(rules.offset)rules.layout=seedHash(rules.layout+':'+rules.offset);
+ const planet=surface.planet;
+ const radius=validRadius(planet?.radiusKm)?planet.radiusKm:6371;
+ const seed=String(planet?.seed||planet?.id||surface.name||'world');
+ let patches;
+ return (lon,lat)=>{
+  const cell=sample(surface,lon,lat);
+  const suitability=resource.count?rockSuitability(cell,resource.province,lat*radians):Number(cell.type===1&&cell.biome!==11);
+  if(!suitability)return null;
+  const position=vector(lon*radians,lat*radians);
+  let current=0,potential=0;
+  patches??=resource.count?depositPatches(surface,resource,radius,seed,rules):[];
+  for(const patch of patches){
+   if(dot(position,patch.center)<Math.cos(patch.major*1.22))continue;
+   const a=dot(position,patch.axis)/patch.major,b=dot(position,patch.cross)/patch.minor;
+   const ripple=1+.14*Math.sin(6*a+4*b+patch.phase)+.07*Math.cos(8*b-3*a+patch.phase);
+   const distance=(a*a+b*b)/(ripple*ripple);
+   if(distance>=1)continue;
+   const concentration=(1-distance)**1.6*(.50+.50*Math.sqrt(suitability));
+   potential=Math.max(potential,concentration);
+   current=Math.max(current,concentration*patch.strength);
+  }
+  if(!resource.count){
+   const layoutSeed=rules.layout?seed+'|layout-'+rules.layout:seed;
+   const salt=seedHash(layoutSeed+'|habitat-v2|'+resource.id);
+   const scale=radius/(rules.size/100);
+   const variation=.63*noise(...position,scale/390,salt)+.27*noise(...position,scale/145,salt+1)+.10*noise(...position,scale/68,salt+2);
+   const [u,v]=toUV(lon,lat),shore=shoreProximity(coast,surface,u,v,radius,false);
+   potential=habitatAt(surface,u,v,resource.province,lat*radians,variation**(100/rules.frequency),shore);
+   current=potential;
+  }
+  return {suitability,current:clamp(current*richness),potential:Math.max(potential,clamp(current*richness)),habitat:'land'};
+ };
 }

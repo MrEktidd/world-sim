@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {registry,createRegistry,visibleResources} from '../src/resources/registry.js';
-import {occurrenceSampler,survey} from '../src/resources/ecology.js';
+import {occurrenceSampler} from '../src/resources/ecology.js';
+import {ResourceQuery} from '../src/resources/query.js';
 import {generateField} from '../src/resource-model.js';
 import {ecosystemDefaults,defaultResourceRules,validResourceGeneration} from '../src/resource-rules.js';
 
@@ -63,7 +64,7 @@ test('habitat, capacity, inspection, legacy and climate',()=>{
   const site={lon:0,lat:40},s=world(type);
   const v=occurrenceSampler(s,get(id),g)(site.lon,site.lat);
   assert(v.current>0&&v.current<=v.potential);
-  assert(survey(s,g,site,true).some(row=>row.startsWith(get(id).name)));
+  assert(new ResourceQuery(s,g).point(site).some(row=>row.id===id&&row.current>0));
  }
  assert(!field(g,'oak',{...world(),temperature:Uint8Array.of(35)}).some(Boolean));
  assert(!field({resources:3}).some(Boolean));

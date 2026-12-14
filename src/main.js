@@ -1,4 +1,4 @@
-import {survey} from './resources/ecology.js';
+import {resourceSummary} from './resources/query.js';
 import {GlobalSearch} from './game-ui/global-search.js';
 import {PlanetContextMenu, planetActions} from './game-ui/context-menu.js';
 import {icon} from './studio/radial.js';
@@ -10,9 +10,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.0';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.0';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.0';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.01';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.01';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.01';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -23,21 +23,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.3.0';
+import {ResourceView} from './resource-view.js?v=0.3.01';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.3.0';
-import {stateAt} from './politics-model.js?v=0.3.0';
-import {WorldInspector} from './world-inspector.js?v=0.3.0';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.3.01';
+import {stateAt} from './politics-model.js?v=0.3.01';
+import {WorldInspector} from './world-inspector.js?v=0.3.01';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.3.0';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.0';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.3.01';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.01';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('terrain-relief-status')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.0'){
-  current.searchParams.set('release','0.3.0');
+ if(current.searchParams.get('release')!=='0.3.01'){
+  current.searchParams.set('release','0.3.01');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -114,8 +114,19 @@ const entityInspector = new WorldInspector({
   const biome=raster?.biome??indexed.value(cell,'biome');
   const rows=game.inventory(id);
   const resources=renderer.resourceView;
-  const nearby=survey(resources.surface,resources.generation,{lon,lat},true);
-  if(nearby.length)rows.push(['Nearby peak / capacity',nearby.join(' • ')]);
+  const km=game.state?.settlements.find(t=>t.id===id)?.catchmentKm??50;
+  const nearby=resources.query?.within({lon,lat},km)??[];
+  if(nearby.length){
+   const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul');
+   summary.textContent='Resources within '+km+' km';
+   for(const row of nearby){
+    const item=document.createElement('li');
+    item.textContent=resourceSummary(row)+(row.habitats.some(h=>h!=='land')?' · accessible water':'');
+    list.append(item);
+   }
+   details.append(summary,list);
+   rows.push(['Catchment',details]);
+  }
   if(height!==null){
    if(cell>=0&&data.format==='geojson')rows.push(['Exported elevation',height.toLocaleString()]);
    else{
@@ -237,7 +248,7 @@ function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.3.0',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.3.01',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);

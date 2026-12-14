@@ -1,6 +1,8 @@
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
  "./src/resources/geology.js",
+ "./src/resources/waterways.js",
+ "./src/resources/query.js",
  "./src/resources/noise.js",
  "./src/resources/species.js",
  "./src/resources/goods.js",

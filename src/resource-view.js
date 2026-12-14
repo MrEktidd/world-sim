@@ -1,5 +1,6 @@
 import {visibleResources} from './resources/registry.js';
-import {survey} from './resources/ecology.js';
+import {ResourceQuery} from './resources/query.js';
+import {waterways} from './resources/waterways.js';
 import {lakeAt} from './world/hydrology.js';
 import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
 import {viewportProjector,sample} from './geo.js';
@@ -106,6 +107,8 @@ export class ResourceView {
   $('resource-source').textContent=surface.goods?deposits.length.toLocaleString()+' original Azgaar deposit locations. Filter below.':'No imported goods data. Reimport Full JSON to recover it.';
   $('resource-imported').hidden=!this.goods.length;
   this.generation=edits.generation;
+  this.query=new ResourceQuery(surface,this.generation,edits.simulation?.stocks,coast);
+  this.waterSelection=null;
   $('resource-search').value='';
   this.naturalFilters();
   this.fishRichness=rulesFor(this.generation,'fish').richness/100;
@@ -138,6 +141,8 @@ export class ResourceView {
   const edits={};
   if(changed){
    this.generation=generation;
+   this.query=new ResourceQuery(this.surface,generation,this.query?.stocks,this.coast);
+   this.waterSelection=null;
    this.fishRichness=rulesFor(generation,'fish').richness/100;
    edits.generation=generation;
   }
@@ -157,7 +162,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.0',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.01',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -230,14 +235,16 @@ export class ResourceView {
  }
  details(p){
   if(!this.surface||!p)return [];
-  const native=survey(this.surface,this.generation,p);
+  const native=this.query.point(p).filter(r=>r.current>0).map(r=>r.name+' · '+r.current.toPrecision(2)+' / '+
+   r.potential.toPrecision(2)+' '+r.abundanceUnit+' · '+Math.round(r.suitability*100)+'% suitable · '+
+   r.extractableDensity.toPrecision(2)+' '+r.unit+'/km² extractable');
   if(!this.enabled)return native;
   const paint=this.painter.valuesAt(p,this.selected);
   const details=RESOURCES.filter(r=>paint.get(r.id)>=.01)
    .map(r=>r.name+' paint: '+Math.round(paint.get(r.id)*100)+' / 100');
   if(!this.generated.checked)return details;
   const type=sample(this.surface,p.lon,p.lat).type;
-  return native.concat(details,RESOURCES.filter(r=>r.kind!=="wild"&&this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
+  return native.concat(details,RESOURCES.filter(r=>r.kind==="legacy"&&this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
    const fish=resource.province==='water';
    const matchesTerrain=fish?type!==1:type===1;
    const field=matchesTerrain?fieldAt(this.fields.get(resource.id),p.lon,p.lat):0;
@@ -257,6 +264,33 @@ export class ResourceView {
    const p=project(...dep.position);if(!p||p.x<0||p.y<0||p.x>w||p.y>h)continue;
    const key=Math.floor(p.x/7)+','+Math.floor(p.y/7)+','+id;if(occupied.has(key))continue;occupied.add(key);
    ctx.beginPath();ctx.arc(p.x,p.y,3.5,0,Math.PI*2);ctx.fillStyle=this.byId.get(id)?.color??'#ddd';ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle='#fff';ctx.stroke();
+  }
+  if(this.generated.checked&&this.query){
+   const fresh=new Set(RESOURCES.filter(r=>r.components.habitat?.medium==='fresh'&&this.selected.has(r.id)).map(r=>r.id));
+   const key=[...fresh].join(',');
+   if(key!==this.waterSelection){
+    this.waterSelection=key;
+    this.waterMarks=[];
+    if(fresh.size){
+     const mark=(coordinates,point,medium,river)=>{
+      const row=this.query.point(point,{aquatic:true,river}).find(r=>r.habitat===medium&&r.current&&fresh.has(r.id));
+      if(row)this.waterMarks.push({coordinates,color:RESOURCES.find(r=>r.id===row.id).color});
+     };
+     for(const river of waterways(this.surface).segments){
+      const [lon,lat]=river.a.map((x,i)=>(x+river.b[i])/2);
+      mark([river.a,river.b],{lon,lat},'river',river);
+     }
+     for(const lake of this.surface.hydrology?.features??[])mark([[lake.lon,lake.lat]],lake,'lake');
+    }
+   }
+   for(const {coordinates,color} of this.waterMarks??[]){
+    const a=project(...coordinates[0]);
+    if(!a)continue;
+    ctx.strokeStyle=ctx.fillStyle=color;
+    if(coordinates.length===1){ctx.fillRect(a.x-1,a.y-1,2,2);continue;}
+    const b=project(...coordinates[1]);
+    if(b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}
+   }
   }
   this.painter.preview(ctx,w,h,view);
  }

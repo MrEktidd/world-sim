@@ -2,7 +2,7 @@ import {prepareCampaign} from './campaign.js';
 import {identityPlacement,transformRenderEdits} from '../world/world-placement.js';
 import {transformMapLayers} from '../world/map-layers.js';
 import * as store from './project-store.js?v=0.2.1';
-import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.3.0';
+import {defaultEdits,newProject,rasterFoundation,sourceFoundation,validateRaster,validateSourceFiles} from './project-schema.js?v=0.3.01';
 import {validCellCache} from '../world/cell-data.js';
 import {runWorker,importLayers,importCells,importGeography,readArchive,writeArchive} from './project-manager.js?v=0.2.1';
 
@@ -48,7 +48,7 @@ export class ProjectWorkspace {
   const {width,height,data,cellData,name,planet:sourcePlanet,riverModel}=record.surface;
   const surface={width,height,data,cellData,name,planet:sourcePlanet,
    riverModel:(record.renderEdits??record.edits).rivers??riverModel};
-  const {features,hydrology,lakeArea}=await runWorker('../world/hydrology-worker.js?v=0.3.0',{
+  const {features,hydrology,lakeArea}=await runWorker('../world/hydrology-worker.js?v=0.3.01',{
    surface,radius:planet.radius??sourcePlanet?.radiusKm??6371,settings
   });
   planet.hydrology={...settings,features};

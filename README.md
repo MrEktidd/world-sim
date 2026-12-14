@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.0 — Natural resources and economic foundations
+# World Sim — Alpha 0.3.01 — Resource refinement and simulation readiness
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -74,12 +74,10 @@ Select a location or entity on the globe to use the right inspector while keepin
 
 Page availability and navigation metadata live in `src/game-ui/departments.js`. Globe actions declare their availability in `src/game-ui/context-menu.js`. Search accepts result providers, and reusable controls use the existing theme tokens.
 
-## Alpha 0.3.0 — Natural resources and economic foundations
+## Alpha 0.3.01 — Resource refinement and simulation readiness
 
-Use **Global abundance** to scale every resource, even after randomizing them individually. The category slider follows the preview selection. Customize a species and set richness to zero to disable it. **Reroll selected** changes just that resource. World defaults, randomization, reset and world rerolls span both steps.
+Geology and ecosystems each have their own defaults, overrides, abundance and distribution seeds. Randomize the current stage or category, or explicitly choose **Randomize both stages**. Individual resource rerolls keep the rest of the world intact.
 
-Diversity affects how many species can be native to the planet. Higher isolation makes their ranges more restricted. Guarantee mode allows a small population wherever habitat is suitable, while honoring zero abundance. It can override low diversity. Freshwater species occupy lakes and marine species occupy seas. Supplemental lakes appear after setup.
+Freshwater fish can support future fishing in rivers and lakes. Ecosystem previews include generated lakes and narrow waterways. Settlement catchments show estimated accessible resources within 50 km by default. National reports list accessible waters near the capital separately from territorial resources.
 
-In **Resources**, search for a resource or a group. Expand a group to choose individual layers. A group checkbox toggles the whole category even when searching. Brighter colors indicate higher relative abundance or geological potential. Overlapping layers blend. Inspect a point to read current abundance / carrying capacity and suitability. Capitals show nearby peaks. Nation reports estimate the share of land with at least 10% of the reference abundance or reserve index.
-
-See [resource architecture](docs/resources.md) for the catalogue, persistence contract, generation model and limitations.
+The campaign format now supports mutable inventories, populations and sparse stock adjustments. See [resource architecture](docs/resources.md) for quantity assumptions, the query API, persistence and limitations.

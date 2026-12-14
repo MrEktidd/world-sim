@@ -121,7 +121,14 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  const project=newProject({foundation,surface}),edits=defaultEdits();
  const record=prepareCampaign({project,edits,surface,foundation});
  assert.equal(edits.simulation.playerId,null);
- const saved=advance(command(edits.simulation,found,record.world),843);
+ const founded=advance(command(edits.simulation,found,record.world),843);
+ const town=founded.settlements[0];
+ town.inventory['oak-logs']=15;
+ town.population+=12;
+ town.assigned=4;
+ town.catchmentKm=70;
+ const [lon,lat]=town.position;
+ const saved=command(founded,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);
  edits.simulation=saved;
  const archive=await exportArchive(record);
  const result=await importArchive(archive);
@@ -132,7 +139,7 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  assert.equal(copy.edits.studio.territory.length,0);
  assert.equal(await result.files[0].text(),JSON.stringify(source));
  for(const corrupt of [s=>s.settlements[0].inventory.food=-1,s=>s.day=-1,s=>s.events.push(s.events[0]),
-  s=>s.version=9,s=>s.random++,s=>s.playerId='other',s=>delete s.owners[10],s=>s.settlements[0].population++])
+  s=>s.version=9,s=>s.random=-1,s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.settlements[0].assigned=100000])
  {
   const broken=structuredClone(saved);
   corrupt(broken);

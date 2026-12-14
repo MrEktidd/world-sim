@@ -1,3 +1,4 @@
+import {geology} from './geology.js';
 import {species} from './species.js';
 export const goods=[], recipes=[];
 function add(id,group,kind='harvest',unit='kg'){
@@ -29,3 +30,22 @@ add('bread','Food','manufactured');
 add('water','Ingredients','harvest','L');
 recipes.push({id:'mill',inputs:{'wheat-crop':10},outputs:{flour:8,bran:2}},
  {id:'bake',inputs:{flour:2,water:1},outputs:{bread:3}});
+
+for(const {id,group} of species){
+ if(['Freshwater','Marine'].includes(group))add(id+'-catch','Seafood');
+ if(group==='Wildlife'){
+  add(id+(id==='bees'?'-honey':'-meat'),'Food');
+  if(!['wild-chickens','wild-ducks','bees'].includes(id))add(id+'-hide','Hides','harvest','hides');
+  if(['wild-chickens','wild-ducks'].includes(id))add(id+'-feathers','Byproducts');
+  if(id==='bees')add('bees-wax','Byproducts');
+ }
+}
+
+for(const {id,group,kind} of geology){
+ if(kind!=='deposit')continue;
+ add(id+(group==='Metals'?'-ore':'-raw'),'Raw materials','harvest','t');
+ if(group==='Metals'){
+  add(id+'-refined','Refined metals','processed','t');
+  recipes.push({id:'refine-'+id,inputs:{[id+'-ore']:10},outputs:{[id+'-refined']:2}});
+ }
+}

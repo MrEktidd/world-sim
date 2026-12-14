@@ -1,4 +1,4 @@
-# Resource architecture · Alpha 0.3.0
+# Resource architecture · Alpha 0.3.01
 
 ## Definitions and extension
 
@@ -35,3 +35,15 @@ The map requests byte fields at 1024 × 512 in a worker. Each texel represents c
 Campaigns store source geography, lake features and versioned generation rules. The archive entry is `resources/generation.json`. Ecosystem version 1 records species IDs, global and category factors, diversity, isolation, guarantee and per-ID offsets. Unknown extension fields round-trip with the rules. Fields are reproducible views and are never written back on opening. Keep the version 1 catalogue parameters and generator behavior available when adding a later version. Founded legacy campaigns without the ecosystem property retain the original fish and timber behavior.
 
 Run `npm test` and the repository browser suite. Run `node scripts/benchmark-ecosystem.mjs` to generate all 52 species against a synthetic 4096 × 2048 source raster. This measures sequential generation and field sizes, excluding rendering, world import and lake construction.
+
+## Alpha 0.3.01 refinement
+
+World creation keeps independent geology and ecosystem defaults, per-resource overrides, category abundance factors and layout seeds. The geology configuration lives at the root of the generation rules. The version 2 ecosystem configuration carries its own profile. Existing version 1 ecosystems retain their generation behavior when opened.
+
+`ResourceQuery.point` evaluates procedural geology and biology in geographic coordinates. `ResourceQuery.within` uses a spherical catchment in kilometres and deterministic equal-area sampling. It integrates generated lake polygons and waterway strips separately so a strip can contribute even if it intersects no map pixel. Settlement catchments default to 50 km and can be supplied as `catchmentKm` in settlement records. National reports show territorial potential and a separate accessible-water estimate around the capital.
+
+Waterways use imported centerlines and discharge-based width estimates. Freshwater species have river and lake preferences. Marine species have coastal and open-water preferences. The coastal approximation checks whether land is within 50 km along a cardinal direction. It does not model estuary salinity or migration corridors. Narrow features appear as lines or point markers at atlas scale.
+
+Resource quantities are provisional balancing estimates. Plants estimate kilograms of yield from coverage and reference yield per square kilometre. Forests estimate standing cubic metres from coverage and reference timber density. Wildlife estimates headcount. Aquatic resources estimate kilograms of biomass. Geological concentration scales a reference tonnage per square kilometre, and fixed recoverable fractions estimate extractable quantities. Catchments may miss small geological deposits, marine features and some stock overrides due to sampling.
+
+Simulation version 2 validates mutable campaign data and references structurally. Initial stocks remain procedural. Sparse `stocks` entries store remaining fractions by resource ID in 0.001-degree geographic tiles. Use the `set-resource-stock` command to set a fraction explicitly. This is a foundation for economic systems. Point queries read these adjustments immediately when supplied the saved state. Coarse overlays visualize procedural potential and may not show a tile-scale stock adjustment.

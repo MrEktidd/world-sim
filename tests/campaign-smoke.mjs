@@ -109,6 +109,13 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await click('setup-next');
   await page.selectOption('#setup-resource','oak');
+  await randomize();
+  await click('setup-back');
+  assert.equal(await page.inputValue('#setup-resource'),'iron');
+  assert.equal(await page.inputValue('#setup-rule-richness'),'80');
+  await click('setup-next');
+  assert.equal(await page.inputValue('#setup-resource'),'oak');
+  assert.equal(await page.inputValue('#setup-rule-richness'),'60');
   await page.check('#setup-guarantee');
   await click('setup-local');
   await click('setup-next');
@@ -332,7 +339,7 @@ export async function checkCampaign(browser,url){
   await page.setInputFiles('#world-archive-file',{name:'copy.world',mimeType:'application/zip',buffer:archive});
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
-  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===1).length;}),2);
+  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===2).length;}),2);
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);
   assert.equal(await page.isVisible('#pause'),true);

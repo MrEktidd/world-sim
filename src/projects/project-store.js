@@ -163,7 +163,7 @@ export function duplicateProject(id,name,checkpointId,transform) {
   const source=checkpoint?.edits??await getEdits(stores.edits,id);
   const edits=transform?transform(source):source;
   const {recoveredAt,...metadata}=project;
-  const copy={...metadata,...(edits.simulation?{simulationVersion:1}:{}),id:crypto.randomUUID(),name,createdAt:now,modifiedAt:now,archived:false,revision:0,
+  const copy={...metadata,...(edits.simulation?{simulationVersion:edits.simulation.version}:{}),id:crypto.randomUUID(),name,createdAt:now,modifiedAt:now,archived:false,revision:0,
    planet:{radiusKm:edits.planet.radius??(checkpoint?.planet??project.planet).radiusKm}};
   stores.projects.add(copy);
   putEdits(stores.edits,copy.id,edits);

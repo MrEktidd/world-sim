@@ -18,6 +18,9 @@ export function createRegistry(...packs){
    if(typeof id!=='string'||!identifier.test(id)||definitions.has(id)||![name,group,r.unit].every(v=>typeof v==='string'&&v.trim())||
     !['wild','deposit','legacy','domestic','harvest','processed','manufactured'].includes(kind)||
     !/^#[0-9a-f]{6}$/i.test(r.color)||!Array.isArray(r.tags)||!record(r.components))throw Error('Invalid resource '+id);
+   const quantity=r.components.quantity;
+   if(quantity&&(!Number.isFinite(quantity.density)||quantity.density<=0||(typeof quantity.unit!=='string'||!quantity.unit.trim())||
+    !Number.isFinite(quantity.fraction)||quantity.fraction<0||quantity.fraction>1))throw Error('Invalid quantity model '+id);
    if(kind==='deposit'&&!r.province)throw Error('Missing geological province '+id);
    if(kind==='wild'){
     const h=r.components.habitat;

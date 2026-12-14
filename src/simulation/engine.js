@@ -1,5 +1,6 @@
-import {landArea} from '../world/hydrology.js';
-import {dawn} from '../definitions/dawn.js';
+import {landArea,lakeAt} from '../world/hydrology.js';
+import {validStocks,stockKey} from '../resources/query.js';
+import {dawn,goods} from '../definitions/dawn.js';
 import {claim,settlementPosition} from './foundation.js';
 
 const name=value=>typeof value==='string'&&value.trim()&&value.length<=60;
@@ -9,8 +10,16 @@ export const randomStep=value=>(Math.imul(1664525,value)+1013904223)>>>0;
 export function command(state,input,world){
  if(input?.type==='initialize'){
   if(state||!world?.cells||!name(input.id)||!uint(input.seed))throw Error('Invalid campaign initialization.');
-  return {version:1,mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
+  return {version:2,stocks:{},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
    playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn};
+ }
+ if(input?.type==='set-resource-stock'&&state){
+  const {lon,lat,id,fraction}=input;
+  if(!validPosition([lon,lat]))throw Error('Invalid stock position.');
+  const key=stockKey(lon,lat);
+  const stocks={...state.stocks,[key]:{...state.stocks[key],[id]:fraction}};
+  if(!validStocks(stocks))throw Error('Invalid resource stock.');
+  return {...state,stocks};
  }
  if(input?.type!=='found'||!state)throw Error('Unknown campaign command.');
  if(state.playerId||state.nations.length||state.settlements.length)throw Error('This campaign already has a capital.');
@@ -34,23 +43,60 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]};
 }
 
-// Version 1 has no mutable economy. Replay the only possible transition to
-// check all references, inventories, geography and founding history together.
-function same(a,b){
- if(a===b)return true;
- if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;
- return Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]));
-}
+export const SIMULATION_VERSION=2;
+const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
+const quantity=value=>Number.isSafeInteger(value)&&value>=0;
+const validPosition=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
 export function restore(saved,world){
- if(saved?.version!==1||!Number.isSafeInteger(saved.day)||saved.day<0)throw Error('Unsupported or invalid simulation save.');
- let expected=command(null,{type:'initialize',id:saved.id,seed:saved.seed},world);
- if(saved.playerId){
-  const nation=saved.nations?.[0],capital=saved.settlements?.[0];
-  expected=command(expected,{type:'found',nation:nation?.name,color:nation?.color,capital:capital?.name,cell:capital?.cell},world);
-  expected.day=saved.day;
+ const state=saved?.version===1?{...saved,version:2,stocks:{}}:saved;
+ const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
+ if(state?.version!==SIMULATION_VERSION||state.mode!=='dawn'||!name(state.id)||!uint(state.seed)||!uint(state.random)||
+  !quantity(state.day)||![state.nations,state.settlements,state.events].every(Array.isArray)||
+  !record(state.owners)||!validStocks(state.stocks)||!record(state.rules)||
+  !Number.isFinite(state.rules.workforceFraction)||state.rules.workforceFraction<0||state.rules.workforceFraction>1||
+  !quantity(state.rules.population)||!quantity(state.rules.maxCells)||state.rules.maxCells<1||
+  !Number.isFinite(state.rules.areaKm2)||state.rules.areaKm2<=0||
+  !Number.isFinite(state.rules.millisecondsPerDay)||state.rules.millisecondsPerDay<=0||
+  !record(state.rules.inventory)||!Object.entries(state.rules.inventory).every(([id,n])=>Object.hasOwn(goods,id)&&quantity(n)))fail();
+ const nations=new Map(),towns=new Map(),cells=new Set();
+ for(const n of state.nations){
+  if(!name(n?.id)||!name(n.name)||!/^#[a-f0-9]{6}$/i.test(n.color)||nations.has(n.id))fail();
+  nations.set(n.id,n);
  }
- if(!same(expected,saved))throw Error('Campaign data disagrees with the founding rules or geography.');
- return expected;
+ if(state.playerId===null?nations.size>0:!nations.has(state.playerId))fail();
+ for(const [cell,id] of Object.entries(state.owners)){
+  if(!/^\d+$/.test(cell)||!nations.has(id))fail();
+  if(world&&(world.cells.row(Number(cell))<0||!landArea(world.cells.data,world.cells.row(Number(cell)))))fail();
+ }
+ for(const t of state.settlements){
+  if(!name(t?.id)||!name(t.name)||towns.has(t.id)||!nations.has(t.stateId)||!quantity(t.cell)||
+   cells.has(t.cell)||state.owners[t.cell]!==t.stateId||!validPosition(t.position)||typeof t.capital!=='boolean'||
+   !quantity(t.population)||!quantity(t.assigned)||t.assigned>Math.floor(t.population*state.rules.workforceFraction)||
+   !record(t.inventory)||!Object.entries(t.inventory).every(([id,n])=>Object.hasOwn(goods,id)&&quantity(n)))fail();
+  if(t.catchmentKm!==undefined&&(!Number.isFinite(t.catchmentKm)||t.catchmentKm<=0))fail();
+  if(world&&(world.cells.pick(...t.position)!==world.cells.row(t.cell)||lakeAt(world.cells.hydrology,...t.position)))fail();
+  towns.set(t.id,t);cells.add(t.cell);
+ }
+ for(const n of nations.values()){
+  const capital=towns.get(n.capitalId);
+  if(!capital?.capital||capital.stateId!==n.id)fail();
+ }
+ for(const t of towns.values())if(t.capital&&nations.get(t.stateId).capitalId!==t.id)fail();
+ let last=-1;
+ const founded=new Set();
+ for(const event of state.events){
+  if(!record(event)||!quantity(event.day)||event.day<last||event.day>state.day||typeof event.text!=='string'||!name(event.type))fail();
+  if(event.type==='found'){
+   if(founded.has(event.nationId)||nations.get(event.nationId)?.capitalId!==event.settlementId||!towns.has(event.settlementId))fail();
+   founded.add(event.nationId);
+  }
+  last=event.day;
+ }
+ return state;
+}
+
+export function processCommands(state,inputs,world){
+ return inputs.reduce((current,input)=>command(current,input,world),state);
 }
 
 export function totals(state,world,id=state.playerId){

@@ -33,7 +33,7 @@ export class NationResources {
   if(!slot||!model?.ownership.length)return Promise.resolve(null);
   if(this.requests.has(slot))return this.requests.get(slot).promise;
   if(!this.worker){
-   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.0',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.01',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -45,14 +45,18 @@ export class NationResources {
     }else request?.resolve(data.result);
    };
    worker.onerror=()=>{if(this.worker===worker)this.reset();};
-   const {width,height,data,temperature,name,source,planet,goods,hydrology}=this.surface;
-   worker.postMessage({surface:{width,height,data,temperature,ownership:model.ownership,name,source,planet,goods,hydrology},coast:this.coast});
+   const {width,height,data,temperature,name,source,planet,goods,hydrology,riverModel}=this.surface;
+   worker.postMessage({surface:{width,height,data,temperature,ownership:model.ownership,name,source,planet,goods,hydrology,riverModel},coast:this.coast});
   }
   let resolve;
   const promise=new Promise(done=>{resolve=done;});
   const id=++this.sequence;
   this.requests.set(slot,{id,promise,resolve});
-  this.worker.postMessage({slot,id,paint:this.edits.paint,generation:this.edits.generation});
+  const simulation=this.edits.simulation;
+  const nation=simulation?.nations.find(n=>n.id===stateId);
+  const town=simulation?.settlements.find(t=>t.id===nation?.capitalId);
+  const site=town?{lon:town.position[0],lat:town.position[1],km:town.catchmentKm??50}:null;
+  this.worker.postMessage({slot,id,site,stocks:simulation?.stocks,paint:this.edits.paint,generation:this.edits.generation});
   return promise;
  }
 }
