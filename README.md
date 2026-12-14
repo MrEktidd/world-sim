@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.61 — Navigation and interaction
+# World Sim — Alpha 0.2.62 — Navigation and interaction
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 

@@ -5,7 +5,7 @@ import {$} from './dialog.js';
 import {availableDepartments, pageTree} from '../game-ui/departments.js';
 import {button, element, readPreference, savePreference} from '../game-ui/ui.js';
 
-const defaultWidth=370, minWidth=300, maxWidth=560;
+const defaultWidth=425, minWidth=300, maxWidth=850;
 const preferenceKey='world-sim.management.v1';
 const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel'};
 
@@ -35,8 +35,12 @@ export class WorkspaceLayout {
   });
   const mapHeight=new ResizeObserver(entries=>{
    for(const {target} of entries){
-    const property=target===$('map-chrome')?'--globe-height':'--mapbar-height';
-    $('viewport').style.setProperty(property,target.offsetHeight+'px');
+    if(target===$('map-chrome')){
+     this.app.style.setProperty('--globe-height',target.offsetHeight+'px');
+     this.app.style.setProperty('--map-chrome-width',target.clientWidth+'px');
+    }else{
+     this.app.style.setProperty('--mapbar-height',target.offsetHeight+'px');
+    }
    }
   });
   mapHeight.observe($('map-chrome'));
@@ -194,7 +198,7 @@ export class WorkspaceLayout {
 
 
  resize(width,remember=true) {
-  const limit=this.mobile()?maxWidth:Math.min(maxWidth,Math.floor(innerWidth*.54));
+  const limit=innerWidth>960?maxWidth:Math.min(560,Math.max(minWidth,innerWidth-(this.mobile()?54:337)));
   this.width=clamp(Math.round(width),minWidth,limit);
   this.app.style.setProperty('--studio-sidebar-width',this.width+'px');
   $('studio-sidebar-resize').setAttribute('aria-valuemax',String(limit));
@@ -212,7 +216,8 @@ export class WorkspaceLayout {
   const edge=$('studio-sidebar-resize');
   edge.onpointerdown=event=>{
    if(event.button!==0)return;
-   const x=event.clientX,w=$('sidebar').offsetWidth;
+   const x=event.clientX;
+   const w=this.content.offsetWidth+$('management-navigation').offsetWidth;
    edge.setPointerCapture(event.pointerId);
    edge.onpointermove=move=>this.resize(w+move.clientX-x,false);
   };
