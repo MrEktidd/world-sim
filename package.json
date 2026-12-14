@@ -1,6 +1,6 @@
 {
   "name": "world-sim",
-  "version": "0.2.6",
+  "version": "0.2.61",
   "private": true,
   "type": "module",
   "scripts": {

@@ -10,30 +10,42 @@
 #atlas-app .rail-btn small {font-size:9px}
 
 #atlas-app #sidebar {
- display:flex;flex-direction:column;padding:0;overflow:hidden;
+ display:grid;grid-template-columns:clamp(100px,33%,132px) minmax(0,1fr);
+ padding:0;overflow:hidden;
 }
+#management-navigation {
+ min-height:0;overflow:auto;overscroll-behavior:contain;
+ background:var(--wash);border-right:1px solid var(--line);padding:var(--gap);
+}
+#management-department {margin:4px 2px var(--gap);overflow-wrap:anywhere}
+#management-pages,#management-pages ul {
+ display:grid;gap:3px;list-style:none;margin:0;padding:0;
+}
+#management-pages ul {
+ margin:4px 0 5px 6px;padding-left:5px;border-left:1px solid var(--edge);
+}
+#management-pages button {
+ width:100%;text-align:left;line-height:1.25;overflow-wrap:anywhere;
+ padding:7px 6px;font-size:12px;color:var(--secondary);
+ border:1px solid transparent;
+}
+#management-pages button.current-branch {color:var(--text);background:var(--wash)}
+#management-pages button[aria-current] {
+ background:var(--selected);color:var(--text);border-color:var(--selected-edge);
+}
+#management-pages button:focus-visible {outline-offset:-2px}
+.management-panel {display:flex;flex-direction:column;min-width:0;min-height:0}
 #atlas-app .studio-side-header {
  margin:0;padding:6px var(--gap);min-height:42px;flex:none;
 }
-.studio-side-header h1 {flex:1}
-#management-pages {
- display:flex;gap:2px;padding:4px var(--gap);
- border-bottom:1px solid var(--line);overflow:auto;flex:none;
-}
-#management-pages button {
- padding:6px 8px;white-space:nowrap;font-size:12px;color:var(--secondary);
-}
-#management-pages button[aria-current] {
- background:var(--selected);color:var(--text);
- box-shadow:inset 0 -1px var(--selected-edge);
-}
+.studio-side-header h1 {flex:1;overflow-wrap:anywhere;min-width:0}
 #management-content {
  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
  padding:0 var(--inset) var(--inset);
 }
 .management-links {display:flex;gap:4px;flex-wrap:wrap}
 .management-links button {width:auto;min-height:30px;padding:5px 8px}
-#appearance-page,#storage-page {padding-top:var(--gap)}
+#appearance-page,#storage-page,#environment-page {padding-top:var(--gap)}
 #inspector,#inspector[data-cell=true] {
  width:auto;max-height:none;flex:1;min-height:0;overflow:auto;
  overscroll-behavior:contain;padding:0 var(--inset) var(--inset);
@@ -83,9 +95,12 @@
  #atlas-app,#atlas-app.collapsed {grid-template-columns:54px 0 minmax(0,1fr)}
  #atlas-app .rail-btn {width:48px}
  #atlas-app:not(.sidebar-open) #sidebar {display:none}
+ #atlas-app #sidebar {width:min(var(--studio-sidebar-width),calc(100% - 54px))}
+ #management-content {padding-inline:var(--gap)}
 }
 @media(max-width:600px) and (orientation:portrait) {
  #atlas-app,#atlas-app.collapsed {grid-template-columns:0 0 minmax(0,1fr)}
+ #atlas-app #sidebar {width:min(var(--studio-sidebar-width),94vw)}
  #department-navigation,#utility-navigation {display:contents}
  #atlas-app .rail {justify-content:flex-start;overflow:auto}
  #atlas-app .rail-btn {flex:1 0 51px;width:auto}

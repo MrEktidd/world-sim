@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.6 — Navigation and interaction
+# World Sim — Alpha 0.2.61 — Navigation and interaction
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -68,7 +68,7 @@ The charcoal UI has live **UI transparency**, **UI blur** and **Highlight color*
 
 ## Alpha 0.2.6 — Navigation and interaction
 
-Choose a department in the rail, then switch between its pages above the management workspace. Nation, Territory and Chronicle are available throughout the campaign. Founding unlocks the workforce, stockpile and holdings pages. Panel widths, collapse preferences and each department's last page stay in this browser. They do not change campaign saves or portable archives.
+Choose a department in the rail. The dock opens with its categories and nested pages in a vertical column beside the selected page. Each page has a default width, and dragging the dock edge saves a width for that page. Nation, Territory and Chronicle are available throughout the campaign. Founding unlocks the workforce, stockpile and holdings pages. Panel widths, collapse preferences and each department's last page stay in this browser. They do not change campaign saves or portable archives.
 
 Select a location or entity on the globe to use the right inspector while keeping the current management page. Pin the inspector to keep its selection during ordinary map clicks. Explicit actions such as search results and inspector links can still open a new selection. Right-click a spot on the globe to inspect it, measure from it or copy its coordinates. Use Search or Ctrl+K (Cmd+K on macOS) to find pages, settings, nations and settlements.
 

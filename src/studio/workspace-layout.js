@@ -2,9 +2,10 @@ import {icon} from './radial.js';
 import {clamp} from '../geo.js';
 import {$} from './dialog.js';
 
-import {availableDepartments} from '../game-ui/departments.js';
+import {availableDepartments, pageTree} from '../game-ui/departments.js';
 import {button, element, readPreference, savePreference} from '../game-ui/ui.js';
 
+const defaultWidth=370, minWidth=300, maxWidth=560;
 const preferenceKey='world-sim.management.v1';
 const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel'};
 
@@ -15,6 +16,7 @@ export class WorkspaceLayout {
   this.content=$('management-content');
   this.preferences=readPreference(preferenceKey);
   this.lastPages={...this.preferences.pages};
+  this.pageWidths={...this.preferences.widths};
   this.history=[];
   this.scroll=new Map();
   this.pages=[...this.content.children];
@@ -40,14 +42,18 @@ export class WorkspaceLayout {
   mapHeight.observe($('map-chrome'));
   mapHeight.observe($('studio-mapbar'));
   $('studio-sidebar-resize').title='Drag to resize · Double-click to reset';
-  $('studio-sidebar-resize').ondblclick=()=>this.resize(274);
+  $('studio-sidebar-resize').ondblclick=()=>{
+   delete this.pageWidths[this.page];
+   this.resize(this.preferredWidth(),false);
+   this.remember();
+  };
   for(const [id,panel] of Object.entries(popovers))$(id).onclick=()=>this.popover($(panel).hidden?id:null);
   $('studio-tools').addEventListener('click',event=>{if(event.target.closest('button'))this.popover();});
   document.addEventListener('pointerdown',event=>{
    if(this.menu&&!$('studio-mapbar').contains(event.target))this.popover();
   },true);
   window.addEventListener('resize',()=>{
-   if(this.width&&!this.mobile())this.resize(this.width,false);
+   if(this.page)this.resize(this.preferredWidth(),false);
   });
   this.setupResize();
  }
@@ -60,7 +66,6 @@ export class WorkspaceLayout {
   this.desktopOpen=this.preferences.expanded!==false;
   this.setContext(context);
   this.navigate(this.preferences.section,!this.mobile()&&this.desktopOpen,false);
-  this.resize(Number.isFinite(this.preferences.width)?this.preferences.width:274,false);
  }
 
  setContext(context) {
@@ -126,26 +131,50 @@ export class WorkspaceLayout {
   if(!this.mobile())this.desktopOpen=open;
   this.app.classList.toggle('sidebar-open',this.mobile()&&open);
   this.app.classList.toggle('collapsed',!open&&!this.mobile());
-  $('studio-section-title').textContent=department.label;
+  $('management-department').textContent=department.label;
+  $('studio-section-title').textContent=page.label;
   $('management-back').disabled=!this.history.length;
   for(const panel of this.pages)panel.hidden=panel.id!==page.component;
   for(const control of this.nav)control.setAttribute('aria-pressed',String(control.dataset.workspace===this.section&&open));
-  this.pageNav=$('management-pages');
-  this.pageNav.replaceChildren(...department.pages.map(item=>{
-   const control=button(item.label,()=>{
-    this.openPage(item.id);
-    this.pageNav.querySelector('[aria-current="page"]')?.focus();
-   });
-   if(item.id===this.page)control.setAttribute('aria-current','page');
-   return control;
-  }));
-  if(previousPage!==this.page)this.content.scrollTop=this.scroll.get(this.page)??0;
+  this.renderPages(department);
+  if(previousPage!==this.page){
+   this.pageWidth=page.width??defaultWidth;
+   this.resize(this.preferredWidth(),false);
+   this.content.scrollTop=this.scroll.get(this.page)??0;
+  }
   if(remember)this.remember();
   this.onChange();
  }
 
+ renderPages(department){
+  const navigation=$('management-pages');
+  const branch=pages=>pages.map(page=>{
+   const item=element('li');
+   const control=button(page.label,()=>{
+    this.openPage(page.id);
+    navigation.querySelector('[aria-current="page"]')?.focus();
+   });
+   control.setAttribute('aria-controls',page.component);
+   if(page.id===this.page)control.setAttribute('aria-current','page');
+   if(page.children.length)control.classList.add('current-branch');
+   item.append(control);
+   if(page.children.length){
+    const list=element('ul');
+    list.append(...branch(page.children));
+    item.append(list);
+   }
+   return item;
+  });
+  navigation.replaceChildren(...branch(pageTree(department.pages,this.page)));
+ }
+
+ preferredWidth(){
+  const width=this.pageWidths[this.page];
+  return Number.isFinite(width)?width:this.pageWidth;
+ }
+
  remember(){
-  this.preferences={section:this.section,pages:this.lastPages,width:this.width,expanded:this.desktopOpen};
+  this.preferences={section:this.section,pages:this.lastPages,widths:this.pageWidths,expanded:this.desktopOpen};
   savePreference(preferenceKey,this.preferences);
  }
 
@@ -165,11 +194,18 @@ export class WorkspaceLayout {
 
 
  resize(width,remember=true) {
-  this.width=clamp(width,220,this.mobile()?420:Math.min(420,innerWidth*.52));
+  const limit=this.mobile()?maxWidth:Math.min(maxWidth,Math.floor(innerWidth*.54));
+  this.width=clamp(Math.round(width),minWidth,limit);
   this.app.style.setProperty('--studio-sidebar-width',this.width+'px');
-  $('studio-sidebar-resize').setAttribute('aria-valuenow',String(Math.round(this.width)));
-  if(remember)this.remember();
+  $('studio-sidebar-resize').setAttribute('aria-valuemax',String(limit));
+  $('studio-sidebar-resize').setAttribute('aria-valuenow',String(this.width));
+  if(remember)this.rememberWidth();
   this.onChange();
+ }
+
+ rememberWidth(){
+  this.pageWidths[this.page]=this.width;
+  this.remember();
  }
 
  setupResize() {
@@ -180,9 +216,9 @@ export class WorkspaceLayout {
    edge.setPointerCapture(event.pointerId);
    edge.onpointermove=move=>this.resize(w+move.clientX-x,false);
   };
-  edge.onlostpointercapture=()=>{edge.onpointermove=null;this.remember();};
+  edge.onlostpointercapture=()=>{edge.onpointermove=null;this.rememberWidth();};
   edge.onkeydown=event=>{
-   const sizes={ArrowLeft:this.width-16,ArrowRight:this.width+16,Home:220,End:420};
+   const sizes={ArrowLeft:this.width-16,ArrowRight:this.width+16,Home:minWidth,End:maxWidth};
    if(!Object.hasOwn(sizes,event.key))return;
    event.preventDefault();
    this.resize(sizes[event.key]);
