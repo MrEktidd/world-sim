@@ -24,3 +24,6 @@ const queryStart=performance.now();
 const query=new ResourceQuery(surface,generation);
 const rows=query.within({lon:0,lat:38},50);
 console.log(rows.length+' resources in a 50 km catchment · '+Math.round(performance.now()-queryStart)+' ms including setup');
+const localStart=performance.now();
+const local=query.within({lon:0,lat:38},.15);
+console.log(local.length+' resources in a 150 m workplace catchment · '+Math.round(performance.now()-localStart)+' ms with warm deposit samplers');

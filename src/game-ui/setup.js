@@ -74,13 +74,6 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    for(const r of this.options().filter(r=>r.group===this.selected().group))this.stage().overrides[r.id]=rollProfile();
    this.refreshRules();this.schedule();
   };
-  $('setup-world-roll').onclick=()=>{
-   for(const stage of [this.rules,this.rules.ecosystem.profile]){
-    stage.world=rollProfile();
-    stage.overrides={};
-   }
-   this.refreshRules();this.schedule();
-  };
   $('setup-reroll').onclick=()=>{this.stage().layout=(this.stage().layout+1)>>>0;this.refreshRules();this.schedule();};
   $('setup-defaults').onclick=()=>{
    if(this.step===3)this.rules.ecosystem={...ecosystemDefaults(),version:2,profile:defaultResourceRules()};
@@ -149,6 +142,10 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   $('setup-step').textContent='Step '+step+' of 4 · World creation';
   $('setup-title').textContent=step===1?'Set your world scale':step===2?'Geological resources':'Ecosystems';
   $('setup-ecosystem').hidden=step!==3;
+  $('setup-resource-advanced').open=false;
+  $('setup-randomize').textContent=step===3?'Randomize ecosystems together':'Randomize geology together';
+  $('setup-randomize-individual').textContent=step===3?'Randomize each species independently':'Randomize each geological resource independently';
+  $('setup-reroll').textContent=step===3?'Reroll ecosystem distribution':'Reroll geological distribution';
   const options=this.options();
   $('setup-resource').replaceChildren(...options.map(r=>new Option(r.name,r.id)));
   $('setup-resource').value=this.selections[step]??options[0].id;
@@ -267,7 +264,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  request(sequence){
   if(sequence!==this.sequence||!this.record||this.step===1)return;
   if(!this.worker){
-   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.01',import.meta.url),{type:'module'});
+   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.02',import.meta.url),{type:'module'});
    worker.onmessage=({data})=>{
     if(worker!==this.worker||data.sequence!==this.sequence||this.step===1)return;
     if(data.error){$('setup-preview-status').textContent=data.error;return;}

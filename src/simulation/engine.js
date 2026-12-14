@@ -1,6 +1,7 @@
 import {landArea,lakeAt} from '../world/hydrology.js';
-import {validStocks,stockKey} from '../resources/query.js';
-import {dawn,goods} from '../definitions/dawn.js';
+import {validStocks,stockKey,stockTile} from '../resources/stocks.js';
+import {validInventoryQuantity} from './quantity.js';
+import {dawn} from '../definitions/dawn.js';
 import {claim,settlementPosition} from './foundation.js';
 
 const name=value=>typeof value==='string'&&value.trim()&&value.length<=60;
@@ -16,7 +17,7 @@ export function command(state,input,world){
  if(input?.type==='set-resource-stock'&&state){
   const {lon,lat,id,fraction}=input;
   if(!validPosition([lon,lat]))throw Error('Invalid stock position.');
-  const key=stockKey(lon,lat);
+  const key=stockKey(lon,lat,world.radius);
   const stocks={...state.stocks,[key]:{...state.stocks[key],[id]:fraction}};
   if(!validStocks(stocks))throw Error('Invalid resource stock.');
   return {...state,stocks};
@@ -57,7 +58,8 @@ export function restore(saved,world){
   !quantity(state.rules.population)||!quantity(state.rules.maxCells)||state.rules.maxCells<1||
   !Number.isFinite(state.rules.areaKm2)||state.rules.areaKm2<=0||
   !Number.isFinite(state.rules.millisecondsPerDay)||state.rules.millisecondsPerDay<=0||
-  !record(state.rules.inventory)||!Object.entries(state.rules.inventory).every(([id,n])=>Object.hasOwn(goods,id)&&quantity(n)))fail();
+  !record(state.rules.inventory)||!Object.entries(state.rules.inventory).every(([id,n])=>validInventoryQuantity(id,n)))fail();
+ if(world&&Object.keys(state.stocks).some(key=>!stockTile(key,world.radius)))fail();
  const nations=new Map(),towns=new Map(),cells=new Set();
  for(const n of state.nations){
   if(!name(n?.id)||!name(n.name)||!/^#[a-f0-9]{6}$/i.test(n.color)||nations.has(n.id))fail();
@@ -72,7 +74,7 @@ export function restore(saved,world){
   if(!name(t?.id)||!name(t.name)||towns.has(t.id)||!nations.has(t.stateId)||!quantity(t.cell)||
    cells.has(t.cell)||state.owners[t.cell]!==t.stateId||!validPosition(t.position)||typeof t.capital!=='boolean'||
    !quantity(t.population)||!quantity(t.assigned)||t.assigned>Math.floor(t.population*state.rules.workforceFraction)||
-   !record(t.inventory)||!Object.entries(t.inventory).every(([id,n])=>Object.hasOwn(goods,id)&&quantity(n)))fail();
+   !record(t.inventory)||!Object.entries(t.inventory).every(([id,n])=>validInventoryQuantity(id,n)))fail();
   if(t.catchmentKm!==undefined&&(!Number.isFinite(t.catchmentKm)||t.catchmentKm<=0))fail();
   if(world&&(world.cells.pick(...t.position)!==world.cells.row(t.cell)||lakeAt(world.cells.hydrology,...t.position)))fail();
   towns.set(t.id,t);cells.add(t.cell);

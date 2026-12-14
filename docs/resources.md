@@ -1,49 +1,27 @@
-# Resource architecture · Alpha 0.3.01
+# Resource architecture · Alpha 0.3.02
 
-## Definitions and extension
+## Catalogue and generation
 
-`src/resources/registry.js` builds a version 1 catalogue from the geology, species and goods modules. The registry keys definitions and recipes separately by permanent lowercase IDs. Keep published IDs stable. Names and descriptions may change independently. Ingredients, quantities, byproducts and inventory balances reference IDs. Dawn retains its original four starting balances, including the historical timber stock. Domestic stock and products have no native ranges.
+The registry assigns stable IDs to geological deposits, species, products, and recipes. Definitions live in `src/resources` and accept versioned code-defined packs. Components describe habitat, reference density, physical traits, recoverable fractions, and inventory precision. Runtime pack installation remains future work.
 
-For an existing biological group, add a tuple in `species.js` with ID, temperature optimum in Celsius, moisture from 0 to 1 and optional reference density. For a separate pack, pass a further object to `createRegistry` at the shared registry entry point. For example,
+Geology and ecosystems have independent profiles, category abundance adjustments, overrides, and distribution seeds. Each setup stage can randomize its own shared defaults or every resource individually, or reroll its distribution. Category randomization, selected-resource rerolls, and stage reset are available under Advanced resource controls.
 
-```js
-const pack = {
- version: 1,
- resources: [{
-  id: 'hazel', name: 'Hazel', kind: 'wild', group: 'Trees',
-  unit: '% cover', tags: ['timber'], color: '#bcaa62',
-  components: {
-   habitat: {medium: 'land', temperature: 13, moisture: 0.65, forestAffinity: 0.4},
-   capacity: 100, growth: {maturityYears: 8}
-  }
- }]
-};
-```
+Imported geography and versioned generation rules reproduce the initial distribution. The version 2 ecosystem profile uses imported temperature when available, biome and latitude proxies, regional noise, and habitat preferences. Rivers use imported centerlines and estimated widths based on discharge. Coastal habitat checks for land within 50 km in cardinal directions. Version 1 ecosystems retain their previous behavior when opened.
 
-Optional components are preserved by the registry and ignored by systems that do not consume them. The wild sampler reads habitat and capacity. Recipe inputs and outputs are positive quantities keyed by definition ID. The mill recipe yields flour and bran, and baking has multiple inputs. No production or seasonal simulation runs. This release supports code-defined packs. A runtime pack manager and embedded pack files remain future work.
+## Queries, stocks, and quantities
 
-## Spatial model
+`ResourceQuery.point` evaluates procedural geology and biology at geographic coordinates. `ResourceQuery.within` integrates a spherical catchment in kilometres. It increases sampling density within 2 km and samples narrow lakes independently. Local river estimates clip the river strip to the catchment and use the intersected width and length. `overArea` accepts weighted geographic area samples and can apply sparse stock changes with a membership predicate. Settlement surveys default to 50 km. National reports distinguish territorial estimates from accessible waters near the capital.
 
-The resource field API retains the geological generator. Biological generation uses a seeded planet-wide species selection and two scales of spherical noise. Native ranges cross the longitude seam. Isolation is statistical, without an explicit migration model or continent graph. The sampler uses imported temperature when present, otherwise latitude and terrain height. Biome proxies vegetation and moisture, with a river bonus. Inland water includes generated lakes. River lines on land affect moisture only. Salmon use freshwater habitat in this version.
+A point query returns procedural potential, current abundance, suitability, carrying capacity, and extractable density. Area queries integrate quantity, capacity, and extractable quantity. Capacity remains available when a stock is fully depleted. Forest models estimate cubic metres, plant and aquatic models estimate kilograms, wildlife models estimate headcount, and geological models estimate tonnes from concentration. Reference densities and recoverable fractions are provisional.
 
-Suitability scales a species reference density to a local carrying capacity. The regional distribution and abundance controls determine the occupied fraction. Vegetation uses percentage cover, wildlife uses animals per square kilometre, and aquatic biomass uses kilograms per square kilometre. All densities are illustrative estimates. Individual organisms are never allocated.
+Use `stockAt` to obtain a shared tile ID and its exact spherical area. Tiles are approximately 100 m across at the campaign radius, with narrower angular latitude bands on larger planets and longitude widths adjusted by latitude. Local catchment results also expose sampled stock IDs. Overlapping catchments reference the same stocks. `set-resource-stock` records a remaining fraction for a resource within a tile. Sparse adjustments persist in simulation state. Older 0.001-degree tiles remain readable. When the two formats overlap, the physical tile takes precedence for that resource.
 
-The map requests byte fields at 1024 × 512 in a worker. Each texel represents current density relative to the species reference density. Three texture bands separate land, lake and ocean. The inspector samples geographic coordinates directly, so tiny lakes and narrow habitats can be present below the map resolution. Settlement peaks use a 3 × 3 sample around the centre at 0.35 degree intervals. Nation summaries use the existing area-weighted territorial land mask and exclude unowned waters.
+The map uses 1024 × 512 procedural fields for the land, lake, and ocean layers. Resource fields are refreshed by effective generation rules. Thin river lines and lake markers use point queries and blend selected species using the same color weighting as raster layers. These markers can reflect local stocks. Coarse raster overlays show procedural potential. Survey estimates remain approximate for small patches, coastlines, and partial tile intersections. Direct river clipping uses a local planar approximation. Estuary salinity and migration are outside the current model.
 
-## Persistence and validation
+Report caches track authoritative simulation stocks, capital catchments, geography, generation settings, and territorial ownership. A stock adjustment can refresh a report without rebuilding its procedural coverage fields. The worker retains potential summaries for up to four territories.
 
-Campaigns store source geography, lake features and versioned generation rules. The archive entry is `resources/generation.json`. Ecosystem version 1 records species IDs, global and category factors, diversity, isolation, guarantee and per-ID offsets. Unknown extension fields round-trip with the rules. Fields are reproducible views and are never written back on opening. Keep the version 1 catalogue parameters and generator behavior available when adding a later version. Founded legacy campaigns without the ecosystem property retain the original fish and timber behavior.
+## Inventory and persistence
 
-Run `npm test` and the repository browser suite. Run `node scripts/benchmark-ecosystem.mjs` to generate all 52 species against a synthetic 4096 × 2048 source raster. This measures sequential generation and field sizes, excluding rendering, world import and lake construction.
+Simulation format 2 structurally validates mutable inventories and campaign references. It serializes quantities as decimal numbers in catalogue units, including records from Alpha 0.3.01. Convert through `quantityTicks` or use `addQuantity` for deterministic arithmetic with safe integers. Kilograms, litres, and cubic metres support three fractional digits by default. Tonnes support six, giving gram-level increments. Tools, livestock, boards, and other countable goods use whole units. The catalogue can override precision through `components.measurement.precision`. Validation and display share the same rules. Quantities and sparse stock adjustments are part of the campaign save and `.world` archive.
 
-## Alpha 0.3.01 refinement
-
-World creation keeps independent geology and ecosystem defaults, per-resource overrides, category abundance factors and layout seeds. The geology configuration lives at the root of the generation rules. The version 2 ecosystem configuration carries its own profile. Existing version 1 ecosystems retain their generation behavior when opened.
-
-`ResourceQuery.point` evaluates procedural geology and biology in geographic coordinates. `ResourceQuery.within` uses a spherical catchment in kilometres and deterministic equal-area sampling. It integrates generated lake polygons and waterway strips separately so a strip can contribute even if it intersects no map pixel. Settlement catchments default to 50 km and can be supplied as `catchmentKm` in settlement records. National reports show territorial potential and a separate accessible-water estimate around the capital.
-
-Waterways use imported centerlines and discharge-based width estimates. Freshwater species have river and lake preferences. Marine species have coastal and open-water preferences. The coastal approximation checks whether land is within 50 km along a cardinal direction. It does not model estuary salinity or migration corridors. Narrow features appear as lines or point markers at atlas scale.
-
-Resource quantities are provisional balancing estimates. Plants estimate kilograms of yield from coverage and reference yield per square kilometre. Forests estimate standing cubic metres from coverage and reference timber density. Wildlife estimates headcount. Aquatic resources estimate kilograms of biomass. Geological concentration scales a reference tonnage per square kilometre, and fixed recoverable fractions estimate extractable quantities. Catchments may miss small geological deposits, marine features and some stock overrides due to sampling.
-
-Simulation version 2 validates mutable campaign data and references structurally. Initial stocks remain procedural. Sparse `stocks` entries store remaining fractions by resource ID in 0.001-degree geographic tiles. Use the `set-resource-stock` command to set a fraction explicitly. This is a foundation for economic systems. Point queries read these adjustments immediately when supplied the saved state. Coarse overlays visualize procedural potential and may not show a tile-scale stock adjustment.
+Run `npm test` for deterministic fixtures and save tests, `npm run test:browser` for browser regressions, and `node scripts/benchmark-ecosystem.mjs` for the 52-field synthetic world and catchment benchmark.

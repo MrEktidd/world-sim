@@ -1,3 +1,4 @@
+import {buildCellIndex,cellCandidates} from './world/cell-index.js';
 import {sample, toUV} from './geo.js';
 import {DAMIA_PLANET, validRadius} from './planet-model.js';
 import {buildOceanShelfField} from './render-fields.js?v=0.1.77-r4';
@@ -288,16 +289,28 @@ export function depositSampler(surface,resource,generation,coast){
  const planet=surface.planet;
  const radius=validRadius(planet?.radiusKm)?planet.radiusKm:6371;
  const seed=String(planet?.seed||planet?.id||surface.name||'world');
- let patches;
+ let patches,index;
  return (lon,lat)=>{
   const cell=sample(surface,lon,lat);
   const suitability=resource.count?rockSuitability(cell,resource.province,lat*radians):Number(cell.type===1&&cell.biome!==11);
   if(!suitability)return null;
   const position=vector(lon*radians,lat*radians);
   let current=0,potential=0;
-  patches??=resource.count?depositPatches(surface,resource,radius,seed,rules):[];
-  for(const patch of patches){
-   if(dot(position,patch.center)<Math.cos(patch.major*1.22))continue;
+  if(resource.count&&!patches){
+   patches=depositPatches(surface,resource,radius,seed,rules);
+   const bounds=new Float64Array(patches.length*4);
+   for(const [i,patch] of patches.entries()){
+    const reach=patch.major*1.22;
+    const span=Math.abs(patch.lat)+reach>=Math.PI/2?Math.PI:Math.asin(Math.sin(reach)/Math.cos(patch.lat));
+    patch.minDot=Math.cos(reach);
+    bounds.set([(patch.lon-span)/radians,(patch.lat-reach)/radians,
+     (patch.lon+span)/radians,(patch.lat+reach)/radians],i*4);
+   }
+   index=buildCellIndex(bounds);
+  }
+  for(const candidate of index?cellCandidates(index,lon,lat):[]){
+   const patch=patches[candidate];
+   if(dot(position,patch.center)<patch.minDot)continue;
    const a=dot(position,patch.axis)/patch.major,b=dot(position,patch.cross)/patch.minor;
    const ripple=1+.14*Math.sin(6*a+4*b+patch.phase)+.07*Math.cos(8*b-3*a+patch.phase);
    const distance=(a*a+b*b)/(ripple*ripple);

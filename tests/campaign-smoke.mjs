@@ -22,7 +22,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await text('date'),date);
   assert.equal(await text('pause'),'Resume');
   assert.match(await text('overview'),/Riva[\s\S]*240[\s\S]*144/);
-  assert.equal(await page.locator('#inventory tr').filter({hasText:'Food'}).locator('td').last().textContent(),'480');
+  assert.equal(await page.locator('#inventory tr').filter({hasText:'Food'}).locator('td').last().textContent(),'480 rations');
   assert.equal(await page.locator('#entity-edit-settlement,.resource-brush,[data-workspace="library"],#edit-rivers,#territory-tools').count(),0);
   assert.equal(await page.isVisible('#planet-open'),false);
   assert.equal(await page.isVisible('#resource-rules-open'),false);
@@ -109,6 +109,9 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await click('setup-next');
   await page.selectOption('#setup-resource','oak');
+  assert.equal(await page.locator('#setup-world-roll').count(),0);
+  assert.equal(await page.locator('#setup-randomize').innerText(),'Randomize ecosystems together');
+  assert(!(await page.locator('#setup-local').isVisible()));
   await randomize();
   await click('setup-back');
   assert.equal(await page.inputValue('#setup-resource'),'iron');
@@ -117,6 +120,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.inputValue('#setup-resource'),'oak');
   assert.equal(await page.inputValue('#setup-rule-richness'),'60');
   await page.check('#setup-guarantee');
+  await page.locator('#setup-resource-advanced summary').click();
   await click('setup-local');
   await click('setup-next');
   await ready();

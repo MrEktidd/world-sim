@@ -42,6 +42,7 @@ export class ProjectManager {
    throw Error('Dawn foundation settings are locked after founding.');
   Object.assign(this.active.edits,patch);
   Object.assign(this.pending,patch);
+  this.onUpdate?.(patch,this.active);
   this.status('Saving changes…',false);
   if(this.timer)return;
   this.timer=setTimeout(()=>this.flush().catch(()=>{}),240);

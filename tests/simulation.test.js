@@ -124,6 +124,8 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  const founded=advance(command(edits.simulation,found,record.world),843);
  const town=founded.settlements[0];
  town.inventory['oak-logs']=15;
+ town.inventory.flour=1.375;
+ town.inventory['iron-ore']=.000124;
  town.population+=12;
  town.assigned=4;
  town.catchmentKm=70;
@@ -138,7 +140,7 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  assert.equal(copy.edits.simulation.events.length,1);
  assert.equal(copy.edits.studio.territory.length,0);
  assert.equal(await result.files[0].text(),JSON.stringify(source));
- for(const corrupt of [s=>s.settlements[0].inventory.food=-1,s=>s.day=-1,s=>s.events.push(s.events[0]),
+ for(const corrupt of [s=>s.settlements[0].inventory.food=-1,s=>s.settlements[0].inventory.tools=1.2,s=>s.settlements[0].inventory.flour=.0001,s=>s.day=-1,s=>s.events.push(s.events[0]),
   s=>s.version=9,s=>s.random=-1,s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.settlements[0].assigned=100000])
  {
   const broken=structuredClone(saved);

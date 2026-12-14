@@ -1,3 +1,4 @@
+import {formatQuantity} from '../simulation/quantity.js';
 import {dataTable, stats as renderStats} from './ui.js';
 import {lakeAt} from '../world/hydrology.js';
 import {command,totals} from '../simulation/engine.js';
@@ -125,7 +126,7 @@ export class Campaign {
  }
  inventory(id){
   const town=this.state?.settlements.find(t=>t.id===id);
-  return town?Object.entries(town.inventory).map(([key,value])=>[goods[key],value]):[];
+  return town?Object.entries(town.inventory).map(([key,value])=>[goods[key],formatQuantity(key,value)]):[];
  }
  render(){
   const state=this.state,active=Boolean(state.playerId);
@@ -153,6 +154,6 @@ export class Campaign {
   renderStats($('workforce-stats'),[['Population',stats.population],['Available',stats.available],
    ['Assigned',stats.assigned],['Unassigned',stats.unassigned]]);
   renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
-  dataTable($('inventory'),['Goods','Units'],this.inventory(capital.id));
+  dataTable($('inventory'),['Goods','Quantity'],this.inventory(capital.id));
  }
 }

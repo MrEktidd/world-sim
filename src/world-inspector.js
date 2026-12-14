@@ -200,7 +200,7 @@ export class WorldInspector {
   }
 
   refreshResources() {
-    if (this.entry?.tab === 'resources' && !this.panel.hidden) this.render();
+    if (!this.panel.hidden && (this.entry?.tab === 'resources' || this.entry?.tab === 'overview' && this.selection?.type === 'burg')) this.render();
   }
 
   openTab(tab) {

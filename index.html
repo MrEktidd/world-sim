@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.3.01</title><link rel="stylesheet" href="./src/theme.css?v=0.3.01"><link rel="stylesheet" href="./src/studio/studio.css?v=0.3.01"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.3.01"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.3.01"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.3.01"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.3.02</title><link rel="stylesheet" href="./src/theme.css?v=0.3.02"><link rel="stylesheet" href="./src/studio/studio.css?v=0.3.02"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.3.02"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.3.02"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.3.02"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.3.01</p>
+  <p>Local library <span>·</span> Alpha 0.3.02</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -66,7 +66,19 @@
      <label>Preview resource <select id="setup-resource"></select></label>
      <label class="setup-check"><input id="setup-override" type="checkbox"> Customize this resource instead of world defaults</label>
      <fieldset id="setup-sliders"><legend id="setup-scope">World defaults</legend></fieldset>
-     <div class="setup-presets"><button id="setup-randomize" type="button">Randomize this stage</button><button id="setup-randomize-individual" type="button">Randomize individually</button><button id="setup-reroll" type="button">Reroll this stage</button><button id="setup-category-roll" type="button">Randomize this category</button><button id="setup-world-roll" type="button">Randomize both stages</button><button id="setup-local" type="button">Reroll selected</button><button id="setup-defaults" type="button">Reset this stage</button></div>
+     <div class="setup-presets">
+      <button id="setup-randomize" type="button"></button>
+      <button id="setup-randomize-individual" type="button"></button>
+      <button id="setup-reroll" type="button"></button>
+     </div>
+     <details id="setup-resource-advanced">
+      <summary>Advanced resource controls</summary>
+      <div class="setup-presets">
+       <button id="setup-category-roll" type="button">Randomize selected category</button>
+       <button id="setup-local" type="button">Reroll selected resource</button>
+       <button id="setup-defaults" type="button">Reset stage settings</button>
+      </div>
+     </details>
      <p id="setup-layout" class="setup-note"></p>
      <p class="setup-note">Original Azgaar goods and painted resources are preserved separately. Preview shows generated potential, not mineable quantities.</p>
     </section>
@@ -124,7 +136,7 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.3.01</small></span></div><strong id="world-name" hidden></strong>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.3.02</small></span></div><strong id="world-name" hidden></strong>
  <div id="hud" hidden><strong id="nation-summary"></strong><time id="date"></time>
  <button id="pause">Resume</button><select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></div>
  <div class="top-right"><button id="projects-back" type="button">Campaigns</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="project-backup" type="button">Export .world</button></div></header>
@@ -243,7 +255,7 @@
 </div>
 </div>
  <div id="studio-tools" class="studio-popover" hidden><div class="studio-tool-list"><button type="button" id="studio-select-tool">Select</button><button type="button" class="studio-tool" id="show-info" title="World information" aria-label="World information">Surface inspector</button><button type="button" id="cell-inspect-mode" aria-pressed="false">Inspect cells</button></div></div>
- <div id="studio-resource-panel" class="studio-popover" hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter colors show greater abundance or geological potential. Overlapping colors blend.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><input type="search" id="resource-search" placeholder="Find a resource" aria-label="Find a resource"><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
+ <div id="studio-resource-panel" class="studio-popover" hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter colors show greater procedural abundance or geological potential. Waterway markers reflect local stocks. Overlapping colors blend.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><input type="search" id="resource-search" placeholder="Find a resource" aria-label="Find a resource"><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
 </div></div>
 <aside id="thematic-legend" aria-label="Thematic map legend" hidden><button type="button" id="legend-toggle" aria-expanded="true" aria-controls="legend-detail"><strong id="thematic-title"></strong><span aria-hidden="true">⌄</span></button>
  <div id="legend-detail"><p id="thematic-note" class="quality-note"></p>
@@ -283,112 +295,117 @@
 <footer><span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="importmap">
 {
   "imports": {
-    "./src/coast-field.js": "./src/coast-field.js?v=0.3.01",
-    "./src/definitions/dawn.js": "./src/definitions/dawn.js?v=0.3.01",
-    "./src/drainage-pools.js": "./src/drainage-pools.js?v=0.3.01",
-    "./src/drainage-sampler.js": "./src/drainage-sampler.js?v=0.3.01",
-    "./src/drainage.js": "./src/drainage.js?v=0.3.01",
-    "./src/environment-shader.js": "./src/environment-shader.js?v=0.3.01",
-    "./src/environment.js": "./src/environment.js?v=0.3.01",
-    "./src/forest-textures.js": "./src/forest-textures.js?v=0.3.01",
-    "./src/game-ui/setup.js": "./src/game-ui/setup.js?v=0.3.01",
-    "./src/game-ui/departments.js": "./src/game-ui/departments.js?v=0.3.01",
-    "./src/game-ui/ui.js": "./src/game-ui/ui.js?v=0.3.01",
-    "./src/game-ui/global-search.js": "./src/game-ui/global-search.js?v=0.3.01",
-    "./src/game-ui/context-menu.js": "./src/game-ui/context-menu.js?v=0.3.01",
-    "./src/game-ui/appearance.js": "./src/game-ui/appearance.js?v=0.3.01",
-    "./src/game-ui/setup-preview-worker.js": "./src/game-ui/setup-preview-worker.js?v=0.3.01",
-    "./src/game-ui/campaign.js": "./src/game-ui/campaign.js?v=0.3.01",
-    "./src/geo.js": "./src/geo.js?v=0.3.01",
-    "./src/geology.js": "./src/geology.js?v=0.3.01",
-    "./src/gl-program.js": "./src/gl-program.js?v=0.3.01",
-    "./src/import-worker.js": "./src/import-worker.js?v=0.3.01",
-    "./src/lake-levels.js": "./src/lake-levels.js?v=0.3.01",
-    "./src/local-detail.js": "./src/local-detail.js?v=0.3.01",
-    "./src/main.js": "./src/main.js?v=0.3.01",
-    "./src/measurement-tool.js": "./src/measurement-tool.js?v=0.3.01",
-    "./src/nation-geography.js": "./src/nation-geography.js?v=0.3.01",
-    "./src/nation-resource-report.js": "./src/nation-resource-report.js?v=0.3.01",
-    "./src/nation-resource-worker.js": "./src/nation-resource-worker.js?v=0.3.01",
-    "./src/nation-resources.js": "./src/nation-resources.js?v=0.3.01",
-    "./src/orbit-background.js": "./src/orbit-background.js?v=0.3.01",
-    "./src/photo-materials.js": "./src/photo-materials.js?v=0.3.01",
-    "./src/pinch-zoom.js": "./src/pinch-zoom.js?v=0.3.01",
-    "./src/planet-model.js": "./src/planet-model.js?v=0.3.01",
-    "./src/planet-settings.js": "./src/planet-settings.js?v=0.3.01",
-    "./src/political-tint.js": "./src/political-tint.js?v=0.3.01",
-    "./src/politics-model.js": "./src/politics-model.js?v=0.3.01",
-    "./src/politics-overlay.js": "./src/politics-overlay.js?v=0.3.01",
-    "./src/preview.js": "./src/preview.js?v=0.3.01",
-    "./src/projects/archive-worker.js": "./src/projects/archive-worker.js?v=0.3.01",
-    "./src/projects/campaign.js": "./src/projects/campaign.js?v=0.3.01",
-    "./src/projects/project-archive.js": "./src/projects/project-archive.js?v=0.3.01",
-    "./src/projects/project-launcher.js": "./src/projects/project-launcher.js?v=0.3.01",
-    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.3.01",
-    "./src/projects/project-migrations.js": "./src/projects/project-migrations.js?v=0.3.01",
-    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.3.01",
-    "./src/projects/project-store.js": "./src/projects/project-store.js?v=0.3.01",
-    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.3.01",
-    "./src/relief-detail.js": "./src/relief-detail.js?v=0.3.01",
-    "./src/render-fields.js": "./src/render-fields.js?v=0.3.01",
-    "./src/render-quality.js": "./src/render-quality.js?v=0.3.01",
-    "./src/render-worker.js": "./src/render-worker.js?v=0.3.01",
-    "./src/renderer.js": "./src/renderer.js?v=0.3.01",
-    "./src/resource-brush-shape.js": "./src/resource-brush-shape.js?v=0.3.01",
-    "./src/resources/noise.js": "./src/resources/noise.js?v=0.3.01",
-    "./src/resources/registry.js": "./src/resources/registry.js?v=0.3.01",
-    "./src/resources/geology.js": "./src/resources/geology.js?v=0.3.01",
-    "./src/resources/goods.js": "./src/resources/goods.js?v=0.3.01",
-    "./src/resources/species.js": "./src/resources/species.js?v=0.3.01",
-    "./src/resources/ecology.js": "./src/resources/ecology.js?v=0.3.01",
-    "./src/resource-model.js": "./src/resource-model.js?v=0.3.01",
-    "./src/resource-painter.js": "./src/resource-painter.js?v=0.3.01",
-    "./src/resource-rules-dialog.js": "./src/resource-rules-dialog.js?v=0.3.01",
-    "./src/resource-rules.js": "./src/resource-rules.js?v=0.3.01",
-    "./src/resource-view.js": "./src/resource-view.js?v=0.3.01",
-    "./src/resource-worker.js": "./src/resource-worker.js?v=0.3.01",
-    "./src/river-geometry.js": "./src/river-geometry.js?v=0.3.01",
-    "./src/river-model.js": "./src/river-model.js?v=0.3.01",
-    "./src/river-shader.js": "./src/river-shader.js?v=0.3.01",
-    "./src/river-terrain-shader.js": "./src/river-terrain-shader.js?v=0.3.01",
-    "./src/scale-ruler.js": "./src/scale-ruler.js?v=0.3.01",
-    "./src/shader.js": "./src/shader.js?v=0.3.01",
-    "./src/simulation/clock.js": "./src/simulation/clock.js?v=0.3.01",
-    "./src/simulation/engine.js": "./src/simulation/engine.js?v=0.3.01",
-    "./src/simulation/foundation.js": "./src/simulation/foundation.js?v=0.3.01",
-    "./src/studio/azgaar-overlay.js": "./src/studio/azgaar-overlay.js?v=0.3.01",
-    "./src/studio/dialog.js": "./src/studio/dialog.js?v=0.3.01",
-    "./src/studio/map-overlay.js": "./src/studio/map-overlay.js?v=0.3.01",
-    "./src/studio/model.js": "./src/studio/model.js?v=0.3.01",
-    "./src/studio/radial.js": "./src/studio/radial.js?v=0.3.01",
-    "./src/studio/storage.js": "./src/studio/storage.js?v=0.3.01",
-    "./src/studio/workspace-layout.js": "./src/studio/workspace-layout.js?v=0.3.01",
-    "./src/surface-cache.js": "./src/surface-cache.js?v=0.3.01",
-    "./src/terrain-3d-shader.js": "./src/terrain-3d-shader.js?v=0.3.01",
-    "./src/terrain-camera.js": "./src/terrain-camera.js?v=0.3.01",
-    "./src/terrain-lod.js": "./src/terrain-lod.js?v=0.3.01",
-    "./src/terrain-material.js": "./src/terrain-material.js?v=0.3.01",
-    "./src/terrain-shader.js": "./src/terrain-shader.js?v=0.3.01",
-    "./src/vendor/fflate.js": "./src/vendor/fflate.js?v=0.3.01",
-    "./src/weather-map.js": "./src/weather-map.js?v=0.3.01",
-    "./src/world-entities.js": "./src/world-entities.js?v=0.3.01",
-    "./src/world-inspector.js": "./src/world-inspector.js?v=0.3.01",
-    "./src/world/world-placement.js": "./src/world/world-placement.js?v=0.3.01",
-    "./src/world/world-placement-worker.js": "./src/world/world-placement-worker.js?v=0.3.01",
-    "./src/world/cell-data.js": "./src/world/cell-data.js?v=0.3.01",
-    "./src/world/cell-index.js": "./src/world/cell-index.js?v=0.3.01",
-    "./src/world/cell-inspector.js": "./src/world/cell-inspector.js?v=0.3.01",
-    "./src/world/civilization.js": "./src/world/civilization.js?v=0.3.01",
-    "./src/world/map-layers.js": "./src/world/map-layers.js?v=0.3.01",
-    "./src/world/map-tools.js": "./src/world/map-tools.js?v=0.3.01",
-    "./src/world/political-geometry.js": "./src/world/political-geometry.js?v=0.3.01",
-    "./src/world/political-layer.js": "./src/world/political-layer.js?v=0.3.01",
-    "./src/world/political-worker.js": "./src/world/political-worker.js?v=0.3.01",
-    "./src/world/settlements.js": "./src/world/settlements.js?v=0.3.01",
-    "./src/world/territory.js": "./src/world/territory.js?v=0.3.01",
-    "./src/world/thematic-data.js": "./src/world/thematic-data.js?v=0.3.01",
-    "./src/world/thematic-map.js": "./src/world/thematic-map.js?v=0.3.01",
-    "./src/world/thematic-worker.js": "./src/world/thematic-worker.js?v=0.3.01"
+    "./src/coast-field.js": "./src/coast-field.js?v=0.3.02",
+    "./src/definitions/dawn.js": "./src/definitions/dawn.js?v=0.3.02",
+    "./src/drainage-pools.js": "./src/drainage-pools.js?v=0.3.02",
+    "./src/drainage-sampler.js": "./src/drainage-sampler.js?v=0.3.02",
+    "./src/drainage.js": "./src/drainage.js?v=0.3.02",
+    "./src/environment-shader.js": "./src/environment-shader.js?v=0.3.02",
+    "./src/environment.js": "./src/environment.js?v=0.3.02",
+    "./src/forest-textures.js": "./src/forest-textures.js?v=0.3.02",
+    "./src/game-ui/setup.js": "./src/game-ui/setup.js?v=0.3.02",
+    "./src/game-ui/departments.js": "./src/game-ui/departments.js?v=0.3.02",
+    "./src/game-ui/ui.js": "./src/game-ui/ui.js?v=0.3.02",
+    "./src/game-ui/global-search.js": "./src/game-ui/global-search.js?v=0.3.02",
+    "./src/game-ui/context-menu.js": "./src/game-ui/context-menu.js?v=0.3.02",
+    "./src/game-ui/appearance.js": "./src/game-ui/appearance.js?v=0.3.02",
+    "./src/game-ui/setup-preview-worker.js": "./src/game-ui/setup-preview-worker.js?v=0.3.02",
+    "./src/game-ui/campaign.js": "./src/game-ui/campaign.js?v=0.3.02",
+    "./src/geo.js": "./src/geo.js?v=0.3.02",
+    "./src/geology.js": "./src/geology.js?v=0.3.02",
+    "./src/gl-program.js": "./src/gl-program.js?v=0.3.02",
+    "./src/import-worker.js": "./src/import-worker.js?v=0.3.02",
+    "./src/lake-levels.js": "./src/lake-levels.js?v=0.3.02",
+    "./src/local-detail.js": "./src/local-detail.js?v=0.3.02",
+    "./src/main.js": "./src/main.js?v=0.3.02",
+    "./src/measurement-tool.js": "./src/measurement-tool.js?v=0.3.02",
+    "./src/nation-geography.js": "./src/nation-geography.js?v=0.3.02",
+    "./src/nation-resource-report.js": "./src/nation-resource-report.js?v=0.3.02",
+    "./src/nation-resource-worker.js": "./src/nation-resource-worker.js?v=0.3.02",
+    "./src/nation-resources.js": "./src/nation-resources.js?v=0.3.02",
+    "./src/orbit-background.js": "./src/orbit-background.js?v=0.3.02",
+    "./src/photo-materials.js": "./src/photo-materials.js?v=0.3.02",
+    "./src/pinch-zoom.js": "./src/pinch-zoom.js?v=0.3.02",
+    "./src/planet-model.js": "./src/planet-model.js?v=0.3.02",
+    "./src/planet-settings.js": "./src/planet-settings.js?v=0.3.02",
+    "./src/political-tint.js": "./src/political-tint.js?v=0.3.02",
+    "./src/politics-model.js": "./src/politics-model.js?v=0.3.02",
+    "./src/politics-overlay.js": "./src/politics-overlay.js?v=0.3.02",
+    "./src/preview.js": "./src/preview.js?v=0.3.02",
+    "./src/projects/archive-worker.js": "./src/projects/archive-worker.js?v=0.3.02",
+    "./src/projects/campaign.js": "./src/projects/campaign.js?v=0.3.02",
+    "./src/projects/project-archive.js": "./src/projects/project-archive.js?v=0.3.02",
+    "./src/projects/project-launcher.js": "./src/projects/project-launcher.js?v=0.3.02",
+    "./src/projects/project-manager.js": "./src/projects/project-manager.js?v=0.3.02",
+    "./src/projects/project-migrations.js": "./src/projects/project-migrations.js?v=0.3.02",
+    "./src/projects/project-schema.js": "./src/projects/project-schema.js?v=0.3.02",
+    "./src/projects/project-store.js": "./src/projects/project-store.js?v=0.3.02",
+    "./src/projects/project-workspace.js": "./src/projects/project-workspace.js?v=0.3.02",
+    "./src/relief-detail.js": "./src/relief-detail.js?v=0.3.02",
+    "./src/render-fields.js": "./src/render-fields.js?v=0.3.02",
+    "./src/render-quality.js": "./src/render-quality.js?v=0.3.02",
+    "./src/render-worker.js": "./src/render-worker.js?v=0.3.02",
+    "./src/renderer.js": "./src/renderer.js?v=0.3.02",
+    "./src/resource-brush-shape.js": "./src/resource-brush-shape.js?v=0.3.02",
+    "./src/resources/noise.js": "./src/resources/noise.js?v=0.3.02",
+    "./src/resources/registry.js": "./src/resources/registry.js?v=0.3.02",
+    "./src/resources/geology.js": "./src/resources/geology.js?v=0.3.02",
+    "./src/resources/goods.js": "./src/resources/goods.js?v=0.3.02",
+    "./src/resources/species.js": "./src/resources/species.js?v=0.3.02",
+    "./src/resources/query.js": "./src/resources/query.js?v=0.3.02",
+    "./src/resources/stocks.js": "./src/resources/stocks.js?v=0.3.02",
+    "./src/resources/water-color.js": "./src/resources/water-color.js?v=0.3.02",
+    "./src/resources/waterways.js": "./src/resources/waterways.js?v=0.3.02",
+    "./src/simulation/quantity.js": "./src/simulation/quantity.js?v=0.3.02",
+    "./src/resources/ecology.js": "./src/resources/ecology.js?v=0.3.02",
+    "./src/resource-model.js": "./src/resource-model.js?v=0.3.02",
+    "./src/resource-painter.js": "./src/resource-painter.js?v=0.3.02",
+    "./src/resource-rules-dialog.js": "./src/resource-rules-dialog.js?v=0.3.02",
+    "./src/resource-rules.js": "./src/resource-rules.js?v=0.3.02",
+    "./src/resource-view.js": "./src/resource-view.js?v=0.3.02",
+    "./src/resource-worker.js": "./src/resource-worker.js?v=0.3.02",
+    "./src/river-geometry.js": "./src/river-geometry.js?v=0.3.02",
+    "./src/river-model.js": "./src/river-model.js?v=0.3.02",
+    "./src/river-shader.js": "./src/river-shader.js?v=0.3.02",
+    "./src/river-terrain-shader.js": "./src/river-terrain-shader.js?v=0.3.02",
+    "./src/scale-ruler.js": "./src/scale-ruler.js?v=0.3.02",
+    "./src/shader.js": "./src/shader.js?v=0.3.02",
+    "./src/simulation/clock.js": "./src/simulation/clock.js?v=0.3.02",
+    "./src/simulation/engine.js": "./src/simulation/engine.js?v=0.3.02",
+    "./src/simulation/foundation.js": "./src/simulation/foundation.js?v=0.3.02",
+    "./src/studio/azgaar-overlay.js": "./src/studio/azgaar-overlay.js?v=0.3.02",
+    "./src/studio/dialog.js": "./src/studio/dialog.js?v=0.3.02",
+    "./src/studio/map-overlay.js": "./src/studio/map-overlay.js?v=0.3.02",
+    "./src/studio/model.js": "./src/studio/model.js?v=0.3.02",
+    "./src/studio/radial.js": "./src/studio/radial.js?v=0.3.02",
+    "./src/studio/storage.js": "./src/studio/storage.js?v=0.3.02",
+    "./src/studio/workspace-layout.js": "./src/studio/workspace-layout.js?v=0.3.02",
+    "./src/surface-cache.js": "./src/surface-cache.js?v=0.3.02",
+    "./src/terrain-3d-shader.js": "./src/terrain-3d-shader.js?v=0.3.02",
+    "./src/terrain-camera.js": "./src/terrain-camera.js?v=0.3.02",
+    "./src/terrain-lod.js": "./src/terrain-lod.js?v=0.3.02",
+    "./src/terrain-material.js": "./src/terrain-material.js?v=0.3.02",
+    "./src/terrain-shader.js": "./src/terrain-shader.js?v=0.3.02",
+    "./src/vendor/fflate.js": "./src/vendor/fflate.js?v=0.3.02",
+    "./src/weather-map.js": "./src/weather-map.js?v=0.3.02",
+    "./src/world-entities.js": "./src/world-entities.js?v=0.3.02",
+    "./src/world-inspector.js": "./src/world-inspector.js?v=0.3.02",
+    "./src/world/world-placement.js": "./src/world/world-placement.js?v=0.3.02",
+    "./src/world/world-placement-worker.js": "./src/world/world-placement-worker.js?v=0.3.02",
+    "./src/world/cell-data.js": "./src/world/cell-data.js?v=0.3.02",
+    "./src/world/cell-index.js": "./src/world/cell-index.js?v=0.3.02",
+    "./src/world/cell-inspector.js": "./src/world/cell-inspector.js?v=0.3.02",
+    "./src/world/civilization.js": "./src/world/civilization.js?v=0.3.02",
+    "./src/world/map-layers.js": "./src/world/map-layers.js?v=0.3.02",
+    "./src/world/map-tools.js": "./src/world/map-tools.js?v=0.3.02",
+    "./src/world/political-geometry.js": "./src/world/political-geometry.js?v=0.3.02",
+    "./src/world/political-layer.js": "./src/world/political-layer.js?v=0.3.02",
+    "./src/world/political-worker.js": "./src/world/political-worker.js?v=0.3.02",
+    "./src/world/settlements.js": "./src/world/settlements.js?v=0.3.02",
+    "./src/world/territory.js": "./src/world/territory.js?v=0.3.02",
+    "./src/world/thematic-data.js": "./src/world/thematic-data.js?v=0.3.02",
+    "./src/world/thematic-map.js": "./src/world/thematic-map.js?v=0.3.02",
+    "./src/world/thematic-worker.js": "./src/world/thematic-worker.js?v=0.3.02"
   }
 }
-</script><script type="module" src="./src/main.js?v=0.3.01"></script></body></html>
+</script><script type="module" src="./src/main.js?v=0.3.02"></script></body></html>

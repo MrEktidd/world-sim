@@ -8,6 +8,7 @@ export class NationResources {
   this.surface=surface;
   this.coast=coast;
   this.edits=edits;
+  this.simulation=edits?.simulation;
   this.setPolitics(surface?.politics);
  }
  setPolitics(model){
@@ -27,13 +28,34 @@ export class NationResources {
   for(const request of this.requests.values())request.resolve(null);
   this.requests.clear();
  }
+ setSimulation(simulation){
+  const previous=this.simulation;
+  this.simulation=simulation;
+  if(previous?.stocks!==simulation?.stocks){
+   this.clearReports();
+   return true;
+  }
+  let changed=false;
+  for(const [slot,request] of this.requests){
+   if(request.siteKey===JSON.stringify(this.site(request.stateId)))continue;
+   request.resolve(null);
+   this.requests.delete(slot);
+   changed=true;
+  }
+  return changed;
+ }
+ site(stateId){
+  const nation=this.simulation?.nations.find(n=>n.id===stateId);
+  const town=this.simulation?.settlements.find(t=>t.id===nation?.capitalId);
+  return town?{lon:town.position[0],lat:town.position[1],km:town.catchmentKm??50}:null;
+ }
  report(stateId){
   const model=this.model;
   const slot=this.slots?.get(stateId);
   if(!slot||!model?.ownership.length)return Promise.resolve(null);
   if(this.requests.has(slot))return this.requests.get(slot).promise;
   if(!this.worker){
-   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.01',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.02',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -51,12 +73,9 @@ export class NationResources {
   let resolve;
   const promise=new Promise(done=>{resolve=done;});
   const id=++this.sequence;
-  this.requests.set(slot,{id,promise,resolve});
-  const simulation=this.edits.simulation;
-  const nation=simulation?.nations.find(n=>n.id===stateId);
-  const town=simulation?.settlements.find(t=>t.id===nation?.capitalId);
-  const site=town?{lon:town.position[0],lat:town.position[1],km:town.catchmentKm??50}:null;
-  this.worker.postMessage({slot,id,site,stocks:simulation?.stocks,paint:this.edits.paint,generation:this.edits.generation});
+  const site=this.site(stateId);
+  this.requests.set(slot,{id,promise,resolve,stateId,siteKey:JSON.stringify(site)});
+  this.worker.postMessage({slot,id,site,stocks:this.simulation?.stocks,paint:this.edits.paint,generation:this.edits.generation});
   return promise;
  }
 }

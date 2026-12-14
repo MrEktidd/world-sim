@@ -1,28 +1,42 @@
+import {sample,toUV} from './geo.js';
+import {ruleKey} from './resource-rules.js';
 import {ResourceQuery,resourceSummary} from './resources/query.js';
 import {generateField,RESOURCES,W,H} from './resource-model.js?v=0.1.77-r4';
 import {importedResources,paintedResources,territoryWeights,generatedShare} from './nation-resource-report.js';
 
 let surface,coast;
+const potential=new Map();
 
 
 self.onmessage=({data})=>{
  if(data.surface){
   ({surface,coast}=data);
+  potential.clear();
   return;
  }
- if(data.ownership){surface.ownership=data.ownership;return;}
+ if(data.ownership){surface.ownership=data.ownership;potential.clear();return;}
  const {slot,id,paint,generation,site,stocks}=data;
  try{
   const imported=importedResources(surface,slot);
   const painted=paintedResources(surface,slot,paint);
-  const territory=territoryWeights(surface,slot,W,H);
-  const generated=[];
+  let cached=potential.get(slot);
+  if(!cached){
+   cached={territory:territoryWeights(surface,slot,W,H),shares:new Map()};
+   if(potential.size>=4)potential.delete(potential.keys().next().value);
+   potential.set(slot,cached);
+  }
+  const {territory,shares}=cached,generated=[];
   if(territory.land){
    for(const resource of RESOURCES){
     if(resource.province==='water')continue;
-    const field=generateField(surface,resource,W,H,coast,generation,territory.weights);
-    const share=generatedShare(field,territory);
-    if(share>0)generated.push({id:resource.id,share});
+    const {id,kind,group}=resource,key=ruleKey(generation,id,kind,group);
+    let entry=shares.get(id);
+    if(entry?.key!==key){
+     const field=generateField(surface,resource,W,H,coast,generation,territory.weights);
+     entry={key,share:generatedShare(field,territory)};
+     shares.set(id,entry);
+    }
+    if(entry.share>0)generated.push({id,share:entry.share});
    }
   }
   generated.sort((a,b)=>b.share-a.share);
@@ -44,7 +58,12 @@ self.onmessage=({data})=>{
     }
    }
   }
-  const quantities=query.overArea(samples).map(row=>({id:row.id,name:row.name,label:resourceSummary({...row,name:''}).slice(3)}));
+  const contains=({lon,lat})=>{
+   const [u,v]=toUV(lon,lat);
+   const row=Math.min(surface.height-1,Math.floor(v*surface.height));
+   return surface.ownership[row*surface.width+Math.floor(u*surface.width)]===slot&&sample(surface,lon,lat).type===1;
+  };
+  const quantities=query.overArea(samples,{contains}).map(row=>({id:row.id,name:row.name,label:resourceSummary({...row,name:''}).slice(3)}));
   self.postMessage({slot,id,result:{imported,painted,generated,accessible,quantities}});
  }catch{
   self.postMessage({slot,id,error:true});

@@ -1,4 +1,5 @@
 import {visibleResources} from './resources/registry.js';
+import {freshwaterColor} from './resources/water-color.js';
 import {ResourceQuery} from './resources/query.js';
 import {waterways} from './resources/waterways.js';
 import {lakeAt} from './world/hydrology.js';
@@ -141,7 +142,7 @@ export class ResourceView {
   const edits={};
   if(changed){
    this.generation=generation;
-   this.query=new ResourceQuery(this.surface,generation,this.query?.stocks,this.coast);
+   this.query.setGeneration(generation);
    this.waterSelection=null;
    this.fishRichness=rulesFor(generation,'fish').richness/100;
    edits.generation=generation;
@@ -162,7 +163,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.01',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.02',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -233,16 +234,23 @@ export class ResourceView {
   gl.uniform1f(this.fishRichnessUniform,this.fishRichness);
   gl.activeTexture(gl.TEXTURE0+16);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.activeTexture(gl.TEXTURE0);
  }
+ setStocks(stocks){
+  if(!this.query||this.query.stocks===stocks)return false;
+  this.query.stocks=stocks??{};
+  this.waterSelection=null;
+  return true;
+ }
  details(p){
   if(!this.surface||!p)return [];
-  const native=this.query.point(p).filter(r=>r.current>0).map(r=>r.name+' · '+r.current.toPrecision(2)+' / '+
+  const native=this.query.point(p).filter(r=>r.procedural>0).map(r=>r.name+' · current '+r.current.toPrecision(2)+' · capacity '+
    r.potential.toPrecision(2)+' '+r.abundanceUnit+' · '+Math.round(r.suitability*100)+'% suitable · '+
-   r.extractableDensity.toPrecision(2)+' '+r.unit+'/km² extractable');
+   r.extractableDensity.toPrecision(2)+' '+r.unit+'/km² extractable'+
+   (r.current!==r.procedural?' · initial '+r.procedural.toPrecision(2)+' '+r.abundanceUnit:''));
   if(!this.enabled)return native;
   const paint=this.painter.valuesAt(p,this.selected);
   const details=RESOURCES.filter(r=>paint.get(r.id)>=.01)
    .map(r=>r.name+' paint: '+Math.round(paint.get(r.id)*100)+' / 100');
-  if(!this.generated.checked)return details;
+  if(!this.generated.checked)return native.concat(details);
   const type=sample(this.surface,p.lon,p.lat).type;
   return native.concat(details,RESOURCES.filter(r=>r.kind==="legacy"&&this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
    const fish=resource.province==='water';
@@ -273,8 +281,9 @@ export class ResourceView {
     this.waterMarks=[];
     if(fresh.size){
      const mark=(coordinates,point,medium,river)=>{
-      const row=this.query.point(point,{aquatic:true,river}).find(r=>r.habitat===medium&&r.current&&fresh.has(r.id));
-      if(row)this.waterMarks.push({coordinates,color:RESOURCES.find(r=>r.id===row.id).color});
+      const rows=this.query.point(point,{aquatic:true,river,ids:fresh}).filter(r=>r.habitat===medium&&r.current>0);
+      const color=freshwaterColor(rows);
+      if(color)this.waterMarks.push({coordinates,color});
      };
      for(const river of waterways(this.surface).segments){
       const [lon,lat]=river.a.map((x,i)=>(x+river.b[i])/2);

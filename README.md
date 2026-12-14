@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.01 — Resource refinement and simulation readiness
+# World Sim — Alpha 0.3.02 — Resource polish and gameplay preparation
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -74,9 +74,9 @@ Select a location or entity on the globe to use the right inspector while keepin
 
 Page availability and navigation metadata live in `src/game-ui/departments.js`. Globe actions declare their availability in `src/game-ui/context-menu.js`. Search accepts result providers, and reusable controls use the existing theme tokens.
 
-## Alpha 0.3.01 — Resource refinement and simulation readiness
+## Alpha 0.3.02 — Resource polish and gameplay preparation
 
-Geology and ecosystems each have their own defaults, overrides, abundance and distribution seeds. Randomize the current stage or category, or explicitly choose **Randomize both stages**. Individual resource rerolls keep the rest of the world intact.
+Geology and ecosystems each have their own defaults, overrides, abundance and distribution seeds. Randomize the current stage, or use Advanced resource controls to randomize a category. Individual resource rerolls keep the rest of the world intact.
 
 Freshwater fish can support future fishing in rivers and lakes. Ecosystem previews include generated lakes and narrow waterways. Settlement catchments show estimated accessible resources within 50 km by default. National reports list accessible waters near the capital separately from territorial resources.
 

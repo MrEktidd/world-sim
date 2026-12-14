@@ -69,3 +69,75 @@ test('coastal preferences distinguish shelf species from pelagic species',()=>{
  assert(!query.point({lon:-45,lat:23}).some(r=>r.id==='oysters'));
  assert(query.point({lon:-45,lat:23}).some(r=>r.id==='tuna'&&r.habitat==='ocean'));
 });
+
+test('depletion preserves capacity and overlapping placements see the same stock tile',()=>{
+ const site={lon:0,lat:32};
+ for(const radius of [1500,6371,12000]){
+  const s=surface(1,radius),g=settings(),base=new ResourceQuery(s,g);
+  const tile=base.stockAt(site);
+  assert(tile.areaKm2>.008&&tile.areaKm2<.011);
+  const center={lon:tile.lon,lat:tile.lat};
+  const depleted=new ResourceQuery(s,g,{[tile.id]:{oak:0}});
+  const expected=base.within(center,.008).find(r=>r.id==='oak');
+  const actual=depleted.within(center,.008).find(r=>r.id==='oak');
+  assert.equal(actual.quantity,0);
+  assert.equal(actual.extractable,0);
+  assert.equal(actual.carryingCapacity,expected.carryingCapacity);
+  assert.equal(actual.suitability,expected.suitability);
+  const overlapping=depleted.within({lon:center.lon+tile.width/10,lat:center.lat},.008).find(r=>r.id==='oak');
+  assert.deepEqual(overlapping.stockKeys,[tile.id]);
+  assert.equal(overlapping.quantity,0);
+ }
+});
+
+test('workplace catchments intersect a river bank even outside its centerline',()=>{
+ const s=surface();
+ s.riverModel=[makeRiver('wide',[geoPoint(-.4,46),geoPoint(.4,46)],{discharge:1000})];
+ const result=new ResourceQuery(s,settings()).within({lon:0,lat:46.0008},.012,{aquatic:true});
+ assert(result.some(r=>r.id==='trout'&&r.areaKm2>0));
+ assert(result.every(r=>r.areaKm2<=Math.PI*.012**2*1.02));
+});
+
+test('broad and territorial surveys account for a stock tile between survey samples',()=>{
+ const q=new ResourceQuery(surface(),settings()),site={lon:0,lat:32};
+ const tile=q.stockAt(site);
+ const center={lon:tile.lon,lat:tile.lat};
+ const sample={...center,lat:center.lat+.01,areaKm2:4,habitat:'land'};
+ const before=q.overArea([sample],{contains:()=>true}).find(r=>r.id==='oak');
+ const baseline=q.within(center,10).find(r=>r.id==='oak');
+ q.stocks={[tile.id]:{oak:0}};
+ const after=q.overArea([sample],{contains:()=>true}).find(r=>r.id==='oak');
+ const adjusted=q.within(center,10).find(r=>r.id==='oak');
+ assert(after.quantity<before.quantity);
+ assert(adjusted.quantity<baseline.quantity);
+ assert.equal(after.carryingCapacity,before.carryingCapacity);
+ assert.equal(adjusted.carryingCapacity,baseline.carryingCapacity);
+});
+
+test('changing one geological override preserves unrelated cached samplers',()=>{
+ const g=settings(),q=new ResourceQuery(surface(),g);
+ const find=id=>q.entries.find(entry=>entry.resource.id===id);
+ const oak=find('oak'),copper=find('copper'),next=structuredClone(g);
+ next.rules.offsets.copper=1;
+ q.setGeneration(next);
+ assert.equal(find('oak'),oak);
+ assert.notEqual(find('copper'),copper);
+});
+
+test('localized mineral surveys can find deposits between overlay texels',()=>{
+ const s=surface(),g=settings();
+ const copper=byId('copper');
+ const field=generateField(s,copper,8,4,null,g);
+ const query=new ResourceQuery(s,g);
+ const onlyCopper=new Set(['copper']);
+ let site;
+ for(let lat=-75;lat<=75&&!site;lat+=3){
+  for(let lon=-180;lon<180;lon+=3){
+   const column=Math.floor((lon+180)*8/360),row=Math.floor((90-lat)*4/180);
+   if(field[row*8+column])continue;
+   if(query.point({lon,lat},{ids:onlyCopper})[0]?.current>.01){site={lon,lat};break;}
+  }
+ }
+ assert(site,'a deposit is present inside an empty overlay texel');
+ assert(query.within(site,.01).some(r=>r.id==='copper'&&r.extractable>0));
+});

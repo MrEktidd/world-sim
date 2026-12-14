@@ -1,0 +1,36 @@
+import {registry} from '../resources/registry.js';
+import {goods} from '../definitions/dawn.js';
+
+const defaults={kg:3,L:3,t:6,'m³':3};
+export function measurement(id){
+ if(!Object.hasOwn(goods,id))throw Error('Unknown inventory good '+id);
+ const resource=registry.definitions.get(id);
+ const unit=id==='timber'?'units':resource.unit;
+ const precision=resource.components.measurement?.precision??defaults[unit]??0;
+ return {unit,precision};
+}
+
+// Persist decimal quantities in their catalogue units. Convert to checked safe
+// integers at the arithmetic boundary, then convert back for serialization.
+export function quantityTicks(id,value){
+ const {precision}=measurement(id);
+ const scale=10**precision;
+ const ticks=Math.round(value*scale);
+ if(!Number.isFinite(value)||!Number.isSafeInteger(ticks)||ticks/scale!==value)
+  throw Error('Invalid precision or range for '+id);
+ return ticks;
+}
+export function validInventoryQuantity(id,value){
+ try{return value>=0&&quantityTicks(id,value)>=0;}catch{return false;}
+}
+export function addQuantity(id,current,delta){
+ const ticks=quantityTicks(id,current)+quantityTicks(id,delta);
+ if(!Number.isSafeInteger(ticks)||ticks<0)throw Error('Invalid inventory balance');
+ const amount=ticks/10**measurement(id).precision;
+ if(quantityTicks(id,amount)!==ticks)throw Error('Inventory precision overflow');
+ return amount;
+}
+export function formatQuantity(id,value){
+ const {unit,precision}=measurement(id);
+ return new Intl.NumberFormat(undefined,{maximumFractionDigits:precision}).format(value)+' '+unit;
+}
