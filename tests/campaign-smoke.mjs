@@ -21,7 +21,8 @@ export async function checkCampaign(browser,url){
   await ready();
   assert.equal(await text('date'),date);
   assert.equal(await text('pause'),'Resume');
-  assert.match(await text('overview'),/Riva[\s\S]*240[\s\S]*144[\s\S]*Food\s+480/);
+  assert.match(await text('overview'),/Riva[\s\S]*240[\s\S]*144/);
+  assert.equal(await page.locator('#inventory tr').filter({hasText:'Food'}).locator('td').last().textContent(),'480');
   assert.equal(await page.locator('#entity-edit-settlement,.resource-brush,[data-workspace="library"],#edit-rivers,#territory-tools').count(),0);
   assert.equal(await page.isVisible('#planet-open'),false);
   assert.equal(await page.isVisible('#resource-rules-open'),false);
@@ -31,6 +32,7 @@ export async function checkCampaign(browser,url){
   await page.click('[data-workspace="history"]');
   assert.equal((await text('chronicle')).split('Sola was founded at Riva.').length,2);
   await page.click('[data-workspace="atlas"]');
+  await page.getByRole('button',{name:'Overview',exact:true}).click();
  };
  try{
   await page.goto(url);
@@ -158,6 +160,38 @@ export async function checkCampaign(browser,url){
   await page.waitForFunction(()=>document.querySelector('#entity-content').textContent.includes('Moonstone'));
   assert.match(await text('entity-content'),/Generated potential/i);
   await click('entity-close');
+  await page.click('[data-workspace=population]');
+  assert.match(await page.locator('#workforce-stats').innerText(),/240[\s\S]*144/);
+  await page.keyboard.press('Control+k');
+  await page.fill('#global-search-query','Riva');
+  await page.keyboard.press('Enter');
+  assert.equal(await text('entity-name'),'Riva');
+  assert.equal(await page.locator('#population-page').isVisible(),true);
+  await click('entity-pin');
+  const viewport=await globe.boundingBox();
+  const management=await page.locator('#map-chrome').boundingBox();
+  const center={x:management.x+management.width/2,y:viewport.y+viewport.height/2};
+  await page.mouse.click(center.x,center.y);
+  assert.equal(await text('entity-name'),'Riva');
+  await click('entity-pin');
+  await click('entity-close');
+  const clearMap=await page.locator('#map-chrome').boundingBox();
+  await page.mouse.click(clearMap.x+clearMap.width/2,viewport.y+viewport.height/2,{button:'right'});
+  assert.equal(await page.locator('#globe-context-menu').isVisible(),true);
+  await page.locator('[data-action=measure]').click();
+  assert.match(await text('measure-result'),/1 points/);
+  await click('measure-close');
+  await page.keyboard.press('Control+k');
+  await page.fill('#global-search-query','opacity');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#appearance-page').isVisible(),true);
+  await click('management-back');
+  assert.equal(await page.locator('#population-page').isVisible(),true);
+  await page.click('[data-workspace=territory]');
+  await page.getByRole('button',{name:'World data',exact:true}).click();
+  await page.click('[data-workspace=atlas]');
+  await page.click('[data-workspace=territory]');
+  assert.equal(await page.locator('#source-page').isVisible(),true);
   await page.selectOption("#atlas-thematic-mode","7");
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
   await page.selectOption("#atlas-thematic-mode","4");
@@ -203,7 +237,7 @@ export async function checkCampaign(browser,url){
   assert.ok(iconOffsets.every(offset=>offset<1));
   for(const selector of ['#atlas-app .top','#atlas-app .rail','#atlas-app footer'])
    assert.match((await surface(selector))[0],/0\.97/);
-  await page.click('[data-workspace=atlas]');
+  await page.click('[data-workspace=territory]');
   await click('project-save');
   const download=page.waitForEvent('download');
   await click('project-backup');
@@ -216,6 +250,8 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.inputValue('#ui-blur'),'8');
   assert.equal(await page.inputValue('#ui-transparency'),'30');
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
+  await ready();
+  assert.equal(await page.locator('#source-page').isVisible(),true);
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
   await page.context().setOffline(false);

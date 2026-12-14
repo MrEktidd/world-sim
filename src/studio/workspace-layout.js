@@ -2,24 +2,25 @@ import {icon} from './radial.js';
 import {clamp} from '../geo.js';
 import {$} from './dialog.js';
 
-const names={atlas:'Nation',library:'Library',data:'World Data',history:'Chronicle',settings:'Settings'};
+import {availableDepartments} from '../game-ui/departments.js';
+import {button, element, readPreference, savePreference} from '../game-ui/ui.js';
+
+const preferenceKey='world-sim.management.v1';
 const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel'};
 
 export class WorkspaceLayout {
  constructor(onChange) {
   this.app=$('atlas-app');
   this.onChange=onChange;
-  this.nav=[...document.querySelectorAll('[data-workspace]')];
-  const glyphs={atlas:'globe',library:'article',data:'data',history:'clock',settings:'settings'};
-  for(const button of this.nav){
-   const placeholder=button.querySelector('[aria-hidden]');
-   if(placeholder)placeholder.replaceChildren(icon(glyphs[button.dataset.workspace]));
-  }
-  this.panels=[...$('sidebar').querySelectorAll('[data-panel]')];
-  for (const control of this.nav) {
-   control.onclick=()=>this.navigate(control.dataset.workspace,
-    this.section===control.dataset.workspace&&this.expanded()?false:true);
-  }
+  this.content=$('management-content');
+  this.preferences=readPreference(preferenceKey);
+  this.lastPages={...this.preferences.pages};
+  this.history=[];
+  this.scroll=new Map();
+  this.pages=[...this.content.children];
+  $('management-back').onclick=()=>this.goBack();
+  for(const link of document.querySelectorAll('[data-page-link]'))
+   link.onclick=()=>this.openPage(link.dataset.pageLink);
   $('studio-fold').onclick=()=>this.collapse();
   $('legend-toggle').onclick=()=>{
    const detail=$('legend-detail');
@@ -51,11 +52,34 @@ export class WorkspaceLayout {
   this.setupResize();
  }
 
- mount(layout) {
+ mount(context) {
   this.popover();
-  this.desktopOpen=layout.expanded!==false;
-  this.navigate(Object.hasOwn(names,layout.section)?layout.section:'atlas',!this.mobile()&&layout.expanded!==false,false);
-  this.resize(Number.isFinite(layout.width)?layout.width:274,false);
+  this.history=[];
+  this.scroll.clear();
+  this.section=this.page=null;
+  this.desktopOpen=this.preferences.expanded!==false;
+  this.setContext(context);
+  this.navigate(this.preferences.section,!this.mobile()&&this.desktopOpen,false);
+  this.resize(Number.isFinite(this.preferences.width)?this.preferences.width:274,false);
+ }
+
+ setContext(context) {
+  this.departments=availableDepartments(context);
+  const rail=$('department-navigation');
+  const utilities=$('utility-navigation');
+  rail.replaceChildren();
+  utilities.querySelectorAll('[data-workspace]').forEach(item=>item.remove());
+  this.nav=this.departments.map(department=>{
+   const control=button(null,()=>this.navigate(department.id,this.section!==department.id||!this.expanded()),'rail-btn');
+   control.dataset.workspace=department.id;
+   control.title=department.label;
+   control.setAttribute('aria-controls','sidebar');
+   control.append(icon(department.icon),element('small',department.label));
+   if(department.utility)utilities.prepend(control);
+   else rail.append(control);
+   return control;
+  });
+  if(this.section)this.navigate(this.section,this.expanded(),false,this.page);
  }
 
  mobile(){return innerWidth<=760;}
@@ -69,17 +93,60 @@ export class WorkspaceLayout {
   this.nav.find(control=>control.dataset.workspace===this.section)?.focus();
  }
 
- navigate(section,open=true,remember=true) {
+ openPage(pageId) {
+  const department=this.departments.find(item=>item.pages.some(page=>page.id===pageId));
+  if(department)this.navigate(department.id,true,true,pageId);
+ }
+
+ goBack(){
+  while(this.history.length){
+   const route=this.history.pop();
+   if(!this.departments.some(item=>item.id===route.section&&item.pages.some(page=>page.id===route.page)))continue;
+   this.navigate(route.section,true,true,route.page,false);
+   return;
+  }
+  $('management-back').disabled=true;
+ }
+
+ navigate(section,open=true,remember=true,pageId,pushHistory=remember) {
   this.popover();
+  const department=this.departments.find(item=>item.id===section)??this.departments[0];
+  const page=department.pages.find(item=>item.id===(pageId??this.lastPages[department.id]))??department.pages[0];
+  if(this.page!==page.id){
+   if(this.page)this.scroll.set(this.page,this.content.scrollTop);
+   if(this.page&&pushHistory){
+    this.history.push({section:this.section,page:this.page});
+    if(this.history.length>32)this.history.shift();
+   }
+  }
+  const previousPage=this.page;
+  this.section=department.id;
+  this.page=page.id;
+  this.lastPages[this.section]=this.page;
   if(!this.mobile())this.desktopOpen=open;
-  if(this.section!==section)$('sidebar').scrollTop=0;
-  this.section=section;
   this.app.classList.toggle('sidebar-open',this.mobile()&&open);
   this.app.classList.toggle('collapsed',!open&&!this.mobile());
-  $('studio-section-title').textContent=names[section];
-  for(const panel of this.panels)panel.hidden=panel.dataset.panel!==section;
-  for(const control of this.nav)control.setAttribute('aria-pressed',String(control.dataset.workspace===section&&open));
-  if(remember)this.onChange();
+  $('studio-section-title').textContent=department.label;
+  $('management-back').disabled=!this.history.length;
+  for(const panel of this.pages)panel.hidden=panel.id!==page.component;
+  for(const control of this.nav)control.setAttribute('aria-pressed',String(control.dataset.workspace===this.section&&open));
+  this.pageNav=$('management-pages');
+  this.pageNav.replaceChildren(...department.pages.map(item=>{
+   const control=button(item.label,()=>{
+    this.openPage(item.id);
+    this.pageNav.querySelector('[aria-current="page"]')?.focus();
+   });
+   if(item.id===this.page)control.setAttribute('aria-current','page');
+   return control;
+  }));
+  if(previousPage!==this.page)this.content.scrollTop=this.scroll.get(this.page)??0;
+  if(remember)this.remember();
+  this.onChange();
+ }
+
+ remember(){
+  this.preferences={section:this.section,pages:this.lastPages,width:this.width,expanded:this.desktopOpen};
+  savePreference(preferenceKey,this.preferences);
  }
 
  popover(menu) {
@@ -101,7 +168,8 @@ export class WorkspaceLayout {
   this.width=clamp(width,220,this.mobile()?420:Math.min(420,innerWidth*.52));
   this.app.style.setProperty('--studio-sidebar-width',this.width+'px');
   $('studio-sidebar-resize').setAttribute('aria-valuenow',String(Math.round(this.width)));
-  if(remember)this.onChange();
+  if(remember)this.remember();
+  this.onChange();
  }
 
  setupResize() {
@@ -112,7 +180,7 @@ export class WorkspaceLayout {
    edge.setPointerCapture(event.pointerId);
    edge.onpointermove=move=>this.resize(w+move.clientX-x,false);
   };
-  edge.onlostpointercapture=()=>{edge.onpointermove=null;this.onChange();};
+  edge.onlostpointercapture=()=>{edge.onpointermove=null;this.remember();};
   edge.onkeydown=event=>{
    const sizes={ArrowLeft:this.width-16,ArrowRight:this.width+16,Home:220,End:420};
    if(!Object.hasOwn(sizes,event.key))return;
