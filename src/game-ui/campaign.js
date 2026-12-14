@@ -1,3 +1,4 @@
+import {dataTable, stats as renderStats} from './ui.js';
 import {lakeAt} from '../world/hydrology.js';
 import {command,totals} from '../simulation/engine.js';
 import {advance,Clock,calendar} from '../simulation/clock.js';
@@ -10,22 +11,13 @@ function date(day){
  const d=calendar(day);
  return 'Day '+d.day+' · Month '+d.month+' · Year '+d.year;
 }
-function rows(id,values){
- $(id).replaceChildren();
- for(const [key,value] of values){
-  const label=document.createElement('dt'),amount=document.createElement('dd');
-  label.textContent=key;
-  amount.textContent=format(value);
-  $(id).append(label,amount);
- }
-}
-
 export class Campaign {
  constructor(api){
   this.api=api;
   $('founding').onsubmit=e=>{e.preventDefault();this.found();};
   $('capital-focus').onclick=()=>api.focus(this.state);
-  $('founding-open').onclick=()=>{api.layout.navigate('atlas',true);$('nation').focus();};
+  $('stockpile-capital').onclick=()=>api.focus(this.state);
+  $('founding-open').onclick=()=>{api.layout.openPage('overview');$('nation').focus();};
   $('found-suggest').onclick=()=>this.suggest();
   $('developer').onchange=()=>this.debug();
   $('speed').onchange=()=>{
@@ -51,7 +43,7 @@ export class Campaign {
   $('site').textContent='Select an unoccupied land cell on the globe.';
   $('founding-guide-status').textContent=$('site').textContent;
   $('found').disabled=true;
-  this.api.layout.mount({});
+  this.api.layout.mount({founded:Boolean(this.state.playerId)});
   this.render();
   if(this.state.playerId)this.api.political();
   else this.api.toast('Select land or use Nation setup to find a starting cell.');
@@ -126,6 +118,7 @@ export class Campaign {
     capital:$('capital').value,color:$('color').value},this.record.world);
   }catch(error){this.api.toast(error.message);return;}
   this.api.projects.update({simulation:this.state});
+  this.api.layout.setContext({founded:true});
   this.render();
   this.api.political();
   this.api.toast(this.state.events[0].text);
@@ -155,8 +148,11 @@ export class Campaign {
   $('nation-title').style.borderLeft='6px solid '+nation.color;
   $('nation-title').textContent=nation.name;
   $('capital-focus').textContent='Capital · '+capital.name;
-  rows('statistics',[['Population',stats.population],['Workforce',stats.available],
-   ['Assigned',stats.assigned],['Unassigned',stats.unassigned],['Territory (km²)',stats.area],['Settlements',stats.count]]);
-  rows('inventory',this.inventory(capital.id));
+  renderStats($('statistics'),[['Population',stats.population],['Workforce',stats.available],
+   ['Territory (km²)',stats.area],['Settlements',stats.count]]);
+  renderStats($('workforce-stats'),[['Population',stats.population],['Available',stats.available],
+   ['Assigned',stats.assigned],['Unassigned',stats.unassigned]]);
+  renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
+  dataTable($('inventory'),['Goods','Units'],this.inventory(capital.id));
  }
 }

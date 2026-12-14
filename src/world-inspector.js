@@ -1,3 +1,4 @@
+import {button, element as make, progress, readPreference, savePreference, status as statusMessage} from './game-ui/ui.js';
 import {WorldEntities} from './world-entities.js?v=0.2.0';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
@@ -7,15 +8,10 @@ const $ = id => document.getElementById(id);
 const pageSize = 40;
 const resourceById = new Map(RESOURCES.map(resource=>[resource.id,resource]));
 const formatPopulation = population => Math.round(population).toLocaleString();
-const make = (tag, text, className) => {
-  const element = document.createElement(tag);
-  if (text !== undefined) element.textContent = text;
-  if (className) element.className = className;
-  return element;
-};
+const preferenceKey='world-sim.inspector.v1';
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity}) {
+  constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.back = $('entity-back');
@@ -24,6 +20,14 @@ export class WorldInspector {
     this.tabs = [...$('entity-tabs').querySelectorAll('[role="tab"]')];
     this.onSelect = onSelect;
     this.onFocus = onFocus;
+    this.renderLocation = renderLocation;
+    this.onFocusLocation = onFocusLocation;
+    this.managementLink = managementLink;
+    this.locationPanel = $('inspector');
+    this.preferences = readPreference(preferenceKey);
+    this.pin = $('entity-pin');
+    this.pin.onclick = () => this.setPinned(!this.pinned);
+    this.setPinned(false);
     this.siteDetails = siteDetails;
     this.planetSettings = planetSettings;
     this.resourceReport = resourceReport;
@@ -33,7 +37,7 @@ export class WorldInspector {
     this.openEntity = openEntity;
     this.history = [];
     this.back.onclick = () => this.goBack();
-    this.focus.onclick = () => this.onFocus(this.selection);
+    this.focus.onclick = () => this.entry.location ? this.onFocusLocation(this.entry.location) : this.onFocus(this.selection);
     this.fold.onclick = () => this.setCollapsed(this.panel.dataset.collapsed !== 'true');
     $('entity-close').onclick = () => this.close(true);
     this.tabs.forEach(button => {
@@ -62,17 +66,20 @@ export class WorldInspector {
         this.setWidth(origin.width + origin.x - event.clientX);
       }
     };
-    resize.onlostpointercapture = () => { origin = null; };
+    resize.onlostpointercapture = () => { origin = null; this.remember(); };
     resize.onkeydown = event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
       const width = this.panel.offsetWidth;
       this.setWidth(event.key === 'Home' ? 270 : event.key === 'End' ? 540 : width + (event.key === 'ArrowLeft' ? 16 : -16));
+      this.remember();
     };
+    if(Number.isFinite(this.preferences.width))this.setWidth(this.preferences.width);
+    this.setCollapsed(this.preferences.collapsed===true,false);
   }
 
   setWidth(width) {
-    const next = Math.round(Math.max(270,Math.min(540, innerWidth * .42, width)));
+    const next = this.width = Math.round(Math.max(270,Math.min(540,width)));
     this.panel.style.setProperty('--entity-width', next + 'px');
     $('entity-resize').setAttribute('aria-valuenow', String(next));
   }
@@ -82,12 +89,23 @@ export class WorldInspector {
     this.directory = new WorldEntities(model,geography,this.authored);
   }
 
-  setCollapsed(collapsed) {
+  remember() {
+    savePreference(preferenceKey,{width:this.width,collapsed:this.preferences.collapsed});
+  }
+
+  setPinned(pinned) {
+    this.pinned=pinned;
+    this.pin.textContent=pinned?'Pinned':'Pin';
+    this.pin.setAttribute('aria-pressed',String(pinned));
+    this.pin.setAttribute('aria-label',pinned?'Unpin inspector':'Pin inspector');
+  }
+
+  setCollapsed(collapsed, remember=true) {
     this.panel.dataset.collapsed = String(collapsed);
     this.fold.textContent = collapsed ? '+' : '−';
     this.fold.setAttribute('aria-label', collapsed ? 'Expand world inspector' : 'Collapse world inspector');
     this.fold.setAttribute('aria-expanded', String(!collapsed));
-    if (!collapsed) $('entity-resize').setAttribute('aria-valuenow', String(this.panel.offsetWidth));
+    if (remember){this.preferences.collapsed=collapsed;this.remember();}
   }
 
   select(place, fromPanel = false, tab = 'overview') {
@@ -97,18 +115,31 @@ export class WorldInspector {
       if (tab !== this.entry.tab && tab !== 'overview') this.openTab(tab);
       return;
     }
-    if (this.entry) {
-      this.entry.scroll = this.body.scrollTop;
-      this.history.push(this.entry);
-      if (this.history.length > 32) this.history.shift();
+    this.pushEntry({key,tab,query:'',sort:'population',limit:pageSize,scroll:0},fromPanel);
+  }
+
+  selectLocation(location, focusTitle=false) {
+    const previous=this.entry?.location;
+    if(previous?.lon===location.lon&&previous?.lat===location.lat){
+      this.setCollapsed(false);
+      return;
     }
-    this.entry = {key,tab,query:'',sort:'population',limit:pageSize,scroll:0};
-    this.show(fromPanel);
+    this.pushEntry({location,scroll:0},focusTitle);
+  }
+
+  pushEntry(entry, focusTitle) {
+    if(this.entry){
+      this.entry.scroll=(this.entry.location?this.locationPanel:this.body).scrollTop;
+      this.history.push(this.entry);
+      if(this.history.length>32)this.history.shift();
+    }
+    this.entry=entry;
+    this.show(focusTitle);
   }
 
   goBack() {
     let entry=this.history.pop();
-    while(entry&&!this.directory.get(entry.key))entry=this.history.pop();
+    while(entry&&!entry.location&&!this.directory.get(entry.key))entry=this.history.pop();
     this.back.disabled=!this.history.length;
     if(!entry)return;
     this.entry = entry;
@@ -116,22 +147,34 @@ export class WorldInspector {
   }
 
   show(focusTitle) {
-    const place = this.directory.get(this.entry.key);
-    if (!place) return;
-    this.selection = place;
-    this.panel.hidden = false;
-    this.setCollapsed(false);
-    this.back.disabled = !this.history.length;
-    this.focus.disabled = !place.record.position;
+    const location=this.entry.location;
+    const place=location?null:this.directory.get(this.entry.key);
+    if(!location&&!place)return;
+    const first=this.panel.hidden;
+    this.selection=place;
+    this.panel.hidden=false;
+    this.panel.classList.toggle('is-location',Boolean(location));
+    this.locationPanel.hidden=!location;
+    this.setCollapsed(first&&!focusTitle&&this.preferences.collapsed===true,false);
+    this.back.disabled=!this.history.length;
+    this.focus.disabled=!location&&!place.record.position;
     this.onSelect(place);
+    if(location){
+      this.renderLocation(location);
+      this.locationPanel.scrollTop=this.entry.scroll;
+      if(focusTitle)$('inspect-title').focus({preventScroll:true});
+      return;
+    }
     this.render();
-    this.body.scrollTop = this.entry.scroll;
-    if (focusTitle) $('entity-name').focus({preventScroll:true});
+    this.body.scrollTop=this.entry.scroll;
+    if(focusTitle)$('entity-name').focus({preventScroll:true});
   }
 
   close(returnFocus = false) {
     if (this.panel.hidden) return;
     this.panel.hidden = true;
+    this.locationPanel.hidden=true;
+    this.setPinned(false);
     this.history.length = 0;
     this.entry = this.selection = null;
     this.onSelect(null);
@@ -139,7 +182,7 @@ export class WorldInspector {
   }
 
   refreshSelection() {
-    if(!this.entry)return;
+    if(!this.entry||this.entry.location)return;
     const place=this.directory.get(this.entry.key);
     if(!place){this.close();return;}
     const scroll=this.body.scrollTop;
@@ -191,6 +234,8 @@ export class WorldInspector {
     else if (this.entry.tab === 'resources') content = this.nationResources(record);
     else content = state ? this.nationOverview(place) : this.settlementOverview(place);
     this.body.replaceChildren(content);
+    const link=this.managementLink?.(place,this.entry.tab);
+    if(link)this.body.append(button(link.label,link.open,'entity-action management-context-link'));
   }
 
   statList(rows) {
@@ -207,10 +252,7 @@ export class WorldInspector {
   }
 
   placeButton(type, record, tab = 'overview') {
-    const button = make('button',this.directory.name({type,record}),'entity-link');
-    button.type = 'button';
-    button.onclick = () => this.select({type,record},true,tab);
-    return button;
+    return button(this.directory.name({type,record}),()=>this.select({type,record},true,tab),'entity-link');
   }
 
   nationOverview(place) {
@@ -329,11 +371,12 @@ export class WorldInspector {
 
   nationResources(record) {
     const panel = make('div');
-    const status = make('p','Checking resources in this territory…','muted');
-    status.setAttribute('role','status');
-    panel.append(status);
+    const status = statusMessage('Checking resources in this territory…');
+    const indicator=progress('Loading territory resources');
+    panel.append(status,indicator);
     this.resourceReport(record.id).then(result=>{
       if (!panel.isConnected) return;
+      indicator.remove();
       if (!result) {
         status.textContent = 'Resource data is unavailable for this territory.';
         return;
@@ -448,8 +491,7 @@ export class WorldInspector {
     sort.append(new Option('Largest first','population'),new Option('Name A–Z','name'));
     sort.value = this.entry.sort;
     filters.append(search,sort);
-    const status = make('p',undefined,'entity-result-count');
-    status.setAttribute('role','status');
+    const status = statusMessage('', 'entity-result-count');
     const rows = make('div');
     const list = this.directory.settlements.get(state.id) ?? [];
     const sortedByName = [...list].sort((a,b) => a.name.localeCompare(b.name));

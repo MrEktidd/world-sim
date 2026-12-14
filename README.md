@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.54 — Interface and resource presets
+# World Sim — Alpha 0.2.6 — Navigation and interaction
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -65,3 +65,11 @@ The original photographic rock, cliff, snow, grass and canopy materials and sign
 During campaign setup, **Randomize all together** rolls one set of Frequency, Size, and Richness values for all resources and clears any overrides. **Randomize each resource** rolls a separate set for each resource. Both refresh the preview, and you can edit the results before starting. **Reroll distribution** changes deposit locations while keeping the slider values.
 
 The charcoal UI has live **UI transparency**, **UI blur** and **Highlight color** controls under Settings → Appearance. Preferences stay in this browser across campaigns. The slider sets floating surfaces to 10–90% transparency. Perimeter bars use one tenth of that amount, and docked panels sit halfway between them. Set blur to 0 to disable backdrop filtering. Shared surface and interaction tokens live in `src/game-ui/identity.css`, with preference handling in `appearance.js`.
+
+## Alpha 0.2.6 — Navigation and interaction
+
+Choose a department in the rail, then switch between its pages above the management workspace. Nation, Territory and Chronicle are available throughout the campaign. Founding unlocks the workforce, stockpile and holdings pages. Panel widths, collapse preferences and each department's last page stay in this browser. They do not change campaign saves or portable archives.
+
+Select a location or entity on the globe to use the right inspector while keeping the current management page. Pin the inspector to keep its selection during ordinary map clicks. Explicit actions such as search results and inspector links can still open a new selection. Right-click a spot on the globe to inspect it, measure from it or copy its coordinates. Use Search or Ctrl+K (Cmd+K on macOS) to find pages, settings, nations and settlements.
+
+Page availability and navigation metadata live in `src/game-ui/departments.js`. Globe actions declare their availability in `src/game-ui/context-menu.js`. Search accepts result providers, and reusable controls use the existing theme tokens.
