@@ -16,10 +16,10 @@ self.onmessage=({data})=>{
     const {alpha}=deriveRivers(transformRivers(source.riverModel??[],placement),source.width,source.height);
     applyRiverAlpha(raster.data,alpha);
    }
-   surface={...source,data:raster.data};
+   surface={...source,data:raster.data,temperature:raster.temperature};
    coast=null;placementKey=key;
   }
-  if(!resource.count&&resource.province!=='forest')coast??=buildCoastField(surface);
+  if(resource.kind!=="wild"&&!resource.count&&resource.province!=='forest')coast??=buildCoastField(surface);
   const scaled={...surface,planet:{...surface.planet,radiusKm:radius}};
   const field=generateField(scaled,resource,W,H,coast,generation);
   let covered=0,total=0;

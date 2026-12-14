@@ -175,10 +175,10 @@ if(mode==3){
  vec3 water=mix(vec3(.077,.098,.124),vec3(.123,.154,.177),max(lake*.85,coastLight*.75));
  vec3 base=mix(water,land,visibleLand);
  if(rivers==1)base=mix(base,vec3(.27,.33,.37),mat.river*.5*visibleLand);
- float halfPixel=min(.25,.5/float(textureSize(politicalTint,0).y));
- float layerV=clamp(coastUV.y*.5,halfPixel,.5-halfPixel);
+ float halfPixel=min(1./6.,.5/float(textureSize(politicalTint,0).y));
+ float layerV=clamp(coastUV.y/3.,halfPixel,1./3.-halfPixel);
  vec4 landHeat=textureLod(politicalTint,vec2(coastUV.x,layerV),0.);
- vec4 waterHeat=textureLod(politicalTint,vec2(coastUV.x,layerV+.5),0.);
+ vec4 waterHeat=textureLod(politicalTint,vec2(coastUV.x,layerV+(lake>.5?2.:1.)/3.),0.);
  // Small water bodies can fall between samples in the resource raster.
  float fishFloor=.76*pow(clamp(mix(.075,.20,lake)*fishRichness,0.,1.),.88);
  if(fishAtlas.b>0.&&waterHeat.a<fishFloor)waterHeat=vec4(fishAtlas*fishFloor,fishFloor);

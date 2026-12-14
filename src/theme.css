@@ -169,15 +169,17 @@
  gap: 7px;
  margin: 8px 0 12px;
 }
-.resource-catalog fieldset {
+#resource-search {width:100%;margin-top:8px}
+.resource-catalog details {
  min-width: 0;
  margin: 0;
  padding: 2px 8px 5px;
  border: 1px solid var(--line);
  border-radius:var(--radius);
 }
-.resource-catalog legend {
- padding: 0 4px;
+.resource-catalog summary {
+ cursor:pointer;
+ padding: 5px 0;
  color: var(--muted);
  font-size: 10px;
 }

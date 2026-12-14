@@ -1,8 +1,9 @@
+import {RESOURCES,generateField} from "../src/resource-model.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {exportArchive,importArchive} from '../src/projects/project-archive.js';
 import {defaultEdits, newProject, rasterFoundation, sourceFoundation,validateEdits,validateManifest,validateSourceFiles,MiB} from '../src/projects/project-schema.js';
-import {LEGACY_RESOURCE_GENERATION} from '../src/resource-rules.js';
+import {ecosystemDefaults,LEGACY_RESOURCE_GENERATION} from '../src/resource-rules.js';
 import {makeRiver} from '../src/river-model.js';
 
 const surface={width:2,height:1,name:'Damia',source:'FMG full JSON',cells:2,rivers:0,notes:[],
@@ -13,7 +14,7 @@ const surface={width:2,height:1,name:'Damia',source:'FMG full JSON',cells:2,rive
  goods:{version:1,goods:[{i:1,name:'Gold'}],deposits:[{goodId:1,position:[0,0]}]}};
 
 const edits={...defaultEdits(),planet:{radius:8123,units:'mi'},labels:[['state:1',[14,15]]],
- generation:{...defaultEdits().generation,rules:{layout:2,world:{frequency:120,size:70,richness:135},
+ generation:{...defaultEdits().generation,rules:{ecosystem:{...ecosystemDefaults(),categories:{Plants:80},offsets:{oak:2},extensions:{oak:{growth:8}}},layout:2,world:{frequency:120,size:70,richness:135},
   overrides:{copper:{frequency:200,size:110,richness:190}}}},
  geology:[{profile:1,position:[0,0,1,.999]}],
  paint:[{resource:'gold',radius:.02,phase:1,centers:[[0,0,1]],breaks:[]}],
@@ -121,7 +122,7 @@ test('a 0.1.78 archive opens with an empty studio and retains its authored map e
  assert.deepEqual(restored.edits,edits);
  const upgraded=await exportArchive({project:restored.project,foundation,edits:restored.edits});
  const upgradedManifest=(await importArchive(upgraded)).project;
- assert.equal(upgradedManifest.appVersion,'0.2.62');
+ assert.equal(upgradedManifest.appVersion,'0.3.0');
  assert.equal(upgradedManifest.modules.studio,4);
  const required=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
  required.modules.studio=1;
@@ -213,4 +214,21 @@ test('0.1.83 archives hydrate an empty settlement layer before saving 0.1.85 cha
  delete invalid.settlements;
  contents['studio/world.json']=encoded.encode(JSON.stringify(invalid));
  await assert.rejects(importArchive(new Blob([zipSync(contents)])),/Invalid studio settlements/);
+});
+
+test('portable worlds reproduce every biological layer without storing rasters per species',async()=>{
+ const source={...surface,width:3,data:Uint8Array.of(33,6,1,0,10,0,2,0,0,0,0,0),
+  temperature:undefined,politics:undefined};
+ const foundation=rasterFoundation(source,'legacy-cache');
+ const project=newProject({surface:source,foundation});
+ const saved=structuredClone(edits);
+ const species=RESOURCES.filter(r=>r.kind==='wild');
+ saved.generation.rules.ecosystem.guarantee=true;
+ saved.generation.rules.ecosystem.species=Object.fromEntries(species.map(r=>[r.id,1]));
+ const copy=await importArchive(await exportArchive({project,foundation,edits:saved}));
+ for(const r of species){
+  const before=generateField(source,r,128,64,null,saved.generation);
+  const after=generateField(copy.surface,r,128,64,null,copy.edits.generation);
+  assert.deepEqual(after,before,r.id);
+ }
 });

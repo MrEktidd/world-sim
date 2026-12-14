@@ -1,3 +1,5 @@
+import {visibleResources} from './resources/registry.js';
+import {survey} from './resources/ecology.js';
 import {lakeAt} from './world/hydrology.js';
 import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
 import {viewportProjector,sample} from './geo.js';
@@ -21,6 +23,7 @@ export class ResourceView {
    if(this.surface&&!$('resource-rules-open').hidden)this.rules.open(this.generation,
     this.painter.resource?.id??this.selected.values().next().value,this.painter.strokes.length>0);
   };
+  $('resource-search').oninput=()=>this.naturalFilters();
   this.generated.onchange=()=>this.refresh();this.naturalFilters();
   $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.naturalFilters();this.refresh();};
  }
@@ -42,20 +45,32 @@ export class ResourceView {
  }
  naturalFilters(){
   const container=$('resource-filters');
-  const groups=[...new Set(RESOURCES.map(resource=>resource.group))];
-  container.replaceChildren(...groups.map(group=>{
-   const section=document.createElement('fieldset');
-   const title=document.createElement('legend');
-   title.textContent=group;
+  const query=$('resource-search').value.trim().toLowerCase();
+  const groups=Map.groupBy(visibleResources(this.generation),r=>r.group);
+  const expanded=new Set([...container.querySelectorAll('details[open]')].map(d=>d.dataset.group));
+  container.replaceChildren();
+  for(const [name,items] of groups){
+   const matches=items.filter(r=>[r.name,name,...r.tags].join(' ').toLowerCase().includes(query));
+   if(!matches.length)continue;
+   const section=document.createElement('details'),title=document.createElement('summary');
+   section.dataset.group=name;
+   section.open=!!query||expanded.has(name);
+   const all=document.createElement('input');
+   all.type='checkbox';all.setAttribute('aria-label','Show all '+name);
    const filters=document.createElement('div');
    filters.className='resource-filters';
-   this.filters(filters,RESOURCES.filter(resource=>resource.group===group),this.selected,()=>{
-    for (const id of this.failed) if (!this.selected.has(id)) this.failed.delete(id);
-    this.refresh();
-   });
-   section.append(title,filters);
-   return section;
-  }));
+   const update=()=>{
+    all.checked=items.every(r=>this.selected.has(r.id));
+    all.indeterminate=!all.checked&&items.some(r=>this.selected.has(r.id));
+   };
+   const render=()=>this.filters(filters,matches,this.selected,()=>{update();this.refresh();});
+   all.onchange=()=>{
+    for(const r of items)this.selected[all.checked?'add':'delete'](r.id);
+    render();update();this.refresh();
+   };
+   title.append(all,' '+name+' · '+matches.length);
+   update();render();section.append(title,filters);container.append(section);
+  }
  }
  stopPainting(){
   this.painter.stop();
@@ -91,6 +106,8 @@ export class ResourceView {
   $('resource-source').textContent=surface.goods?deposits.length.toLocaleString()+' original Azgaar deposit locations. Filter below.':'No imported goods data. Reimport Full JSON to recover it.';
   $('resource-imported').hidden=!this.goods.length;
   this.generation=edits.generation;
+  $('resource-search').value='';
+  this.naturalFilters();
   this.fishRichness=rulesFor(this.generation,'fish').richness/100;
   this.painter.setWorld(edits.paint);
   this.refresh();
@@ -140,13 +157,13 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.2.62',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.0',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
     this.pending.delete(data.id);
     if(data.error)this.failed.add(data.id);
-    else this.fields.set(data.id,data.field);
+    else if(this.selected.has(data.id))this.fields.set(data.id,data.field);
     // Composite once when the selected batch is ready.
     if(this.selected.has(data.id)&&![...this.pending].some(id=>this.selected.has(id)))this.refresh();
    };
@@ -158,19 +175,27 @@ export class ResourceView {
     this.worker=null;
     this.refresh();
    };
-   const {width,height,data,name,source,planet,hydrology}=this.surface;
-   worker.postMessage({surface:{width,height,data,name,source,planet,hydrology},coast:this.coast});
+   const {width,height,data,temperature,name,source,planet,hydrology}=this.surface;
+   worker.postMessage({surface:{width,height,data,temperature,name,source,planet,hydrology},coast:this.coast});
   }
   this.pending.add(id);
   this.worker.postMessage({id,generation:this.generation});
  }
  refresh(){
+  for(const id of this.failed)if(!this.selected.has(id))this.failed.delete(id);
+  for(const id of this.fields.keys())if(!this.selected.has(id))this.fields.delete(id);
   if(this.enabled&&this.surface){
    const chosen=this.generated.checked?RESOURCES.filter(resource=>this.selected.has(resource.id)):[];
-   const land=[],water=[];
+   const land=[],water=[],fresh=[];
    for(const resource of chosen){
     if(this.fields.has(resource.id)){
-     (resource.province==='water'?water:land).push({resource,field:this.fields.get(resource.id)});
+     const layer={resource,field:this.fields.get(resource.id)};
+     if(resource.province!=='water')land.push(layer);
+     else if(resource.components.habitat?.medium==='fresh')fresh.push(layer);
+     else {
+      water.push(layer);
+      if(resource.kind==='legacy')fresh.push(layer);
+     }
     }else if(!this.pending.has(resource.id)&&!this.failed.has(resource.id)){
      this.requestField(resource.id);
     }
@@ -185,10 +210,11 @@ export class ResourceView {
    const gl=this.gl;
    gl.activeTexture(gl.TEXTURE0+16);
    gl.bindTexture(gl.TEXTURE_2D,this.texture);
-   if(land.length||water.length){
+   if(land.length||water.length||fresh.length){
     // Pack separate masks in one texture unit. Land and water are clipped by the globe's shoreline.
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,W,H*2,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,W,H*3,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     if(land.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(land));
+    if(fresh.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,H*2,W,H,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(fresh));
     if(water.length)gl.texSubImage2D(gl.TEXTURE_2D,0,0,H,W,H,gl.RGBA,gl.UNSIGNED_BYTE,compositeFields(water));
    }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,2,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(8));
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -203,13 +229,15 @@ export class ResourceView {
   gl.activeTexture(gl.TEXTURE0+16);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.activeTexture(gl.TEXTURE0);
  }
  details(p){
-  if(!this.enabled||!p)return [];
+  if(!this.surface||!p)return [];
+  const native=survey(this.surface,this.generation,p);
+  if(!this.enabled)return native;
   const paint=this.painter.valuesAt(p,this.selected);
   const details=RESOURCES.filter(r=>paint.get(r.id)>=.01)
    .map(r=>r.name+' paint: '+Math.round(paint.get(r.id)*100)+' / 100');
   if(!this.generated.checked)return details;
   const type=sample(this.surface,p.lon,p.lat).type;
-  return details.concat(RESOURCES.filter(r=>this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
+  return native.concat(details,RESOURCES.filter(r=>r.kind!=="wild"&&this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
    const fish=resource.province==='water';
    const matchesTerrain=fish?type!==1:type===1;
    const field=matchesTerrain?fieldAt(this.fields.get(resource.id),p.lon,p.lat):0;

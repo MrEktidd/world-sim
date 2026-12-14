@@ -146,7 +146,7 @@ export class CellInspector {
    .map(resource=>resource.name+' · '+format(painted.get(resource.id)*100)+'% paint');
   const economy=group('Economy and resources',[
    ['Imported good',ref('good',value('good'))],
-   ...(this.api.resources(position).map(detail=>['Potential',detail])),
+   ...(this.api.resources(position).map(detail=>['Resource',detail])),
    ['Authored deposits',deposits.length?list(deposits):null],
    ['Development',field('development')],['Prosperity',field('prosperity')],
    ['Market',ref('market',value('market'))],['Routes',routeLink?(routes.length?list(routes):'None'):null]

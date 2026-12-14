@@ -1,0 +1,31 @@
+import {species} from './species.js';
+export const goods=[], recipes=[];
+function add(id,group,kind='harvest',unit='kg'){
+ goods.push({id,group,kind,unit,name:id.replaceAll('-',' ')});
+}
+// Existing Dawn inventory IDs remain valid alongside specialized goods.
+goods.push({id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
+ {id:'stone',name:'Stone',kind:'harvest',group:'Materials',unit:'blocks'},
+ {id:'tools',name:'Tools',kind:'manufactured',group:'Equipment',unit:'sets'});
+for(const {id,group} of species){
+ if(group==='Trees'){
+  add(id+'-logs','Timber','harvest','logs');
+  add(id+'-planks','Timber','processed','boards');
+  recipes.push({id:'saw-'+id,inputs:{[id+'-logs']:1},outputs:{[id+'-planks']:6,sawdust:2}});
+ }
+ if(group==='Plants')add(id+'-crop',['cotton','flax'].includes(id)?'Fibre':'Food');
+}
+for(const id of ['cattle','sheep','goats']){
+ add(id,'Livestock','domestic','head');
+ goods.at(-1).components={ancestor:'wild-'+id};
+ add(id+'-meat','Food');
+ add(id+'-milk','Food','harvest','L');
+ add(id+'-hide','Hides','harvest','hides');
+}
+add('sawdust','Byproducts');
+add('bran','Byproducts');
+add('flour','Food','processed');
+add('bread','Food','manufactured');
+add('water','Ingredients','harvest','L');
+recipes.push({id:'mill',inputs:{'wheat-crop':10},outputs:{flour:8,bran:2}},
+ {id:'bake',inputs:{flour:2,water:1},outputs:{bread:3}});

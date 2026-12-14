@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.2.62 — Navigation and interaction
+# World Sim — Alpha 0.3.0 — Natural resources and economic foundations
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
 
@@ -9,7 +9,7 @@ World Sim is a local-first ancient civilization strategy game built on the World
 Serve this directory with `python3 -m http.server 8080` and visit http://localhost:8080 in a modern WebGL 2 browser. No build step, account or API key is required. For static hosting such as GitHub Pages, serve the repository root over HTTPS.
 
 1. Select **New campaign from Azgaar** and choose a Full JSON export. Optional Rivers, Routes, Markers and Zones GeoJSON files can accompany it. Dawn masks imported nations, provinces, settlements, population and routes.
-2. In world creation, name your campaign, choose whether to retain culture and religion layers, and configure planetary radius using the live land-coverage preview or **Fit landmass to planet**. Continue to resource generation and adjust global or individual resource rules before entering the globe.
+2. In world creation, name your campaign, choose whether to retain culture and religion layers, and configure planetary radius using the live land-coverage preview or **Fit landmass to planet**. Configure geological resources, then ecosystems. Review the species preview before entering the globe.
 3. Enter a nation name, color and capital in **Nation**. Click land to inspect a cell and preview the claim. On mobile, tap the globe and return to Nation. Confirm with **Found nation**.
 4. Select the capital in the overview to inspect it. Click the nation link for geography, population and resources. Use **Chronicle** to read the founding event. Resume time at 1×, 2×, 5× or 10×. Population and goods remain fixed in this release.
 5. Campaigns autosave in this browser's IndexedDB. Use **Save** or Ctrl/Cmd+S to flush pending changes. **Export .world** makes a portable backup. **Campaigns → Open** continues a local save. Importing an archive creates a separate copy. Back up before clearing site data.
@@ -73,3 +73,13 @@ Choose a department in the rail. The dock opens with its categories and nested p
 Select a location or entity on the globe to use the right inspector while keeping the current management page. Pin the inspector to keep its selection during ordinary map clicks. Explicit actions such as search results and inspector links can still open a new selection. Right-click a spot on the globe to inspect it, measure from it or copy its coordinates. Use Search or Ctrl+K (Cmd+K on macOS) to find pages, settings, nations and settlements.
 
 Page availability and navigation metadata live in `src/game-ui/departments.js`. Globe actions declare their availability in `src/game-ui/context-menu.js`. Search accepts result providers, and reusable controls use the existing theme tokens.
+
+## Alpha 0.3.0 — Natural resources and economic foundations
+
+Use **Global abundance** to scale every resource, even after randomizing them individually. The category slider follows the preview selection. Customize a species and set richness to zero to disable it. **Reroll selected** changes just that resource. World defaults, randomization, reset and world rerolls span both steps.
+
+Diversity affects how many species can be native to the planet. Higher isolation makes their ranges more restricted. Guarantee mode allows a small population wherever habitat is suitable, while honoring zero abundance. It can override low diversity. Freshwater species occupy lakes and marine species occupy seas. Supplemental lakes appear after setup.
+
+In **Resources**, search for a resource or a group. Expand a group to choose individual layers. A group checkbox toggles the whole category even when searching. Brighter colors indicate higher relative abundance or geological potential. Overlapping layers blend. Inspect a point to read current abundance / carrying capacity and suitability. Capitals show nearby peaks. Nation reports estimate the share of land with at least 10% of the reference abundance or reserve index.
+
+See [resource architecture](docs/resources.md) for the catalogue, persistence contract, generation model and limitations.

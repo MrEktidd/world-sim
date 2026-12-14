@@ -108,6 +108,10 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.inputValue('#setup-radius'),'40');
   await click('setup-next');
   await click('setup-next');
+  await page.selectOption('#setup-resource','oak');
+  await page.check('#setup-guarantee');
+  await click('setup-local');
+  await click('setup-next');
   await ready();
   assert.equal(await page.isVisible('#founding-guide'),true);
   const globe=page.locator('#globe');
@@ -120,7 +124,10 @@ export async function checkCampaign(browser,url){
   const catalog=()=>page.evaluate(async()=>{
    const store=await import('/src/projects/project-store.js');
    const [record]=await store.listProjects();
-   return (await store.openProject(record.id)).edits.planet.hydrology;
+   const {edits}=await store.openProject(record.id);
+   const eco=edits.generation.rules.ecosystem;
+   if(!eco.guarantee||eco.offsets.oak!==1)throw Error('Lost ecosystem settings');
+   return edits.planet.hydrology;
   });
   const lakes=await catalog();
   assert.equal(lakes.seed,'Westmark lakes');
@@ -145,6 +152,18 @@ export async function checkCampaign(browser,url){
   await page.click('[data-mode="3"]');
   await page.waitForSelector('#resource-filters input',{state:'attached'});
   assert.match(await page.textContent('#resource-imported'),/Moonstone/);
+  if(!await page.isVisible('#resource-search'))await click('studio-resource-toggle');
+  await page.fill('#resource-search','oak');
+  assert.equal(await page.locator('#resource-filters label').count(),1);
+  await page.check('#resource-filters label input');
+  await page.waitForSelector('#resource-progress',{state:'hidden'});
+  await page.fill('#resource-search','Trees');
+  const allTrees=page.locator('#resource-filters summary input');
+  await allTrees.check();
+  assert.equal(await page.locator('#resource-filters label input:checked').count(),10);
+  await allTrees.uncheck();
+  assert.equal(await page.locator('#resource-filters label input:checked').count(),0);
+  await click('studio-resource-toggle');
   await page.click('[data-mode="0"]');
   await click('close-inspector');
   await click('globe');
@@ -312,6 +331,7 @@ export async function checkCampaign(browser,url){
   });
   await page.setInputFiles('#world-archive-file',{name:'copy.world',mimeType:'application/zip',buffer:archive});
   await verify(date);
+  assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===1).length;}),2);
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);

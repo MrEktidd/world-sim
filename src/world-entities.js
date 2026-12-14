@@ -1,6 +1,6 @@
 import {LAYER_TYPES} from './world/map-layers.js';
 import {labelKey} from './politics-model.js';
-import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
+import {visibleResources} from './resources/registry.js';
 import {toGeographic} from './river-model.js';
 import {ENTITY_NAMES} from './studio/model.js';
 import {geographicId,readGeographicId} from './world/civilization.js';
@@ -24,7 +24,7 @@ export class WorldEntities {
   this.update(null,{});
  }
 
- update(surface,data,goods,layers={}) {
+ update(surface,data,goods,layers={},generation) {
   this.data=data;
   this.overrides=new Map((data.overrides??[]).map(record=>[record.id,record]));
   this.civilizations=new Map((data.civilizations??EMPTY).map(record=>[record.id,record]));
@@ -124,7 +124,7 @@ export class WorldEntities {
   for(const place of data.places??[])add(place.type,place.id,place.name,place,{position:place.position,provenance:'authored'});
   for(const entity of data.entities??[])add('custom',entity.id,entity.name,entity,
    {position:entity.position,kind:entity.kind||'Entity',provenance:'authored'});
-  for(const resource of RESOURCES)add('resource',resource.id,resource.name,resource,{provenance:'calculated'});
+  for(const resource of visibleResources(generation))add('resource',resource.id,resource.name,resource,{provenance:'calculated'});
   const firstDeposit=new Map();
   for(const deposit of surface?.goods?.deposits??[]){
    const id=String(deposit.goodId);

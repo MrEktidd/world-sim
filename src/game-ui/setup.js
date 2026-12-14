@@ -1,6 +1,6 @@
 import {defaultHydrology,validHydrology} from '../world/hydrology.js';
 import {RESOURCES,W,H} from '../resource-model.js';
-import {RULE_SLIDERS,defaultResourceRules,RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
+import {RULE_SLIDERS,ecosystemDefaults,defaultResourceRules,RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 import {dimensions,validRadius} from '../planet-model.js';
 import {metadata} from '../projects/project-schema.js';
 import {mappedBounds,minimumRadius,placementFor,landSolidAngle,resampleSurface} from '../world/world-placement.js';
@@ -13,7 +13,26 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  export class CampaignSetup {
  constructor(){
   this.dialog=$('campaign-setup');
-  for(const resource of RESOURCES)$('setup-resource').append(new Option(resource.name,resource.id));
+  for(const key of ['diversity','isolation','guarantee']){
+   const input=$('setup-'+key);
+   input.oninput=()=>{
+    this.rules.ecosystem[key]=input.type==='checkbox'?input.checked:input.valueAsNumber;
+    this.schedule();
+   };
+  }
+  $('setup-global').oninput=()=>{
+   this.rules.ecosystem.abundance=$('setup-global').valueAsNumber;
+   this.refreshRules();this.schedule();
+  };
+  $('setup-category').oninput=()=>{
+   this.rules.ecosystem.categories[this.selected().group]=$('setup-category').valueAsNumber;
+   this.refreshRules();this.schedule();
+  };
+  $('setup-local').onclick=()=>{
+   const {offsets}=this.rules.ecosystem,id=this.selected().id;
+   offsets[id]=((offsets[id]??0)+1)>>>0;
+   this.refreshRules();this.schedule();
+  };
   this.controls=RULE_SLIDERS.map(({key,label,min,max,hint})=>{
    const row=document.createElement('label'),output=document.createElement('output'),input=document.createElement('input');
    input.type='range';input.min=min;input.max=max;input.step=1;input.id='setup-rule-'+key;input.title=hint;
@@ -47,13 +66,13 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    this.schedule();
   };
   $('setup-randomize-individual').onclick=()=>{
-   this.rules.overrides=Object.fromEntries(RESOURCES.map(({id})=>[id,rollProfile()]));
+   this.rules.overrides=Object.fromEntries(RESOURCES.filter(r=>r.kind!=="legacy").map(({id})=>[id,rollProfile()]));
    this.refreshRules();
    this.schedule();
   };
   $('setup-reroll').onclick=()=>{this.rules.layout=(this.rules.layout+1)>>>0;this.refreshRules();this.schedule();};
-  $('setup-defaults').onclick=()=>{this.rules=defaultResourceRules();this.refreshRules();this.schedule();};
-  $('setup-back').onclick=()=>this.show(1);
+  $('setup-defaults').onclick=()=>{this.rules={...defaultResourceRules(),ecosystem:ecosystemDefaults()};this.refreshRules();this.schedule();};
+  $('setup-back').onclick=()=>this.show(this.step-1);
   $('setup-cancel').onclick=()=>this.finish(null);
   this.dialog.oncancel=e=>{e.preventDefault();this.finish(null);};
   $('setup-form').onsubmit=e=>{
@@ -63,8 +82,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
     if(!validRadius(radius))throw Error('Enter a valid planetary radius.');
     const placement=this.placement(radius);
     const name=metadata($('campaign-name').value,this.record.project.description).name;
-    if(this.step===1){this.show(2);return;}
+    if(this.step<3){this.show(this.step+1);return;}
     const generation={resources:RESOURCE_GENERATION_VERSION,rules:structuredClone(this.rules)};
+    generation.rules.ecosystem.species??=Object.fromEntries(RESOURCES.filter(r=>r.kind==='wild').map(r=>[r.id,1]));
     if(!validResourceGeneration(generation))throw Error('Invalid resource rules.');
     const hydrology={version:defaultHydrology.version,enabled:$('setup-lakes-enabled').checked,
      abundance:$('setup-lakes-abundance').valueAsNumber,size:$('setup-lakes-size').value,
@@ -100,8 +120,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   $('setup-lakes-size').value=hydrology.size;
   $('setup-lakes-seed').value=hydrology.seed;
   this.refreshHydrologyControls();
-  $('setup-resource').value='copper';
-  this.refreshRules();
+  this.rules.ecosystem??=ecosystemDefaults();
   this.show(1);
   this.dialog.showModal();
   return new Promise(resolve=>{this.resolve=resolve;});
@@ -114,18 +133,22 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  }
  show(step){
   this.step=step;
-  $('setup-step').textContent='Step '+step+' of 3 · World creation';
-  $('setup-title').textContent=step===1?'Set your world scale':'Configure resources';
-  $('setup-scale').hidden=step!==1;$('setup-resources').hidden=step!==2;
+  $('setup-step').textContent='Step '+step+' of 4 · World creation';
+  $('setup-title').textContent=step===1?'Set your world scale':step===2?'Geological resources':'Ecosystems';
+  $('setup-ecosystem').hidden=step!==3;
+  const options=RESOURCES.filter(r=>r.kind===(step===3?'wild':'deposit'));
+  $('setup-resource').replaceChildren(...options.map(r=>new Option(r.name,r.id)));
+  this.refreshRules();
+  $('setup-scale').hidden=step!==1;$('setup-resources').hidden=step===1;
   $('setup-back').hidden=step===1;
-  $('setup-next').textContent=step===1?'Continue to resources':'Continue to nation founding';
+  $('setup-next').textContent=step===1?'Continue to resources':step===2?'Continue to ecosystems':'Continue to nation founding';
   $('setup-error').textContent='';
   $('setup-preview-title').textContent=step===1?'Imported geography':'Resource potential preview';
   $('setup-legend').textContent=step===1?'Land, inland water and ocean · equirectangular map':'Gray terrain · brighter resource color indicates richer potential.';
   $('setup-preview-status').textContent='';
   this.sequence=(this.sequence??0)+1;clearTimeout(this.timer);
   this.metrics();
-  if(step===2&&!$('setup-next').disabled)this.schedule();
+  if(step>1&&!$('setup-next').disabled)this.schedule();
  }
  placement(radius){
   return $('setup-fixed-land').checked?placementFor(this.bounds,this.importedRadius,radius):null;
@@ -155,11 +178,20 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   }
  }
  profile(){return this.rules.overrides[$('setup-resource').value]??this.rules.world;}
+ selected(){return RESOURCES.find(r=>r.id===$('setup-resource').value);}
  refreshRules(){
+  const {group,id}=this.selected(),eco=this.rules.ecosystem;
+  $('setup-guarantee').checked=eco.guarantee;
+  $('setup-isolation').value=eco.isolation;
+  $('setup-diversity').value=eco.diversity;
+  $('setup-global').value=eco.abundance??100;
+  $('global-value').value=$('setup-global').value+'%';
+  $('setup-category').value=eco.categories[group]??100;
+  $('category-label').textContent=group+' abundance · '+$('setup-category').value+'%';
   const custom=Object.hasOwn(this.rules.overrides,$('setup-resource').value);
   $('setup-override').checked=custom;
   $('setup-scope').textContent=custom?'Selected resource rules':'World defaults';
-  $('setup-layout').textContent='Distribution seed offset: '+this.rules.layout;
+  $('setup-layout').textContent='Distribution seed offset: '+this.rules.layout+' · Selected: '+(eco.offsets[id]??0);
   for(const {key,input,output} of this.controls){input.value=this.profile()[key];output.value=input.value+'%';}
  }
  makeBase(surface,placement){
@@ -187,25 +219,25 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   canvas.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0);
  }
  schedule(){
-  if(this.step!==2)return;
+  if(this.step===1)return;
   clearTimeout(this.timer);
   const sequence=this.sequence=(this.sequence??0)+1;
   $('setup-preview-status').textContent='Updating preview…';
   this.timer=setTimeout(()=>this.request(sequence),250);
  }
  request(sequence){
-  if(sequence!==this.sequence||!this.record||this.step!==2)return;
+  if(sequence!==this.sequence||!this.record||this.step===1)return;
   if(!this.worker){
    const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.2.1',import.meta.url),{type:'module'});
    worker.onmessage=({data})=>{
-    if(worker!==this.worker||data.sequence!==this.sequence||this.step!==2)return;
+    if(worker!==this.worker||data.sequence!==this.sequence||this.step===1)return;
     if(data.error){$('setup-preview-status').textContent=data.error;return;}
     this.draw(data.field,data.id);
     $('setup-preview-status').textContent=RESOURCES.find(r=>r.id===data.id).name+' · '+fmt(data.coverage)+'% of planet samples show notable potential (area-weighted).';
    };
    worker.onerror=()=>{if(worker===this.worker){worker.terminate();this.worker=null;$('setup-preview-status').textContent='Preview unavailable. Settings can still be saved.';}};
-   const {width,height,data,name,source,planet,riverModel}=this.record.surface;
-   worker.postMessage({surface:{width,height,data,name,source,planet,riverModel}});
+   const {width,height,data,temperature,name,source,planet,riverModel}=this.record.surface;
+   worker.postMessage({surface:{width,height,data,temperature,name,source,planet,riverModel}});
   }
   this.worker.postMessage({sequence,id:$('setup-resource').value,radius:Number($('setup-radius').value),placement:this.placement(Number($('setup-radius').value)),generation:{resources:RESOURCE_GENERATION_VERSION,rules:this.rules}});
  }

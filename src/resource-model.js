@@ -4,36 +4,10 @@ import {buildOceanShelfField} from './render-fields.js?v=0.1.77-r4';
 import {rulesFor} from './resource-rules.js';
 
 export const GOODS_VERSION = 1, W = 1024, H = 512;
-export const RESOURCES = [
- ['copper', 'Copper', '#ed915b', 'Metals', 'belt', 54, 310],
- ['iron', 'Iron', '#db7464', 'Metals', 'shield', 76, 390],
- ['gold', 'Gold', '#f5cb5e', 'Metals', 'belt', 38, 205],
- ['silver', 'Silver', '#cdddf5', 'Metals', 'belt', 44, 225],
- ['tin', 'Tin', '#9cbbd7', 'Metals', 'granite', 44, 250],
- ['platinum', 'Platinum', '#baabf4', 'Metals', 'shield', 26, 200],
- ['nickel', 'Nickel', '#a3cca3', 'Metals', 'shield', 52, 275],
- ['zinc', 'Zinc', '#a6c7df', 'Metals', 'belt', 52, 260],
- ['lead', 'Lead', '#aa9dc6', 'Metals', 'belt', 46, 255],
- ['bauxite', 'Bauxite', '#e89470', 'Metals', 'weathered', 48, 315],
- ['diamonds', 'Diamonds', '#9eeaff', 'Gemstones', 'shield', 25, 155],
- ['emeralds', 'Emeralds', '#4ddb9c', 'Gemstones', 'granite', 27, 175],
- ['rubies', 'Rubies', '#fa6484', 'Gemstones', 'belt', 27, 155],
- ['sapphires', 'Sapphires', '#7d99ff', 'Gemstones', 'volcanic', 29, 175],
- ['amethyst', 'Amethyst', '#ca93f3', 'Gemstones', 'volcanic', 35, 190],
- ['opal', 'Opal', '#a3e6dc', 'Gemstones', 'basin', 32, 180],
- ['coal', 'Coal', '#c1976d', 'Fuels', 'basin', 55, 350],
- ['oil', 'Oil', '#c7a575', 'Fuels', 'basin', 43, 370],
- ['natural-gas', 'Natural gas', '#80d8e5', 'Fuels', 'basin', 46, 330],
- ['salt', 'Salt', '#efdebc', 'Stone and soil', 'salt', 58, 310],
- ['limestone', 'Limestone', '#c8c4a9', 'Stone and soil', 'basin', 80, 405],
- ['clay', 'Clay', '#e2a078', 'Stone and soil', 'clay'],
- ['gypsum', 'Gypsum', '#ead2ab', 'Stone and soil', 'salt', 46, 250],
- ['phosphate', 'Phosphate', '#d7bc9c', 'Stone and soil', 'basin', 45, 270],
- ['obsidian', 'Obsidian', '#a399c6', 'Stone and soil', 'volcanic', 36, 205],
- ['timber', 'Timber', '#74d894', 'Living resources', 'forest'],
- ['fish', 'Fish', '#5bc8ed', 'Living resources', 'water']
-].map(([id, name, color, group, province, count, radiusKm]) => ({id, name, color, group, province, count, radiusKm}));
-
+import {smooth,mix,noise,vector,seedHash,randomSource} from './resources/noise.js';
+import {RESOURCES} from './resources/registry.js';
+export {RESOURCES};
+import {biologicalField} from './resources/ecology.js';
 export function importGoods(j,position){
  const p=j.pack,defs=p.goods??j.settings?.options?.map?.goods??j.settings?.options?.goods;
  if(!Array.isArray(defs)&&!p.cells.some(c=>Object.hasOwn(c,'good')))return null;
@@ -51,47 +25,6 @@ export function importGoods(j,position){
 
 const radians = Math.PI / 180;
 const clamp = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
-const smooth = x => x * x * (3 - 2 * x);
-const mix = (a, b, t) => a + (b - a) * t;
-
-function seedHash(seed) {
- let hash = 2166136261;
- for (const character of seed) hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
- return hash;
-}
-
-function randomSource(state) {
- return () => {
-  state = state + 0x6d2b79f5 | 0;
-  let value = Math.imul(state ^ state >>> 15, state | 1);
-  value ^= value + Math.imul(value ^ value >>> 7, value | 61);
-  return ((value ^ value >>> 14) >>> 0) / 4294967296;
- };
-}
-
-function lattice(x, y, z, seed) {
- let hash = seed ^ Math.imul(x, 0x165667b1) ^ Math.imul(y, 0x27d4eb2f) ^ Math.imul(z, 0x85ebca77);
- hash = Math.imul(hash ^ hash >>> 15, 0x2c1b3c6d);
- return ((hash ^ hash >>> 12) >>> 0) / 4294967295;
-}
-
-// Sample in 3D so bands and patch texture agree across the dateline and poles.
-function noise(x, y, z, scale, seed) {
- x *= scale;
- y *= scale;
- z *= scale;
- const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
- const a = smooth(x - ix), b = smooth(y - iy), c = smooth(z - iz);
- const plane = layer => mix(
-  mix(lattice(ix, iy, layer, seed), lattice(ix + 1, iy, layer, seed), a),
-  mix(lattice(ix, iy + 1, layer, seed), lattice(ix + 1, iy + 1, layer, seed), a), b);
- return mix(plane(iz), plane(iz + 1), c);
-}
-
-function vector(lon, lat) {
- const horizontal = Math.cos(lat);
- return [Math.sin(lon) * horizontal, Math.sin(lat), Math.cos(lon) * horizontal];
-}
 
 function rockSuitability(cell, province, lat) {
  if (cell.type !== 1) return 0;
@@ -294,8 +227,13 @@ function paintHabitat(data, surface, resource, radius, seed, width, height, coas
 }
 
 export function generateField(surface, resource, width = W, height = H, coast, generation, mask) {
+ if(resource.kind==='wild')return biologicalField(surface,resource,width,height,generation,mask);
+ if(!['deposit','legacy'].includes(resource.kind)||resource.kind==='legacy'&&generation?.rules?.ecosystem)return new Uint8Array(width*height);
  const rules = rulesFor(generation,resource.id);
  const data = new Uint8Array(width * height);
+ const eco=generation?.rules?.ecosystem;
+ rules.richness*=(eco?.categories[resource.group]??100)*(eco?.abundance??100)/10000;
+ if(eco?.offsets[resource.id])rules.layout=seedHash(rules.layout+':'+eco.offsets[resource.id]);
  if (!rules.richness) return data;
  const planet = surface.planet ?? (surface.source === 'Built-in overview' ? DAMIA_PLANET : null);
  const radius = validRadius(planet?.radiusKm) ? planet.radiusKm : 6371;

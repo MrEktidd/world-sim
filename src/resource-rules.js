@@ -20,6 +20,16 @@ function validSliders(value) {
  return object(value) && RULE_SLIDERS.every(({key,min,max}) =>
   Number.isInteger(value[key]) && value[key] >= min && value[key] <= max);
 }
+export function ecosystemDefaults(){
+ return {version:1,abundance:100,diversity:100,isolation:50,guarantee:false,categories:{},offsets:{}};
+}
+function validEcosystem(e){
+ const bounded=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max;
+ const map=(m,max)=>object(m)&&Object.keys(m).length<=10000&&Object.values(m).every(x=>bounded(x,max));
+ return object(e)&&e.version===1&&bounded(e.diversity,150)&&bounded(e.isolation,100)&&
+  (e.species===undefined||map(e.species,1))&&bounded(e.abundance??100,300)&&
+  typeof e.guarantee==='boolean'&&map(e.categories,300)&&map(e.offsets,0xffffffff);
+}
 export function validResourceGeneration(generation) {
  if (!object(generation)) return false;
  if (generation.resources === LEGACY_RESOURCE_GENERATION) return generation.rules === undefined;
@@ -29,7 +39,7 @@ export function validResourceGeneration(generation) {
  if (!object(rules) || !Number.isInteger(rules.layout) || rules.layout < 0 || rules.layout > 0xffffffff ||
   !validSliders(rules.world) || !object(rules.overrides)) return false;
  const overrides = Object.entries(rules.overrides);
- return overrides.length <= 64 && overrides.every(([id, values]) => /^[a-z]+(-[a-z]+)*$/.test(id) && validSliders(values));
+ return (rules.ecosystem===undefined||validEcosystem(rules.ecosystem)) && overrides.length <= 10000 && overrides.every(([id, values]) => /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id) && validSliders(values));
 }
 
 export function rulesFor(generation, id){
@@ -40,7 +50,7 @@ export function rulesFor(generation, id){
 
 export function ruleKey(generation,id){
  const {layout,frequency,size,richness}=rulesFor(generation,id);
- return [layout,frequency,size,richness].join(':');
+ return [layout,frequency,size,richness,JSON.stringify(generation?.rules?.ecosystem)].join(':');
 }
 
 export function changedResourceFields(resources,current,next){
@@ -52,7 +62,7 @@ export function sameResourceRules(a,b){
  const second=b?.rules??defaultResourceRules();
  const sameProfile=(x,y)=>RULE_SLIDERS.every(({key})=>x[key]===y[key]);
  const ids=Object.keys(first.overrides);
- return first.layout===second.layout&&sameProfile(first.world,second.world)&&
+ return JSON.stringify(first.ecosystem)===JSON.stringify(second.ecosystem)&&first.layout===second.layout&&sameProfile(first.world,second.world)&&
   ids.length===Object.keys(second.overrides).length&&
   ids.every(id=>Object.hasOwn(second.overrides,id)&&sameProfile(first.overrides[id],second.overrides[id]));
 }
