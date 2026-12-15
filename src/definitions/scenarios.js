@@ -7,13 +7,13 @@ export const ageBands=Object.freeze([
 export const earlyTribe=Object.freeze({
  id:'early-tribe',name:'Early tribe',
  knowledge:['fire-making','stone-tools','hunting','gathering','woodworking','primitive-shelter'],
- defaults:{population:120,foodDays:30,shelterPercent:100,wood:60,stone:40,tools:20,weights:[32,7,55,6]}
+ defaults:{population:120,foodDays:30,shelterPercent:100,wood:60,stone:40,tools:20,weights:[32,7,55,6],ageBias:[40,15,44,74]}
 });
 export const scenarios=new Map([[earlyTribe.id,earlyTribe]]);
 export const inheritedKnowledge=new Map(earlyTribe.knowledge.map(id=>[id,{
  id,name:id.replaceAll('-',' '),prerequisites:[],unlocks:[{type:'capability',id}]
 }]));
-export const defaultLaborPolicy=Object.freeze({minimumAge:16,retirementAge:65,schoolLeavingAge:15,militaryMinimumAge:18});
+export const defaultLaborPolicy=Object.freeze({minimumAge:16,retirementAge:65,schoolLeavingAge:15,militaryMinimumAge:18,militaryMaximumAge:45});
 
 export function scenarioSettings(){
  return {id:earlyTribe.id,...structuredClone(earlyTribe.defaults)};
@@ -23,5 +23,6 @@ export function validScenario(value){
  return scenarios.has(value?.id)&&integer(value.population,25,500)&&integer(value.foodDays,0,365)&&
   integer(value.shelterPercent,0,200)&&['wood','stone','tools'].every(id=>integer(value[id],0,5000))&&
   Array.isArray(value.weights)&&value.weights.length===ageBands.length&&value.weights.every(n=>integer(n,0,100))&&
-  value.weights.some(Boolean);
+  value.weights.some(Boolean)&&Array.isArray(value.ageBias)&&value.ageBias.length===ageBands.length&&
+  value.ageBias.every(bias=>integer(bias,-95,95));
 }

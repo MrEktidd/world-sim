@@ -1,8 +1,8 @@
 import {ageBands} from '../definitions/scenarios.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {registry} from '../resources/registry.js';
-import {cohortTotal,demographicBreakdown} from '../simulation/demographics.js';
-import {economicIndex,inventoryTotals,localInventories,nationalEconomy,workforceReport} from '../simulation/economy.js';
+import {cohortTotal,demographicBreakdown,MAX_AGE} from '../simulation/demographics.js';
+import {economicIndex,inventoryTotals,localInventories,nationalEconomy,workforceReport,workforceSummary,workplaceReport} from '../simulation/economy.js';
 import {inventoryId,inventoryUsage} from '../simulation/inventory.js';
 import {formatScaledQuantity} from '../simulation/quantity.js';
 import {button,dataTable,element,stats} from './ui.js';
@@ -12,6 +12,22 @@ const numeric=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
 export function demographicChart(cohorts){
  const figure=element('figure',undefined,'age-chart');
  figure.append(element('figcaption','Age distribution'));
+ const counts=Array.from({length:MAX_AGE+1},(_,age)=>cohorts[age]??0);
+ const peak=Math.max(1,...counts),annual=element('div',undefined,'age-year-chart');
+ annual.setAttribute('role','img');annual.setAttribute('aria-label','Residents by individual year of age. Peak cohort '+numeric(peak)+'.');
+ const detail=element('details'),years=element('table',undefined,'ui-table');
+ detail.append(element('summary','Exact age counts'),years);
+ dataTable(years,['Age','Residents'],counts.flatMap((count,age)=>count?[[age,count]]:[]));
+ for(const [age,count] of counts.entries()){
+  const bar=element('span');
+  bar.style.setProperty('--cohort-height',100*count/peak+'%');
+  bar.title='Age '+age+' · '+numeric(count)+' residents';
+  bar.setAttribute('aria-hidden','true');
+  annual.append(bar);
+ }
+ const axis=element('div',undefined,'age-year-axis');
+ axis.append(...[0,20,40,60,80,100,120].map(age=>element('span',String(age))));
+ figure.append(annual,axis,detail);
  const total=cohortTotal(cohorts);
  for(const {name,range,count} of demographicBreakdown(cohorts)){
   const line=element('div',undefined,'age-band'),bar=element('meter');
@@ -84,31 +100,87 @@ export function workforcePanel(report,assign,reassign){
  stats(summary,[['Population',report.population],['Eligible workers',report.eligible],
   ['Assigned',report.assigned],['Unassigned',report.unassigned]]);
  root.append(summary);
- for(const {site,workers,required,maximum,status} of report.workplaces??[]){
-  const form=element('form',undefined,'staffing-form');
-  const label=element('label',site.name);
-  const number=element('input');
-  number.type='number';number.min=0;number.max=maximum;number.step=1;number.value=workers;number.required=true;
-  label.append(number);
-  const save=element('button','Assign');save.type='submit';
-  form.append(label,save,element('small',status+' · '+required+' needed · '+maximum+' maximum'));
-  form.onsubmit=event=>{event.preventDefault();assign(site.id,number.valueAsNumber);};
-  root.append(form);
-  const sources=report.workplaces.filter(other=>other.site.id!==site.id&&other.workers>0);
-  if(reassign&&sources.length&&workers<maximum){
-   const move=element('form',undefined,'staffing-form'),from=element('select'),amount=element('input');
-   from.setAttribute('aria-label','Move workers from');
-   from.append(...sources.map(other=>new Option(other.site.name,other.site.id)));
-   amount.type='number';amount.min=1;amount.step=1;amount.value=1;amount.required=true;
-   amount.setAttribute('aria-label','Workers to reassign');
-   const update=()=>{amount.max=Math.min(maximum-workers,sources.find(other=>other.site.id===from.value).workers);};
-   from.onchange=update;update();
-   const submit=element('button','Reassign to '+site.name);submit.type='submit';
-   move.onsubmit=event=>{event.preventDefault();reassign(from.value,site.id,amount.valueAsNumber);};
-   move.append(from,amount,submit);root.append(move);
-  }
+ const jobs=report.workplaces;
+ if(!jobs)return root;
+ if(!jobs.length){
+  root.append(element('p','No active workplaces in this settlement.'));
+  return root;
  }
- if(report.workplaces&&!report.workplaces.length)root.append(element('p','No active workplaces in this settlement.'));
+ const pageSize=30;
+ const search=element('input'),staffing=element('select'),list=element('div');
+ search.type='search';search.placeholder='Search workplaces';search.setAttribute('aria-label','Search workplaces');
+ staffing.setAttribute('aria-label','Filter staffing');
+ staffing.append(new Option('All staffing levels',''),new Option('Understaffed','under'),
+  new Option('Fully staffed','full'),new Option('Unstaffed','empty'));
+ const filters=element('div',undefined,'inventory-filters');
+ filters.append(search,staffing);
+
+ const move=element('form',undefined,'staffing-form');
+ const heading=element('strong'),sourceSearch=element('input'),from=element('select'),amount=element('input');
+ sourceSearch.type='search';sourceSearch.placeholder='Find a staffed workplace';sourceSearch.setAttribute('aria-label','Find a staffed source workplace');
+ from.setAttribute('aria-label','Move workers from');
+ amount.type='number';amount.min=1;amount.step=1;amount.required=true;amount.setAttribute('aria-label','Workers to reassign');
+ const moveSubmit=element('button','Reassign');moveSubmit.type='submit';
+ const candidates=jobs.filter(job=>job.workers>0);
+ const byId=new Map(candidates.map(job=>[job.site.id,job]));
+ let target;
+ function updateLimits(){
+  const source=byId.get(from.value);
+  amount.max=source?Math.min(target.maximum-target.workers,source.workers):0;
+  if(source&&(!amount.valueAsNumber||amount.valueAsNumber>Number(amount.max)))amount.value=1;
+  amount.disabled=moveSubmit.disabled=!source;
+ }
+ function updateSources(){
+  const query=sourceSearch.value.trim().toLowerCase();
+  from.replaceChildren(...candidates.filter(job=>job.site.id!==target.site.id&&job.site.name.toLowerCase().includes(query))
+   .slice(0,100).map(job=>new Option(job.site.name+' · '+job.workers+' assigned',job.site.id)));
+  updateLimits();
+ }
+ function chooseTarget(job){
+  target=job;
+  heading.textContent='Reassign to '+job.site.name;
+  sourceSearch.value='';amount.value=1;
+  updateSources();
+  move.hidden=false;
+  sourceSearch.focus();
+ }
+ from.onchange=updateLimits;sourceSearch.oninput=updateSources;
+ move.onsubmit=event=>{
+  event.preventDefault();
+  reassign(from.value,target.site.id,amount.valueAsNumber);
+ };
+ move.hidden=true;
+ move.append(heading,sourceSearch,from,amount,moveSubmit,button('Cancel',()=>{move.hidden=true;}));
+
+ const pagination=element('div',undefined,'geographic-actions'),count=element('span');
+ const previous=button('Previous',()=>{page--;render();}),next=button('Next',()=>{page++;render();});
+ pagination.append(previous,count,next);
+ let page=0;
+ function render(){
+  const query=search.value.trim().toLowerCase();
+  const matches=jobs.filter(job=>job.site.name.toLowerCase().includes(query)&&
+   (!staffing.value||(staffing.value==='empty'?job.workers===0:staffing.value==='under'?job.workers<job.required:job.workers>=job.required)));
+  const start=page*pageSize;
+  list.replaceChildren(...matches.slice(start,start+pageSize).map(job=>{
+   const {site,workers,required,maximum,status}=job;
+   const form=element('form',undefined,'staffing-form'),label=element('label',site.name);
+   const number=element('input');
+   number.type='number';number.min=0;number.max=maximum;number.step=1;number.value=workers;number.required=true;
+   label.append(number);
+   const save=element('button','Assign');save.type='submit';
+   form.append(label,save,element('small',status+' · '+required+' needed · '+maximum+' maximum'));
+   form.onsubmit=event=>{event.preventDefault();assign(site.id,number.valueAsNumber);};
+   if(reassign&&workers<maximum&&candidates.length>Number(workers>0))
+    form.append(button('Move workers here',()=>chooseTarget(job)));
+   return form;
+  }));
+  count.textContent=matches.length?String(start+1)+'–'+Math.min(start+pageSize,matches.length)+' of '+matches.length:'No matching workplaces';
+  previous.disabled=!page;next.disabled=start+pageSize>=matches.length;
+  previous.hidden=next.hidden=matches.length<=pageSize;
+ }
+ search.oninput=staffing.onchange=()=>{page=0;render();};
+ root.append(filters,move,list,pagination);
+ render();
  return root;
 }
 
@@ -128,13 +200,16 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
  return element('p',tab==='worksites'?'No associated worksites.':'No associated buildings.');
 }
 
-export function nationalPanels(state,{assign,select}){
- const report=nationalEconomy(state);
- const demographics=element('div');
- demographics.append(demographicChart(report.cohorts));
- const settlements=element('dl');
- stats(settlements,[['Population',report.population],['Shelter capacity',report.housing],['Residents without shelter',report.unhoused]]);
- demographics.prepend(settlements);
+export function nationalPanels(state,{assign,select},changed,report=nationalEconomy(state)){
+ const panels={};
+ if(changed.inventory)panels.inventory=inventoryPanel(report.inventories);
+ if(changed.demographics){
+  const demographics=element('div'),settlements=element('dl');
+  stats(settlements,[['Population',report.population],['Shelter capacity',report.housing],['Residents without shelter',report.unhoused]]);
+  demographics.append(settlements,demographicChart(report.cohorts));
+  panels.demographics=demographics;
+ }
+ if(!changed.workforce)return panels;
  const workforce=workforcePanel(report,assign),towns=element('ul',undefined,'economic-entities');
  const search=element('input');
  search.type='search';search.placeholder='Find a settlement';search.setAttribute('aria-label','Find a settlement labour pool');
@@ -144,7 +219,7 @@ export function nationalPanels(state,{assign,select}){
  function renderTowns(){
   const query=search.value.trim().toLowerCase(),filtered=report.towns.filter(town=>town.name.toLowerCase().includes(query));
   towns.replaceChildren(...filtered.slice(page*40,page*40+40).map(town=>{
-   const detail=workforceReport(state,town),item=element('li');
+   const detail=workforceSummary(state,town),item=element('li');
    item.append(button(town.name,()=>select(town,'workforce'),'entity-action'),
     element('small',detail.unassigned+' eligible workers unassigned'));
    return item;
@@ -156,13 +231,14 @@ export function nationalPanels(state,{assign,select}){
  controls.append(search,previous,next);
  workforce.append(controls,towns);
  renderTowns();
- return {demographics,workforce,inventory:inventoryPanel(report.inventories)};
+ panels.workforce=workforce;
+ return panels;
 }
 
 export function facilityWorkforce(state,entity,select){
  const town=economicIndex(state).holders.get(entity.settlementId);
  if(!town)return null;
- const row=workforceReport(state,town).workplaces.find(({site})=>site.id===entity.id);
+ const row=workplaceReport(state,entity);
  if(!row)return null;
  const panel=element('section',undefined,'entity-section');
  panel.append(element('h3','Workplace staffing'),
@@ -176,10 +252,10 @@ export function facilityInventory(state,entity){
  return inventory?inventoryPanel([inventory],{capacity:true}):null;
 }
 
-export function startingDemographicsControls(container,change){
+export function startingDemographicsControls(container,change,{min=0,max=100}={}){
  const inputs=ageBands.map(band=>{
   const label=element('label',band.name);
-  const input=element('input');input.type='number';input.min=0;input.max=100;input.step=1;
+  const input=element('input');input.type='number';input.min=min;input.max=max;input.step=1;
   input.oninput=change;label.append(input);container.append(label);
   return input;
  });

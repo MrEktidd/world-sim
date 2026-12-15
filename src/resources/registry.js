@@ -4,6 +4,14 @@ import {goods,recipes} from './goods.js';
 
 const identifier=/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const record=x=>x&&typeof x==='object'&&!Array.isArray(x);
+const storageDefaults={
+ kg:{massKg:1,volumeM3:.002},t:{massKg:1000,volumeM3:.625},
+ L:{massKg:1,volumeM3:.001},'m³':{massKg:500,volumeM3:1},
+ rations:{massKg:.65,volumeM3:.0015},blocks:{massKg:3,volumeM3:.0015},
+ sets:{massKg:1.5,volumeM3:.004},logs:{massKg:55,volumeM3:.12},
+ boards:{massKg:8,volumeM3:.018},head:{massKg:180,volumeM3:1.2},
+ hides:{massKg:3,volumeM3:.018},units:{massKg:5,volumeM3:.012}
+};
 function palette(index){
  const hue=index*137.508%360;
  return '#'+[0,240,120].map(offset=>Math.round(157+92*Math.cos((hue+offset)*Math.PI/180)).toString(16)).join('');
@@ -20,9 +28,17 @@ export function createRegistry(...packs){
     !/^#[0-9a-f]{6}$/i.test(r.color)||!Array.isArray(r.tags)||!record(r.components))throw Error('Invalid resource '+id);
    const precision=r.components.measurement?.precision;
    if(precision!==undefined&&(!Number.isInteger(precision)||precision<0||precision>6))throw Error('Invalid inventory precision '+id);
-   const storage=r.components.storage;
-   if(storage&&[storage.massKg,storage.volumeM3].some(value=>!Number.isFinite(value)||value<=0))
+   const override=r.components.storage;
+   if(override!==undefined&&(!record(override)||Object.entries(override).some(([key,value])=>
+    !['massKg','volumeM3'].includes(key)||!Number.isFinite(value)||value<=0)))
     throw Error('Invalid storage dimensions '+id);
+   const physical=['domestic','harvest','processed','manufactured'].includes(kind);
+   if(physical||override){
+    const storage={...(physical&&storageDefaults[r.unit]),...override};
+    if([storage.massKg,storage.volumeM3].some(value=>!Number.isFinite(value)||value<=0))
+     throw Error('Missing storage dimensions '+id);
+    r.components={...r.components,storage};
+   }
    const quantity=r.components.quantity;
    if(quantity&&(!Number.isFinite(quantity.density)||quantity.density<=0||(typeof quantity.unit!=='string'||!quantity.unit.trim())||
     !Number.isFinite(quantity.fraction)||quantity.fraction<0||quantity.fraction>1))throw Error('Invalid quantity model '+id);

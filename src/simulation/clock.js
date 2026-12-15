@@ -1,3 +1,5 @@
+import {compactEconomicHistory} from './economic-history.js';
+
 export const calendar=day=>({
  year:1+Math.floor(day/360),month:1+Math.floor(day%360/30),day:1+day%30
 });
@@ -9,7 +11,13 @@ export function advance(state,days,systems={}){
  let next=state;
  for(let i=0;i<days;i++){
   next={...next,day:next.day+1};
+  if(schedule.length&&next.economicHistory&&next.day%30===0)
+   next.economicHistory=compactEconomicHistory(next.economicHistory,next.day);
   for(const [name,interval] of schedule)if(next.day%interval===0)next=systems[name](next);
+ }
+ if(next.economicHistory&&Math.floor(next.day/30)!==Math.floor(state.day/30)){
+  const history=compactEconomicHistory(next.economicHistory,next.day);
+  if(history!==next.economicHistory)next={...next,economicHistory:history};
  }
  return next;
 }

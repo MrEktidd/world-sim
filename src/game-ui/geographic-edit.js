@@ -100,9 +100,10 @@ export class GeographicEdit {
  }
 
  bind(state,world){
+  const changed=this.world!==world||this.state?.settlements!==state.settlements||this.state?.facilities!==state.facilities;
   this.state=state;this.world=world;
   this.overlay.bind(state.facilities,world.radius);
-  this.catalogue();
+  if(changed)this.catalogue();
  }
 
  catalogue(){

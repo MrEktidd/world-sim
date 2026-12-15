@@ -1,7 +1,7 @@
 import {defaultMapView,validMapView} from '../game-ui/map-preferences.js';
 import {landArea} from '../world/hydrology.js';
 import {validStocks,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
-import {economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,validEconomy} from './economy.js';
+import {economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,upgradeInventoryHolds,validEconomy,validLogistics} from './economy.js';
 import {seedCohorts} from './demographics.js';
 import {scenarios} from '../definitions/scenarios.js';
 import {dawn} from '../definitions/dawn.js';
@@ -23,9 +23,9 @@ function identity(seed){
 export function command(state,input,world){
  if(input?.type==='initialize'){
   const stockResolutionM=input.stockResolutionM??DEFAULT_STOCK_RESOLUTION_M;
-  if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM))throw Error('Invalid campaign initialization.');
+  if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM)||input.logistics!==undefined&&!validLogistics(input.logistics))throw Error('Invalid campaign initialization.');
   return {version:SIMULATION_VERSION,facilities:[],mapView:defaultMapView(),stockResolutionM,removedEntities:[],stocks:{},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
-   playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn,...initialEconomy()};
+   playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn,...initialEconomy(input.logistics)};
  }
  if(state&&input?.type==='set-map-view'){
   if(!validMapView(input.view))throw Error('Invalid campaign map preferences.');
@@ -52,7 +52,7 @@ export function command(state,input,world){
  const position=settlementPosition(world.cells,cell,input.position);
  const [playerId,seed]=identity(state.random),[capitalId,random]=identity(seed);
  const settlement=settlementMetadata({id:capitalId,name:capital.trim(),cell,position,stateId:playerId,capital:true,
-  cohorts:seedCohorts(state.scenario.population,state.scenario.weights),
+  cohorts:seedCohorts(state.scenario.population,state.scenario.weights,state.scenario.ageBias),
   housing:Math.round(state.scenario.population*state.scenario.shelterPercent/100)},state.day);
  const country={id:playerId,name:nation.trim(),color,capitalId,knowledge:[...scenarios.get(state.scenario.id).knowledge]};
  return establishEconomy({...state,random,playerId,nations:[country],settlements:[settlement],
@@ -61,15 +61,15 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement);
 }
 
-export const SIMULATION_VERSION=4;
-export const supportedSimulationVersions=[1,2,3,SIMULATION_VERSION];
+export const SIMULATION_VERSION=5;
+export const supportedSimulationVersions=[1,2,3,4,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||saved?.version===4?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(!validMapView(state.mapView))fail();
@@ -131,6 +131,7 @@ export function restore(saved,world){
  }
  if(!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
+ if(saved?.version===4)state=upgradeInventoryHolds(state);
  if(!validEconomy(state))fail();
  return state;
 }
@@ -139,10 +140,18 @@ export function processCommands(state,inputs,world){
  return inputs.reduce((current,input)=>command(current,input,world),state);
 }
 
-export function totals(state,world,id=state.playerId){
- const {population,eligible,assigned,unassigned,towns}=nationalEconomy(state,id);
- let area=0;
- for(const [cell,owner] of Object.entries(state.owners))
-  if(owner===id)area+=landArea(world.cells.data,world.cells.row(Number(cell)))*world.radius**2;
- return {population,available:eligible,assigned,unassigned,area,count:towns.length};
+const territoryTotals=new WeakMap();
+export function totals(state,world,id=state.playerId,economy=nationalEconomy(state,id)){
+ const {population,eligible,assigned,unassigned,towns}=economy;
+ let cached=territoryTotals.get(state.owners);
+ if(cached?.cells!==world.cells||cached.radius!==world.radius){
+  const areas=new Map();
+  for(const [cell,owner] of Object.entries(state.owners)){
+   const area=landArea(world.cells.data,world.cells.row(Number(cell)))*world.radius**2;
+   areas.set(owner,(areas.get(owner)??0)+area);
+  }
+  cached={cells:world.cells,radius:world.radius,areas};
+  territoryTotals.set(state.owners,cached);
+ }
+ return {population,available:eligible,assigned,unassigned,area:cached.areas.get(id)??0,count:towns.length};
 }

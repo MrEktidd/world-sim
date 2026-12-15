@@ -1,3 +1,4 @@
+import {inventoryContainsGoods,inventoryId,inventoryRelocationError} from './inventory.js';
 import {cohortTotal} from './demographics.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {placementTerrain,productiveArea} from '../world/geographic-terrain.js';
@@ -63,7 +64,9 @@ function association(state,world,draft,existing,definition){
 function updateAssociations(state,world,settlements,ownerId,affected=()=>true){
  return state.facilities.map(site=>{
   if(site.ownerId!==ownerId||!affected(site))return site;
-  const mode=state.assignments?.[site.id]&&site.settlementId?'manual':site.associationMode;
+  const inventory=state.inventories?.[inventoryId(site.id)];
+  const retainsAssociation=state.assignments?.[site.id]||inventory&&inventoryContainsGoods(inventory);
+  const mode=retainsAssociation&&site.settlementId?'manual':site.associationMode;
   const next=association({...state,settlements},world,{...site,associationMode:mode,complete:true},site,geographicDefinitions.get(site.definitionId));
   if(next.farthestM>next.maxDistanceM+.001)throw Error('This correction would leave '+site.name+' beyond its permitted operating distance.');
   return next.settlementId===site.settlementId?site:{...site,settlementId:next.settlementId};
@@ -147,6 +150,8 @@ export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
  if(input.type==='associate-entity')try{
   const link=association(state,world,{...input,position,ownerId,complete:true},existing,definition);
   if(link.farthestM>link.maxDistanceM+.001)errors.push('Part of the region is beyond the permitted operating distance.');
+  const restriction=inventoryRelocationError(state.inventories?.[inventoryId(existing.id)],existing,{...existing,settlementId:link.settlementId});
+  if(restriction)errors.push(restriction);
   return {...result,...link,cell:existing.cell,jurisdictionId:existing.jurisdictionId,extraterritorial:existing.extraterritorial};
  }catch(error){errors.push(error.message);return result;}
  const {row,terrain}=placementTerrain(cells,position),cell=cells.data.ids[row]??null;
@@ -172,6 +177,12 @@ export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
  }
  try{Object.assign(result,association(state,world,{...input,position,ownerId},existing,definition));}
  catch(error){errors.push(error.message);}
+ if(existing){
+  const restriction=inventoryRelocationError(state.inventories?.[inventoryId(existing.id)],existing,{
+   ...existing,position,settlementId:result.settlementId??existing.settlementId
+  });
+  if(restriction)errors.push(restriction);
+ }
  if(category==='settlement'&&existing&&!errors.length)try{
   updateAssociations(state,world,state.settlements.map(town=>town.id===existing.id?{...town,position,placementWarning:null}:town),ownerId);
  }catch(error){errors.push(error.message);}
@@ -273,6 +284,8 @@ export function removalLabel(entity){
 export function removeEntity(state,input,world){
  const entity=geographicEntity(state,input.id),ownerId=input.ownerId??state.playerId;
  if(!entity||entity.ownerId!==ownerId||!removalLabel(entity))throw Error('This entity cannot be removed.');
+ const restriction=inventoryRelocationError(state.inventories?.[inventoryId(entity.id)],entity,null);
+ if(restriction)throw Error(restriction);
  const settlements=state.settlements.filter(town=>town.id!==entity.id);
  const affected=site=>site.settlementId===entity.id||site.supportId===entity.id;
  const changed=new Set();
