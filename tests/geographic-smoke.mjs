@@ -41,6 +41,10 @@ export async function checkGeographic(browser,url){
   await $('setup-lakes-enabled').uncheck();
   for(let i=0;i<3;i++)await click('setup-next');
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await $('quality').evaluate(control=>{
+   control.value='performance';
+   control.dispatchEvent(new Event('change'));
+  });
   assert.equal(await $('mode-label').innerText(),'SATELLITE');
   await click('show-layers');
   await $('cell-boundaries').uncheck();
@@ -138,6 +142,7 @@ export async function checkGeographic(browser,url){
   assert.equal(await $('mode-label').innerText(),'BIOMES');
   assert.equal(await $('cell-boundaries').isChecked(),false);
   await department('development');
+  await $('development-search').fill('');
   await page.locator('#development-page details summary').click();
   await action('Eastern stockpile').click();
   page.once('dialog',dialog=>dialog.accept());
