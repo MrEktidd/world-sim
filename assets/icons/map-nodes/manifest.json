@@ -1,0 +1,90 @@
+{
+  "license": "CC-BY-3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+  "icons": {
+    "settlement": {
+      "file": "settlement.svg",
+      "title": "Hut",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/hut.html"
+    },
+    "food-gathering": {
+      "file": "food-gathering.svg",
+      "title": "Berries bowl",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/berries-bowl.html"
+    },
+    "hunting": {
+      "file": "hunting.svg",
+      "title": "Deer",
+      "author": "Caro Asercion",
+      "source": "https://game-icons.net/1x1/caro-asercion/deer.html"
+    },
+    "fishing": {
+      "file": "fishing.svg",
+      "title": "Tropical fish",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/tropical-fish.html"
+    },
+    "wood-gathering": {
+      "file": "wood-gathering.svg",
+      "title": "Wood Pile",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/wood-pile.html"
+    },
+    "stone-gathering": {
+      "file": "stone-gathering.svg",
+      "title": "Stone pile",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/stone-pile.html"
+    },
+    "logging-camp": {
+      "file": "logging-camp.svg",
+      "title": "Wood axe",
+      "author": "Lorc",
+      "source": "https://game-icons.net/1x1/lorc/wood-axe.html"
+    },
+    "worker-camp": {
+      "file": "worker-camp.svg",
+      "title": "Camping tent",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/camping-tent.html"
+    },
+    "stockpile": {
+      "file": "stockpile.svg",
+      "title": "Wooden crate",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/wooden-crate.html"
+    },
+    "warehouse": {
+      "file": "warehouse.svg",
+      "title": "Barn",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/barn.html"
+    },
+    "food-storage": {
+      "file": "food-storage.svg",
+      "title": "Grain",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/grain.html"
+    },
+    "farm": {
+      "file": "farm.svg",
+      "title": "Wheat",
+      "author": "Lorc",
+      "source": "https://game-icons.net/1x1/lorc/wheat.html"
+    },
+    "quarry": {
+      "file": "quarry.svg",
+      "title": "Mining",
+      "author": "Lorc",
+      "source": "https://game-icons.net/1x1/lorc/mining.html"
+    },
+    "capital": {
+      "file": "capital.svg",
+      "title": "Huts village",
+      "author": "Delapouite",
+      "source": "https://game-icons.net/1x1/delapouite/huts-village.html"
+    }
+  }
+}
