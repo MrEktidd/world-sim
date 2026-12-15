@@ -1,7 +1,8 @@
+import {supportedSimulationVersions} from '../simulation/engine.js';
 import {LAYER_KEYS} from '../world/map-layers.js';
 import {Zip, ZipDeflate, inflateSync} from '../vendor/fflate.js';
 import {validateManifest, validateEdits, validateRaster, MiB, MAX_ARCHIVE_ENTRY as MAX_ENTRY,
- MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.3.02';
+ MAX_ARCHIVE_CONTENTS as MAX_ARCHIVE, MODULES, APP_VERSION} from './project-schema.js?v=0.3.1';
 import {emptyStudio,validateStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from '../studio/model.js?v=0.2.0';
 import {hydrateArticle,splitArticle,upgradeStudio} from '../studio/storage.js?v=0.2.0';
 
@@ -188,7 +189,7 @@ export async function importArchive(blob,progress=()=>{}){
  };
  const readJson=async path=>JSON.parse(decoder.decode(await read(path)));
  const project=validateManifest(await readJson('manifest.json'));
- if(project.simulationVersion!==undefined&&![1,2].includes(project.simulationVersion))throw Error('Unsupported simulation module.');
+ if(project.simulationVersion!==undefined&&!supportedSimulationVersions.includes(project.simulationVersion))throw Error('Unsupported simulation module.');
  if(entries.has('simulation/state.json')!==Boolean(project.simulationVersion))throw Error('Missing or unexpected simulation module.');
  const edits={layers:{},simulation:project.simulationVersion?await readJson('simulation/state.json'):null};
  if(project.simulationVersion&&!edits.simulation)throw Error('Missing simulation state.');

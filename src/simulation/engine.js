@@ -1,17 +1,26 @@
-import {landArea,lakeAt} from '../world/hydrology.js';
+import {landArea} from '../world/hydrology.js';
 import {validStocks,stockKey,stockTile} from '../resources/stocks.js';
 import {validInventoryQuantity} from './quantity.js';
 import {dawn} from '../definitions/dawn.js';
 import {claim,settlementPosition} from './foundation.js';
+import {applyGeographicCommand,geographicActions,settlementMetadata,validGeographicState} from './geographic.js';
+import {placementTerrain} from '../world/geographic-terrain.js';
+import {validPosition} from '../world/operating-region.js';
 
 const name=value=>typeof value==='string'&&value.trim()&&value.length<=60;
 const uint=n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff;
 export const randomStep=value=>(Math.imul(1664525,value)+1013904223)>>>0;
 
+function identity(seed){
+ let random=seed;
+ const hex=Array.from({length:4},()=> (random=randomStep(random)).toString(16).padStart(8,'0')).join('');
+ return ['wb-'+[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-'),random];
+}
+
 export function command(state,input,world){
  if(input?.type==='initialize'){
   if(state||!world?.cells||!name(input.id)||!uint(input.seed))throw Error('Invalid campaign initialization.');
-  return {version:2,stocks:{},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
+  return {version:SIMULATION_VERSION,facilities:[],stocks:{},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
    playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn};
  }
  if(input?.type==='set-resource-stock'&&state){
@@ -22,21 +31,18 @@ export function command(state,input,world){
   if(!validStocks(stocks))throw Error('Invalid resource stock.');
   return {...state,stocks};
  }
+ if(state&&geographicActions.has(input?.type))return applyGeographicCommand(state,input,world,identity);
  if(input?.type!=='found'||!state)throw Error('Unknown campaign command.');
  if(state.playerId||state.nations.length||state.settlements.length)throw Error('This campaign already has a capital.');
  const {nation,color,capital,cell}=input;
  if(!name(nation)||!name(capital)||typeof color!=='string'||!/^#[a-f0-9]{6}$/i.test(color))
   throw Error('Enter nation and capital names and choose a national color.');
  const {ids}=claim(world,cell,state.rules,state.owners);
- const position=settlementPosition(world.cells,cell);
- let random=state.random;
- function identity(){
-  const hex=Array.from({length:4},()=> (random=randomStep(random)).toString(16).padStart(8,'0')).join('');
-  return 'wb-'+[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
- }
- const playerId=identity(),capitalId=identity();
- const settlement={id:capitalId,name:capital.trim(),cell,position,stateId:playerId,capital:true,
-  population:state.rules.population,assigned:0,inventory:{...state.rules.inventory}};
+ if(input.position!==undefined&&!validPosition(input.position))throw Error('Select a valid founding position.');
+ const position=settlementPosition(world.cells,cell,input.position);
+ const [playerId,seed]=identity(state.random),[capitalId,random]=identity(seed);
+ const settlement=settlementMetadata({id:capitalId,name:capital.trim(),cell,position,stateId:playerId,capital:true,
+  population:state.rules.population,assigned:0,inventory:{...state.rules.inventory}},state.day);
  const country={id:playerId,name:nation.trim(),color,capitalId};
  return {...state,random,playerId,nations:[country],settlements:[settlement],
   owners:Object.fromEntries(ids.map(id=>[id,playerId])),
@@ -44,13 +50,14 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]};
 }
 
-export const SIMULATION_VERSION=2;
+export const SIMULATION_VERSION=3;
+export const supportedSimulationVersions=[1,2,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
-const validPosition=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
 export function restore(saved,world){
- const state=saved?.version===1?{...saved,version:2,stocks:{}}:saved;
+ const legacy=saved?.version===1||saved?.version===2;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:saved;
  if(state?.version!==SIMULATION_VERSION||state.mode!=='dawn'||!name(state.id)||!uint(state.seed)||!uint(state.random)||
   !quantity(state.day)||![state.nations,state.settlements,state.events].every(Array.isArray)||
   !record(state.owners)||!validStocks(state.stocks)||!record(state.rules)||
@@ -60,7 +67,7 @@ export function restore(saved,world){
   !Number.isFinite(state.rules.millisecondsPerDay)||state.rules.millisecondsPerDay<=0||
   !record(state.rules.inventory)||!Object.entries(state.rules.inventory).every(([id,n])=>validInventoryQuantity(id,n)))fail();
  if(world&&Object.keys(state.stocks).some(key=>!stockTile(key,world.radius)))fail();
- const nations=new Map(),towns=new Map(),cells=new Set();
+ const nations=new Map(),towns=new Map();
  for(const n of state.nations){
   if(!name(n?.id)||!name(n.name)||!/^#[a-f0-9]{6}$/i.test(n.color)||nations.has(n.id))fail();
   nations.set(n.id,n);
@@ -72,12 +79,12 @@ export function restore(saved,world){
  }
  for(const t of state.settlements){
   if(!name(t?.id)||!name(t.name)||towns.has(t.id)||!nations.has(t.stateId)||!quantity(t.cell)||
-   cells.has(t.cell)||state.owners[t.cell]!==t.stateId||!validPosition(t.position)||typeof t.capital!=='boolean'||
+   (t.capital||legacy)&&state.owners[t.cell]!==t.stateId||!validPosition(t.position)||typeof t.capital!=='boolean'||
    !quantity(t.population)||!quantity(t.assigned)||t.assigned>Math.floor(t.population*state.rules.workforceFraction)||
    !record(t.inventory)||!Object.entries(t.inventory).every(([id,n])=>validInventoryQuantity(id,n)))fail();
   if(t.catchmentKm!==undefined&&(!Number.isFinite(t.catchmentKm)||t.catchmentKm<=0))fail();
-  if(world&&(world.cells.pick(...t.position)!==world.cells.row(t.cell)||lakeAt(world.cells.hydrology,...t.position)))fail();
-  towns.set(t.id,t);cells.add(t.cell);
+  if(world&&world.cells.row(t.cell)<0)fail();
+  towns.set(t.id,t);
  }
  for(const n of nations.values()){
   const capital=towns.get(n.capitalId);
@@ -94,6 +101,24 @@ export function restore(saved,world){
   }
   last=event.day;
  }
+ if(legacy){
+  const events=[...state.events];
+  const settlements=state.settlements.map(town=>{
+   const day=events.find(event=>event.type==='found'&&event.settlementId===town.id)?.day??0;
+   let updated=settlementMetadata(town,day);
+   if(!world)return updated;
+   const site=placementTerrain(world.cells,town.position);
+   if(site.terrain==='land'&&site.row===world.cells.row(town.cell))return updated;
+   try{
+    updated=settlementMetadata({...town,position:settlementPosition(world.cells,town.cell,town.position)},day);
+    events.push({type:'correct-entity',day:state.day,entityId:town.id,ownerId:town.stateId,
+     previousPosition:town.position,position:updated.position,text:town.name+' · corrected an invalid legacy site.'});
+   }catch(error){updated.placementWarning=error.message;}
+   return updated;
+  });
+  state={...state,settlements,events};
+ }
+ if(!validGeographicState(state,world))fail();
  return state;
 }
 

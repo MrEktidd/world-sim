@@ -1,0 +1,432 @@
+import {geographicDefinitions} from '../definitions/geographic.js';
+import {entityCategory,geographicEntities,inspectPlacement} from '../simulation/geographic.js';
+import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
+import {button,element} from './ui.js';
+
+const $=id=>document.getElementById(id);
+const format=(value,digits=2)=>value.toLocaleString(undefined,{maximumFractionDigits:digits});
+const area=value=>value==null?'—':value>=1e6?format(value/1e6,6)+' km²':format(value,3)+' m²';
+const length=value=>value==null?'—':value>=1000?format(value/1000,3)+' km':format(value,2)+' m';
+const coordinate=p=>validPosition(p)?p.map(n=>n.toFixed(6)).join(', ') :'—';
+const categories={settlement:'Settlements',building:'Buildings',worksite:'Worksites',infrastructure:'Infrastructure'};
+const option=(value,label)=>Object.assign(element('option',label),{value});
+const checked=id=>$(id).checked;
+
+function stats(container,rows){
+ const list=element('dl',undefined,'entity-stats');
+ for(const [label,value] of rows){
+  const row=element('div'),details=element('dd');
+  row.append(element('dt',label),details);
+  details.append(value??'—');
+  list.append(row);
+ }
+ container.append(list);
+}
+
+export class GeographicEdit {
+ constructor(api){
+  this.api=api;
+  this.overlay=api.overlay;
+  this.panel=$('geographic-editor');
+  this.revision=0;
+  this.positionPicking=false;
+  $('development-search').oninput=()=>this.catalogue();
+  $('development-upcoming').onchange=()=>this.catalogue();
+  $('development-category').onchange=()=>this.catalogue();
+  for(const control of document.querySelectorAll('[data-place-definition]')){
+   control.onclick=()=>this.start(control.dataset.placeDefinition);
+  }
+  for(const id of ['geographic-buildings','geographic-worksites','geographic-settlements'])$(id).onchange=api.redraw;
+  $('geographic-cancel').onclick=()=>this.cancel(true);
+  $('geographic-focus').onclick=()=>{
+   const position=this.current?.input.position??this.current?.original?.position;
+   if(position)api.focus(position,true);
+  };
+  $('geographic-name').oninput=event=>{
+   this.current.input.name=event.target.value;this.preview();
+  };
+  $('geographic-definition').onchange=event=>{
+   const position=this.current.input.position;
+   this.start(event.target.value,position);
+  };
+  $('geographic-radius').oninput=event=>{
+   this.current.input.region={type:'circle',radiusM:event.target.valueAsNumber};this.preview();
+  };
+  $('geographic-radius').onchange=()=>{
+   if($('geographic-radius').valueAsNumber!==this.current.initialRadius){
+    const prior={...this.current.input.region,radiusM:this.current.initialRadius};
+    this.remember(prior);
+    this.current.initialRadius=this.current.input.region.radiusM;
+   }
+  };
+  $('geographic-shape').onchange=event=>{
+   this.remember();
+   this.current.input.region=event.target.value==='circle'?{type:'circle',radiusM:300}:{type:'polygon',vertices:[]};
+   this.current.closed=false;
+   this.current.initialRadius=300;
+   this.current.activeVertex=null;
+   this.controls();this.preview();
+  };
+  $('geographic-settlement').onchange=event=>{
+   const value=event.target.value;
+   this.current.input.associationMode=value?'manual':'automatic';
+   this.current.input.settlementId=value||null;
+   this.preview();
+  };
+  $('geographic-support').onchange=event=>{this.current.input.supportId=event.target.value||null;this.preview();};
+  $('geographic-pick').onclick=()=>{
+   this.positionPicking=!this.positionPicking;
+   this.controls();
+   api.mapFocus();
+  };
+  $('geographic-complete').onclick=()=>this.complete();
+  $('geographic-remove').onclick=()=>this.removeVertex();
+  $('geographic-vertex').onchange=event=>{
+   this.current.activeVertex=Number(event.target.value);
+   this.controls();this.preview();
+  };
+  $('geographic-undo').onclick=()=>this.undo();
+  $('geographic-reset').onclick=()=>{
+   this.remember();
+   const {input}=this.current;
+   input.region=input.region.type==='circle'?{type:'circle',radiusM:300}:{type:'polygon',vertices:[]};
+   this.current.initialRadius=300;
+   this.current.closed=false;this.current.activeVertex=null;
+   this.controls();this.preview();
+  };
+  $('geographic-resource').onclick=()=>api.resource(geographicDefinitions.get(this.current.input.definitionId).resource);
+  $('geographic-confirm').onclick=()=>this.confirm();
+  this.catalogue();
+ }
+
+ bind(state,world){
+  this.state=state;this.world=world;
+  this.overlay.bind(state.facilities,world.radius);
+  this.catalogue();
+ }
+
+ catalogue(){
+  const root=$('development-catalogue'),list=$('development-entities');
+  const query=$('development-search').value.trim().toLowerCase(),category=$('development-category').value;
+  const definitions=[...geographicDefinitions.values()].filter(def=>(
+   (!def.upcoming||checked('development-upcoming'))&&(!category||def.category===category)&&
+   [def.name,categories[def.category],...def.capabilities,...def.technology??[]].join(' ').toLowerCase().includes(query)));
+  root.replaceChildren();
+  for(const [id,label] of Object.entries(categories)){
+   const matched=definitions.filter(def=>def.category===id);
+   if(!matched.length)continue;
+   const section=element('section',undefined,'development-group');
+   section.append(element('h3',label));
+   for(const definition of matched){
+    const row=element('div',undefined,'development-row');
+    const action=button(definition.name,()=>this.start(definition.id),'entity-action');
+    action.disabled=Boolean(definition.upcoming);
+    action.dataset.definition=definition.id;
+    row.append(action);
+    if(definition.technology?.length)row.append(element('small',
+     (definition.upcoming?'Upcoming · ':'Future requirement · ')+definition.technology.join(', ')));
+    section.append(row);
+   }
+   root.append(section);
+  }
+  if(!definitions.length)root.append(element('p','No matching definitions.','muted'));
+  list.replaceChildren();
+  if(this.state)for(const entity of geographicEntities(this.state)){
+   if(entity.ownerId!==this.state.playerId||query&&!entity.name.toLowerCase().includes(query)||
+      category&&entityCategory(entity)!==category)continue;
+   const row=element('li');
+   row.append(button(entity.name,()=>this.api.select(entity,true),'entity-action'),element('small',entity.lifecycle==='planned'?
+    'Planned':entity.extraterritorial?'Extraterritorial':'Established'));
+   list.append(row);
+  }
+ }
+
+ start(definitionId,position,existing=null,action){
+  if(!this.state?.playerId)return;
+  const definition=geographicDefinitions.get(definitionId);
+  if(!definition||definition.upcoming)return;
+  this.api.activate();
+  const type=action??(existing?'correct-entity':'place-entity');
+  const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:300}:undefined;
+  this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
+   name:existing?.name??definition.name,position:position??existing?.position,region,
+   settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null},
+   original:existing,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null};
+  if(type==='associate-entity'){
+   delete this.current.input.position;
+   delete this.current.input.region;
+  }
+  this.positionPicking=type==='correct-entity'||!this.current.input.position&&type!=='associate-entity';
+  this.panel.hidden=false;
+  $('geographic-name').value=this.current.input.name;
+  const selector=$('geographic-definition');
+  selector.replaceChildren(...[...geographicDefinitions.values()].filter(def=>!def.upcoming).map(def=>option(def.id,def.name)));
+  selector.value=definitionId;
+  selector.disabled=Boolean(existing);
+  this.controls();this.preview();
+  this.api.mapFocus();
+ }
+
+ change(entity,type){
+  this.start(entity.definitionId,entity.position,entity,type);
+ }
+
+ cancel(restore=false){
+  if(!this.current)return;
+  const original=this.current.original;
+  clearTimeout(this.previewTimer);
+  this.previewTimer=null;
+  this.current=this.result=this.cursor=this.dragging=null;
+  this.panel.hidden=true;
+  this.api.release();
+  this.api.redraw();
+  if(restore&&original)this.api.select(original);
+ }
+
+ controls(){
+  const {input,original,closed,history,activeVertex}=this.current;
+  const definition=geographicDefinitions.get(input.definitionId);
+  const association=input.type==='associate-entity',region=input.region;
+  const polygon=region?.type==='polygon';
+  $('geographic-title').textContent=association?'Reassign facility':original?
+   (region?'Edit operating region':'Correct position'):'Place '+definition.name.toLowerCase();
+  $('geographic-name').disabled=association;
+  $('geographic-pick').hidden=association;
+  $('geographic-pick').textContent=this.positionPicking?'Picking map position':region?'Pick new centre':'Pick position';
+  $('geographic-pick').setAttribute('aria-pressed',this.positionPicking);
+  $('geographic-focus').hidden=!input.position&&!original;
+  $('geographic-region').hidden=!region;
+  $('geographic-association').hidden=definition.category==='settlement';
+  $('geographic-shape').value=region?.type??'circle';
+  $('geographic-radius-label').hidden=region?.type!=='circle';
+  $('geographic-radius').value=region?.radiusM??300;
+  $('geographic-complete').hidden=!polygon||closed;
+  $('geographic-complete').disabled=!polygon||region.vertices.length<3;
+  $('geographic-vertex-label').hidden=!polygon||!region.vertices.length;
+  const vertices=$('geographic-vertex');
+  if(polygon){
+   vertices.replaceChildren(...region.vertices.map((p,i)=>option(i,'Vertex '+(i+1)+' · '+coordinate(p))));
+   if(activeVertex!=null)vertices.value=activeVertex;
+  }
+  $('geographic-remove').hidden=!polygon;
+  $('geographic-remove').disabled=activeVertex==null;
+  $('geographic-undo').disabled=!history.length;
+  const owner=original?.ownerId??this.state.playerId;
+  const towns=this.state.settlements.filter(town=>town.ownerId===owner&&!town.placementWarning);
+  $('geographic-settlement').replaceChildren(option('','Automatic · nearest suitable settlement'),...towns.map(town=>option(town.id,town.name)));
+  $('geographic-settlement').value=input.associationMode==='manual'?input.settlementId:'';
+  const supports=this.state.facilities.filter(entity=>entity.ownerId===owner&&
+   geographicDefinitions.get(entity.definitionId).capabilities.includes('Worksite support'));
+  $('geographic-support-label').hidden=definition.category!=='worksite'||!supports.length;
+  $('geographic-support').replaceChildren(option('','Associated settlement'),...supports.map(entity=>option(entity.id,entity.name+(entity.lifecycle==='planned'?' · planned':''))));
+  $('geographic-support').value=input.supportId??'';
+  $('geographic-resource').hidden=!definition.resource;
+  $('geographic-confirm').textContent=association?'Save association':original?'Save changes':
+   definition.category==='building'?'Save building plan':definition.category==='worksite'?'Designate worksite':'Establish settlement';
+  $('geographic-hint').textContent=association?'':this.positionPicking?'Click the globe to set the position.':
+   polygon?(closed?'Drag vertices to adjust the finished polygon.':'Click to add vertices, then complete the polygon.'):'Select a position or change the radius.';
+ }
+
+ remember(region=this.current.input.region){
+  const {input,closed,activeVertex}=this.current;
+  this.current.previousOutline=region?.type==='polygon'&&region.vertices.length>=3?structuredClone(region.vertices):null;
+  this.current.history.push({position:input.position,region:structuredClone(region),closed,activeVertex});
+  if(this.current.history.length>40)this.current.history.shift();
+ }
+
+ undo(){
+  const snapshot=this.current.history.pop();
+  if(!snapshot)return;
+  const {position,region,closed,activeVertex}=snapshot;
+  Object.assign(this.current.input,{position,region});
+  Object.assign(this.current,{closed,activeVertex,initialRadius:region?.radiusM,previousOutline:null});
+  this.controls();this.preview();
+ }
+
+ complete(){
+  this.remember();
+  this.current.closed=true;
+  this.controls();this.preview();
+ }
+
+ removeVertex(){
+  const {input,activeVertex}=this.current;
+  if(activeVertex==null)return;
+  this.remember();
+  input.region.vertices.splice(activeVertex,1);
+  this.current.activeVertex=input.region.vertices.length?Math.min(activeVertex,input.region.vertices.length-1):null;
+  this.current.closed&&=input.region.vertices.length>=3;
+  this.controls();this.preview();
+ }
+
+ proposal(position){
+  const {input}=this.current;
+  if(!input.position||!input.region?.vertices?.length)return {...input,position};
+  const from=localChart(input.position,this.world.radius),to=localChart(position,this.world.radius);
+  const vertices=input.region.vertices.map(vertex=>{
+   const local=from.project(vertex);
+   return local?to.unproject(local):vertex;
+  });
+  return {...input,position,region:{type:'polygon',vertices}};
+ }
+
+ movePosition(position){
+  Object.assign(this.current.input,this.proposal(position));
+ }
+
+ click(location){
+  if(!this.current||!location)return;
+  const p=[location.lon,location.lat],{input,closed}=this.current;
+  this.cursor=null;
+  const polygon=input.region?.type==='polygon';
+  if(this.positionPicking||!input.position){
+   this.remember();
+   this.movePosition(p);
+   if(polygon&&!input.region.vertices.length)input.region.vertices.push(p);
+   this.positionPicking=false;
+  }else if(polygon&&!closed&&input.region.vertices.length<MAX_VERTICES){
+   if(input.region.vertices.length>=3&&distanceM(input.region.vertices[0],p,this.world.radius)<
+    7*this.api.scale()){this.complete();return;}
+   this.remember();
+   input.region.vertices.push(p);
+   this.current.activeVertex=input.region.vertices.length-1;
+  }else if(!polygon&&input.type!=='associate-entity'){
+   this.remember();this.movePosition(p);
+  }
+  this.controls();this.preview();
+ }
+
+ hover(location){
+  if(!this.current||this.dragging)return;
+  this.cursor=location?[location.lon,location.lat]:null;
+  if(this.positionPicking||!this.current.input.position)this.schedulePreview();
+  else{this.revision++;this.api.redraw();}
+ }
+
+ startVertex(x,y){
+  const vertex=this.overlay.vertexAt(x,y);
+  if(!this.current||this.positionPicking||vertex==null)return false;
+  if(!this.current.closed&&vertex===0&&this.current.input.region.vertices.length>=3)return false;
+  this.remember();
+  this.dragging={vertex,x,y,moved:false};
+  this.current.activeVertex=vertex;
+  this.controls();
+  return true;
+ }
+
+ moveVertex(location,x,y){
+  if(!this.dragging||!location)return;
+  if(!this.dragging.moved&&Math.hypot(x-this.dragging.x,y-this.dragging.y)<3)return;
+  this.dragging.moved=true;
+  this.current.input.region.vertices[this.dragging.vertex]=[location.lon,location.lat];
+  this.schedulePreview();
+ }
+
+ endVertex(cancelled=false){
+  if(!this.dragging)return;
+  const moved=this.dragging.moved;
+  this.dragging=null;
+  if(cancelled){this.undo();return;}
+  if(!moved)this.current.history.pop();
+  this.controls();this.preview();
+ }
+
+ schedulePreview(){
+  this.revision++;
+  this.api.redraw();
+  this.previewTimer??=setTimeout(()=>{this.previewTimer=null;this.preview();},70);
+ }
+
+ preview(){
+  if(!this.current)return;
+  const {input,original,closed}=this.current;
+  const proposed=this.positionPicking&&this.cursor?this.proposal(this.cursor):input;
+  this.result=inspectPlacement(this.state,proposed,this.world);
+  const result=this.result;
+  const position=proposed.position??original?.position;
+  const region=proposed.region;
+  const rows=[['Coordinates',coordinate(position)],['World cell',result.cell?.toString()??'—']];
+  if(original&&input.type==='correct-entity')rows.push(['Original',coordinate(original.position)],
+   ['Displacement',length(result.displacementM)],...(result.correctionM==null?[]:[['Correction limit',length(result.correctionM)]]));
+  if(result.anchor)rows.push(['Associated settlement',this.state.settlements.find(t=>t.id===result.settlementId)?.name],
+   ['Distance to '+(result.supportActive?'building':'settlement'),length(result.distanceM)]);
+  if(result.supportId&&!result.supportActive)rows.push(['Supporting building','Planned · distance uses settlement']);
+  if(region)rows.push(['Selected area',area(result.areaM2)],['Permitted area',area(result.permittedM2)],
+   ['Excess area',area(result.excessM2)],['Productive area estimate',area(result.productiveM2)],
+   ['Farthest point',length(result.farthestM)],['Distance limit',length(result.maxDistanceM)]);
+  if(result.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);
+  else if(result.jurisdictionId)rows.push(['Jurisdiction',this.state.nations.find(n=>n.id===result.jurisdictionId)?.name]);
+  const target=$('geographic-details');
+  target.replaceChildren();
+  stats(target,rows);
+  const incomplete=region?.type==='polygon'&&!closed;
+  const message=$('geographic-validation');
+  const errors=incomplete?result.errors.filter(error=>!error.startsWith('Complete a polygon')):result.errors;
+  message.textContent=errors.length?errors.join(' '):incomplete?'Complete the polygon to confirm.':'Placement valid';
+  message.dataset.valid=String(!errors.length&&!incomplete);
+  $('geographic-confirm').disabled=Boolean(result.errors.length||incomplete||this.positionPicking);
+  this.revision++;this.api.redraw();
+ }
+
+ confirm(){
+  if($('geographic-confirm').disabled)return;
+  try{
+   const id=this.api.commit(this.current.input);
+   this.cancel();
+   this.api.select(geographicEntities(this.state).find(entity=>entity.id===id));
+  }catch(error){this.api.notify(error.message);this.preview();}
+ }
+
+ overlayState(){
+  if(!this.current||!this.result)return null;
+  const {input,original,closed,activeVertex,previousOutline}=this.current;
+  const proposed=this.positionPicking&&this.cursor?this.proposal(this.cursor):input;
+  return {revision:this.revision,id:original?.id,original:input.type==='correct-entity'?original.position:null,
+   position:proposed.position??original?.position,region:proposed.region,
+   category:geographicDefinitions.get(input.definitionId).category,closed,cursor:this.cursor,activeVertex,
+   previousOutline,anchor:this.result.anchor,result:this.result};
+ }
+
+ inspect(entity){
+  const section=element('section',undefined,'entity-section geographic-inspection');
+  const definition=geographicDefinitions.get(entity.definitionId);
+  const state=this.state;
+  const owner=state.nations.find(nation=>nation.id===entity.ownerId);
+  const jurisdiction=state.nations.find(nation=>nation.id===entity.jurisdictionId);
+  const town=state.settlements.find(record=>record.id===entity.settlementId);
+  const rows=[['Status',entity.lifecycle==='planned'?'Planned':'Established'],['Owner',owner?.name],
+   ['Jurisdiction',jurisdiction?.name??'Unclaimed'],['Coordinates',coordinate(entity.position)],
+   ['World cell',entity.cell?.toString()??'Unmapped']];
+  if(entity.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);
+  if(entity.establishedDay!==null)rows.push(['Established','Campaign day '+(entity.establishedDay+1)]);
+  if(town)rows.push(['Associated settlement',button(town.name,()=>this.api.select(town),'entity-action')],
+   ['Association',entity.associationMode],['Distance to settlement',length(distanceM(entity.position,town.position,this.world.radius))]);
+  const support=state.facilities.find(record=>record.id===entity.supportId);
+  if(support)rows.push(['Supporting building',button(support.name,()=>this.api.select(support),'entity-action')]);
+  if(entity.region){
+   const report=inspectPlacement(state,{type:'edit-worksite',id:entity.id},this.world);
+   rows.push(['Designated area',area(report.areaM2)],['Productive area estimate',area(report.productiveM2)],
+    ['Intersected cells',report.intersections?.length.toString()]);
+   if(report.errors.length)section.append(element('p',report.errors.join(' '),'geographic-warning'));
+  }
+  stats(section,rows);
+  if(entity.placementWarning)section.append(element('p',entity.placementWarning,'geographic-warning'));
+  section.append(element('p',definition.capabilities.join(' · '),'muted'));
+  if(entity.ownerId===state.playerId){
+   const actions=element('div',undefined,'geographic-actions');
+   actions.append(entity.region?button('Edit operating region',()=>this.change(entity,'edit-worksite'),'entity-action'):
+    button('Correct position',()=>this.change(entity,'correct-entity'),'entity-action'));
+   if(definition.category!=='settlement')actions.append(button('Reassign',()=>this.change(entity,'associate-entity'),'entity-action'));
+   if(definition.resource)actions.append(button('Show resource layer',()=>this.api.resource(definition.resource),'entity-action'));
+   section.append(actions);
+  }
+  if(definition.category==='settlement'||definition.category==='building'){
+   const linked=state.facilities.filter(facility=>facility.settlementId===entity.id||facility.supportId===entity.id);
+   if(linked.length){
+    section.append(element('h3','Associated facilities'));
+    for(const facility of linked)section.append(button(facility.name,()=>this.api.select(facility),'entity-action'));
+   }
+  }
+  return section;
+ }
+}

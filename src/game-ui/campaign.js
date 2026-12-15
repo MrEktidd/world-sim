@@ -40,7 +40,7 @@ export class Campaign {
   $('speed').value='1';
   $('founding').reset();
   $('developer').checked=false;
-  this.cell=null;
+  this.cell=this.sitePosition=null;
   $('site').textContent='Select an unoccupied land cell on the globe.';
   $('founding-guide-status').textContent=$('site').textContent;
   $('found').disabled=true;
@@ -70,19 +70,21 @@ export class Campaign {
  }
  radius(radius){
   this.record.world.radius=radius;
+  this.record.world.cells.radius=radius;
   if(this.cell!=null)this.preview();
  }
  pick(location){
   if(!this.state||this.state.playerId)return;
   const {cells}=this.record.world;
   if(location&&lakeAt(cells.hydrology,location.lon,location.lat)){
-   this.cell=null;
+   this.cell=this.sitePosition=null;
    $('found').disabled=true;
    $('founding-guide-status').textContent=$('site').textContent='Select dry land to found a settlement.';
    return;
   }
   const row=location?cells.pick(location.lon,location.lat):-1;
   this.cell=row>=0?cells.data.ids[row]:null;
+  this.sitePosition=location?[location.lon,location.lat]:null;
   this.preview();
  }
  suggest(){
@@ -98,16 +100,19 @@ export class Campaign {
    try{settlementPosition(cells,data.ids[row]);best=row;score=value;}catch{}
   }
   if(best<0){this.api.toast('No eligible settlement site was found.');return;}
-  this.cell=data.ids[best];this.preview();
+  this.cell=data.ids[best];this.sitePosition=null;this.preview();
   this.api.focusSite(settlementPosition(cells,this.cell));
  }
  preview(){
   try{
    const {ids,area}=claim(this.record.world,this.cell,this.state.rules,this.state.owners);
-   settlementPosition(this.record.world.cells,this.cell);
-   $('site').textContent='Cell '+this.cell+' · '+ids.length+(ids.length===1?' cell':' cells')+' · '+format(area)+' km²';
+   const position=settlementPosition(this.record.world.cells,this.cell,this.sitePosition);
+   this.resolvedPosition=position;
+   $('site').textContent='Cell '+this.cell+' · '+ids.length+(ids.length===1?' cell':' cells')+' · '+format(area)+' km²'+(this.sitePosition?.some((value,i)=>Math.abs(value-position[i])>1e-8)?
+    ' · Capital moved to suitable land':'');
    $('found').disabled=false;
   }catch(error){
+   this.resolvedPosition=null;
    $('site').textContent=error.message;
    $('found').disabled=true;
   }
@@ -116,7 +121,7 @@ export class Campaign {
  found(){
   try{
    this.state=command(this.state,{type:'found',cell:this.cell,nation:$('nation').value,
-    capital:$('capital').value,color:$('color').value},this.record.world);
+    capital:$('capital').value,color:$('color').value,position:this.sitePosition??undefined},this.record.world);
   }catch(error){this.api.toast(error.message);return;}
   this.api.projects.update({simulation:this.state});
   this.api.layout.setContext({founded:true});
@@ -127,6 +132,13 @@ export class Campaign {
  inventory(id){
   const town=this.state?.settlements.find(t=>t.id===id);
   return town?Object.entries(town.inventory).map(([key,value])=>[goods[key],formatQuantity(key,value)]):[];
+ }
+ geographic(input){
+  this.state=command(this.state,input,this.record.world);
+  this.api.projects.update({simulation:this.state});
+  this.render();
+  this.api.toast(this.state.events.at(-1).text);
+  return this.state.events.at(-1).entityId;
  }
  render(){
   const state=this.state,active=Boolean(state.playerId);

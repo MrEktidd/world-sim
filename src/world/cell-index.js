@@ -122,3 +122,17 @@ export function nearbyCells(data,lon,lat,degrees){
  });
  return picked;
 }
+
+// Enumerate candidate rows once for seam-aware geometry queries.
+export function cellsInBounds(index,bounds,box) {
+ const result=new Set(),[west,south,east,north]=box;
+ const center=(west+east)/2,half=(east-west)/2;
+ visit(west,south,east,north,slot=>{
+  for(let i=index.offsets[slot];i<index.offsets[slot+1];i++){
+   const cell=index.cells[i],b=cell*4,span=(bounds[b+2]-bounds[b])/2;
+   if(bounds[b+3]<south||bounds[b+1]>north)continue;
+   if(Math.abs(nearLongitude(bounds[b]+span,center)-center)<=half+span)result.add(cell);
+  }
+ });
+ return result;
+}

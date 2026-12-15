@@ -1,6 +1,6 @@
-# World Sim — Alpha 0.3.02 — Resource polish and gameplay preparation
+# World Sim — Alpha 0.3.1 — Geographic Entities, Buildings & Worksites
 
-World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, population, workforce and capital inventory, advance the calendar and continue a saved campaign. The economy and other nations are future work.
+World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, workforce overview and capital inventory are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
 
@@ -12,7 +12,9 @@ Serve this directory with `python3 -m http.server 8080` and visit http://localho
 2. In world creation, name your campaign, choose whether to retain culture and religion layers, and configure planetary radius using the live land-coverage preview or **Fit landmass to planet**. Configure geological resources, then ecosystems. Review the species preview before entering the globe.
 3. Enter a nation name, color and capital in **Nation**. Click land to inspect a cell and preview the claim. On mobile, tap the globe and return to Nation. Confirm with **Found nation**.
 4. Select the capital in the overview to inspect it. Click the nation link for geography, population and resources. Use **Chronicle** to read the founding event. Resume time at 1×, 2×, 5× or 10×. Population and goods remain fixed in this release.
-5. Campaigns autosave in this browser's IndexedDB. Use **Save** or Ctrl/Cmd+S to flush pending changes. **Export .world** makes a portable backup. **Campaigns → Open** continues a local save. Importing an archive creates a separate copy. Back up before clearing site data.
+5. Open **Construction & Development → Catalogue** to search buildings and worksites. Stockpile, Workforce and Holdings offer related placement actions. Right-click the globe to start a plan or designate a worksite at that location. The right inspector shows validation and confirms placement.
+6. Use a circle or draw a polygon for a worksite. Complete the outline to confirm it, or drag vertices, remove them and undo edits. Use **Edit operating region** to change a saved worksite. Use **Correct position** on a settlement or building, and **Reassign** on a facility. **Layers** controls settlement, building and worksite visibility.
+7. Campaigns autosave in this browser's IndexedDB. Use **Save** or Ctrl/Cmd+S to flush pending changes. **Export .world** makes a portable backup. **Campaigns → Open** continues a local save. Importing an archive creates a separate copy. Back up before clearing site data.
 
 Full JSON needs valid polygons, land classification and cell neighbors. Cells GeoJSON works only when it supplies the necessary data. Raster-only worlds cannot start Dawn. A compatible WorldBuilder archive supplies geography and resource settings for a new campaign. Authoring history and imported populations do not become game history or inhabitants.
 
@@ -20,7 +22,7 @@ The service worker installs the application shell on localhost or HTTPS. Reopen 
 
 ## Development
 
-Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic import and simulation benchmark. For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
+Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic import, simulation and worksite-query benchmark. For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
 
 See [the simulation guide](docs/simulation.md), [legacy data notes](docs/world-data.md), [material credits](docs/materials.md), [Spectral license](assets/fonts/Spectral-OFL.txt) and [fflate license](src/vendor/fflate-LICENSE.txt).
 
@@ -81,3 +83,14 @@ Geology and ecosystems each have their own defaults, overrides, abundance and di
 Freshwater fish can support future fishing in rivers and lakes. Ecosystem previews include generated lakes and narrow waterways. Settlement catchments show estimated accessible resources within 50 km by default. National reports list accessible waters near the capital separately from territorial resources.
 
 The campaign format now supports mutable inventories, populations and sparse stock adjustments. See [resource architecture](docs/resources.md) for quantity assumptions, the query API, persistence and limitations.
+
+
+## Alpha 0.3.1 — Geographic Entities, Buildings & Worksites
+
+- Dawn settlements use the geographic entity format while retaining their campaign IDs, population and capital inventory. Settlement, building and worksite positions use longitude and latitude. Multiple entities can share a cell. Founding checks raster terrain, coastlines, river geometry and generated lakes, and searches for a nearby dry point if needed.
+- The catalogue includes five basic gathering worksites, a farm, a quarry and four building plans. Worksite regions can extend across cells within their area and distance limits. Facilities associate with a nearby settlement or a manually selected one. Unclaimed locations and the unclaimed parts of operating regions are extraterritorial and unprotected. Placement leaves territorial borders as they are.
+- Worksite estimates use physical intersections with source cells. The shared stock API uses sparse physical subdivisions, with a default resolution of roughly 100 m, and accounts for overlap within each subdivision. Coarse source terrain and geology limit the precision of suitability and quantity estimates. Circular boundaries and water coverage are numerical approximations.
+- The nearest globe view uses a 118 m camera altitude across planet sizes. Its ruler spans roughly 26 m under equivalent viewport conditions. Building and worksite overlays use physical visibility thresholds and viewport queries.
+- Campaign format v3 saves position corrections, lifecycle state, operating geometry, ownership, associations, establishment dates and chronicle events. Version 1 and 2 saves migrate on open. An invalid legacy capital is moved to a valid site in its cell when one can be found, with a chronicle event. If the search fails, its inspector shows a placement warning.
+
+Building plans support future construction and technology requirements. Workforce assignments, production, depletion, regeneration and territorial changes remain outside this release.

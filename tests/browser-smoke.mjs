@@ -1,5 +1,6 @@
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
+import {checkGeographic} from './geographic-smoke.mjs';
 import {checkCampaign} from './campaign-smoke.mjs';
 import {checkMapRendering} from './map-rendering-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
@@ -27,4 +28,5 @@ try{
  if(state!=='pass')throw Error(message);
  await page.close();
  await checkCampaign(browser,baseUrl);
+ await checkGeographic(browser,baseUrl);
 }finally{await browser.close();}

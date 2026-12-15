@@ -1,3 +1,4 @@
+import {geographicDefinitions} from './definitions/geographic.js';
 import {LAYER_TYPES} from './world/map-layers.js';
 import {labelKey} from './politics-model.js';
 import {visibleResources} from './resources/registry.js';
@@ -85,6 +86,10 @@ export class WorldEntities {
   }
   for(const record of this.burgs.values())add('burg',record.id,record.name,record,{position:record.position,
    provenance:record.imported?'imported':'authored'});
+  for(const record of data.facilities??[]){
+   const definition=geographicDefinitions.get(record.definitionId);
+   add(definition.category,record.id,record.name,record,{position:record.position,kind:definition.name,provenance:'campaign'});
+  }
   const catalogs=this.cells.data?.catalogs;
   for(const [type,kind] of [['culture','cultures'],['religion','religions'],['province','provinces'],
    ['market','markets'],['route','routes'],['feature','features']]){
@@ -201,6 +206,9 @@ export class WorldEntities {
   for(const [key,kind] of Object.entries(AFFILIATIONS)){
    record[key]=preferred(edit,key,numberOrMissing(this.cells.mask.has(kind)?0:imported?.[key]??this.cells.base(cell,kind)));
   }
+  for(const key of ['definitionId','ownerId','jurisdictionId','establishedDay','lifecycle','cell','placementWarning','extraterritorial']){
+   if(Object.hasOwn(edit,key))record[key]=edit[key];
+  }
   (edit.deleted?this.removed:this.burgs).set(id,record);
  }
 
@@ -237,7 +245,7 @@ export class WorldEntities {
  }
  population(place,sourceOnly=false){return this.populationDetails(place,sourceOnly).value;}
  name(place,short=false){
-  if(place.type==='burg')return place.record.name;
+  if(place.type!=='state')return place.record.name;
   const {record}=place;
   if(record.patch?.name)return short?record.name:record.patch.name;
   return this.override(this.key(place))?.name??(short?record.name:record.source.fullName||record.name);

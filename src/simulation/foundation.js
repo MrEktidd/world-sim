@@ -1,11 +1,14 @@
-import {lakeAt,landArea} from '../world/hydrology.js';
+import {landArea} from '../world/hydrology.js';
+import {placementTerrain,searchDryLand} from '../world/geographic-terrain.js';
+import {geographicRules} from '../definitions/geographic.js';
 import {CellData,validCellCache,cellRings} from '../world/cell-data.js';
 
-export function foundation(data,radius,hydrology){
+export function foundation(data,radius,hydrology,surface){
  if(!validCellCache(data)||!data.adjacency.length||!Number.isFinite(radius)||radius<=0)
   throw Error('Dawn requires Azgaar Full JSON with cell polygons, land classification and adjacency.');
  const cells=new CellData(data);
  cells.hydrology=hydrology;
+ setPlacementSurface(cells,surface,radius);
  let land=false;
  for(let row=0;row<data.ids.length;row++){
   if(data.kinds[row]>2||!(data.areas[row]>0)||!Number.isFinite(data.areas[row])||!data.columns.adjacency?.[row])
@@ -44,8 +47,13 @@ export function claim({cells,radius},id,rules,owners){
  return {ids,area};
 }
 
+export function setPlacementSurface(cells,surface,radius){
+ cells.radius=radius;
+ cells.placementSurface=surface?.data?{...surface,planet:{...surface.planet,radiusKm:radius}}:null;
+}
+
 // Cells GeoJSON has polygons but usually no separate site coordinate.
-export function settlementPosition(cells,id){
+export function settlementPosition(cells,id,preferred){
  const row=cells.row(id),{data}=cells;
  if(row<0)throw Error('Select a mapped cell.');
  let [lon,lat]=data.centers.subarray(row*2,row*2+2);
@@ -54,10 +62,14 @@ export function settlementPosition(cells,id){
   lon=((west+east)/2+540)%360-180;
   lat=(south+north)/2;
  }
- const habitable=(x,y)=>!lakeAt(cells.hydrology,x,y)&&cells.pick(x,y)===row;
+ const habitable=(x,y)=>{
+  const site=placementTerrain(cells,[x,y]);
+  return site.terrain==='land'&&site.row===row;
+ };
  const wrap=x=>((x+180)%360+360)%360-180;
- if(lon>=-180&&lon<=180&&habitable(lon,lat))return [lon,lat];
- if(habitable(wrap(lon),lat))return [wrap(lon),lat];
+ const origin=preferred??[wrap(lon),lat];
+ const site=searchDryLand(cells,origin,cells.radius,geographicRules.automaticSearchM,p=>cells.pick(...p)===row);
+ if(site)return site;
  // A rounded or concave source center need not prevent founding.
  // Find a deterministic interior point using actual polygon scanlines.
  const [,south,,north]=data.bounds.subarray(row*4,row*4+4);
@@ -70,7 +82,7 @@ export function settlementPosition(cells,id){
   }
   hits.sort((a,b)=>a-b);
   for(let i=0;i+1<hits.length;i+=2){
-   for(const offset of cells.hydrology?[.5,.25,.75,.125,.875]:[.5]){
+   for(const offset of [.5,.25,.75,.125,.875]){
     const x=wrap(hits[i]+(hits[i+1]-hits[i])*offset);
     if(habitable(x,y))return [x,y];
    }

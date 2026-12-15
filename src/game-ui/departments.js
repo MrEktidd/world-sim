@@ -16,6 +16,9 @@ export const departments = [
   {id:'holdings', label:'Holdings', component:'holdings-page', keywords:'claimed land area borders settlements', available:founded},
   {id:'source', label:'World data', component:'source-page', keywords:'geography import cells rivers source'}
  ]},
+ {id:'development',label:'Construction & Development',icon:'plus',order:45,pages:[
+  {id:'development',label:'Catalogue',component:'development-page',keywords:'build plan worksites gathering quarry farm settlement',available:founded}
+ ]},
  {id:'history', label:'Chronicle', icon:'clock', order:50, pages:[
   {id:'events', width:430, label:'Events', component:'chronicle-page', keywords:'history log founding date'}
  ]},

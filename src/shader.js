@@ -8,7 +8,7 @@ in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 export const fragment=`#version 300 es
 precision highp float;
 precision highp int;
-uniform vec2 resolution;uniform vec2 rotation;uniform float distance,clock;
+uniform vec2 resolution;uniform vec2 rotation;uniform float distance,cameraRange,clock;
 uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast,visualTemperature;
 uniform highp sampler3D detailVolume;
 uniform highp sampler2DArray photographs;
@@ -67,7 +67,7 @@ vec4 projectedFill(vec2 t){
  vec3 p=vec3(sin(angles.x)*c,sin(angles.y),cos(angles.x)*c);
  vec3 camera=vec3(dot(p,world(vec3(1,0,0))),dot(p,world(vec3(0,1,0))),dot(p,world(vec3(0,0,1))));
  if(camera.z<1./distance)return vec4(0);
- vec2 screen=.5+camera.xy*vec2(resolution.y/resolution.x,1.)/(.96*(distance-camera.z));
+ vec2 screen=.5+camera.xy*vec2(resolution.y/resolution.x,1.)/(.96*(cameraRange+(1.-camera.z)));
  if(any(lessThan(screen,vec2(0)))||any(greaterThan(screen,vec2(1))))return vec4(0);
  return textureLod(cellFills,vec2(screen.x,1.-screen.y),0.);
 }
@@ -134,7 +134,8 @@ if(d<0.){
  }
  frag=vec4(col,1);return;
 }
-vec3 n=origin+ray*(-b-sqrt(d)),wn=normalize(world(n));vec2 t=uv(wn);
+float nearHit=cameraRange*(2.+cameraRange)/(-b+sqrt(d));
+vec3 n=origin+ray*nearHit,wn=normalize(world(n));vec2 t=uv(wn);
 vec3 dx=dFdx(wn),dy=dFdy(wn);
 float fp=max(length(dx),length(dy));
 float sourceShore=shoreDistance(t);
@@ -241,7 +242,7 @@ if(atmosphere==1){
  col=mix(col,scatter,rim*.59);
 }
 if(clouds==1&&mode==0){
- vec4 cloud=orbitalCloud(world(origin),world(ray),-b-sqrt(d),worldLight,clock,fp,sunlight==1?daylight:1.);
+ vec4 cloud=orbitalCloud(world(origin),world(ray),nearHit,worldLight,clock,fp,sunlight==1?daylight:1.);
  col=col*(1.-cloud.a)+cloud.rgb;
 }
 if(politicalColors==1&&visibleLand>0.){
