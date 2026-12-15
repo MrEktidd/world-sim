@@ -9,18 +9,25 @@ export function prepareCampaign(record){
  const source={...surface,riverModel:(record.renderEdits??edits).rivers??surface.riverModel};
  const world=foundation(surface.cellData,edits.planet.radius??surface.planet?.radiusKm??6371,surface.hydrology,source);
  let query;
- world.geography={hasDeposit(id,[lon,lat],state){
+ const resources=state=>{
   if(query?.surface!==world.cells.placementSurface)
-   query=new ResourceQuery(world.cells.placementSurface,edits.generation);
+   query=new ResourceQuery(world.cells.placementSurface,edits.generation,state.stocks,world.geography.coast,state.stockResolutionM);
   query.stocks=state.stocks;
-  return query.point({lon,lat},{ids:new Set([id])}).some(value=>value.current>0);
- }};
+  return query;
+ };
+ world.geography={
+  hasDeposit(id,[lon,lat],state){
+   return resources(state).point({lon,lat},{ids:new Set([id])}).some(value=>value.procedural>0);
+  },
+  survey(state,samples,options){return resources(state).overArea(samples,options);}
+ };
  if(project.simulationVersion!==undefined&&!supportedSimulationVersions.includes(project.simulationVersion))throw Error('Unsupported simulation version.');
  if(project.simulationVersion&&!edits.simulation)throw Error('Missing campaign state.');
  if(edits.simulation?.playerId&&edits.simulation.version<SIMULATION_VERSION)record.legacySimulation=edits.simulation;
  edits.simulation=edits.simulation?restore(edits.simulation,world):command(null,{
   type:'initialize',id:project.id,seed:worldSeed(project.seed||surface.name)
  },world);
+ world.geography.resolutionM=edits.simulation.stockResolutionM;
  project.simulationVersion=edits.simulation.version;
  record.world=world;
  // Legacy authoring data never participates in Dawn projections.

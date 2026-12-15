@@ -102,3 +102,12 @@
 @media (max-width:760px) {
  #geographic-editor { inset:auto 8px 8px; width:auto; max-height:42%; }
 }
+
+#viewport :is(#politics-overlay,#geographic-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
+ opacity:var(--map-overlay-opacity,1);
+}
+.geographic-resource-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 0; }
+.geographic-resource-row label { display:block; }
+.geographic-form .geographic-resource-row input { width:auto; min-height:0; vertical-align:middle; }
+.map-opacity { display:grid; gap:5px; padding:8px 12px; }
+.map-opacity input { width:100%; accent-color:var(--focus); }

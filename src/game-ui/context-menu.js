@@ -13,6 +13,8 @@ export const planetActions = [
   run:({facility,settlement,api})=>api.correct(facility??settlement.record)},
  {id:'edit-worksite', label:'Edit operating region', icon:'region', available:site=>site.canEditRegion,
   run:({facility,api})=>api.editRegion(facility)},
+ {id:'remove-entity', label:site=>site.removalLabel, icon:'close', available:site=>Boolean(site.removalLabel),
+  run:({facility,settlement,api})=>api.remove(facility??settlement.record)},
  {id:'plan-building', label:'Plan building here', icon:'plus', available:site=>site.canBuild,
   run:({location,api})=>api.place('stockpile',location)},
  {id:'designate-worksite', label:'Designate worksite here', icon:'region', available:site=>site.canDesignate,
@@ -61,7 +63,7 @@ export class PlanetContextMenu {
     this.close(true);
     action.run(site);
    });
-   control.append(icon(action.icon),element('span',action.label));
+   control.append(icon(action.icon),element('span',typeof action.label==='function'?action.label(site):action.label));
    control.setAttribute('role','menuitem');
    control.dataset.action=action.id;
    control.tabIndex=-1;

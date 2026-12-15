@@ -1,3 +1,6 @@
+import {stockTile} from './resources/stocks.js';
+import {buildCellIndex,cellsInView} from './world/cell-index.js';
+import {metresPerPixel} from './scale-ruler.js';
 import {visibleResources} from './resources/registry.js';
 import {freshwaterColor} from './resources/water-color.js';
 import {ResourceQuery} from './resources/query.js';
@@ -12,7 +15,8 @@ const $=id=>document.getElementById(id);
 const fishColor=RESOURCES.find(resource=>resource.id==='fish').color;
 const fishRGB=[1,3,5].map(offset=>parseInt(fishColor.slice(offset,offset+2),16)/255);
 export class ResourceView {
- constructor(gl,program,change,saveEdits){
+ constructor(gl,program,change,saveEdits,savePreferences=()=>{}){
+  this.savePreferences=savePreferences;
   this.gl=gl;this.change=change;this.texture=gl.createTexture();this.fields=new Map();this.selected=new Set(['copper']);this.imported=new Set();
   this.pending=new Set();this.failed=new Set();
   this.fishUniform=gl.getUniformLocation(program,'fishAtlas');
@@ -26,8 +30,8 @@ export class ResourceView {
     this.painter.resource?.id??this.selected.values().next().value,this.painter.strokes.length>0);
   };
   $('resource-search').oninput=()=>this.naturalFilters();
-  this.generated.onchange=()=>this.refresh();this.naturalFilters();
-  $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.naturalFilters();this.refresh();};
+  this.generated.onchange=()=>this.changeLayers();this.naturalFilters();
+  $('resource-clear').onclick=()=>{this.stopPainting();this.selected.clear();this.naturalFilters();this.changeLayers();};
  }
  filters(container,records,selection,change){
   container.replaceChildren(...records.map(r=>{
@@ -65,10 +69,10 @@ export class ResourceView {
     all.checked=items.every(r=>this.selected.has(r.id));
     all.indeterminate=!all.checked&&items.some(r=>this.selected.has(r.id));
    };
-   const render=()=>this.filters(filters,matches,this.selected,()=>{update();this.refresh();});
+   const render=()=>this.filters(filters,matches,this.selected,()=>{update();this.changeLayers();});
    all.onchange=()=>{
     for(const r of items)this.selected[all.checked?'add':'delete'](r.id);
-    render();update();this.refresh();
+    render();update();this.changeLayers();
    };
    title.append(all,' '+name+' · '+matches.length);
    update();render();section.append(title,filters);container.append(section);
@@ -100,15 +104,20 @@ export class ResourceView {
   this.worker?.terminate();
   this.worker=null;
   this.pending.clear();this.failed.clear();this.coast=coast;
-  this.surface=surface;this.fields.clear();this.imported.clear();
+  this.surface=surface;this.fields.clear();
+  const preferences=edits.simulation?.mapView?.resources;
+  this.generated.checked=preferences?.generated??true;
+  this.selected=new Set(preferences?.natural??['copper']);
+  this.imported=new Set(preferences?.imported??[]);
   const deposits=surface.goods?.deposits??[],ids=new Set(deposits.map(d=>String(d.goodId)));
   this.goods=(surface.goods?.goods??[]).filter(g=>ids.has(String(g.i))).map(g=>({id:String(g.i),name:String(g.name??'Unknown good'),color:/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#ddd'}));
   this.byId=new Map(this.goods.map(g=>[g.id,g]));
-  this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.change());
+  this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.changeLayers());
   $('resource-source').textContent=surface.goods?deposits.length.toLocaleString()+' original Azgaar deposit locations. Filter below.':'No imported goods data. Reimport Full JSON to recover it.';
   $('resource-imported').hidden=!this.goods.length;
   this.generation=edits.generation;
-  this.query=new ResourceQuery(surface,this.generation,edits.simulation?.stocks,coast);
+  this.stockOverlay=null;
+  this.query=new ResourceQuery(surface,this.generation,edits.simulation?.stocks,coast,edits.simulation?.stockResolutionM);
   this.waterSelection=null;
   $('resource-search').value='';
   this.naturalFilters();
@@ -117,16 +126,20 @@ export class ResourceView {
   this.refresh();
  }
  setEnabled(enabled){this.enabled=enabled;$('resource-controls').hidden=!enabled;this.canvas.hidden=!enabled;if(enabled){this.failed.clear();this.refresh();}else{this.rules.close();this.stopPainting();}}
+ changeLayers(){
+  this.savePreferences({generated:this.generated.checked,natural:[...this.selected],imported:[...this.imported]});
+  this.refresh();
+ }
  showResource(id,source){
   if(source==='imported'){
    this.imported.add(id);
-   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.change());
+   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.changeLayers());
   }else{
    this.selected.add(id);
    if(source==='generated')this.generated.checked=true;
    this.naturalFilters();
   }
-  this.refresh();
+  this.changeLayers();
  }
  regenerate(generation,target,clearPaint){
   if(!this.surface)return false;
@@ -163,7 +176,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.1',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.11',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -237,6 +250,7 @@ export class ResourceView {
  setStocks(stocks){
   if(!this.query||this.query.stocks===stocks)return false;
   this.query.stocks=stocks??{};
+  this.stockOverlay=null;
   this.waterSelection=null;
   return true;
  }
@@ -260,6 +274,30 @@ export class ResourceView {
    return resource.name+' potential: '+Math.round(Math.max(minimum,field)*100)+' / 100 (synthetic)';
   }));
  }
+ drawStockTiles(view,project,w,h){
+  if(!this.query||!this.generated.checked||metresPerPixel(view,h,this.query.radius)>35)return;
+  if(!this.stockOverlay){
+   const tiles=Object.entries(this.query.stocks).flatMap(([id,values])=>{
+    const tile=stockTile(id,this.query.radius);
+    return tile?[{...tile,values}]:[];
+   });
+   const bounds=Float64Array.from(tiles.flatMap(tile=>[tile.west,tile.south,tile.west+tile.width,tile.south+tile.height]));
+   this.stockOverlay={tiles,bounds,index:buildCellIndex(bounds)};
+  }
+  const {tiles,bounds,index}=this.stockOverlay,ctx=this.ctx;
+  for(const i of cellsInView(index,view,w/h,Infinity,bounds)){
+   const {west,south,width,height,values}=tiles[i];
+   const fractions=Object.entries(values).filter(([id])=>this.selected.has(id)).map(([,fraction])=>fraction);
+   if(!fractions.length)continue;
+   const points=[[west,south],[west+width,south],[west+width,south+height],[west,south+height]].map(p=>project(...p));
+   if(points.some(point=>!point))continue;
+   ctx.beginPath();
+   points.forEach(({x,y},j)=>j?ctx.lineTo(x,y):ctx.moveTo(x,y));
+   ctx.closePath();
+   ctx.fillStyle='rgba(20,20,22,'+(.8*(1-Math.min(...fractions)))+')';
+   ctx.fill();
+  }
+ }
  draw(view,visible){
   this.canvas.hidden=!visible;if(!visible)return;
   this.painter.draw(view,this.selected);
@@ -267,6 +305,7 @@ export class ResourceView {
   if(c.width!==Math.round(w*d)||c.height!==Math.round(h*d)){c.width=Math.round(w*d);c.height=Math.round(h*d);}
   ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);const occupied=new Set();
   const project=viewportProjector(w,h,view);
+  this.drawStockTiles(view,project,w,h);
   for(const dep of this.surface?.goods?.deposits??[]){
    const id=String(dep.goodId);if(!this.imported.has(id)||lakeAt(this.surface.hydrology,...dep.position))continue;
    const p=project(...dep.position);if(!p||p.x<0||p.y<0||p.x>w||p.y>h)continue;

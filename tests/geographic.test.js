@@ -1,3 +1,8 @@
+import {geographicDefinitions} from '../src/definitions/geographic.js';
+import {splitResourceRules} from '../src/resource-rules.js';
+import {foundingBoundaries} from '../src/game-ui/map-preferences.js';
+import {ResourceQuery} from '../src/resources/query.js';
+import {splitRegionArea} from '../src/world/operating-region.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {geoPoint,makeRiver} from '../src/river-model.js';
@@ -5,7 +10,7 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {indexLakes} from '../src/world/hydrology.js';
 import {foundation,settlementPosition} from '../src/simulation/foundation.js';
 import {command,restore,totals} from '../src/simulation/engine.js';
-import {inspectPlacement,worksiteSpatial} from '../src/simulation/geographic.js';
+import {inspectPlacement,worksiteResources,worksiteSpatial} from '../src/simulation/geographic.js';
 import {projection} from '../src/projects/campaign.js';
 import {WorldEntities} from '../src/world-entities.js';
 import {placementTerrain} from '../src/world/geographic-terrain.js';
@@ -160,7 +165,7 @@ test('worksites validate self-intersections, water habitat, deposits and manual 
  assert.throws(()=>command(state,{...input,region:{type,vertices:[vertices[0],vertices[2],vertices[1],vertices[3]]}},world),/crosses itself/);
  assert.throws(()=>command(state,{...input,region:{type,vertices:[vertices[0],vertices[0],vertices[1]]}},world),/duplicate/);
  assert.throws(()=>command(state,site('fishing',center,{region:circle(120)}),world),/accessible water/);
- assert.throws(()=>command(state,site('quarry',center,{region:circle(100)}),world),/accessible limestone deposit/);
+ assert.throws(()=>command(state,site('quarry',center,{region:circle(100)}),world),/accessible stone deposit/);
  world.geography={hasDeposit:(id,position)=>id==='limestone'&&position===center};
  assert.doesNotThrow(()=>command(state,site('quarry',center,{region:circle(100)}),world));
  assert.throws(()=>command(started,{type:'associate-entity',id:entity.id,associationMode:'manual',settlementId:'foreign'},world),/suitable settlement/);
@@ -200,11 +205,11 @@ test('localized overlaps share stock and preserve area-weighted quantities when 
  assert.equal(tile.id,stockKey(...position,world.radius));
  const region=circle(28),sites=[{id:'A',position,region},{id:'B',position,region}];
  const density=()=>1000;
- const [a,b]=coarse.allocateSubdivision(tile.id,sites,density,()=>.5);
+ const a=coarse.sharedSubdivision(tile.id,sites,density,()=>.5);
  closeTo(a.quantity,Math.PI*28**2/1e6*500,.001);
- closeTo(b.quantity,0,1e-7);
+ assert.deepEqual(coarse.sharedSubdivision(tile.id,[...sites].reverse(),density,()=>.5),a);
  const moved={id:'C',position:destination(position,4,0,world.radius),region};
- assert.equal(coarse.allocateSubdivision(tile.id,[moved],density,()=>0)[0].quantity,0);
+ assert.equal(coarse.sharedSubdivision(tile.id,[moved],density,()=>0).quantity,0);
  const query=coarse.query(position,region);
  const cellArea=world.cells.data.areas[0]*(world.radius*1000)**2;
  closeTo(coarse.estimate(query,()=>500),500*query.intersections[0].areaM2/cellArea,1e-9);
@@ -216,7 +221,7 @@ test('localized overlaps share stock and preserve area-weighted quantities when 
   const point=destination(destination(position,x,Math.PI/2,world.radius),y,0,world.radius);
   keys.add(fine.subdivision(point).id);
  }
- const quantity=[...keys].reduce((sum,id)=>sum+fine.allocateSubdivision(id,sites,density,()=>.5).reduce((s,site)=>s+site.quantity,0),0);
+ const quantity=[...keys].reduce((sum,id)=>sum+fine.sharedSubdivision(id,sites,density,()=>.5).quantity,0);
  closeTo(quantity,a.quantity,.002);
 });
 
@@ -235,4 +240,120 @@ test('v2 migration preserves legacy settlement ID and corrects invalid geography
  assert.equal(next.events.at(-1).type,'correct-entity');
  assert.equal(placementTerrain(world.cells,next.settlements[0].position).terrain,'land');
  assert.deepEqual(restore(next,world),next);
+});
+
+test('map defaults and founding override respect explicitly saved preferences',()=>{
+ const {state,world}=fixture();
+ assert.equal(state.mapView.mode,0);
+ assert.equal(foundingBoundaries(state.mapView,false),true);
+ assert.equal(foundingBoundaries(state.mapView,true),false);
+ const view={mode:3,layers:{'cell-boundaries':true,'geographic-worksites':false},overlayOpacity:50};
+ const next=command(state,{type:'set-map-view',view},world);
+ assert.equal(foundingBoundaries(view,true),true);
+ assert.equal(foundingBoundaries({...view,layers:{'cell-boundaries':false}},false),false);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(next)),world).mapView,view);
+ assert.throws(()=>command(state,{type:'set-map-view',view:{...view,mode:10}},world),/Invalid/);
+});
+
+test('removal protects the capital and clears references while retaining history and stocks',()=>{
+ const {state,world}=fixture(),capital=state.settlements[0];
+ const location=destination(capital.position,500,0,world.radius);
+ const settled=command(state,site('settlement',location),world),town=settled.settlements.at(-1);
+ const built=command(settled,site('warehouse',destination(location,100,0,world.radius)),world),support=built.facilities[0];
+ const work=command(built,site('food-gathering',location,{region:circle(50),supportId:support.id,
+  associationMode:'manual',settlementId:town.id}),world);
+ const remove=(from,id)=>command(from,{type:'remove-entity',id},world);
+ assert.throws(()=>remove(work,capital.id),/cannot be removed/);
+ const unplanned=remove(work,support.id);
+ assert.equal(unplanned.facilities[0].supportId,null);
+ const resettled=remove(unplanned,town.id);
+ assert.equal(resettled.facilities[0].settlementId,capital.id);
+ assert.equal(resettled.facilities[0].associationMode,'automatic');
+ const cleared=remove(resettled,resettled.facilities[0].id);
+ assert.equal(cleared.facilities.length,0);
+ assert.equal(cleared.stocks,state.stocks);
+ assert.equal(cleared.removedEntities.length,3);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(cleared)),world),cleared);
+});
+
+test('support corrections and manual reassignment validate dependent worksite range',()=>{
+ const {state,world}=fixture(),capital=state.settlements[0];
+ const offset=(m,b=0)=>destination(capital.position,m,b,world.radius);
+ const laid=command(state,site('warehouse',offset(200)),world);
+ const warehouse=laid.facilities[0];
+ const active={...laid,facilities:[{...warehouse,lifecycle:'established',establishedDay:state.day}]};
+ world.geography={limits:()=>({maxDistanceM:170})};
+ const work=command(active,site('food-gathering',offset(310),{region:circle(25),supportId:warehouse.id}),world);
+ const correction={type:'correct-entity',id:warehouse.id,position:offset(120)};
+ assert.throws(()=>command(work,correction,world),/leave .* beyond/);
+ const reassign={type:'associate-entity',id:work.facilities[1].id,supportId:null};
+ assert.throws(()=>command(work,reassign,world),/beyond/);
+});
+
+test('worksites persist several registry resource targets and reject unrelated resources',()=>{
+ const {state,world}=fixture();
+ const position=state.settlements[0].position;
+ const placed=command(state,site('food-gathering',position,{region:circle(45),resourceTargets:['apples','blueberries']}),world);
+ const entity=placed.facilities[0];
+ assert.deepEqual(restore(placed,world).facilities[0].resourceTargets,['apples','blueberries']);
+ const edited=command(placed,{type:'edit-worksite',id:entity.id,resourceTargets:['strawberries','apples']},world);
+ assert.deepEqual(edited.facilities[0].resourceTargets,['strawberries','apples']);
+ assert.throws(()=>command(placed,{type:'edit-worksite',id:entity.id,resourceTargets:['oak']},world),/eligible/);
+});
+
+test('non-default stock resolution matches commands, spatial keys, queries and restore',()=>{
+ const {world}=fixture(),p=[-.29,.025];
+ const state=command(null,{type:'initialize',id:'fine',seed:42,stockResolutionM:50},world);
+ const next=command(state,{type:'set-resource-stock',lon:p[0],lat:p[1],id:'oak',fraction:.25},world);
+ const spatial=worksiteSpatial(world,next.stockResolutionM),key=spatial.subdivision(p).id;
+ assert.match(key,/^physical-50:/);
+ assert.ok(Object.hasOwn(next.stocks,key));
+ const query=new ResourceQuery({planet:{radiusKm:world.radius}},undefined,next.stocks,undefined,next.stockResolutionM);
+ assert.equal(query.stockAt({lon:p[0],lat:p[1]}).id,key);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(next)),world),next);
+ assert.throws(()=>restore({...next,stockResolutionM:100},world),/Invalid campaign/);
+});
+
+test('prospective area clipping preserves the total and separates the physical excess',()=>{
+ const radius=10800,origin=[179.999,0];
+ const vertices=[0,90,180,270].map(b=>destination(origin,500,b*Math.PI/180,radius));
+ const geometry=regionGeometry(origin,{type:'polygon',vertices},radius);
+ const permitted=geometry.areaM2*.7,parts=splitRegionArea(geometry,permitted);
+ const area=parts=>geometry.area(parts.map(part=>part.map(geometry.chart.project)));
+ closeTo(area(parts.valid),permitted,.4);
+ closeTo(area(parts.excess),geometry.areaM2-permitted,.4);
+});
+
+
+test('local availability uses existing ecosystem quantities and depleted stock',()=>{
+ const surface={width:1,height:1,data:Uint8Array.of(30,6,1,0),temperature:Uint8Array.of(96),planet:{seed:'survey'}};
+ const {state,world}=fixture(1180,{surface});
+ const rules=splitResourceRules();
+ rules.ecosystem.guarantee=true;
+ world.geography={survey(state,samples,options){
+  return new ResourceQuery(world.cells.placementSurface,{resources:3,rules},state.stocks,undefined,state.stockResolutionM)
+   .overArea(samples,options);
+ }};
+ const tile=worksiteSpatial(world).subdivision([-.29,.02]),position=[tile.lon,tile.lat];
+ const definition=geographicDefinitions.get('food-gathering'),region=circle(22);
+ const before=worksiteResources(state,world,definition,position,region);
+ const apples=before.find(r=>r.id==='apples');
+ assert.equal(apples.unit,'kg');
+ assert.ok(apples.quantity>0);
+ const changed=command(state,{type:'set-resource-stock',lon:tile.lon,lat:tile.lat,id:'apples',fraction:0},world);
+ const after=worksiteResources(changed,world,definition,position,region);
+ assert.equal(after.find(r=>r.id==='apples').status,'Depleted');
+ assert.equal(after.find(r=>r.id==='apples').quantity,0);
+ assert.deepEqual(after.find(r=>r.id==='blueberries'),before.find(r=>r.id==='blueberries'));
+});
+
+
+test('unmapped water still uses one shared physical stock subdivision',()=>{
+ const {world}=fixture();
+ const spatial=worksiteSpatial(world),tile=spatial.subdivision([.61,0]);
+ const region=circle(20),position=[tile.lon,tile.lat];
+ const report=spatial.sharedSubdivision(tile.id,[{id:'fish-a',position,region},{id:'fish-b',position,region}],
+  hit=>hit.cell===null?1000:0);
+ assert.deepEqual(report.siteIds,['fish-a','fish-b']);
+ closeTo(report.quantity,Math.PI*20**2/1000,.001);
 });

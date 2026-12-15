@@ -1,9 +1,10 @@
+import {defaultMapView,validMapView} from '../game-ui/map-preferences.js';
 import {landArea} from '../world/hydrology.js';
-import {validStocks,stockKey,stockTile} from '../resources/stocks.js';
+import {validStocks,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
 import {validInventoryQuantity} from './quantity.js';
 import {dawn} from '../definitions/dawn.js';
 import {claim,settlementPosition} from './foundation.js';
-import {applyGeographicCommand,geographicActions,settlementMetadata,validGeographicState} from './geographic.js';
+import {applyGeographicCommand,geographicActions,removeEntity,settlementMetadata,validGeographicState} from './geographic.js';
 import {placementTerrain} from '../world/geographic-terrain.js';
 import {validPosition} from '../world/operating-region.js';
 
@@ -19,18 +20,24 @@ function identity(seed){
 
 export function command(state,input,world){
  if(input?.type==='initialize'){
-  if(state||!world?.cells||!name(input.id)||!uint(input.seed))throw Error('Invalid campaign initialization.');
-  return {version:SIMULATION_VERSION,facilities:[],stocks:{},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
+  const stockResolutionM=input.stockResolutionM??DEFAULT_STOCK_RESOLUTION_M;
+  if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM))throw Error('Invalid campaign initialization.');
+  return {version:SIMULATION_VERSION,facilities:[],mapView:defaultMapView(),stockResolutionM,removedEntities:[],stocks:{},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
    playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn};
+ }
+ if(state&&input?.type==='set-map-view'){
+  if(!validMapView(input.view))throw Error('Invalid campaign map preferences.');
+  return {...state,mapView:structuredClone(input.view)};
  }
  if(input?.type==='set-resource-stock'&&state){
   const {lon,lat,id,fraction}=input;
   if(!validPosition([lon,lat]))throw Error('Invalid stock position.');
-  const key=stockKey(lon,lat,world.radius);
+  const key=stockKey(lon,lat,world.radius,state.stockResolutionM);
   const stocks={...state.stocks,[key]:{...state.stocks[key],[id]:fraction}};
-  if(!validStocks(stocks))throw Error('Invalid resource stock.');
+  if(!validStocks(stocks,state.stockResolutionM,world.radius))throw Error('Invalid resource stock.');
   return {...state,stocks};
  }
+ if(state&&input?.type==='remove-entity')return removeEntity(state,input,world);
  if(state&&geographicActions.has(input?.type))return applyGeographicCommand(state,input,world,identity);
  if(input?.type!=='found'||!state)throw Error('Unknown campaign command.');
  if(state.playerId||state.nations.length||state.settlements.length)throw Error('This campaign already has a capital.');
@@ -58,15 +65,18 @@ export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
  let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:saved;
+ if(state?.version===SIMULATION_VERSION){
+  state={mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
+  if(!validMapView(state.mapView))fail();
+ }
  if(state?.version!==SIMULATION_VERSION||state.mode!=='dawn'||!name(state.id)||!uint(state.seed)||!uint(state.random)||
   !quantity(state.day)||![state.nations,state.settlements,state.events].every(Array.isArray)||
-  !record(state.owners)||!validStocks(state.stocks)||!record(state.rules)||
+  !record(state.owners)||!validStocks(state.stocks,state.stockResolutionM,world?.radius)||!record(state.rules)||
   !Number.isFinite(state.rules.workforceFraction)||state.rules.workforceFraction<0||state.rules.workforceFraction>1||
   !quantity(state.rules.population)||!quantity(state.rules.maxCells)||state.rules.maxCells<1||
   !Number.isFinite(state.rules.areaKm2)||state.rules.areaKm2<=0||
   !Number.isFinite(state.rules.millisecondsPerDay)||state.rules.millisecondsPerDay<=0||
   !record(state.rules.inventory)||!Object.entries(state.rules.inventory).every(([id,n])=>validInventoryQuantity(id,n)))fail();
- if(world&&Object.keys(state.stocks).some(key=>!stockTile(key,world.radius)))fail();
  const nations=new Map(),towns=new Map();
  for(const n of state.nations){
   if(!name(n?.id)||!name(n.name)||!/^#[a-f0-9]{6}$/i.test(n.color)||nations.has(n.id))fail();

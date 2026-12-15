@@ -1,5 +1,6 @@
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
+ "./src/game-ui/map-preferences.js",
  "./src/definitions/geographic.js",
  "./src/simulation/geographic.js",
  "./src/world/geographic-terrain.js",

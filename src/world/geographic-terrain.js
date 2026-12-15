@@ -1,15 +1,15 @@
 import {sample} from '../geo.js';
-import {riversNear,riverAt} from '../resources/waterways.js';
+import {riversNear,riverAt,waterHabitat} from '../resources/waterways.js';
 import {lakeAt,shorelineRadius} from './hydrology.js';
 import {destination,distanceM} from './operating-region.js';
 import {mappedIntersection} from './worksite-spatial.js';
-import {subtractConvex} from './operating-region.js';
+import {intersectConvex,subtractConvex} from './operating-region.js';
 
 const rad=Math.PI/180;
 const productivityCache=new WeakMap();
 
-export function placementTerrain(cells,position){
- const [lon,lat]=position,row=cells.pick(lon,lat),kind=cells.data.kinds[row];
+export function placementTerrain(cells,position,row=cells.pick(...position)){
+ const [lon,lat]=position,kind=cells.data.kinds[row];
  if(lakeAt(cells.hydrology,lon,lat))return {row,terrain:'water'};
  const surface=cells.placementSurface;
  const tile=surface?sample(surface,lon,lat):null;
@@ -60,34 +60,48 @@ export function productiveArea(cells,position,query,radius){
  if(previous&&previous.surface===cells.placementSurface&&previous.hydrology===cells.hydrology)return previous.result;
  const water=waterRings(cells,position,query,radius)
   .flatMap(ring=>mappedIntersection(query,[ring]));
- let landM2=0,waterM2=0,mappedM2=0;
- for(const {row,parts,areaM2} of query.intersections){
-  mappedM2+=areaM2;
-  if(cells.data.kinds[row]===0||cells.data.kinds[row]===2){waterM2+=areaM2;continue;}
-  if(cells.data.kinds[row]!==1)continue;
-  let remaining=parts;
-  for(const wet of water)remaining=remaining.flatMap(part=>subtractConvex(part,wet));
-  waterM2+=Math.max(0,areaM2-query.area(remaining));
-  if(!cells.placementSurface){landM2+=query.area(remaining);continue;}
-  // Weight remaining geometry by deterministic samples of raster coast and
-  // terrain masks. Generated lakes and river strips are already accounted for.
-  for(const part of remaining){
-   const anchor=part[0];
+ let landM2=0,waterM2=0;
+ const samples=[];
+ const surface=cells.placementSurface;
+ const visit=(parts,expected,row)=>{
+  for(const part of parts){
+   const origin=part[0];
    for(let i=1;i<part.length-1;i++){
-    const triangle=[anchor,part[i],part[i+1]],quarter=query.area([triangle])/4;
+    const triangle=[origin,part[i],part[i+1]],weight=query.area([triangle])/4;
+    if(!weight)continue;
     for(const [u,v] of [[1/3,1/3],[1/6,1/6],[2/3,1/6],[1/6,2/3]]){
-     const p=anchor.map((a,j)=>a+(part[i][j]-a)*u+(part[i+1][j]-a)*v);
-     const {terrain}=placementTerrain(cells,query.chart.unproject(p));
-     if(terrain==='land')landM2+=quarter;
-     if(terrain==='water')waterM2+=quarter;
+     const position=query.chart.unproject(origin.map((a,j)=>a+(part[i][j]-a)*u+(part[i+1][j]-a)*v));
+     const terrain=expected??placementTerrain(cells,position,row).terrain;
+     if(terrain==='land')landM2+=weight;
+     if(terrain==='water')waterM2+=weight;
+     if(terrain==='land'||terrain==='water'){
+      const [lon,lat]=position;
+      const habitat=terrain==='land'?'land':surface?waterHabitat(surface,lon,lat,sample(surface,lon,lat)):null;
+      samples.push({lon,lat,terrain,habitat,areaKm2:weight/1e6});
+     }
     }
    }
   }
+ };
+ let unmapped=query.parts;
+ // Only zero-coverage regions or coastal candidates need the unmapped remainder.
+ const mapped=query.intersections.reduce((sum,hit)=>sum+hit.areaM2,0);
+ const coast=surface&&query.area(query.parts)-mapped>.001;
+ for(const {row,parts} of query.intersections){
+  if(coast)for(const part of parts)unmapped=unmapped.flatMap(piece=>subtractConvex(piece,part));
+  const kind=cells.data.kinds[row];
+  if(kind===0||kind===2){visit(parts,'water');continue;}
+  if(kind!==1)continue;
+  let remaining=parts;
+  for(const wet of water){
+   const flooded=remaining.map(part=>intersectConvex(part,wet)).filter(part=>part.length);
+   visit(flooded,'water');
+   remaining=remaining.flatMap(part=>subtractConvex(part,wet));
+  }
+  visit(remaining,surface?undefined:'land',row);
  }
- // Ocean outside the imported world footprint can still be designated.
- if(cells.placementSurface&&sample(cells.placementSurface,...position).type===0)
-  waterM2+=Math.max(0,query.area(query.parts)-mappedM2);
- const result={landM2:Math.min(query.areaM2,landM2),waterM2:Math.min(query.areaM2,waterM2)};
+ if(coast)visit(unmapped);
+ const result={landM2:Math.min(query.areaM2,landM2),waterM2:Math.min(query.areaM2,waterM2),samples};
  productivityCache.set(query,{surface:cells.placementSurface,hydrology:cells.hydrology,result});
  return result;
 }

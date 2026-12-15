@@ -136,8 +136,10 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  const support=planned.facilities[0];
  const region={type:'polygon',vertices:[0,90,180,270].map(a=>destination(position,100,a*Math.PI/180,record.world.radius))};
  const operated=command(planned,{type:'place-entity',definitionId:'food-gathering',position,region,supportId:support.id,
-  associationMode:'manual',settlementId:town.id},record.world);
- const saved=command(operated,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);
+  associationMode:'manual',settlementId:town.id,resourceTargets:['apples','blueberries']},record.world);
+ const configured=command(operated,{type:'set-map-view',view:{mode:2,layers:{'cell-boundaries':true,
+  'geographic-worksites':false},overlayOpacity:65}},record.world);
+ const saved=command(configured,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);
  edits.simulation=saved;
  const archive=await exportArchive(record);
  const result=await importArchive(archive);

@@ -8,7 +8,7 @@ in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 export const fragment=`#version 300 es
 precision highp float;
 precision highp int;
-uniform vec2 resolution;uniform vec2 rotation;uniform float distance,cameraRange,clock;
+uniform vec2 resolution;uniform vec2 rotation;uniform float distance,cameraRange,mapOverlayOpacity,clock;
 uniform sampler2D surface,visualColor,visualHeight,visualClimate,visualCoast,visualTemperature;
 uniform highp sampler3D detailVolume;
 uniform highp sampler2DArray photographs;
@@ -164,6 +164,7 @@ float visibleLand=coverage*(1.-flooded);
 if(mode>=3)lake=mix(lake,1.,flooded);
 if(mode>=4){
  vec4 thematic=politicalColors!=0&&visibleLand>0.?territoryColor(coastUV,sourceShore,gl_FragCoord.xy/resolution):vec4(0.);
+ thematic*=mapOverlayOpacity;
  vec3 water=mix(vec3(.055,.105,.16),vec3(.10,.20,.24),lake);
  vec3 land=vec3(.314,.341,.396)*(1.-thematic.a)+thematic.rgb;
  frag=vec4(mix(water,land,visibleLand),1.);
@@ -183,7 +184,7 @@ if(mode==3){
  // Small water bodies can fall between samples in the resource raster.
  float fishFloor=.76*pow(clamp(mix(.075,.20,lake)*fishRichness,0.,1.),.88);
  if(fishAtlas.b>0.&&waterHeat.a<fishFloor)waterHeat=vec4(fishAtlas*fishFloor,fishFloor);
- vec4 heat=mix(waterHeat,landHeat,visibleLand);
+ vec4 heat=mix(waterHeat,landHeat,visibleLand)*mapOverlayOpacity;
  frag=vec4(base*(1.-heat.a)+heat.rgb,1.);return;
 }
 vec3 landColor=mat.color;
@@ -247,7 +248,7 @@ if(clouds==1&&mode==0){
 }
 if(politicalColors==1&&visibleLand>0.){
  vec4 tint=territoryColor(coastUV,sourceShore,gl_FragCoord.xy/resolution);
- col=col*(1.-tint.a*.48*visibleLand)+tint.rgb*.48*visibleLand;
+ col=col*(1.-tint.a*.48*visibleLand*mapOverlayOpacity)+tint.rgb*.48*visibleLand*mapOverlayOpacity;
 }
 frag=vec4(col,1.);}
 `;

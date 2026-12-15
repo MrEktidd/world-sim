@@ -1,7 +1,8 @@
+import {geographicDefinitions} from '../definitions/geographic.js';
 import {viewportProjector} from '../geo.js';
 import {metresPerPixel} from '../scale-ruler.js';
 import {buildCellIndex,cellsInView} from '../world/cell-index.js';
-import {capBounds,distanceM,regionOutline} from '../world/operating-region.js';
+import {capBounds,distanceM,regionOutline,splitRegionArea} from '../world/operating-region.js';
 
 const within=(p,w,h)=>p&&p.x>=-10&&p.y>=-10&&p.x<=w+10&&p.y<=h+10;
 
@@ -74,7 +75,7 @@ export class GeographicOverlay {
     context.fillText(label,x+10,y-7,190);
    }
   }
-  function path(points,closed,color){
+  function path(points,closed,color,stroke=true){
    if(points.length<2)return null;
    const projected=points.map(p=>project(...p,closed));
    if(projected.some(p=>!p))return null;
@@ -87,32 +88,42 @@ export class GeographicOverlay {
    }
    context.lineWidth=1.6;
    context.strokeStyle=color;
-   context.stroke(shape);
+   if(stroke)context.stroke(shape);
    return closed?shape:null;
   }
+  const occupied=new Set();
+  const box=(x,y)=>Math.floor(x/14)+','+Math.floor(y/14);
   const drawEntity=(entity,active)=>{
    if(editor?.id===entity.id)return;
    const worksite=Boolean(entity.region);
    const point=project(...entity.position);
    const color=active?'#d5f7e9':entity.extraterritorial?'#e5bd80':worksite?'#8cdbac':'#ead5a8';
    const outline=this.outlines.get(entity.id);
-   const shape=outline&&(mpp<135||active)&&path(outline,true,color);
-   const visible=within(point,w,h);
-   if(visible)marker(point,color,worksite?'worksite':'building',entity.lifecycle==='planned',active||mpp<18?entity.name:null);
+   const slot=point&&box(point.x,point.y);
+   const visible=within(point,w,h)&&(active||!occupied.has(slot));
+   const shape=outline&&(active||mpp<135&&(visible||!within(point,w,h)))&&path(outline,true,color);
+   if(visible)occupied.add(slot);
+   if(visible)marker(point,color,worksite?'worksite':'building',entity.lifecycle==='planned',active?entity.name:null);
    if(visible||shape)this.hits.push({entity,point:visible?point:null,shape});
   };
-  if((buildings&&mpp<180||worksites&&mpp<320)&&this.facilities.length){
+  if(selected&&this.byId.has(selected.id)){
+   const point=project(...selected.position);
+   if(point)occupied.add(box(point.x,point.y));
+  }
+  if(view.distance<1.7&&(buildings&&mpp<420||worksites&&mpp<320)&&this.facilities.length){
    const candidates=cellsInView(this.index,view,w/h,Infinity,this.bounds);
-   for(const i of candidates){
+   const priority=i=>geographicDefinitions.get(this.facilities[i].definitionId)?.significance??0;
+   for(const i of [...candidates].sort((a,b)=>priority(b)-priority(a))){
     const entity=this.facilities[i];
     if(entity.id===selected?.id)continue;
-    if(entity.region?worksites&&mpp<320:buildings&&mpp<180)drawEntity(entity,false);
+    if(entity.region?worksites&&mpp<320:buildings&&mpp<(priority(i)?420:180))drawEntity(entity,false);
    }
   }
   if(selected&&this.byId.has(selected.id))drawEntity(selected,true);
   if(!editor)return;
   const {position,anchor,original,region,closed,cursor,category,result,activeVertex}=editor;
-  const color=result.errors.length?'#ff8f87':'#8fe3ab';
+  const color=result.errors.some(e=>e.includes('territory'))?'#d8a0ef':
+   result.errors.some(e=>e.includes('distance'))?'#f0c283':result.errors.length?'#ff8f87':'#8fe3ab';
   if(anchor&&position)path([anchor.position,position],false,'#e9d4a6');
   if(original){
    path([original,position??original],false,'#ead5a8');
@@ -121,13 +132,17 @@ export class GeographicOverlay {
   if(position)marker(project(...position),color,category,false,original?'Proposed':null);
   if(!region)return;
   const outline=region.type==='polygon'?region.vertices:position?regionOutline(position,region,this.radius):[];
-  path(outline,outline.length>=3,color);
-  if(result.excessM2>0&&region.type==='polygon'&&editor.previousOutline?.length>=3){
-   path(editor.previousOutline,true,'#8fe3ab');
-   path(outline.slice(-2),false,'#ff8f87');
+  if(result.excessM2>0&&result.geometry){
+   const split=splitRegionArea(result.geometry,result.permittedM2);
+   for(const part of split.valid)path(part,true,'#8fe3ab',false);
+   for(const part of split.excess)path(part,true,'#ff8f87',false);
+   path(outline,false,color);
+  }else path(outline,outline.length>=3,color);
+  if(!closed&&region.type==='polygon'&&cursor&&outline.length){
+   const last=outline.at(-1)===cursor?outline.at(-2):outline.at(-1);
+   if(last)path([last,cursor],false,color);
   }
-  if(!closed&&region.type==='polygon'&&cursor&&outline.length)path([outline.at(-1),cursor],false,color);
-  if(region.type==='polygon')outline.forEach((vertex,i)=>{
+  if(region.type==='polygon')outline.filter(vertex=>vertex!==cursor).forEach((vertex,i)=>{
    const point=project(...vertex);
    if(within(point,w,h)){
     this.handles.push({i,point});
