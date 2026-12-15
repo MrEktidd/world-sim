@@ -346,3 +346,14 @@ test('local availability uses existing ecosystem quantities and depleted stock',
  assert.equal(after.find(r=>r.id==='apples').quantity,0);
  assert.deepEqual(after.find(r=>r.id==='blueberries'),before.find(r=>r.id==='blueberries'));
 });
+
+
+test('unmapped water still uses one shared physical stock subdivision',()=>{
+ const {world}=fixture();
+ const spatial=worksiteSpatial(world),tile=spatial.subdivision([.61,0]);
+ const region=circle(20),position=[tile.lon,tile.lat];
+ const report=spatial.sharedSubdivision(tile.id,[{id:'fish-a',position,region},{id:'fish-b',position,region}],
+  hit=>hit.cell===null?1000:0);
+ assert.deepEqual(report.siteIds,['fish-a','fish-b']);
+ closeTo(report.quantity,Math.PI*20**2/1000,.001);
+});

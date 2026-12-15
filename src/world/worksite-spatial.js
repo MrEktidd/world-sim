@@ -137,17 +137,26 @@ export class WorksiteSpatial {
    const query=this.query(position,region);
    const tileParts=mappedIntersection(query,[ring]);
    const sameChart=p=>chart.project(query.chart.unproject(p));
-   let intersects=false;
-   for(const hit of query.intersections){
-    const pieces=hit.parts.flatMap(part=>tileParts.map(tilePart=>intersectConvex(part,tilePart)).filter(p=>p.length))
-     .map(part=>part.map(sameChart));
-    if(!pieces.length)continue;
-    intersects=true;
+   const covered=[];
+   const add=(hit,pieces)=>{
+    if(!pieces.length)return;
     const entry=used.get(hit.cell)??{hit,parts:[]};
-    entry.parts.push(...pieces);
+    entry.parts.push(...pieces.map(part=>part.map(sameChart)));
     used.set(hit.cell,entry);
+   };
+   for(const hit of query.intersections){
+    const pieces=hit.parts.flatMap(part=>tileParts.map(tilePart=>intersectConvex(part,tilePart)).filter(p=>p.length));
+    covered.push(...pieces);
+    add(hit,pieces);
    }
-   if(intersects)siteIds.push(siteId);
+   // Open water can exist outside the imported footprint. Keep that part of
+   // the tile addressable so fisheries share the same stock there as well.
+   if(query.area(tileParts)-query.area(covered)>.001){
+    let unmapped=tileParts;
+    for(const part of covered)unmapped=unmapped.flatMap(piece=>subtractConvex(piece,part));
+    add({row:-1,cell:null},unmapped);
+   }
+   if(tileParts.length)siteIds.push(siteId);
   }
   for(const {hit,parts} of used.values()){
    const area=unionArea(parts,this.radius);
