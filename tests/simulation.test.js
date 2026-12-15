@@ -5,6 +5,7 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {WorldEntities} from '../src/world-entities.js';
 import {command,restore,totals} from '../src/simulation/engine.js';
 import {advance,Clock,calendar} from '../src/simulation/clock.js';
+import {destination} from '../src/world/operating-region.js';
 import {foundation,claim,settlementPosition} from '../src/simulation/foundation.js';
 import {prepareCampaign,projection} from '../src/projects/campaign.js';
 import {defaultEdits,newProject,sourceFoundation} from '../src/projects/project-schema.js';
@@ -130,18 +131,28 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  town.assigned=4;
  town.catchmentKm=70;
  const [lon,lat]=town.position;
- const saved=command(founded,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);
+ const position=destination(town.position,300,0,record.world.radius);
+ const planned=command(founded,{type:'place-entity',definitionId:'warehouse',position},record.world);
+ const support=planned.facilities[0];
+ const region={type:'polygon',vertices:[0,90,180,270].map(a=>destination(position,100,a*Math.PI/180,record.world.radius))};
+ const operated=command(planned,{type:'place-entity',definitionId:'food-gathering',position,region,supportId:support.id,
+  associationMode:'manual',settlementId:town.id},record.world);
+ const saved=command(operated,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);
  edits.simulation=saved;
  const archive=await exportArchive(record);
  const result=await importArchive(archive);
  const copy=prepareCampaign({...result,surface});
  assert.deepEqual(copy.edits.simulation,saved);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(saved)),record.world),saved);
- assert.equal(copy.edits.simulation.events.length,1);
+ assert.equal(copy.edits.simulation.events.length,3);
+ assert.equal(copy.edits.simulation.facilities[0].establishedDay,null);
+ assert.equal(copy.edits.simulation.facilities[1].establishedDay,843);
+ assert.equal(copy.edits.simulation.facilities[1].supportId,support.id);
+ assert.deepEqual(copy.edits.simulation.facilities[1].region,region);
  assert.equal(copy.edits.studio.territory.length,0);
  assert.equal(await result.files[0].text(),JSON.stringify(source));
  for(const corrupt of [s=>s.settlements[0].inventory.food=-1,s=>s.settlements[0].inventory.tools=1.2,s=>s.settlements[0].inventory.flour=.0001,s=>s.day=-1,s=>s.events.push(s.events[0]),
-  s=>s.version=9,s=>s.random=-1,s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.settlements[0].assigned=100000])
+  s=>s.version=9,s=>s.random=-1,s=>s.facilities[1].supportId='missing',s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.settlements[0].assigned=100000])
  {
   const broken=structuredClone(saved);
   corrupt(broken);

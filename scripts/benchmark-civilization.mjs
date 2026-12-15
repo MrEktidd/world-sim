@@ -1,4 +1,6 @@
 import {foundation} from "../src/simulation/foundation.js";
+import {worksiteSpatial} from '../src/simulation/geographic.js';
+import {destination} from '../src/world/operating-region.js';
 import {command} from "../src/simulation/engine.js";
 import {advance} from "../src/simulation/clock.js";
 // Deterministic 300k-cell Azgaar-shaped fixture. Run with npm run benchmark:world.
@@ -82,3 +84,20 @@ const {lakeArea}=buildHydrology(cellData,lakes);
 console.log({generatedLakes:lakes.length,mixedCells:lakeArea.size,
  lakeGenerationMs:Math.round(generated-lakeStart),lakeIndexMs:Math.round(performance.now()-generated),
  lakeCatalogBytes:Buffer.byteLength(JSON.stringify(lakes))});
+
+const spatial=worksiteSpatial(geography);
+const siteCenter=founded.settlements[0].position;
+const region={type:'circle',radiusM:2500};
+const siteStart=performance.now();
+let intersections=0;
+for(let i=0;i<100;i++){
+ const position=destination(siteCenter,i*150,Math.PI/2,geography.radius);
+ intersections+=spatial.query(position,region).intersections.length;
+}
+if(intersections<100)throw Error('Worksite geometry failed to intersect imported cells.');
+const queried=performance.now();
+const cached=spatial.query(siteCenter,region);
+const cacheStart=performance.now();
+for(let i=0;i<10000;i++)if(spatial.query(siteCenter,region)!==cached)throw Error('Worksite cache missed.');
+console.log({worksiteQueries:100,intersections,worksiteQueryMs:Math.round(queried-siteStart),
+ cachedWorksiteQueries:10000,cachedWorksiteQueryMs:Math.round(performance.now()-cacheStart)});

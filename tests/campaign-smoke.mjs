@@ -343,7 +343,7 @@ export async function checkCampaign(browser,url){
   await page.setInputFiles('#world-archive-file',{name:'copy.world',mimeType:'application/zip',buffer:archive});
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
-  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===2).length;}),2);
+  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===3).length;}),2);
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);
   assert.equal(await page.isVisible('#pause'),true);

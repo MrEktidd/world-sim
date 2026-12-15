@@ -8,7 +8,7 @@ export function waterways(surface){
  if(cache.has(surface))return cache.get(surface);
  const segments=[],bounds=[];
  const radius=surface.planet?.radiusKm||6371;
- for(const river of surface.riverModel??[]){
+ for(const river of surface.routedRivers??surface.riverModel??[]){
   const flow=Math.max(1,Number(river.properties?.discharge)||60);
   const widthKm=Math.min(.9,.035*(flow/10)**.42)*(river.widthScale??1);
   const nodes=river.nodes.map(toGeographic);

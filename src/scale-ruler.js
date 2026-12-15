@@ -1,6 +1,10 @@
 import {pick} from './geo.js';
 import {distance} from './planet-model.js';
 
+// 118 m above the datum reproduces the closest Skjira scale at the same viewport size.
+export const closestCameraRange=radius=>.118/radius;
+export const metresPerPixel=(view,height,radius)=>(view.distance-1)*radius*960/Math.max(1,height);
+
 // Camera rays use the same projection as the terrain mesh. The CPU relief
 // sampler estimates the rendered surface; this is not an exact GPU depth pick.
 export function sphereHit(origin,dir,radius){

@@ -1,4 +1,4 @@
-import {nearLongitude} from './world/cell-index.js';
+import {nearLongitude,buildCellIndex,cellsInView} from './world/cell-index.js';
 import {project} from './geo.js';
 import {settlementId} from './world/settlements.js';
 import {vector} from './planet-model.js';
@@ -138,6 +138,10 @@ export class PoliticsOverlay {
       Number(!b.imported&&Boolean(b.edit))-Number(!a.imported&&Boolean(a.edit))||
       (b.population??-1)-(a.population??-1));
     this.burgById=new Map(this.burgs.map(record=>[record.id,record]));
+    this.majorBurgs=this.burgs.filter(record=>record.capital||(record.population??0)>=10000);
+    this.burgBounds=Float64Array.from(this.burgs.flatMap(({position})=>position?
+      [position[0],position[1],position[0],position[1]]:[NaN,NaN,NaN,NaN]));
+    this.burgIndex=buildCellIndex(this.burgBounds);
     this.key=null;
   }
 
@@ -191,7 +195,7 @@ export class PoliticsOverlay {
     this.key = null;
   }
 
-  draw(view, borders, labels, interactive = true) {
+  draw(view, borders, labels, interactive = true, {scale=0,settlements=true}={}) {
     const selected = interactive && (this.selected?.type === 'state' ? this.selected.record.id : this.selected?.record.stateId);
     const hovered = interactive && this.hovered?.id;
     this.canvas.hidden = !borders && !labels && !selected && !hovered;
@@ -204,7 +208,7 @@ export class PoliticsOverlay {
     if (!width || !height) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const key = [width, height, dpr, view.yaw, view.pitch, view.distance, borders, labels,
-      this.selected?.type, this.selected?.record.id, selected, hovered].join(',');
+      this.selected?.type, this.selected?.record.id, selected, hovered, scale, settlements].join(',');
     if (this.key === key) return;
     this.key = key;
     this.hits = [];
@@ -217,8 +221,6 @@ export class PoliticsOverlay {
     if (borders) drawBoundaries(context, this.edges.all, width, height, view);
     if (hovered !== selected) drawBoundaries(context,this.edges.byState.get(hovered),width,height,view,'hover');
     drawBoundaries(context,this.edges.byState.get(selected),width,height,view,'selected');
-    if (!labels) return;
-
     const boxes = [{left: 0, top: 0, right: Math.min(width / 3, 210), bottom: 116}];
     const viewport = {left: 0, top: 0, right: width, bottom: height};
     const screen = position => {
@@ -237,21 +239,26 @@ export class PoliticsOverlay {
       const point = screen(position ?? record.position);
       if (point) this.drawLabel(context, place, point, independentMarker ? null : marker, Boolean(position), boxes, width, height);
     };
-    const limit = view.distance < 1.25 ? this.burgs.length :
-      view.distance < 2 ? Math.max(40, Math.ceil(this.burgs.length * .3)) : 18;
     if (this.selected) drawLabel(this.selected, this.preview ?? this.placement(this.selected));
+    if (!labels) return;
     for (const [key, position] of this.positions) {
       const [type, id] = key.split(':');
+      if(type==='burg'&&!settlements)continue;
       const record = (type === 'state' ? this.stateById : this.burgById).get(settlementId(id));
       if (record && this.selected?.record !== record) drawLabel({type, record}, position);
     }
-    for (const [type, records] of [['state', this.states], ['burg', this.burgs]]) {
-      for (const [index, record] of records.entries()) {
-        if (type === 'burg' && !record.capital && index >= limit) break;
-        if (this.selected?.record === record) continue;
-        const place = {type, record};
-        if (!this.placement(place)) drawLabel(place);
+    const drawRecords=(type,records)=>{
+      for(const record of records){
+        if(this.selected?.record===record)continue;
+        const place={type,record};
+        if(!this.placement(place))drawLabel(place);
       }
+    };
+    drawRecords('state',this.states);
+    if(settlements){
+      const records=scale>1000?this.majorBurgs:
+        [...cellsInView(this.burgIndex,view,width/height,Infinity,this.burgBounds)].sort((a,b)=>a-b).map(i=>this.burgs[i]);
+      drawRecords('burg',records);
     }
   }
 

@@ -132,7 +132,8 @@ export function saveEdits(id,revision,patch,metadata = {},previousStudio) {
   const current=await existing(projects,id);
   if(current.revision!==revision)throw Error('This campaign changed in another tab. Export this session as a backup before reopening.');
   const now=new Date();
-  const next={...current,...metadata,appVersion:APP_VERSION,modules:MODULES,revision:revision+1,modifiedAt:now.toISOString()};
+  const next={...current,...metadata,...(patch.simulation?{simulationVersion:patch.simulation.version}:{}),
+   appVersion:APP_VERSION,modules:MODULES,revision:revision+1,modifiedAt:now.toISOString()};
   // Keep one automatic recovery point. Larger authored modules are copied at
   // most once per interval, and immutable geography is always shared.
   if(!current.recoveredAt||now-Date.parse(current.recoveredAt)>=15*60*1000){
@@ -233,7 +234,8 @@ export function restoreCheckpoint(id,checkpointId) {
   const keys=await request(stores.edits.index('project').getAllKeys(id));
   for(const key of keys)if(key[1].startsWith(ARTICLE_ROW)||key[1].startsWith(IMAGE_ROW)||key[1]===INDEX_ROW)stores.edits.delete(key);
   putEdits(stores.edits,id,{...defaultEdits(),...target.edits});
-  stores.projects.put({...project,planet:target.planet,revision:project.revision+1,modifiedAt:new Date().toISOString()});
+  stores.projects.put({...project,simulationVersion:target.edits.simulation?.version,
+   planet:target.planet,revision:project.revision+1,modifiedAt:new Date().toISOString()});
  });
 }
 

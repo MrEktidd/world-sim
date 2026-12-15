@@ -11,7 +11,7 @@ const formatPopulation = population => Math.round(population).toLocaleString();
 const preferenceKey='world-sim.inspector.v1';
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity}) {
+  constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity, geographicDetails}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.back = $('entity-back');
@@ -35,6 +35,7 @@ export class WorldInspector {
     this.onResource = onResource;
     this.authored = authored;
     this.openEntity = openEntity;
+    this.geographicDetails = geographicDetails;
     this.history = [];
     this.back.onclick = () => this.goBack();
     this.focus.onclick = () => this.entry.location ? this.onFocusLocation(this.entry.location) : this.onFocus(this.selection);
@@ -212,12 +213,12 @@ export class WorldInspector {
   render() {
     const place = this.selection, state = place.type === 'state';
     const {record} = place;
-    const kind = state ? record.source.form || record.source.formName || 'Nation' : record.type || (record.capital ? 'Capital' : 'Settlement');
+    const kind = place.kind&&['building','worksite'].includes(place.type)?place.kind:state ? record.source.form || record.source.formName || 'Nation' : record.type || (record.capital ? 'Capital' : 'Settlement');
     $('entity-kind').textContent = kind;
     $('entity-name').textContent = this.directory.name(place);
-    const color = record.source.color ?? this.directory.states.get(record.stateId)?.source.color;
+    const color = record.source?.color ?? this.directory.states.get(record.ownerId??record.stateId)?.source.color;
     $('entity-color').style.backgroundColor = /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : '';
-    $('entity-tabs').setAttribute('aria-label',state?'Nation information':'Settlement information');
+    $('entity-tabs').setAttribute('aria-label',state?'Nation information':kind+' information');
     for (const tab of this.tabs) {
       tab.hidden = !state && !['overview'].includes(tab.dataset.tab);
       const active = tab.dataset.tab === this.entry.tab;
@@ -232,7 +233,9 @@ export class WorldInspector {
     if (this.entry.tab === 'settlements') content = this.settlementList(record);
     else if (this.entry.tab === 'geography') content = this.nationGeography(record);
     else if (this.entry.tab === 'resources') content = this.nationResources(record);
-    else content = state ? this.nationOverview(place) : this.settlementOverview(place);
+    else if (state) content = this.nationOverview(place);
+    else if (place.type==='burg') content = this.settlementOverview(place);
+    else content = this.geographicDetails?.(record);
     this.body.replaceChildren(content);
     const link=this.managementLink?.(place,this.entry.tab);
     if(link)this.body.append(button(link.label,link.open,'entity-action management-context-link'));
@@ -470,6 +473,7 @@ export class WorldInspector {
       fragment.append(block);
     }
     this.appendDescription(fragment,record);
+    if(record.definitionId&&this.geographicDetails)fragment.append(this.geographicDetails(record));
     return fragment;
   }
 
