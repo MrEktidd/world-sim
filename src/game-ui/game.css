@@ -132,3 +132,11 @@
 .economic-entities { list-style:none; margin:8px 0; padding:0; }
 .economic-entities li { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:5px; }
 #entity-tabs { flex-wrap:wrap; gap:4px 10px; }
+
+.age-year-chart { display:grid; grid-template-columns:repeat(121,minmax(0,1fr)); align-items:end;
+ height:90px; border-bottom:1px solid var(--line);
+ background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--line) calc(25% - 1px),var(--line) 25%); }
+.age-year-chart span { height:var(--cohort-height); background:var(--accent); }
+.age-year-axis { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
+.staffing-form[hidden] { display:none; }
+.setup-age-options { margin:8px 0; }

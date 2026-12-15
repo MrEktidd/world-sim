@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.2 — Settlement & Economic Foundations
+# World Sim — Alpha 0.3.21 — Economic Foundation Refinements
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -112,3 +112,12 @@ Building plans support future construction and technology requirements. Workforc
 - Age cohorts store yearly population counts. Eligibility follows the campaign’s age policy, and each workplace draws from its supporting settlement’s labour pool. Assign or reassign workers in the settlement inspector. The Population department reports national demographics and staffing.
 - Physical inventories track sparse quantities, reservations, mass, volume, and compatible resource tags. Basic stockpiles and primitive food storage are available immediately. Nearby compatible storage participates in a settlement network, and the Economy department aggregates inventories by owner.
 - Settlement inspectors identify overcrowding. Inventory views identify overcapacity and keep existing goods when capacity falls. The simulation saves a bounded inventory transaction history alongside the cohorts and assignments.
+
+
+## Alpha 0.3.21 — Economic Foundation Refinements
+
+- Storage calculations use per-resource measurements where available, including bulk estimates for ores, metals, wood, food, and livestock.
+- Reservations identify their requester and purpose. Each hold can be consumed or released partially, or cancelled independently.
+- The economy retains detailed recent transactions and rolls older activity into monthly and annual reports. Production, consumption, initialization, losses, and distribution are tracked separately.
+- A simulation delivery command moves available worksite goods into compatible settlement storage. Partial delivery is optional. Stocked holders must clear their inventory before relocation or reassignment.
+- Starting age groups support adjustable age bias and exact-year charts. The workforce inspector supports searching, filtering, paging, and one reassignment form for the selected workplace.

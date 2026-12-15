@@ -1,5 +1,5 @@
 import {seedCohorts} from '../src/simulation/demographics.js';
-import {inventoryTotals,nationalEconomy} from '../src/simulation/economy.js';
+import {inventoryTotals,nationalEconomy,workforceReport} from '../src/simulation/economy.js';
 import {makeInventory} from '../src/simulation/inventory.js';
 import {GeographicOverlay} from '../src/game-ui/geographic-overlay.js';
 import {foundation} from "../src/simulation/foundation.js";
@@ -166,3 +166,18 @@ const national=nationalEconomy(economicState),goods=inventoryTotals(national.inv
 if(national.population!==500000000||goods.food.stored!==9000000)throw Error('Economic aggregation lost population or goods.');
 console.log({economicSettlements:towns.length,aggregatedPopulation:national.population,inventoryRows:towns.length*3,
  economicFixtureMs:Math.round(economicReady-economicStart),economicReportMs:Math.round(performance.now()-economicReady)});
+
+const workforceTown=towns[0];
+const workplaces=Array.from({length:10000},(_,i)=>({
+ id:'workforce-site-'+i,definitionId:'food-gathering',lifecycle:'established',ownerId:capital.ownerId,settlementId:workforceTown.id
+}));
+const assignments=Object.fromEntries(workplaces.map(site=>[site.id,{settlementId:workforceTown.id,workers:2}]));
+const workforceState={...economicState,facilities:workplaces,assignments};
+const workforceStart=performance.now();
+const report=workforceReport(workforceState,workforceTown);
+const workforceReady=performance.now();
+const moved=command(workforceState,{type:'reassign-workers',fromHolderId:workplaces[0].id,holderId:workplaces[1].id,workers:1},geography);
+if(report.assigned!==20000||moved.assignments[workplaces[1].id].workers!==3)
+ throw Error('Workforce reporting or reassignment lost workers.');
+console.log({workplaces:report.workplaces.length,workforceReportMs:Math.round(workforceReady-workforceStart),
+ workforceReassignmentMs:Math.round(performance.now()-workforceReady)});

@@ -108,7 +108,9 @@ test('multiple geographic entities share one cell without duplicating settlement
 });
 
 test('permanent corrections preserve identity, inventory, dates and a cumulative physical anchor',()=>{
- const {world,state}=fixture();
+ const {world,state:stocked}=fixture();
+ const inventory=Object.values(stocked.inventories)[0];
+ const state={...stocked,inventories:{[inventory.id]:{...inventory,goods:{}}}};
  const capital=state.settlements[0],point=m=>destination(capital.position,m,Math.PI/2,world.radius);
  const move=position=>({type:'correct-entity',id:capital.id,position});
  const next=command(state,move(point(160)),world);
@@ -116,7 +118,7 @@ test('permanent corrections preserve identity, inventory, dates and a cumulative
  assert.equal(result.id,capital.id);
  assert.deepEqual(result.anchorPosition,capital.position);
  assert.equal(result.establishedDay,capital.establishedDay);
- assert.deepEqual(result.inventory,capital.inventory);
+ assert.deepEqual(next.inventories,state.inventories);
  assert.equal(next.nations[0].capitalId,result.id);
  assert.deepEqual(next.events.at(-1).previousPosition,capital.position);
  assert.throws(()=>command(next,move(point(280)),world),/correction limit/);
@@ -236,7 +238,7 @@ test('v2 migration preserves legacy settlement ID and corrects invalid geography
  world.cells.hydrology=indexLakes([{lon:legacy.settlements[0].position[0],lat:0,
   major:.003,minor:.003,angle:0,phase:0,level:.5,origin:'basin'}]);
  const next=restore(legacy,world);
- assert.equal(next.version,4);
+ assert.equal(next.version,5);
  assert.equal(next.settlements[0].id,state.settlements[0].id);
  assert.equal(next.settlements[0].establishedDay,0);
  assert.equal(next.events.at(-1).type,'correct-entity');

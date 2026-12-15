@@ -21,7 +21,7 @@ export async function checkCampaign(browser,url){
   await ready();
   assert.equal(await text('date'),date);
   assert.equal(await text('pause'),'Resume');
-  assert.match(await text('overview'),/Riva[\s\S]*120[\s\S]*73/);
+  assert.match(await text('overview'),/Riva[\s\S]*120[\s\S]*74/);
   assert.equal(await page.locator('#inventory tr').filter({hasText:'Food'}).locator('td').nth(1).textContent(),'3,600 rations');
   assert.equal(await page.locator('#entity-edit-settlement,.resource-brush,[data-workspace="library"],#edit-rivers,#territory-tools').count(),0);
   assert.equal(await page.isVisible('#planet-open'),false);
@@ -211,7 +211,7 @@ export async function checkCampaign(browser,url){
   assert.match(await text('entity-content'),/Generated potential/i);
   await click('entity-close');
   await page.click('[data-workspace=population]');
-  assert.match(await page.locator('#workforce-stats').innerText(),/120[\s\S]*73/);
+  assert.match(await page.locator('#workforce-stats').innerText(),/120[\s\S]*74/);
   await page.keyboard.press('Control+k');
   await page.fill('#global-search-query','Riva');
   await page.keyboard.press('Enter');
@@ -371,7 +371,7 @@ export async function checkCampaign(browser,url){
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
   assert.equal(await page.isChecked('#geographic-worksites'),false);
-  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===4).length;}),2);
+  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===5).length;}),2);
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);
   assert.equal(await page.isVisible('#pause'),true);

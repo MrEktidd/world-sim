@@ -2,19 +2,24 @@ import {distanceM} from '../world/operating-region.js';
 import {geographicDefinitions,geographicRules} from '../definitions/geographic.js';
 import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts,MAX_AGE} from './demographics.js';
-import {availableQuantity,changeInventory,fits,inventoryId,inventoryUsage,makeInventory,validInventory} from './inventory.js';
-import {addQuantity,measurement,quantityTicks} from './quantity.js';
+import {availableQuantity,changeInventory,depositCapacityTicks,inventoryId,inventoryRelocationError,inventoryUsage,
+ makeInventory,reserveInventory,reservedTotals,settleReservation,validInventory,validRequester} from './inventory.js';
+import {emptyEconomicHistory,recordEconomicTransactions,RECENT_TRANSACTIONS,validEconomicHistory,validTransaction} from './economic-history.js';
+import {addQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 
 export const economicActions=new Set(['configure-scenario','assign-workers','reassign-workers','update-demographics','deposit-goods',
- 'withdraw-goods','reserve-goods','release-goods','transfer-goods','deposit-local-goods']);
-const reasons=new Set(['initialization','production','consumption','transfer','reservation','loss']);
-const historyLimit=128;
+ 'withdraw-goods','reserve-goods','release-reservation','consume-reservation','cancel-reservation',
+ 'transfer-goods','deposit-local-goods','deliver-worksite-goods']);
+const defaultLogistics={localStorageM:geographicRules.localStorageM,worksiteDeliveryM:24000};
+export const validLogistics=policy=>policy&&Object.keys(defaultLogistics).every(key=>
+ Number.isSafeInteger(policy[key])&&policy[key]>0&&policy[key]<=1000000);
 const nonnegative=value=>Number.isSafeInteger(value)&&value>=0;
 const isRecord=value=>value&&typeof value==='object'&&!Array.isArray(value);
-const indexes=new WeakMap();
+const indexes=new WeakMap(),assignmentCounts=new WeakMap();
 
-export const initialEconomy=()=>({
- scenario:scenarioSettings(),laborPolicy:{...defaultLaborPolicy},inventories:{},assignments:{},transactions:[]
+export const initialEconomy=(logistics=defaultLogistics)=>({
+ scenario:scenarioSettings(),laborPolicy:{...defaultLaborPolicy},logistics:{...logistics},
+ inventories:{},assignments:{},nextReservationId:1,transactions:[],economicHistory:emptyEconomicHistory()
 });
 export function economicIndex(state){
  const key=state.facilities,cached=indexes.get(key);
@@ -50,9 +55,11 @@ export function validateStartingSupplies(scenario){
 export function establishEconomy(state,capital){
  const goods=startingSupplies(state.scenario);
  const inventory={...makeInventory(capital,'settlement'),goods};
- return {...state,inventories:{[inventory.id]:inventory},
-  transactions:Object.entries(goods).map(([resourceId,amount])=>({day:state.day,reason:'initialization',
-   operation:'deposit',resourceId,amount,to:inventory.id}))};
+ return recordEconomicTransactions({...state,inventories:{[inventory.id]:inventory}},
+  Object.entries(goods).map(([resourceId,amount])=>({
+   day:state.day,reason:'initialization',operation:'deposit',resourceId,amount,to:inventory.id,
+   destination:{nationId:capital.ownerId,settlementId:capital.id}
+  })));
 }
 
 export function localInventories(state,townId,radius){
@@ -60,7 +67,7 @@ export function localInventories(state,townId,radius){
  if(!town||town.definitionId!=='settlement')return [];
  const linked=index.bySettlement.get(townId)??[];
  const local=linked.filter(site=>definition(site)?.storageProfile&&
-  distanceM(town.position,site.position,radius)<=geographicRules.localStorageM);
+  distanceM(town.position,site.position,radius)<=state.logistics.localStorageM);
  return [town,...local].flatMap(holder=>{
   const inventory=state.inventories[inventoryId(holder.id)];
   return inventory?[inventory]:[];
@@ -68,29 +75,50 @@ export function localInventories(state,townId,radius){
 }
 export function inventoryTotals(inventories){
  const totals={};
- for(const inventory of inventories)for(const [resource,amount] of Object.entries(inventory.goods)){
-  const row=totals[resource]??{stored:0,available:0,reserved:0};
-  row.stored=addQuantity(resource,row.stored,amount);
-  row.available=addQuantity(resource,row.available,availableQuantity(inventory,resource));
-  row.reserved=addQuantity(resource,row.reserved,inventory.reserved[resource]??0);
-  totals[resource]=row;
+ for(const inventory of inventories){
+  const reserved=reservedTotals(inventory);
+  for(const [resource,amount] of Object.entries(inventory.goods)){
+   const row=totals[resource]??{stored:0,reserved:0};
+   row.stored+=quantityTicks(resource,amount);
+   if(reserved[resource])row.reserved+=quantityTicks(resource,reserved[resource]);
+   totals[resource]=row;
+  }
+ }
+ for(const [resource,row] of Object.entries(totals)){
+  totals[resource]={stored:quantityFromTicks(resource,row.stored),
+   reserved:quantityFromTicks(resource,row.reserved),available:quantityFromTicks(resource,row.stored-row.reserved)};
  }
  return totals;
 }
-export function workforceReport(state,town){
+function assignedBySettlement(assignments){
+ if(assignmentCounts.has(assignments))return assignmentCounts.get(assignments);
+ const counts=new Map();
+ for(const {settlementId,workers} of Object.values(assignments))
+  counts.set(settlementId,(counts.get(settlementId)??0)+workers);
+ assignmentCounts.set(assignments,counts);
+ return counts;
+}
+
+export function workforceSummary(state,town){
  const population=cohortTotal(town.cohorts),eligible=eligibleWorkers(town.cohorts,state.laborPolicy);
- const workplaces=(economicIndex(state).bySettlement.get(town.id)??[]).filter(workplace).map(site=>{
-  const {required,maximum}=workplace(site),workers=state.assignments[site.id]?.workers??0;
-  return {site,required,maximum,workers,status:workers>=required?'Fully staffed':'Understaffed'};
- });
- const assigned=workplaces.reduce((sum,item)=>sum+item.workers,0);
- return {population,eligible,assigned,unassigned:eligible-assigned,workplaces};
+ const assigned=assignedBySettlement(state.assignments).get(town.id)??0;
+ return {population,eligible,assigned,unassigned:eligible-assigned};
+}
+export function workplaceReport(state,site){
+ const capacity=workplace(site);
+ if(!capacity)return null;
+ const workers=state.assignments[site.id]?.workers??0;
+ return {site,...capacity,workers,status:workers>=capacity.required?'Fully staffed':'Understaffed'};
+}
+export function workforceReport(state,town){
+ const workplaces=(economicIndex(state).bySettlement.get(town.id)??[]).map(site=>workplaceReport(state,site)).filter(Boolean);
+ return {...workforceSummary(state,town),workplaces};
 }
 export function nationalEconomy(state,ownerId=state.playerId){
  const towns=state.settlements.filter(town=>town.ownerId===ownerId);
  const ids=new Set(towns.map(town=>town.id)),cohorts=aggregateCohorts(towns);
  const eligible=eligibleWorkers(cohorts,state.laborPolicy);
- const assigned=Object.values(state.assignments).reduce((sum,row)=>sum+(ids.has(row.settlementId)?row.workers:0),0);
+ const assigned=[...assignedBySettlement(state.assignments)].reduce((sum,[id,count])=>sum+(ids.has(id)?count:0),0);
  return {cohorts,population:cohortTotal(cohorts),eligible,assigned,unassigned:eligible-assigned,
   housing:towns.reduce((sum,town)=>sum+town.housing,0),
   unhoused:towns.reduce((sum,town)=>sum+Math.max(0,cohortTotal(town.cohorts)-town.housing),0),towns,
@@ -100,21 +128,24 @@ export function nationalEconomy(state,ownerId=state.playerId){
 export function reconcileEconomy(previous,next){
  if(previous.settlements===next.settlements&&previous.facilities===next.facilities)return next;
  const index=economicIndex(next),old=economicIndex(previous);
- const inventories={...next.inventories};
+ let inventories=next.inventories;
+ const editableInventories=()=>{
+  if(inventories===next.inventories)inventories={...inventories};
+  return inventories;
+ };
  for(const inventory of Object.values(inventories)){
   const holder=index.holders.get(inventory.holderId),former=old.holders.get(inventory.holderId);
-  const stocked=Object.keys(inventory.goods).length>0;
-  if(!holderProfile(holder)){
-   if(stocked)throw Error('Empty this inventory before removing its holder.');
-   delete inventories[inventory.id];
-  }else if(stocked&&holder.region&&former&&
-    (holder.settlementId!==former.settlementId||holder.position.some((value,i)=>value!==former.position[i]))){
-   throw Error('Empty the worksite inventory before relocating it or changing its settlement.');
+  const reason=inventoryRelocationError(inventory,former,holderProfile(holder)?holder:null);
+  if(reason)throw Error(reason);
+  if(!holderProfile(holder))delete editableInventories()[inventory.id];
+  for(const entry of Object.values(inventory.reservations)){
+   if(entry.requester.type==='entity'&&!index.holders.has(entry.requester.id))
+    throw Error('Clear this entity’s inventory reservations before removing it.');
   }
  }
  for(const holder of index.holders.values()){
   const profile=holderProfile(holder),id=inventoryId(holder.id);
-  if(profile)inventories[id]??=makeInventory(holder,profile);
+  if(profile&&!inventories[id])editableInventories()[id]=makeInventory(holder,profile);
  }
  const remaining=new Map(next.settlements.map(town=>[town.id,eligibleWorkers(town.cohorts,next.laborPolicy)])),assignments={};
  for(const [id,assignment] of Object.entries(next.assignments).sort(([a],[b])=>a.localeCompare(b))){
@@ -125,7 +156,10 @@ export function reconcileEconomy(previous,next){
   assignments[id]={...assignment,workers};
   remaining.set(assignment.settlementId,remaining.get(assignment.settlementId)-workers);
  }
- return {...next,inventories,assignments};
+ const sameAssignments=Object.keys(assignments).length===Object.keys(next.assignments).length&&
+  Object.entries(assignments).every(([id,{settlementId,workers}])=>
+   next.assignments[id]?.settlementId===settlementId&&next.assignments[id].workers===workers);
+ return {...next,inventories,assignments:sameAssignments?next.assignments:assignments};
 }
 
 function assign(state,input,owner){
@@ -133,7 +167,7 @@ function assign(state,input,owner){
  if(!capacity||site.ownerId!==owner||!nonnegative(input.workers)||input.workers>capacity.maximum)
   throw Error('Choose a valid workplace staffing level.');
  const town=economicIndex(state).holders.get(site.settlementId);
- const report=workforceReport(state,town),current=state.assignments[site.id]?.workers??0;
+ const report=workforceSummary(state,town),current=state.assignments[site.id]?.workers??0;
  if(input.workers>report.unassigned+current)throw Error('This settlement has too few unassigned eligible workers.');
  const assignments={...state.assignments};
  if(input.workers)assignments[site.id]={settlementId:town.id,workers:input.workers};
@@ -141,32 +175,70 @@ function assign(state,input,owner){
  return {...state,assignments};
 }
 
-function transaction(state,operation,reason,resourceId,amount,from,to){
- const event={day:state.day,operation,reason,resourceId,amount,...(from?{from}:{}),...(to?{to}:{})};
- return [...state.transactions.slice(1-historyLimit),event];
+function inventoryScope(state,inventory){
+ const holder=economicIndex(state).holders.get(inventory.holderId);
+ return {nationId:inventory.ownerId,settlementId:holder.definitionId==='settlement'?holder.id:holder.settlementId??null};
 }
 
-function depositLocal(state,town,resource,amount,reason,radius){
- const {precision}=measurement(resource),scale=10**precision;
- let remaining=quantityTicks(resource,amount);
- if(remaining<=0)throw Error('Enter a positive quantity.');
- const inventories={...state.inventories};
- let history=state.transactions;
+function transaction(state,operation,reason,resourceId,amount,{from,to,reservation}={}){
+ return {day:state.day,operation,reason,resourceId,amount,
+  ...(from?{from:from.id,source:inventoryScope(state,from)}:{}),
+  ...(to?{to:to.id,destination:inventoryScope(state,to)}:{}),
+  ...(reservation?{reservationId:reservation.id,purpose:reservation.purpose,requester:{...reservation.requester}}:{})};
+}
+
+function localDepositPlan(state,town,resource,requested,radius){
+ const scale=10**measurement(resource).precision;
+ let outstanding=requested;
+ const placements=[];
  for(const inventory of localInventories(state,town.id,radius)){
-  if(!remaining)break;
-  let low=0,high=remaining;
-  while(low<high){
-   const mid=low+Math.ceil((high-low)/2);
-   if(fits(inventory,resource,mid/scale))low=mid;
-   else high=mid-1;
-  }
-  if(!low)continue;
-  inventories[inventory.id]=changeInventory(inventory,'deposit',resource,low/scale);
-  history=transaction({...state,transactions:history},'deposit',reason,resource,low/scale,null,inventory.id);
-  remaining-=low;
+  if(!outstanding)break;
+  const ticks=depositCapacityTicks(inventory,resource,outstanding);
+  if(!ticks)continue;
+  placements.push({inventory,amount:ticks/scale});
+  outstanding-=ticks;
  }
- if(remaining)throw Error('The settlement has insufficient compatible storage capacity.');
- return {...state,inventories,transactions:history};
+ return {placements,accepted:(requested-outstanding)/scale,outstanding};
+}
+
+function depositIntoNetwork(state,town,input,radius,source=null){
+ const {resourceId,amount}=input;
+ const requested=quantityTicks(resourceId,amount);
+ if(requested<=0)throw Error('Enter a positive quantity.');
+ const available=source?quantityTicks(resourceId,availableQuantity(source,resourceId)):requested;
+ if(source&&!input.allowPartial&&available<requested)throw Error('Insufficient available goods in the worksite.');
+ const plan=localDepositPlan(state,town,resourceId,Math.min(requested,available),radius);
+ if(!plan.placements.length||plan.outstanding&&(!source||!input.allowPartial))
+  throw Error('The settlement has insufficient compatible storage capacity.');
+ const inventories={...state.inventories};
+ if(source)inventories[source.id]=changeInventory(source,'withdraw',resourceId,plan.accepted);
+ const events=plan.placements.map(({inventory,amount:placed})=>{
+  inventories[inventory.id]=changeInventory(inventory,'deposit',resourceId,placed);
+  return transaction(state,source?'delivery':'deposit',source?'distribution':input.reason,resourceId,placed,{from:source,to:inventory});
+ });
+ return recordEconomicTransactions({...state,inventories},events);
+}
+
+function reservationCommand(state,input,inventory,owner){
+ const {requester,resourceId,amount}=input;
+ if(input.type==='reserve-goods'){
+  if(!Number.isSafeInteger(state.nextReservationId+1))throw Error('Reservation ID space is exhausted.');
+  if(!validRequester(requester)||requester.type==='entity'&&economicIndex(state).holders.get(requester.id)?.ownerId!==owner)
+   throw Error('Choose an owned requesting entity or a project reference.');
+  const id='reservation:'+state.nextReservationId;
+  const reservation={id,inventoryId:inventory.id,resourceId,amount,purpose:input.purpose,requester};
+  const next=reserveInventory(inventory,reservation);
+  const event=transaction(state,'reserve','reservation',resourceId,amount,{from:inventory,reservation});
+  return recordEconomicTransactions({...state,nextReservationId:state.nextReservationId+1,
+   inventories:{...state.inventories,[inventory.id]:next}},[event]);
+ }
+ const reservation=inventory.reservations[input.reservationId];
+ const consume=input.type==='consume-reservation';
+ const cancel=input.type==='cancel-reservation';
+ const next=settleReservation(inventory,input.reservationId,requester,consume?'consume':cancel?'cancel':'release',amount);
+ const event=transaction(state,consume?'consume-reservation':'release',consume?input.reason??'consumption':'reservation',
+  reservation.resourceId,cancel?reservation.amount:amount??reservation.amount,{from:inventory,reservation});
+ return recordEconomicTransactions({...state,inventories:{...state.inventories,[inventory.id]:next}},[event]);
 }
 
 export function economicCommand(state,input,world){
@@ -180,11 +252,17 @@ export function economicCommand(state,input,world){
  if(input.type==='assign-workers')return assign(state,input,owner);
  if(input.type==='reassign-workers'){
   const {fromHolderId,holderId,workers}=input;
-  const source=state.assignments[fromHolderId],target=economicIndex(state).holders.get(holderId);
-  if(fromHolderId===holderId||!source||!target||target.settlementId!==source.settlementId||
-   !nonnegative(workers)||workers===0||workers>source.workers)throw Error('Choose workers in the same settlement labour pool.');
-  const interim=assign(state,{holderId:fromHolderId,workers:source.workers-workers},owner);
-  return assign(interim,{holderId,workers:(state.assignments[holderId]?.workers??0)+workers},owner);
+  const {holders}=economicIndex(state);
+  const source=state.assignments[fromHolderId],target=holders.get(holderId),capacity=workplace(target);
+  if(fromHolderId===holderId||!source||!capacity||target.ownerId!==owner||holders.get(fromHolderId)?.ownerId!==owner||
+   target.settlementId!==source.settlementId||!nonnegative(workers)||workers===0||workers>source.workers)
+   throw Error('Choose workers in the same settlement labour pool.');
+  const assigned=(state.assignments[holderId]?.workers??0)+workers;
+  if(assigned>capacity.maximum)throw Error('The destination workplace would exceed its staffing limit.');
+  const assignments={...state.assignments,[holderId]:{settlementId:target.settlementId,workers:assigned}};
+  if(source.workers===workers)delete assignments[fromHolderId];
+  else assignments[fromHolderId]={...source,workers:source.workers-workers};
+  return {...state,assignments};
  }
 
  const index=economicIndex(state);
@@ -195,45 +273,63 @@ export function economicCommand(state,input,world){
    {...record,cohorts:{...input.cohorts}}:record)});
  }
  const {resourceId,amount}=input;
- const operation=input.type.replace('-goods','');
- const reason=input.reason??({transfer:'transfer',reserve:'reservation',release:'reservation',withdraw:'consumption'}[operation]);
- if(!reasons.has(reason))throw Error('Choose a valid inventory transaction reason.');
  if(input.type==='deposit-local-goods'){
   if(town?.definitionId!=='settlement'||town.ownerId!==owner)throw Error('Choose an owned settlement.');
-  return depositLocal(state,town,resourceId,amount,reason,world.radius);
+  return depositIntoNetwork(state,town,input,world.radius);
  }
  const inventory=state.inventories[input.inventoryId];
  if(!inventory||inventory.ownerId!==owner)throw Error('Choose an owned inventory.');
- if(operation==='transfer'){
+ if(input.type==='reserve-goods'||input.type.endsWith('-reservation'))return reservationCommand(state,input,inventory,owner);
+ const sourceHolder=index.holders.get(inventory.holderId);
+ if(input.type==='deliver-worksite-goods'){
+  if(input.allowPartial!==undefined&&typeof input.allowPartial!=='boolean')throw Error('Invalid partial delivery setting.');
+  if(inventory.profile!=='field'||sourceHolder.lifecycle!=='established'||!sourceHolder.region||
+   town?.definitionId!=='settlement'||town.ownerId!==owner||sourceHolder.settlementId!==town.id||
+   distanceM(sourceHolder.position,town.position,world.radius)>state.logistics.worksiteDeliveryM)
+   throw Error('Deliveries require an established worksite and its supporting settlement within delivery range.');
+  return depositIntoNetwork(state,town,input,world.radius,inventory);
+ }
+ if(input.type==='transfer-goods'){
   const target=state.inventories[input.toInventoryId];
-  const local=townId=>localInventories(state,townId,world.radius).map(value=>value.id);
-  const sourceHolder=index.holders.get(inventory.holderId);
-  const network=local(sourceHolder.settlementId??sourceHolder.id);
-  if(!target||target===inventory||target.ownerId!==owner||!network.includes(inventory.id)||!network.includes(target.id)||
-   distanceM(sourceHolder.position,index.holders.get(target.holderId).position,world.radius)>geographicRules.localStorageM)
+  const network=localInventories(state,sourceHolder.settlementId??sourceHolder.id,world.radius);
+  if(!target||target===inventory||target.ownerId!==owner||!network.includes(inventory)||!network.includes(target)||
+   distanceM(sourceHolder.position,index.holders.get(target.holderId).position,world.radius)>state.logistics.localStorageM)
    throw Error('Transfers require two inventories in the same settlement storage network.');
   const source=changeInventory(inventory,'withdraw',resourceId,amount);
   const destination=changeInventory(target,'deposit',resourceId,amount);
-  return {...state,inventories:{...state.inventories,[inventory.id]:source,[target.id]:destination},
-   transactions:transaction(state,operation,reason,resourceId,amount,inventory.id,target.id)};
+  const event=transaction(state,'transfer','distribution',resourceId,amount,{from:inventory,to:target});
+  return recordEconomicTransactions({...state,inventories:{...state.inventories,[inventory.id]:source,[target.id]:destination}},[event]);
  }
- return {...state,inventories:{...state.inventories,[inventory.id]:changeInventory(inventory,operation,resourceId,amount)},
-  transactions:transaction(state,operation,reason,resourceId,amount,operation==='deposit'?null:inventory.id,operation==='deposit'?inventory.id:null)};
+ const deposit=input.type==='deposit-goods';
+ const operation=deposit?'deposit':'withdraw';
+ const reason=input.reason??(deposit?'production':'consumption');
+ const restored=changeInventory(inventory,operation,resourceId,amount);
+ const event=transaction(state,operation,reason,resourceId,amount,deposit?{to:inventory}:{from:inventory});
+ return recordEconomicTransactions({...state,inventories:{...state.inventories,[inventory.id]:restored}},[event]);
 }
 
 export function validEconomy(state){
  if(!validScenario(state.scenario)||!isRecord(state.laborPolicy)||
   !Object.keys(defaultLaborPolicy).every(key=>nonnegative(state.laborPolicy[key])&&state.laborPolicy[key]<=MAX_AGE+1)||
-  state.laborPolicy.retirementAge<=state.laborPolicy.minimumAge||!isRecord(state.inventories)||!isRecord(state.assignments)||
-  !Array.isArray(state.transactions)||state.transactions.length>historyLimit||
+  state.laborPolicy.retirementAge<=state.laborPolicy.minimumAge||
+  state.laborPolicy.militaryMaximumAge<state.laborPolicy.militaryMinimumAge||!validLogistics(state.logistics)||
+  !Number.isSafeInteger(state.nextReservationId)||state.nextReservationId<1||
+  !validEconomicHistory(state.economicHistory,state.day)||!isRecord(state.inventories)||!isRecord(state.assignments)||
+  !Array.isArray(state.transactions)||state.transactions.length>RECENT_TRANSACTIONS||
   !state.nations.every(nation=>Array.isArray(nation.knowledge)&&new Set(nation.knowledge).size===nation.knowledge.length&&
    nation.knowledge.every(id=>inheritedKnowledge.has(id))))return false;
  const {holders}=economicIndex(state);
  if(!state.settlements.every(town=>validCohorts(town.cohorts)&&nonnegative(town.housing)))return false;
+ const reservationIds=new Set();
  for(const [id,inventory] of Object.entries(state.inventories)){
   const holder=holders.get(inventory?.holderId);
   if(!validInventory(inventory)||id!==inventory.id||!holder||holder.ownerId!==inventory.ownerId||
    holderProfile(holder)!==inventory.profile)return false;
+  for(const {id:reservationId,requester} of Object.values(inventory.reservations)){
+   if(Number(reservationId.split(':')[1])>=state.nextReservationId||reservationIds.has(reservationId)||
+    requester.type==='entity'&&holders.get(requester.id)?.ownerId!==inventory.ownerId)return false;
+   reservationIds.add(reservationId);
+  }
  }
  for(const holder of holders.values())if(holderProfile(holder)&&!Object.hasOwn(state.inventories,inventoryId(holder.id)))return false;
  const counts=new Map();
@@ -244,9 +340,27 @@ export function validEconomy(state){
   counts.set(site.settlementId,(counts.get(site.settlementId)??0)+assignment.workers);
  }
  if(state.settlements.some(town=>(counts.get(town.id)??0)>eligibleWorkers(town.cohorts,state.laborPolicy)))return false;
- return state.transactions.every(event=>event&&nonnegative(event.day)&&event.day<=state.day&&reasons.has(event.reason)&&
-  ['deposit','withdraw','reserve','release','transfer'].includes(event.operation)&&event.amount>0&&
-  (()=>{try{return quantityTicks(event.resourceId,event.amount)>0;}catch{return false;}})());
+ return state.transactions.every((event,i)=>validTransaction(event,state.day)&&
+  (event.reservationId===undefined||/^reservation:[1-9][0-9]*$/.test(event.reservationId)&&
+   Number(event.reservationId.split(':')[1])<state.nextReservationId)&&
+  (i===0||state.transactions[i-1].day<=event.day));
+}
+
+// Version 4 already stored physical balances, but used one hold per good.
+export function upgradeInventoryHolds(state){
+ let nextReservationId=1;
+ const inventories=Object.fromEntries(Object.entries(state.inventories).map(([id,{reserved,...inventory}])=>{
+  const reservations={};
+  for(const [resourceId,amount] of Object.entries(reserved??{})){
+   const key='reservation:'+nextReservationId++;
+   reservations[key]={id:key,inventoryId:id,resourceId,amount,purpose:'Imported inventory hold',
+    requester:{type:'project',id:'imported-hold'}};
+  }
+  return [id,{...inventory,reservations}];
+ }));
+ return {...state,inventories,nextReservationId,logistics:{...defaultLogistics},
+  scenario:{...scenarioSettings(),...state.scenario},
+  laborPolicy:{...defaultLaborPolicy,...state.laborPolicy},economicHistory:emptyEconomicHistory(),transactions:[]};
 }
 
 export function upgradeEconomy(state){

@@ -1,4 +1,4 @@
-import {ageBands} from '../definitions/scenarios.js';
+import {ageBands,earlyTribe} from '../definitions/scenarios.js';
 
 export const MAX_AGE=120;
 export const cohortTotal=cohorts=>Object.values(cohorts).reduce((sum,count)=>sum+count,0);
@@ -8,7 +8,7 @@ export function validCohorts(cohorts){
    Number.isSafeInteger(count)&&count>0)&&Number.isSafeInteger(cohortTotal(cohorts));
 }
 
-export function seedCohorts(population,weights){
+export function seedCohorts(population,weights,bias=earlyTribe.defaults.ageBias){
  const weight=weights.reduce((sum,n)=>sum+n,0);
  const shares=weights.map((n,i)=>{
   const quota=population*n/weight;
@@ -22,10 +22,16 @@ export function seedCohorts(population,weights){
  const cohorts={};
  for(const {i,count} of shares){
   const {min,max}=ageBands[i],span=max-min+1;
+  // Linear weights have a fixed sum, so changing the bias changes the
+  // shape within a band while leaving its allocated population intact.
+  const total=100*span*(span-1);
+  let accumulated=0,allocated=0;
   for(let age=min;age<=max;age++){
-   const index=age-min;
-   const residents=Math.floor(count*(index+1)/span)-Math.floor(count*index/span);
+   accumulated+=100*(span-1)+bias[i]*(span-1-2*(age-min));
+   const target=age===max?count:Math.round(count*accumulated/total);
+   const residents=target-allocated;
    if(residents)cohorts[age]=residents;
+   allocated=target;
   }
  }
  return cohorts;

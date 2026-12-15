@@ -52,17 +52,31 @@ for(const {id,group,kind} of geology){
 }
 
 
-const measurements={
- kg:[1,.002],t:[1000,.625],L:[1,.001],'m³':[500,1],
- rations:[.65,.0015],blocks:[3,.0015],sets:[1.5,.004],logs:[55,.12],
- boards:[8,.018],head:[180,1.2],hides:[3,.018],units:[5,.012]
+// Volumes are packed or loose bulk estimates. Livestock volumes represent
+// standing space with clearance. Metal estimates include room between ingots.
+const bulkByResource={
+ 'coal-raw':1.25,'iron-ore':.40,'copper-ore':.56,'gold-ore':.54,'bauxite-ore':.80,
+ 'limestone-raw':.68,'clay-raw':.64,'gypsum-raw':.76,'salt-raw':.91,
+ 'iron-refined':.17,'copper-refined':.15,'gold-refined':.069,'silver-refined':.12,
+ 'lead-refined':.11,'platinum-refined':.063,'tin-refined':.18,'nickel-refined':.15,'zinc-refined':.18,
+ 'wheat-crop':.00138,'barley-crop':.00165,'rice-crop':.00152,'maize-crop':.00145,
+ flour:.002, bread:.0033, sawdust:.0057, water:.001,'cattle-milk':.001,'goats-milk':.001,'sheep-milk':.001
+};
+const individualStorage={
+ cattle:{massKg:420,volumeM3:2.8},sheep:{massKg:55,volumeM3:.65},goats:{massKg:42,volumeM3:.56},
+ 'oak-logs':{massKg:75,volumeM3:.13},'pine-logs':{massKg:48,volumeM3:.13},
+ 'birch-logs':{massKg:62,volumeM3:.13},'cedar-logs':{massKg:42,volumeM3:.13},
+ 'oak-planks':{massKg:9,volumeM3:.016},'pine-planks':{massKg:6,volumeM3:.016},
+ 'cattle-milk':{massKg:1.03},'sheep-milk':{massKg:1.04},'goats-milk':{massKg:1.03}
 };
 for(const good of goods){
- const [massKg,volumeM3]=measurements[good.unit];
  const tags=[...(good.tags??[])];
  if(['Food','Seafood'].includes(good.group)||good.id==='water')tags.push('provisions');
  if(['wheat-crop','barley-crop','rice-crop','maize-crop'].includes(good.id))tags.push('grain');
  if(good.unit==='head')tags.push('livestock');
  good.tags=tags;
- good.components={...good.components,storage:{massKg,volumeM3}};
+ const volumeM3=bulkByResource[good.id],individual=individualStorage[good.id];
+ if(volumeM3!==undefined||individual||good.components?.storage)good.components={...good.components,storage:{
+  ...(volumeM3===undefined?{}:{volumeM3}),...individual,...good.components?.storage
+ }};
 }

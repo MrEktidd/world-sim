@@ -137,7 +137,7 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  const operated=command(planned,{type:'place-entity',definitionId:'food-gathering',position,region,supportId:support.id,
   associationMode:'manual',settlementId:town.id,resourceTargets:['apples','blueberries']},record.world);
  const employed=command(operated,{type:'assign-workers',holderId:operated.facilities[1].id,workers:4},record.world);
- const reserved=command(employed,{type:'reserve-goods',inventoryId:inventoryId(town.id),resourceId:'food',amount:14},record.world);
+ const reserved=command(employed,{type:'reserve-goods',inventoryId:inventoryId(town.id),resourceId:'food',amount:14,purpose:'Test project',requester:{type:'project',id:'test-project'}},record.world);
  const configured=command(reserved,{type:'set-map-view',view:{mode:2,layers:{'cell-boundaries':true,
   'geographic-worksites':false},overlayOpacity:65}},record.world);
  const saved=command(configured,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);

@@ -1,9 +1,11 @@
+import {createRegistry,registry} from '../src/resources/registry.js';
+import {economicSeries} from '../src/simulation/economic-history.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scenarioSettings,defaultLaborPolicy} from '../src/definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts} from '../src/simulation/demographics.js';
 import {economicActivity,inventoryTotals,localInventories,nationalEconomy,workforceReport} from '../src/simulation/economy.js';
-import {availableQuantity,changeInventory,inventoryId,inventoryUsage,makeInventory,validInventory} from '../src/simulation/inventory.js';
+import {availableQuantity,changeInventory,inventoryId,inventoryUsage,makeInventory,reservedTotals,validInventory} from '../src/simulation/inventory.js';
 import {command,restore} from '../src/simulation/engine.js';
 import {advance} from '../src/simulation/clock.js';
 import {foundation} from '../src/simulation/foundation.js';
@@ -90,13 +92,13 @@ test('settlement labour pools prevent double assignment across workplaces',()=>{
 test('reservations and local transfers are atomic and conserve physical inventory',()=>{
  let state=place(start(),'food-storage',200);
  const source=store(state),target=inventoryId(state.facilities[0].id);
- state=run(state,movement('reserve-goods',source,'food',150));
+ state=run(state,movement('reserve-goods',source,'food',150,{purpose:'Delivery supplies',requester:{type:'project',id:'delivery'}}));
  assert.equal(availableQuantity(state.inventories[source],'food'),3450);
  const relocate=amount=>movement('transfer-goods',source,'food',amount,{toInventoryId:target});
  assert.throws(()=>run(state,relocate(3600)),/Insufficient/);
  assert.equal(state.inventories[source].goods.food,3600);
  assert.equal(state.inventories[target].goods.food,undefined);
- state=run(state,movement('release-goods',source,'food',90));
+ state=run(state,movement('release-reservation',source,'food',90,{reservationId:'reservation:1',requester:{type:'project',id:'delivery'}}));
  state=run(state,relocate(150));
  const totals=inventoryTotals(localInventories(state,capital(state).id,world.radius));
  assert.deepEqual(totals.food,{stored:3600,available:3540,reserved:60});
@@ -106,7 +108,7 @@ test('reservations and local transfers are atomic and conserve physical inventor
  const distant=place(state,'food-storage',2400);
  const distantId=inventoryId(distant.facilities.at(-1).id);
  assert.throws(()=>run(distant,{...relocate(1),toInventoryId:distantId}),/storage network/);
- assert.equal(economicActivity(state.transactions).get('transfer').get('food'),150);
+ assert.equal(economicActivity(state.transactions).get('distribution').get('food'),150);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(state)),world),state);
 });
 
@@ -146,4 +148,134 @@ test('transaction history stays bounded while conservation holds',()=>{
  assert.equal(state.transactions.length,128);
  assert.equal(state.inventories[id].goods.wood,60);
  assert.equal(economicActivity(state.transactions).get('loss').get('wood'),64);
+});
+
+test('resource storage overrides merge with defaults and different bulk changes capacity',()=>{
+ const resource={id:'sample-good',name:'Sample',group:'Test',kind:'harvest',unit:'t',
+  components:{storage:{volumeM3:2},measurement:{precision:4}}};
+ const registered=createRegistry({version:1,resources:[resource]}).definitions.get(resource.id);
+ assert.deepEqual(registered.components.storage,{massKg:1000,volumeM3:2});
+ assert.equal(registered.components.measurement.precision,4);
+ assert.deepEqual(resource.components.storage,{volumeM3:2});
+ for(const override of [{massKg:0},{volumeM3:Infinity},{volumeM3:null},{massKg:'400'}]){
+  assert.throws(()=>createRegistry({version:1,resources:[{...resource,components:{storage:override}}]}),/storage dimensions/);
+ }
+ const empty={...makeInventory(capital(start()),'settlement'),capacity:{massKg:2000,volumeM3:.5}};
+ assert.throws(()=>changeInventory(empty,'deposit','coal-raw',1),/accommodate/);
+ const gold=changeInventory(empty,'deposit','gold-refined',1);
+ assert.equal(inventoryUsage(gold).massKg,1000);
+ assert.ok(inventoryUsage(gold).volumeM3<.1);
+ const dimensions=id=>registry.definitions.get(id).components.storage;
+ assert.ok(dimensions('cattle').massKg>dimensions('sheep').massKg);
+ assert.ok(dimensions('cattle').volumeM3>dimensions('goats').volumeM3);
+ assert.ok(dimensions('oak-logs').massKg>dimensions('pine-logs').massKg);
+ assert.ok(dimensions('flour').volumeM3>dimensions('wheat-crop').volumeM3);
+});
+
+test('reservations are independent, requester-specific, and consumed or released in parts',()=>{
+ let state=start(),id=store(state);
+ const kiln={type:'project',id:'kiln'},wall={type:'project',id:'wall'};
+ const reserve=(requester,amount)=>movement('reserve-goods',id,'wood',amount,{requester,purpose:'Construction materials'});
+ const action=(type,reservationId,requester,amount)=>({type,inventoryId:id,reservationId,requester,amount});
+ state=run(state,reserve(kiln,28));
+ state=run(state,reserve(wall,20));
+ assert.equal(availableQuantity(state.inventories[id],'wood'),12);
+ assert.throws(()=>run(state,reserve(kiln,13)),/Insufficient available/);
+ assert.throws(()=>run(state,movement('withdraw-goods',id,'wood',13)),/Insufficient available/);
+ const wrong=action('cancel-reservation','reservation:2',kiln);
+ assert.throws(()=>run(state,wrong),/belonging to this requester/);
+ state=run(state,action('consume-reservation','reservation:1',kiln,8));
+ state=run(state,action('release-reservation','reservation:2',wall,3));
+ assert.equal(state.inventories[id].goods.wood,52);
+ assert.deepEqual(reservedTotals(state.inventories[id]),{wood:37});
+ assert.equal(state.inventories[id].reservations['reservation:2'].amount,17);
+ assert.throws(()=>run(state,action('release-reservation','reservation:2',wall,18)),/exceeds this reservation/);
+ state=run(state,action('consume-reservation','reservation:1',kiln));
+ assert.equal(state.inventories[id].goods.wood,32);
+ state=run(state,action('cancel-reservation','reservation:2',wall));
+ assert.equal(availableQuantity(state.inventories[id],'wood'),32);
+ assert.equal(state.nextReservationId,3);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(state)),world),state);
+});
+
+test('deliveries respect the designated town, ownership, available stock and atomic capacity',()=>{
+ let state=place(start(),'food-gathering',2600,60);
+ const site=state.facilities[0],source=inventoryId(site.id),target=store(state),town=capital(state);
+ state=run(state,movement('deposit-goods',source,'wood',40));
+ state=run(state,movement('reserve-goods',source,'wood',10,{purpose:'Keep at the field camp',requester:{type:'entity',id:site.id}}));
+ const usage=inventoryUsage(state.inventories[target]);
+ state={...state,inventories:{...state.inventories,[target]:{...state.inventories[target],capacity:{massKg:usage.massKg+12}}}};
+ const input=movement('deliver-worksite-goods',source,'wood',33,{settlementId:town.id});
+ assert.throws(()=>run(state,input),/Insufficient available/);
+ assert.throws(()=>run(state,{...input,amount:30}),/insufficient compatible storage/);
+ assert.throws(()=>run(state,{...input,settlementId:'other-town',allowPartial:true}),/supporting settlement/);
+ assert.throws(()=>run(state,{...input,ownerId:'other-owner'}),/existing owner/);
+ assert.throws(()=>run({...state,logistics:{...state.logistics,worksiteDeliveryM:500}},{...input,allowPartial:true}),/delivery range/);
+ assert.throws(()=>run(state,movement('transfer-goods',source,'wood',1,{toInventoryId:target})),/storage network/);
+ const partial=run(state,{...input,allowPartial:true});
+ assert.equal(state.inventories[source].goods.wood,40);
+ assert.equal(partial.inventories[source].goods.wood,28);
+ assert.equal(partial.inventories[target].goods.wood,72);
+ assert.equal(reservedTotals(partial.inventories[source]).wood,10);
+ const report=economicSeries(partial.economicHistory,'annual',{nationId:town.ownerId,resourceId:'wood',groupBy:'nation'})[0];
+ assert.deepEqual(Object.fromEntries(report.rows.map(row=>[row.category,row.amount])),{
+  initialization:60,production:40,'distributed-out':12,'distributed-in':12
+ });
+ assert.equal(partial.transactions.at(-1).operation,'delivery');
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(partial)),world),partial);
+});
+
+test('stocked holders cannot relocate, reassign or disappear, while network changes retain disconnected stock',()=>{
+ let state=place(start(),'food-storage',900);
+ const storage=state.facilities[0],id=inventoryId(storage.id),town=capital(state);
+ state=run(state,movement('deposit-goods',id,'food',5));
+ const newTownPosition=destination(town.position,1600,Math.PI/2,world.radius);
+ state=run(state,{type:'place-entity',definitionId:'settlement',position:newTownPosition});
+ const correction={type:'correct-entity',id:storage.id,position:destination(storage.position,50,0,world.radius)};
+ assert.throws(()=>run(state,correction),/Empty the inventory/);
+ assert.throws(()=>run(state,{type:'associate-entity',id:storage.id,associationMode:'manual',settlementId:state.settlements[1].id}),/Empty the inventory/);
+ assert.throws(()=>run(state,{type:'correct-entity',id:town.id,position:destination(town.position,50,0,world.radius)}),/Empty the inventory/);
+ const disconnected={...state,logistics:{...state.logistics,localStorageM:500}};
+ assert.ok(!localInventories(disconnected,town.id,world.radius).some(inventory=>inventory.id===id));
+ assert.equal(disconnected.inventories[id].goods.food,5);
+ assert.throws(()=>run(disconnected,movement('transfer-goods',store(state),'food',1,{toInventoryId:id})),/storage network/);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(disconnected)),world),disconnected);
+ state=place(state,'food-gathering',220,40);
+ const site=state.facilities.at(-1),field=inventoryId(site.id);
+ state=run(state,movement('deposit-goods',field,'food',1));
+ assert.throws(()=>run(state,{type:'remove-entity',id:site.id}),/Empty the inventory/);
+ state=run(state,movement('withdraw-goods',field,'food',1));
+ const removed=run(state,{type:'remove-entity',id:site.id});
+ assert.ok(!Object.hasOwn(removed.inventories,field));
+});
+
+test('older economic periods consolidate and remain accurate after detailed history expires',()=>{
+ let state=start(),id=store(state);
+ for(let i=0;i<280;i++){
+  state=run(state,movement(i%2?'withdraw-goods':'deposit-goods',id,'wood',1,{reason:i%2?'consumption':'production'}));
+ }
+ assert.equal(state.transactions.length,128);
+ const read=(view,s=state)=>economicSeries(s.economicHistory,view,{resourceId:'wood',settlementId:capital(s).id});
+ const aggregate=rows=>Object.fromEntries(rows.map(row=>[row.category,row.amount]));
+ assert.deepEqual(aggregate(read('daily')[0].rows),{initialization:60,production:140,consumption:140});
+ state=advance(state,101);
+ assert.deepEqual(read('daily'),[]);
+ assert.equal(read('monthly')[0].period,0);
+ state=advance(state,720);
+ assert.deepEqual(read('monthly'),[]);
+ assert.deepEqual(aggregate(read('annual')[0].rows),{initialization:60,production:140,consumption:140});
+ assert.throws(()=>run(state,movement('withdraw-goods',id,'wood',1,{reason:'production'})),/Invalid economic transaction/);
+ assert.throws(()=>run(state,movement('deposit-goods',id,'wood',1,{reason:'consumption'})),/Invalid economic transaction/);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(state)),world),state);
+});
+
+test('age curves are deterministic, configurable and preserve exact totals',()=>{
+ const weights=[25,10,55,10],young=seedCohorts(500,weights,[90,90,90,90]),old=seedCohorts(500,weights,[-90,-90,-90,-90]);
+ const average=cohorts=>Object.entries(cohorts).reduce((sum,[age,count])=>sum+Number(age)*count,0)/cohortTotal(cohorts);
+ assert.equal(cohortTotal(young),500);
+ assert.equal(cohortTotal(old),500);
+ assert.ok(average(young)<average(old));
+ assert.deepEqual(young,seedCohorts(500,weights,[90,90,90,90]));
+ assert.deepEqual(Object.keys(young).every(age=>Number.isInteger(Number(age))),true);
+ assert.ok(defaultLaborPolicy.militaryMaximumAge>defaultLaborPolicy.militaryMinimumAge);
 });

@@ -86,6 +86,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    this.refreshRules();this.schedule();
   };
   this.demographicInputs=startingDemographicsControls($('setup-age-weights'),()=>this.previewCivilization());
+  this.ageBiasInputs=startingDemographicsControls($('setup-age-bias'),()=>this.previewCivilization(),{min:-95,max:95});
   for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])
    $('start-'+key).oninput=()=>this.previewCivilization();
   $('setup-back').onclick=()=>this.show(this.step-1);
@@ -139,6 +140,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   const starting=edits.simulation.scenario??scenarioSettings();
   for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])$('start-'+key).value=starting[key];
   this.demographicInputs.forEach((input,i)=>{input.value=starting.weights[i];});
+  this.ageBiasInputs.forEach((input,i)=>{input.value=starting.ageBias[i];});
   this.selections={};
   this.show(1);
   this.dialog.showModal();
@@ -189,7 +191,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   if(step>1&&!$('setup-next').disabled)this.schedule();
  }
  startingCivilization(){
-  const settings={id:earlyTribe.id,weights:this.demographicInputs.map(input=>input.valueAsNumber)};
+  const settings={id:earlyTribe.id,weights:this.demographicInputs.map(input=>input.valueAsNumber),ageBias:this.ageBiasInputs.map(input=>input.valueAsNumber)};
   for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])
    settings[key]=$('start-'+key).valueAsNumber;
   return settings;
@@ -199,7 +201,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   summary.replaceChildren();
   $('setup-error').textContent='';
   if(!validScenario(settings))return;
-  summary.append(demographicChart(seedCohorts(settings.population,settings.weights)));
+  summary.append(demographicChart(seedCohorts(settings.population,settings.weights,settings.ageBias)));
   const supplies=document.createElement('p');
   supplies.textContent=Object.entries(startingSupplies(settings)).map(([id,amount])=>
    formatScaledQuantity(id,amount)+' '+id).join(' · ');
@@ -310,7 +312,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  request(sequence){
   if(sequence!==this.sequence||!this.record||this.step===1||this.step===4)return;
   if(!this.worker){
-   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.2',import.meta.url),{type:'module'});
+   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.21',import.meta.url),{type:'module'});
    worker.onmessage=({data})=>{
     if(worker!==this.worker||data.sequence!==this.sequence||this.step===1||this.step===4)return;
     if(data.error){$('setup-preview-status').textContent=data.error;return;}
