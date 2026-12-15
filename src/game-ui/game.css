@@ -111,3 +111,24 @@
 .geographic-form .geographic-resource-row input { width:auto; min-height:0; vertical-align:middle; }
 .map-opacity { display:grid; gap:5px; padding:8px 12px; }
 .map-opacity input { width:100%; accent-color:var(--focus); }
+
+.setup-body:has(#setup-civilization:not([hidden])) { grid-template-columns:minmax(0,1fr); }
+#setup-civilization fieldset { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; }
+.age-chart { margin:12px 0; display:grid; gap:8px; }
+.age-chart figcaption { font-weight:600; }
+.age-band { display:grid; grid-template-columns:minmax(110px,1fr) minmax(45px,1fr) 3.5ch; align-items:center; gap:8px; }
+.age-band meter { width:100%; accent-color:var(--accent); }
+.economic-panel { min-width:0; overflow:auto; }
+.economic-panel dl { display:grid; grid-template-columns:1fr auto; gap:6px; }
+.inventory-filters,.staffing-form { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0; }
+.inventory-filters > *,.staffing-form input {
+ min-width:0; max-width:100%; color:var(--text); background:var(--panel-2);
+ border:1px solid var(--line); border-radius:var(--control-radius); padding:5px;
+}
+.inventory-filters input { max-width:150px; }
+.staffing-form input { width:5ch; margin-left:6px; }
+.inventory-category,.staffing-form small { display:block; color:var(--muted); }
+.staffing-form small { flex-basis:100%; }
+.economic-entities { list-style:none; margin:8px 0; padding:0; }
+.economic-entities li { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:5px; }
+#entity-tabs { flex-wrap:wrap; gap:4px 10px; }

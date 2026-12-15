@@ -5,7 +5,8 @@ function add(id,group,kind='harvest',unit='kg'){
  goods.push({id,group,kind,unit,name:id.replaceAll('-',' ')});
 }
 // Existing Dawn inventory IDs remain valid alongside specialized goods.
-goods.push({id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
+goods.push({id:'wood',name:'Wood',kind:'harvest',group:'Materials',unit:'kg'},
+ {id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
  {id:'stone',name:'Stone',kind:'harvest',group:'Materials',unit:'blocks'},
  {id:'tools',name:'Tools',kind:'manufactured',group:'Equipment',unit:'sets'});
 for(const {id,group} of species){
@@ -48,4 +49,20 @@ for(const {id,group,kind} of geology){
   add(id+'-refined','Refined metals','processed','t');
   recipes.push({id:'refine-'+id,inputs:{[id+'-ore']:10},outputs:{[id+'-refined']:2}});
  }
+}
+
+
+const measurements={
+ kg:[1,.002],t:[1000,.625],L:[1,.001],'m³':[500,1],
+ rations:[.65,.0015],blocks:[3,.0015],sets:[1.5,.004],logs:[55,.12],
+ boards:[8,.018],head:[180,1.2],hides:[3,.018],units:[5,.012]
+};
+for(const good of goods){
+ const [massKg,volumeM3]=measurements[good.unit];
+ const tags=[...(good.tags??[])];
+ if(['Food','Seafood'].includes(good.group)||good.id==='water')tags.push('provisions');
+ if(['wheat-crop','barley-crop','rice-crop','maize-crop'].includes(good.id))tags.push('grain');
+ if(good.unit==='head')tags.push('livestock');
+ good.tags=tags;
+ good.components={...good.components,storage:{massKg,volumeM3}};
 }

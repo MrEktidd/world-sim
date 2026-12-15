@@ -1,3 +1,6 @@
+import {seedCohorts} from '../src/simulation/demographics.js';
+import {inventoryTotals,nationalEconomy} from '../src/simulation/economy.js';
+import {makeInventory} from '../src/simulation/inventory.js';
 import {GeographicOverlay} from '../src/game-ui/geographic-overlay.js';
 import {foundation} from "../src/simulation/foundation.js";
 import {inspectPlacement,worksiteSpatial} from '../src/simulation/geographic.js';
@@ -148,3 +151,18 @@ for(let i=0;i<30;i++){
 if(!visibleMarkers)throw Error('Facility overlay produced no visible entities.');
 console.log({facilityIndexMs:Math.round(overlayIndexed-overlayStart),overlayFrames:30,
  overlayCpuMs:Math.round(performance.now()-overlayIndexed),meanHitRegions:Math.round(visibleMarkers/30)});
+
+
+const economicStart=performance.now();
+const cohorts=seedCohorts(200000,founded.scenario.weights);
+const towns=Array.from({length:2500},(_,i)=>({...capital,id:'economy-town-'+i,cohorts,housing:200000}));
+const inventories=Object.fromEntries(towns.map(town=>{
+ const inventory=makeInventory(town,'settlement');
+ return [inventory.id,{...inventory,goods:{food:3600,wood:150,stone:40}}];
+}));
+const economicState={...founded,settlements:towns,facilities:[],inventories};
+const economicReady=performance.now();
+const national=nationalEconomy(economicState),goods=inventoryTotals(national.inventories);
+if(national.population!==500000000||goods.food.stored!==9000000)throw Error('Economic aggregation lost population or goods.');
+console.log({economicSettlements:towns.length,aggregatedPopulation:national.population,inventoryRows:towns.length*3,
+ economicFixtureMs:Math.round(economicReady-economicStart),economicReportMs:Math.round(performance.now()-economicReady)});

@@ -20,6 +20,9 @@ export function createRegistry(...packs){
     !/^#[0-9a-f]{6}$/i.test(r.color)||!Array.isArray(r.tags)||!record(r.components))throw Error('Invalid resource '+id);
    const precision=r.components.measurement?.precision;
    if(precision!==undefined&&(!Number.isInteger(precision)||precision<0||precision>6))throw Error('Invalid inventory precision '+id);
+   const storage=r.components.storage;
+   if(storage&&[storage.massKg,storage.volumeM3].some(value=>!Number.isFinite(value)||value<=0))
+    throw Error('Invalid storage dimensions '+id);
    const quantity=r.components.quantity;
    if(quantity&&(!Number.isFinite(quantity.density)||quantity.density<=0||(typeof quantity.unit!=='string'||!quantity.unit.trim())||
     !Number.isFinite(quantity.fraction)||quantity.fraction<0||quantity.fraction>1))throw Error('Invalid quantity model '+id);

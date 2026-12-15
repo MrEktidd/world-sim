@@ -11,7 +11,7 @@ const formatPopulation = population => Math.round(population).toLocaleString();
 const preferenceKey='world-sim.inspector.v1';
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity, geographicDetails}) {
+  constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity, geographicDetails, settlementDetails}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.back = $('entity-back');
@@ -36,6 +36,7 @@ export class WorldInspector {
     this.authored = authored;
     this.openEntity = openEntity;
     this.geographicDetails = geographicDetails;
+    this.settlementDetails = settlementDetails;
     this.history = [];
     this.back.onclick = () => this.goBack();
     this.focus.onclick = () => this.entry.location ? this.onFocusLocation(this.entry.location) : this.onFocus(this.selection);
@@ -220,7 +221,9 @@ export class WorldInspector {
     $('entity-color').style.backgroundColor = /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : '';
     $('entity-tabs').setAttribute('aria-label',state?'Nation information':kind+' information');
     for (const tab of this.tabs) {
-      tab.hidden = !state && !['overview'].includes(tab.dataset.tab);
+      const allowed=state?['overview','geography','settlements','resources']:place.type==='burg'&&record.cohorts?
+        ['overview','population','workforce','storage','buildings','worksites']:['overview'];
+      tab.hidden = !allowed.includes(tab.dataset.tab);
       const active = tab.dataset.tab === this.entry.tab;
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
@@ -234,7 +237,7 @@ export class WorldInspector {
     else if (this.entry.tab === 'geography') content = this.nationGeography(record);
     else if (this.entry.tab === 'resources') content = this.nationResources(record);
     else if (state) content = this.nationOverview(place);
-    else if (place.type==='burg') content = this.settlementOverview(place);
+    else if (place.type==='burg') content = this.entry.tab==='overview'?this.settlementOverview(place):this.settlementDetails(record,this.entry.tab);
     else content = this.geographicDetails?.(record);
     this.body.replaceChildren(content);
     const link=this.managementLink?.(place,this.entry.tab);
@@ -444,6 +447,10 @@ export class WorldInspector {
     if (parent) rows.push(['Nation',this.placeButton('state',parent)]);
     else if(record.stateId!=null)rows.push(['Nation',this.entityReference('state',record.stateId)]);
     if (population !== null) rows.push(['Population',formatPopulation(population)]);
+    if(Number.isSafeInteger(record.housing)){
+      rows.push(['Shelter capacity',formatPopulation(record.housing)]);
+      if(population>record.housing)rows.push(['Housing','Overcrowded · '+formatPopulation(population-record.housing)+' without shelter']);
+    }
     if(record.position){
       const cell=this.directory.cells.pick(...record.position);
       const territory=this.directory.cells.value(cell,'state');

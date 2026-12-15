@@ -7,7 +7,8 @@ export const departments = [
   {id:'places', label:'Find places', component:'places-page', keywords:'focus nation settlement map', available:founded}
  ]},
  {id:'population', label:'Population', icon:'people', order:20, pages:[
-  {id:'workforce', label:'Workforce', component:'population-page', keywords:'workers assigned unassigned census', available:founded}
+  {id:'workforce', label:'Workforce', component:'population-page', keywords:'workers assigned unassigned census', available:founded},
+  {id:'demographics',label:'Demographics',component:'demographics-page',keywords:'age population cohorts census',available:founded}
  ]},
  {id:'economy', label:'Economy', icon:'resource', order:30, pages:[
   {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food timber stone tools', available:founded}

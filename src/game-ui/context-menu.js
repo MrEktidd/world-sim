@@ -16,7 +16,7 @@ export const planetActions = [
  {id:'remove-entity', label:site=>site.removalLabel, icon:'close', available:site=>Boolean(site.removalLabel),
   run:({facility,settlement,api})=>api.remove(facility??settlement.record)},
  {id:'plan-building', label:'Plan building here', icon:'plus', available:site=>site.canBuild,
-  run:({location,api})=>api.place('stockpile',location)},
+  run:({location,api})=>api.place('warehouse',location)},
  {id:'designate-worksite', label:'Designate worksite here', icon:'region', available:site=>site.canDesignate,
   run:({location,land,api})=>api.place(land?'food-gathering':'fishing',location)},
  {id:'nation', label:'Inspect nation', icon:'region', available:site=>site.nation,
