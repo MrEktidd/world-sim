@@ -117,13 +117,13 @@ export class ResourceQuery {
   return results();
  }
  // Integrate caller-supplied geographical area samples, such as a territory mask.
- overArea(samples,{aquatic=false,contains,intersects,ids}={}){
+ overArea(samples,{aquatic=false,contains,intersects,ids,localStocks=false}={}){
   const {accumulate,results,adjust}=this.estimator(aquatic,false,ids);
   for(const point of samples){
    if(!Number.isFinite(point.areaKm2)||point.areaKm2<=0)throw Error('Invalid area sample');
-   accumulate(point,point.areaKm2,point.habitat,undefined,Boolean(contains)&&point.habitat!=='river');
+   accumulate(point,point.areaKm2,point.habitat,undefined,Boolean(contains)&&!localStocks&&point.habitat!=='river');
   }
-  if(contains)this.stockCorrections(adjust,{aquatic,contains,intersects});
+  if(contains&&!localStocks)this.stockCorrections(adjust,{aquatic,contains,intersects});
   return results();
  }
  // Integrate changed tiles independently of the base survey so a small

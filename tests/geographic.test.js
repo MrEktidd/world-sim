@@ -1,3 +1,5 @@
+import {geographicDefinitions} from '../src/definitions/geographic.js';
+import {splitResourceRules} from '../src/resource-rules.js';
 import {foundingBoundaries} from '../src/game-ui/map-preferences.js';
 import {ResourceQuery} from '../src/resources/query.js';
 import {splitRegionArea} from '../src/world/operating-region.js';
@@ -8,7 +10,7 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {indexLakes} from '../src/world/hydrology.js';
 import {foundation,settlementPosition} from '../src/simulation/foundation.js';
 import {command,restore,totals} from '../src/simulation/engine.js';
-import {inspectPlacement,worksiteSpatial} from '../src/simulation/geographic.js';
+import {inspectPlacement,worksiteResources,worksiteSpatial} from '../src/simulation/geographic.js';
 import {projection} from '../src/projects/campaign.js';
 import {WorldEntities} from '../src/world-entities.js';
 import {placementTerrain} from '../src/world/geographic-terrain.js';
@@ -320,4 +322,27 @@ test('prospective area clipping preserves the total and separates the physical e
  const area=parts=>geometry.area(parts.map(part=>part.map(geometry.chart.project)));
  closeTo(area(parts.valid),permitted,.4);
  closeTo(area(parts.excess),geometry.areaM2-permitted,.4);
+});
+
+
+test('local availability uses existing ecosystem quantities and depleted stock',()=>{
+ const surface={width:1,height:1,data:Uint8Array.of(30,6,1,0),temperature:Uint8Array.of(96),planet:{seed:'survey'}};
+ const {state,world}=fixture(1180,{surface});
+ const rules=splitResourceRules();
+ rules.ecosystem.guarantee=true;
+ world.geography={survey(state,samples,options){
+  return new ResourceQuery(world.cells.placementSurface,{resources:3,rules},state.stocks,undefined,state.stockResolutionM)
+   .overArea(samples,options);
+ }};
+ const tile=worksiteSpatial(world).subdivision([-.29,.02]),position=[tile.lon,tile.lat];
+ const definition=geographicDefinitions.get('food-gathering'),region=circle(22);
+ const before=worksiteResources(state,world,definition,position,region);
+ const apples=before.find(r=>r.id==='apples');
+ assert.equal(apples.unit,'kg');
+ assert.ok(apples.quantity>0);
+ const changed=command(state,{type:'set-resource-stock',lon:tile.lon,lat:tile.lat,id:'apples',fraction:0},world);
+ const after=worksiteResources(changed,world,definition,position,region);
+ assert.equal(after.find(r=>r.id==='apples').status,'Depleted');
+ assert.equal(after.find(r=>r.id==='apples').quantity,0);
+ assert.deepEqual(after.find(r=>r.id==='blueberries'),before.find(r=>r.id==='blueberries'));
 });

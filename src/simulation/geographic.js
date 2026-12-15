@@ -98,6 +98,7 @@ export function worksiteResources(state,world,definition,position,region){
  const samples=terrain.samples.filter(sample=>sample.terrain===definition.terrain);
  const reports=world.geography.survey(state,representativeSamples(samples),{
   ids:new Set(catalog.map(resource=>resource.id)),aquatic:definition.terrain==='water',
+  localStocks:geometry.areaM2<=4*state.stockResolutionM**2,
   contains:({lon,lat})=>regionContains(geometry,[lon,lat]),
   intersects:tile=>tile.south<=north&&tile.south+tile.height>=south&&
    Math.abs(((tile.lon-(west+east)/2+540)%360)-180)<=(east-west+tile.width)/2
