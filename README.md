@@ -1,6 +1,6 @@
-# World Sim — Alpha 0.3.11 — Geographic Foundation Polish
+# World Sim — Alpha 0.3.2 — Settlement & Economic Foundations
 
-World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, workforce overview and capital inventory are available in every founded campaign.
+World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
 
@@ -9,9 +9,9 @@ World Sim is a local-first ancient civilization strategy game built on the World
 Serve this directory with `python3 -m http.server 8080` and visit http://localhost:8080 in a modern WebGL 2 browser. No build step, account or API key is required. For static hosting such as GitHub Pages, serve the repository root over HTTPS.
 
 1. Select **New campaign from Azgaar** and choose a Full JSON export. Optional Rivers, Routes, Markers and Zones GeoJSON files can accompany it. Dawn masks imported nations, provinces, settlements, population and routes.
-2. In world creation, name your campaign, choose whether to retain culture and religion layers, and configure planetary radius using the live land-coverage preview or **Fit landmass to planet**. Configure geological resources, then ecosystems. Review the species preview before entering the globe.
+2. In world creation, name your campaign, choose whether to retain culture and religion layers, and configure planetary radius using the live land-coverage preview or **Fit landmass to planet**. Configure geological resources, then ecosystems. Review the species preview, then configure the tribe’s population, age distribution, shelter, and supplies in **Starting Civilization**.
 3. Enter a nation name, color and capital in **Nation**. Click land to inspect a cell and preview the claim. On mobile, tap the globe and return to Nation. Confirm with **Found nation**.
-4. Select the capital in the overview to inspect it. Click the nation link for geography, population and resources. Use **Chronicle** to read the founding event. Resume time at 1×, 2×, 5× or 10×. Population and goods remain fixed in this release.
+4. Select the capital in the overview to inspect it. Use its Population, Workforce, Inventory & storage, Buildings, and Worksites tabs. Assign workers from the supporting settlement. Population and Economy report national totals. Chronicle records founding and geographic events, and the calendar runs at 1×, 2×, 5× or 10×.
 5. Open **Construction & Development → Catalogue** to search buildings and worksites. Stockpile, Workforce and Holdings offer related placement actions. Right-click the globe to start a plan or designate a worksite at that location. The right inspector shows validation and confirms placement.
 6. Use a circle or draw a polygon for a worksite. Complete the outline to confirm it, or drag vertices, remove them and undo edits. Use **Edit operating region** to change a saved worksite. Use **Correct position** on a settlement or building, and **Reassign** on a facility. **Layers** controls settlement, building and worksite visibility.
 7. Campaigns autosave in this browser's IndexedDB. Use **Save** or Ctrl/Cmd+S to flush pending changes. **Export .world** makes a portable backup. **Campaigns → Open** continues a local save. Importing an archive creates a separate copy. Back up before clearing site data.
@@ -104,3 +104,11 @@ Building plans support future construction and technology requirements. Workforc
 - Resource queries, stock changes, map overlays, and worksite accounting share one physical grid per campaign. The default tile is roughly 100 m across. Overlapping regions share the same tile stock, with allocation policy reserved for future workforce and production systems.
 - The polygon editor previews the pending vertex. For excessive area, a local west-to-east cut shows the permitted and excess portions using physical area. Separate validation messages distinguish range, borders, and terrain.
 - Productive-area and resource estimates depend on the source terrain and sampling resolution. Building plans, selected resource targets, and stock accounting support future construction and extraction systems.
+
+
+## Alpha 0.3.2 — Settlement & Economic Foundations
+
+- Campaign setup adds an early tribal scenario. By default, 120 people establish a permanent settlement with 30 days of food, shelter for the starting population, raw supplies, and inherited knowledge. Scenario settings are saved before founding. Founding creates the people and supplies once.
+- Age cohorts store yearly population counts. Eligibility follows the campaign’s age policy, and each workplace draws from its supporting settlement’s labour pool. Assign or reassign workers in the settlement inspector. The Population department reports national demographics and staffing.
+- Physical inventories track sparse quantities, reservations, mass, volume, and compatible resource tags. Basic stockpiles and primitive food storage are available immediately. Nearby compatible storage participates in a settlement network, and the Economy department aggregates inventories by owner.
+- Settlement inspectors identify overcrowding. Inventory views identify overcapacity and keep existing goods when capacity falls. The simulation saves a bounded inventory transaction history alongside the cohorts and assignments.

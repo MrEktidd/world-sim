@@ -1,6 +1,7 @@
+import {cohortTotal} from '../simulation/demographics.js';
 import {worldSeed} from '../terrain-lod.js';
 import {foundation} from '../simulation/foundation.js';
-import {command,restore,SIMULATION_VERSION,supportedSimulationVersions} from '../simulation/engine.js';
+import {command,restore,supportedSimulationVersions} from '../simulation/engine.js';
 import {ResourceQuery} from '../resources/query.js';
 import {emptyStudio} from '../studio/model.js';
 
@@ -23,7 +24,7 @@ export function prepareCampaign(record){
  };
  if(project.simulationVersion!==undefined&&!supportedSimulationVersions.includes(project.simulationVersion))throw Error('Unsupported simulation version.');
  if(project.simulationVersion&&!edits.simulation)throw Error('Missing campaign state.');
- if(edits.simulation?.playerId&&edits.simulation.version<SIMULATION_VERSION)record.legacySimulation=edits.simulation;
+ if(edits.simulation?.playerId&&edits.simulation.version<3)record.legacySimulation=edits.simulation;
  edits.simulation=edits.simulation?restore(edits.simulation,world):command(null,{
   type:'initialize',id:project.id,seed:worldSeed(project.seed||surface.name)
  },world);
@@ -43,7 +44,7 @@ export function projection(state,keepCultures){
   civilizations:state.nations.map(({id,name,color,capitalId})=>({
    id:'state:'+id,name,color,capitalSettlement:capitalId,populationMode:'calculated'
   })),
-  settlements:state.settlements,
+  settlements:state.settlements.map(town=>({...town,population:cohortTotal(town.cohorts),cohorts:town.cohorts})),
   facilities:state.facilities,
   territory:Object.entries(state.owners).map(([id,state])=>[Number(id),{state}])
  };

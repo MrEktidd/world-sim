@@ -39,7 +39,7 @@ export async function checkGeographic(browser,url){
   await $('create-world-files').setInputFiles({name:'Geography.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await page.locator('#campaign-setup[open]').waitFor();
   await $('setup-lakes-enabled').uncheck();
-  for(let i=0;i<3;i++)await click('setup-next');
+  for(let i=0;i<4;i++)await click('setup-next');
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
   await $('quality').evaluate(control=>{
    control.value='performance';
@@ -112,7 +112,7 @@ export async function checkGeographic(browser,url){
   await click('entity-close');
   await mapClick(95,0,'right');
   await page.locator('[data-action=plan-building]').click();
-  assert.equal(await $('geographic-definition').inputValue(),'stockpile');
+  assert.equal(await $('geographic-definition').inputValue(),'warehouse');
   await $('geographic-name').fill('Eastern stockpile');
   await assertValid();
   await click('geographic-confirm');
@@ -127,12 +127,17 @@ export async function checkGeographic(browser,url){
   assert.match(await $('geographic-details').innerText(),/Displacement/);
   await assertValid();
   await click('geographic-confirm');
+  await click('entity-workforce-tab');
+  await page.getByRole('spinbutton',{name:'Food gathering ground'}).fill('4');
+  await action('Assign').click();
+  assert.match(await $('entity-content').innerText(),/Fully staffed/);
   await save();
   const saved=await state();
   assert.equal(saved.settlements[0].id,original.id);
   assert.notDeepEqual(saved.settlements[0].position,original.position);
   assert.deepEqual(saved.facilities.map(entity=>entity.lifecycle),['planned','established','planned']);
   assert.equal(saved.facilities[1].region.vertices.length,4);
+  assert.equal(saved.assignments[saved.facilities[1].id].workers,4);
   assert.deepEqual(saved.facilities[1].resourceTargets,['blueberries','apples']);
   assert.equal(saved.facilities[0].settlementId,original.id);
   await click('projects-back');

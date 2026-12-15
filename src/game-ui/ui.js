@@ -44,7 +44,12 @@ export function dataTable(table, columns, rows) {
  head.append(header);
  for(const row of rows){
   const entry=element('tr');
-  for(const value of row)entry.append(element('td',typeof value==='number'?value.toLocaleString():value));
+  for(const value of row){
+   const cell=element('td');
+   if(value instanceof Node)cell.append(value);
+   else cell.textContent=typeof value==='number'?value.toLocaleString():value;
+   entry.append(cell);
+  }
   body.append(entry);
  }
  table.replaceChildren(head,body);

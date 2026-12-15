@@ -224,7 +224,7 @@ export class GeographicEdit {
   $('geographic-support').value=input.supportId??'';
   $('geographic-resources').hidden=!definition.resourceGroups||association;
   $('geographic-confirm').textContent=association?'Save association':original?'Save changes':
-   definition.category==='building'?'Save building plan':definition.category==='worksite'?'Designate worksite':'Establish settlement';
+   definition.category==='building'?(definition.activation==='immediate'?'Place storage':'Save building plan'):definition.category==='worksite'?'Designate worksite':'Establish settlement';
   $('geographic-hint').textContent=association?'':this.positionPicking?'Click the globe to set the position.':
    polygon?(closed?'Drag vertices to adjust the finished polygon.':'Click to add vertices, then complete the polygon.'):'Select a position or change the radius.';
  }
@@ -494,7 +494,7 @@ export class GeographicEdit {
    if(remove)actions.append(button(remove,()=>this.remove(entity),'entity-action'));
    section.append(actions);
   }
-  if(definition.category==='settlement'||definition.category==='building'){
+  if(definition.category==='building'){
    const linked=state.facilities.filter(facility=>facility.settlementId===entity.id||facility.supportId===entity.id);
    if(linked.length){
     section.append(element('h3','Associated facilities'));

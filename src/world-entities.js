@@ -206,7 +206,7 @@ export class WorldEntities {
   for(const [key,kind] of Object.entries(AFFILIATIONS)){
    record[key]=preferred(edit,key,numberOrMissing(this.cells.mask.has(kind)?0:imported?.[key]??this.cells.base(cell,kind)));
   }
-  for(const key of ['definitionId','ownerId','jurisdictionId','establishedDay','lifecycle','cell','placementWarning','extraterritorial']){
+  for(const key of ['definitionId','ownerId','jurisdictionId','establishedDay','lifecycle','cell','placementWarning','extraterritorial','cohorts','housing']){
    if(Object.hasOwn(edit,key))record[key]=edit[key];
   }
   (edit.deleted?this.removed:this.burgs).set(id,record);

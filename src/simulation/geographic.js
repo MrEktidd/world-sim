@@ -1,3 +1,4 @@
+import {cohortTotal} from './demographics.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {placementTerrain,productiveArea} from '../world/geographic-terrain.js';
 import {distanceM,farthestDistance,validPosition,regionGeometry,regionContains} from '../world/operating-region.js';
@@ -62,7 +63,8 @@ function association(state,world,draft,existing,definition){
 function updateAssociations(state,world,settlements,ownerId,affected=()=>true){
  return state.facilities.map(site=>{
   if(site.ownerId!==ownerId||!affected(site))return site;
-  const next=association({...state,settlements},world,{...site,complete:true},site,geographicDefinitions.get(site.definitionId));
+  const mode=state.assignments?.[site.id]&&site.settlementId?'manual':site.associationMode;
+  const next=association({...state,settlements},world,{...site,associationMode:mode,complete:true},site,geographicDefinitions.get(site.definitionId));
   if(next.farthestM>next.maxDistanceM+.001)throw Error('This correction would leave '+site.name+' beyond its permitted operating distance.');
   return next.settlementId===site.settlementId?site:{...site,settlementId:next.settlementId};
  });
@@ -227,14 +229,15 @@ export function applyGeographicCommand(state,input,world,identify){
  const position=(input.position??existing?.position).slice();
  const created=!existing;
  const {category}=definition;
+ const planned=category==='building'&&definition.activation!=='immediate';
  const entity={...existing,id,name:input.name?.trim()??existing?.name??definition.name,
   definitionId:definition.id,position,cell:result.cell,ownerId,jurisdictionId:result.jurisdictionId,
-  extraterritorial:result.extraterritorial,establishedDay:existing?existing.establishedDay:category==='building'?null:state.day,
-  lifecycle:existing?.lifecycle??(category==='building'?'planned':'established'),
+  extraterritorial:result.extraterritorial,establishedDay:existing?existing.establishedDay:planned?null:state.day,
+  lifecycle:existing?.lifecycle??(planned?'planned':'established'),
   anchorPosition:(existing?.anchorPosition??position).slice()};
  delete entity.placementWarning;
  if(category==='settlement')Object.assign(entity,{stateId:ownerId,capital:existing?.capital??false,
-  population:existing?.population??0,assigned:existing?.assigned??0,inventory:existing?.inventory??{}});
+  cohorts:existing?.cohorts??{},housing:existing?.housing??0});
  else Object.assign(entity,{settlementId:result.settlementId,associationMode:result.associationMode,supportId:result.supportId});
  if(category==='worksite'){
   entity.region=structuredClone(input.region??existing.region);
@@ -242,7 +245,7 @@ export function applyGeographicCommand(state,input,world,identify){
  }
  const list=category==='settlement'?'settlements':'facilities';
  const action={
-  'place-entity':category==='building'?'planned':'established',
+  'place-entity':planned?'planned':'established',
   'correct-entity':'corrected',
   'edit-worksite':'updated its operating region',
   'associate-entity':'changed its associations'
@@ -261,7 +264,7 @@ export function applyGeographicCommand(state,input,world,identify){
 export function removalLabel(entity){
  if(entity.capital)return null;
  if(entityCategory(entity)==='settlement'){
-  return !entity.population&&!entity.assigned&&!Object.values(entity.inventory??{}).some(Boolean)?'Cancel settlement':null;
+  return !cohortTotal(entity.cohorts??{})?'Cancel settlement':null;
  }
  if(entity.region)return 'Remove worksite';
  return entity.lifecycle==='planned'?'Cancel building plan':null;

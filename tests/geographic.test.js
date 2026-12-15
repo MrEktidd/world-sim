@@ -91,7 +91,7 @@ test('multiple geographic entities share one cell without duplicating settlement
  next=command(next,site('food-gathering',point(200,2),{region:circle(90)}),world);
  assert.deepEqual([...next.settlements,...next.facilities].map(entity=>entity.cell),[0,0,0,0]);
  assert.deepEqual(next.owners,state.owners);
- assert.equal(totals(next,world).population,240);
+ assert.equal(totals(next,world).population,120);
  assert.equal(next.facilities[0].lifecycle,'planned');
  assert.equal(next.facilities[0].settlementId,capital.id);
  assert.equal(next.facilities[1].lifecycle,'established');
@@ -229,12 +229,14 @@ test('v2 migration preserves legacy settlement ID and corrects invalid geography
  const {world,state}=fixture();
  const legacy=structuredClone(state);
  legacy.version=2;delete legacy.facilities;
+ legacy.settlements[0].population=120;
+ legacy.settlements[0].inventory={food:12};
  for(const key of ['ownerId','definitionId','jurisdictionId','establishedDay','extraterritorial','lifecycle','anchorPosition'])
   delete legacy.settlements[0][key];
  world.cells.hydrology=indexLakes([{lon:legacy.settlements[0].position[0],lat:0,
   major:.003,minor:.003,angle:0,phase:0,level:.5,origin:'basin'}]);
  const next=restore(legacy,world);
- assert.equal(next.version,3);
+ assert.equal(next.version,4);
  assert.equal(next.settlements[0].id,state.settlements[0].id);
  assert.equal(next.settlements[0].establishedDay,0);
  assert.equal(next.events.at(-1).type,'correct-entity');

@@ -1,10 +1,9 @@
-import {formatQuantity} from '../simulation/quantity.js';
-import {dataTable, stats as renderStats} from './ui.js';
+import {nationalPanels} from './economy.js';
+import {stats as renderStats} from './ui.js';
 import {lakeAt} from '../world/hydrology.js';
 import {command,totals} from '../simulation/engine.js';
 import {advance,Clock,calendar} from '../simulation/clock.js';
 import {claim,settlementPosition} from '../simulation/foundation.js';
-import {goods} from '../definitions/dawn.js';
 
 const $=id=>document.getElementById(id);
 const format=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
@@ -128,9 +127,12 @@ export class Campaign {
   this.api.founded();
   this.api.toast(this.state.events[0].text);
  }
- inventory(id){
-  const town=this.state?.settlements.find(t=>t.id===id);
-  return town?Object.entries(town.inventory).map(([key,value])=>[goods[key],formatQuantity(key,value)]):[];
+ economic(input){
+  try{
+   this.state=command(this.state,input,this.record.world);
+   this.api.projects.update({simulation:this.state});
+   this.render();
+  }catch(error){this.api.toast(error.message);}
  }
  preferences(view){
   if(!this.state)return;
@@ -167,9 +169,13 @@ export class Campaign {
   $('capital-focus').textContent='Capital · '+capital.name;
   renderStats($('statistics'),[['Population',stats.population],['Workforce',stats.available],
    ['Territory (km²)',stats.area],['Settlements',stats.count]]);
-  renderStats($('workforce-stats'),[['Population',stats.population],['Available',stats.available],
-   ['Assigned',stats.assigned],['Unassigned',stats.unassigned]]);
+  const panels=nationalPanels(state,{
+   assign:(holderId,workers)=>this.economic({type:'assign-workers',holderId,workers}),
+   select:this.api.selectSettlement
+  });
+  $('workforce-stats').replaceChildren(panels.workforce);
+  $('national-demographics').replaceChildren(panels.demographics);
+  $('inventory').replaceChildren(panels.inventory);
   renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
-  dataTable($('inventory'),['Goods','Quantity'],this.inventory(capital.id));
  }
 }

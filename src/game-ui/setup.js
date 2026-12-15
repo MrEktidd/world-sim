@@ -1,3 +1,8 @@
+import {scenarioSettings,validScenario,earlyTribe} from '../definitions/scenarios.js';
+import {seedCohorts} from '../simulation/demographics.js';
+import {startingSupplies,validateStartingSupplies} from '../simulation/economy.js';
+import {formatScaledQuantity} from '../simulation/quantity.js';
+import {demographicChart,startingDemographicsControls} from './economy.js';
 import {defaultHydrology,validHydrology} from '../world/hydrology.js';
 import {RESOURCES,W,H} from '../resource-model.js';
 import {RULE_SLIDERS,splitResourceRules,ecosystemDefaults,defaultResourceRules,RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
@@ -80,6 +85,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    else Object.assign(this.rules,defaultResourceRules(),{offsets:{},categories:{},abundance:100});
    this.refreshRules();this.schedule();
   };
+  this.demographicInputs=startingDemographicsControls($('setup-age-weights'),()=>this.previewCivilization());
+  for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])
+   $('start-'+key).oninput=()=>this.previewCivilization();
   $('setup-back').onclick=()=>this.show(this.step-1);
   $('setup-cancel').onclick=()=>this.finish(null);
   this.dialog.oncancel=e=>{e.preventDefault();this.finish(null);};
@@ -90,13 +98,15 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
     if(!validRadius(radius))throw Error('Enter a valid planetary radius.');
     const placement=this.placement(radius);
     const name=metadata($('campaign-name').value,this.record.project.description).name;
-    if(this.step<3){this.show(this.step+1);return;}
+    if(this.step<4){this.show(this.step+1);return;}
     const generation={resources:RESOURCE_GENERATION_VERSION,rules:structuredClone(this.rules)};
     generation.rules.ecosystem.species??=Object.fromEntries(RESOURCES.filter(r=>r.kind==='wild').map(r=>[r.id,1]));
     if(!validResourceGeneration(generation))throw Error('Invalid resource rules.');
     const hydrology=this.hydrology();
     if(!validHydrology(hydrology))throw Error('Enter valid lake settings.');
-    this.finish({name,radius,placement,keepCultures:$('keep-cultures').checked,generation,hydrology});
+    const scenario=this.startingCivilization();
+    validateStartingSupplies(scenario);
+    this.finish({name,radius,placement,keepCultures:$('keep-cultures').checked,generation,hydrology,scenario});
    }catch(error){$('setup-error').textContent=error.message;}
   };
  }
@@ -126,6 +136,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   $('setup-lakes-size').value=hydrology.size;
   $('setup-lakes-seed').value=hydrology.seed;
   this.refreshHydrologyControls();
+  const starting=edits.simulation.scenario??scenarioSettings();
+  for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])$('start-'+key).value=starting[key];
+  this.demographicInputs.forEach((input,i)=>{input.value=starting.weights[i];});
   this.selections={};
   this.show(1);
   this.dialog.showModal();
@@ -139,7 +152,21 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  }
  show(step){
   this.step=step;
-  $('setup-step').textContent='Step '+step+' of 4 · World creation';
+  $('setup-step').textContent='Step '+step+' of 5 · Campaign setup';
+  $('setup-civilization').hidden=step!==4;
+  $('setup-map-sidebar').hidden=step===4;
+  if(step===4){
+   $('setup-title').textContent='Starting Civilization';
+   $('setup-scale').hidden=$('setup-resources').hidden=true;
+   $('setup-back').hidden=false;
+   $('setup-next').disabled=false;
+   $('setup-next').textContent='Enter campaign';
+   $('setup-error').textContent='';
+   this.sequence=(this.sequence??0)+1;
+   clearTimeout(this.timer);
+   this.previewCivilization();
+   return;
+  }
   $('setup-title').textContent=step===1?'Set your world scale':step===2?'Geological resources':'Ecosystems';
   $('setup-ecosystem').hidden=step!==3;
   $('setup-resource-advanced').open=false;
@@ -152,7 +179,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   this.refreshRules();
   $('setup-scale').hidden=step!==1;$('setup-resources').hidden=step===1;
   $('setup-back').hidden=step===1;
-  $('setup-next').textContent=step===1?'Continue to resources':step===2?'Continue to ecosystems':'Continue to nation founding';
+  $('setup-next').textContent=step===1?'Continue to resources':step===2?'Continue to ecosystems':'Continue to starting civilization';
   $('setup-error').textContent='';
   $('setup-preview-title').textContent=step===1?'Imported geography':'Resource potential preview';
   $('setup-legend').textContent=step===1?'Land, inland water and ocean · equirectangular map':'Gray terrain · brighter resource color indicates richer potential.';
@@ -160,6 +187,25 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   this.sequence=(this.sequence??0)+1;clearTimeout(this.timer);
   this.metrics();
   if(step>1&&!$('setup-next').disabled)this.schedule();
+ }
+ startingCivilization(){
+  const settings={id:earlyTribe.id,weights:this.demographicInputs.map(input=>input.valueAsNumber)};
+  for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])
+   settings[key]=$('start-'+key).valueAsNumber;
+  return settings;
+ }
+ previewCivilization(){
+  const settings=this.startingCivilization(),summary=$('setup-civilization-preview');
+  summary.replaceChildren();
+  $('setup-error').textContent='';
+  if(!validScenario(settings))return;
+  summary.append(demographicChart(seedCohorts(settings.population,settings.weights)));
+  const supplies=document.createElement('p');
+  supplies.textContent=Object.entries(startingSupplies(settings)).map(([id,amount])=>
+   formatScaledQuantity(id,amount)+' '+id).join(' · ');
+  summary.append(supplies);
+  try{validateStartingSupplies(settings);}
+  catch(error){$('setup-error').textContent=error.message;}
  }
  hydrology(){
   return {version:defaultHydrology.version,enabled:$('setup-lakes-enabled').checked,
@@ -255,18 +301,18 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   ctx.globalAlpha=1;
  }
  schedule(){
-  if(this.step===1)return;
+  if(this.step===1||this.step===4)return;
   clearTimeout(this.timer);
   const sequence=this.sequence=(this.sequence??0)+1;
   $('setup-preview-status').textContent='Updating preview…';
   this.timer=setTimeout(()=>this.request(sequence),250);
  }
  request(sequence){
-  if(sequence!==this.sequence||!this.record||this.step===1)return;
+  if(sequence!==this.sequence||!this.record||this.step===1||this.step===4)return;
   if(!this.worker){
-   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.11',import.meta.url),{type:'module'});
+   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.2',import.meta.url),{type:'module'});
    worker.onmessage=({data})=>{
-    if(worker!==this.worker||data.sequence!==this.sequence||this.step===1)return;
+    if(worker!==this.worker||data.sequence!==this.sequence||this.step===1||this.step===4)return;
     if(data.error){$('setup-preview-status').textContent=data.error;return;}
     this.draw(data.field,data.id,data.lines,data.lakes);
     $('setup-preview-status').textContent=RESOURCES.find(r=>r.id===data.id).name+' · '+fmt(data.coverage)+'% of planet samples show notable potential (area-weighted).'+(data.lines.length||data.lakes.length?' Narrow waterways are drawn separately.':'');

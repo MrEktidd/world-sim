@@ -1,3 +1,4 @@
+import {inventoryId} from '../src/simulation/inventory.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
@@ -69,14 +70,14 @@ test('contiguous sparse claims respect physical scale and resolve once without m
  assert.equal(directory.states.size,1);
  assert.equal(directory.burgs.size,1);
  assert.equal(directory.capital(nation.record).name,'Bay');
- assert.equal(directory.population(nation),240);
+ assert.equal(directory.population(nation),120);
  assert.equal(directory.cells.value(0,'culture'),1);
  for(let i=0;i<2;i++)assert.equal(directory.cells.value(i,'state'),state.playerId);
  const stats=totals(state,world);
- assert.equal(stats.population,240);
+ assert.equal(stats.population,120);
  assert.equal(stats.available,stats.unassigned+stats.assigned);
  assert.equal(stats.area,(data.areas[0]+data.areas[1])*400);
- assert.ok(Object.values(state.settlements[0].inventory).every(n=>n>=0));
+ assert.ok(Object.values(state.inventories[inventoryId(state.settlements[0].id)].goods).every(n=>n>=0));
  advance(state,10000);
  assert.deepEqual(data,before);
 });
@@ -124,11 +125,9 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  assert.equal(edits.simulation.playerId,null);
  const founded=advance(command(edits.simulation,found,record.world),843);
  const town=founded.settlements[0];
- town.inventory['oak-logs']=15;
- town.inventory.flour=1.375;
- town.inventory['iron-ore']=.000124;
- town.population+=12;
- town.assigned=4;
+ const stocked=founded.inventories[inventoryId(town.id)].goods;
+ stocked['oak-logs']=15;stocked.flour=1.375;stocked['iron-ore']=.000124;
+ town.cohorts[25]=(town.cohorts[25]??0)+12;
  town.catchmentKm=70;
  const [lon,lat]=town.position;
  const position=destination(town.position,300,0,record.world.radius);
@@ -137,7 +136,9 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  const region={type:'polygon',vertices:[0,90,180,270].map(a=>destination(position,100,a*Math.PI/180,record.world.radius))};
  const operated=command(planned,{type:'place-entity',definitionId:'food-gathering',position,region,supportId:support.id,
   associationMode:'manual',settlementId:town.id,resourceTargets:['apples','blueberries']},record.world);
- const configured=command(operated,{type:'set-map-view',view:{mode:2,layers:{'cell-boundaries':true,
+ const employed=command(operated,{type:'assign-workers',holderId:operated.facilities[1].id,workers:4},record.world);
+ const reserved=command(employed,{type:'reserve-goods',inventoryId:inventoryId(town.id),resourceId:'food',amount:14},record.world);
+ const configured=command(reserved,{type:'set-map-view',view:{mode:2,layers:{'cell-boundaries':true,
   'geographic-worksites':false},overlayOpacity:65}},record.world);
  const saved=command(configured,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);
  edits.simulation=saved;
@@ -153,8 +154,8 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  assert.deepEqual(copy.edits.simulation.facilities[1].region,region);
  assert.equal(copy.edits.studio.territory.length,0);
  assert.equal(await result.files[0].text(),JSON.stringify(source));
- for(const corrupt of [s=>s.settlements[0].inventory.food=-1,s=>s.settlements[0].inventory.tools=1.2,s=>s.settlements[0].inventory.flour=.0001,s=>s.day=-1,s=>s.events.push(s.events[0]),
-  s=>s.version=9,s=>s.random=-1,s=>s.facilities[1].supportId='missing',s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.settlements[0].assigned=100000])
+ for(const corrupt of [s=>s.inventories[inventoryId(town.id)].goods.food=-1,s=>s.inventories[inventoryId(town.id)].goods.tools=1.2,s=>s.inventories[inventoryId(town.id)].goods.flour=.0001,s=>s.day=-1,s=>s.events.push(s.events[0]),
+  s=>s.version=9,s=>s.random=-1,s=>s.facilities[1].supportId='missing',s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.assignments[s.facilities[1].id].workers=100000])
  {
   const broken=structuredClone(saved);
   corrupt(broken);
@@ -199,7 +200,7 @@ test('portable backup refuses a lost module or an invalid stock count',async()=>
  const project=newProject({surface,foundation}),edits=defaultEdits();
  const record=prepareCampaign({project,edits,surface,foundation});
  edits.simulation=command(edits.simulation,found,record.world);
- edits.simulation.settlements[0].inventory.tools=-1;
+ edits.simulation.inventories[inventoryId(edits.simulation.settlements[0].id)].goods.tools=-1;
  await assert.rejects(exportArchive(record),/inventory/);
  edits.simulation=null;
  await assert.rejects(exportArchive(record),/simulation module/);

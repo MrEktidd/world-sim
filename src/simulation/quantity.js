@@ -34,3 +34,12 @@ export function formatQuantity(id,value){
  const {unit,precision}=measurement(id);
  return new Intl.NumberFormat(undefined,{maximumFractionDigits:precision}).format(value)+' '+unit;
 }
+
+export function formatScaledQuantity(id,value){
+ const {unit}=measurement(id);
+ let amount=value,label=unit;
+ if(unit==='kg'&&value>=1000){amount=value/1000;label='t';}
+ if(unit==='t'&&value>0&&value<1){amount=value*1000;label='kg';}
+ if(unit==='L'&&value>=1000){amount=value/1000;label='m³';}
+ return new Intl.NumberFormat(undefined,{maximumSignificantDigits:5}).format(amount)+' '+label;
+}
