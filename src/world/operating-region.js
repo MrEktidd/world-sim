@@ -159,3 +159,22 @@ export function farthestDistance(origin,position,region,radius){
   return radius*1000*farthest;
  }));
 }
+
+// Keep the part west of a local chart ordinate. Bisect by physical area,
+// which gives the same excess convention for adding and dragging vertices.
+export function splitRegionArea(geometry,permittedM2){
+ const {parts,chart,area}=geometry;
+ const xs=parts.flatMap(part=>part.map(point=>point[0]));
+ let west=Math.min(...xs),east=Math.max(...xs);
+ const total=area(parts);
+ const target=total*permittedM2/geometry.areaM2;
+ const clip=(x,sign)=>parts.map(part=>halfPlane(part,[x,-1],[x,1],sign)).filter(part=>part.length);
+ for(let i=0;i<23;i++){
+  const mid=(west+east)/2;
+  if(area(clip(mid,1))<target)west=mid;
+  else east=mid;
+ }
+ const edge=(west+east)/2;
+ return {valid:clip(edge,1).map(part=>part.map(chart.unproject)),
+  excess:clip(edge,-1).map(part=>part.map(chart.unproject))};
+}

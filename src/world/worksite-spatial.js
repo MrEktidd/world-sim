@@ -1,7 +1,6 @@
 import {cellRings} from './cell-data.js';
 import {cellsInBounds} from './cell-index.js';
-import {polygonArea} from '../planet-model.js';
-import {stockKey,stockTile} from '../resources/stocks.js';
+import {stockKey,stockResolution,stockTile} from '../resources/stocks.js';
 import {intersectConvex,localChart,regionGeometry,subtractConvex,triangulate} from './operating-region.js';
 
 function geographicRing(flat,chart){
@@ -35,6 +34,45 @@ export function mappedIntersection(geometry,rings){
 function tileRing(tile){
  const {west,south,width,height}=tile;
  return [west,south,west+width,south,west+width,south+height,west,south+height];
+}
+
+// Integrate the union in a shared gnomonic chart. Merge cross-section
+// intervals before weighting so overlapping faces contribute once.
+function unionArea(polygons,radius){
+ const edges=polygons.map(part=>part.map(([x,y],i)=>{
+  const [previousX,previousY]=part.at(i-1);
+  return x<previousX?[x,y,previousX,previousY]:[previousX,previousY,x,y];
+ }).filter(([x,,end])=>end-x>1e-9));
+ const spans=edges.map(poly=>[Math.min(...poly.map(edge=>edge[0])),Math.max(...poly.map(edge=>edge[2]))]);
+ const west=Math.min(...spans.map(span=>span[0])),east=Math.max(...spans.map(span=>span[1]));
+ const step=(east-west)/192;
+ const cuts=[...new Set([...spans.flat(),...Array.from({length:193},(_,i)=>west+i*step)])].sort((a,b)=>a-b);
+ const radiusM=radius*1000;
+ let area=0;
+ for(let i=1;i<cuts.length;i++){
+  const dx=cuts[i]-cuts[i-1],x=cuts[i-1]+dx/2,intervals=[];
+  if(dx<1e-7)continue;
+  for(let k=0;k<edges.length;k++){
+   if(x<=spans[k][0]||x>=spans[k][1])continue;
+   let low=Infinity,high=-Infinity;
+   for(const [a,y,b,endY] of edges[k])if(x>=a&&x<b){
+    const at=y+(x-a)*(endY-y)/(b-a);
+    low=Math.min(low,at);high=Math.max(high,at);
+   }
+   if(low<high)intervals.push([low,high]);
+  }
+  intervals.sort((a,b)=>a[0]-b[0]);
+  const offset=1+(x/radiusM)**2;
+  const integral=y=>y/(offset*Math.sqrt(offset+(y/radiusM)**2));
+  let top=-Infinity;
+  for(const [low,high] of intervals){
+   const start=Math.max(low,top);
+   if(start>=high)continue;
+   area+=(integral(high)-integral(start))*dx;
+   top=high;
+  }
+ }
+ return area;
 }
 
 export class WorksiteSpatial {
@@ -82,42 +120,40 @@ export class WorksiteSpatial {
   },0);
  }
 
- // Allocate only the part of each subdivision and source cell not already
- // counted by an earlier site. All sites read the same underlying stock.
- // The caller chooses which subdivisions to materialize and which resource to query.
- allocateSubdivision(id,sites,density,stock=()=>1){
+ // Report the union of site footprints in a shared stock tile. Site IDs
+ // express access and carry no allocation priority.
+ sharedSubdivision(id,sites,density,stock=()=>1){
   const tile=stockTile(id,this.radius);
-  if(!tile)throw Error('Invalid subdivision identifier.');
+  if(!tile||stockResolution(id)!==this.resolutionM)throw Error('Invalid subdivision identifier.');
   const ring=tileRing(tile),chart=localChart([tile.lon,tile.lat],this.radius);
   const used=new Map();
-  return sites.map(({id:siteId,position,region})=>{
-   const query=this.query(position,region);
-   const [west,south,east,north]=query.bounds;
+  let areaM2=0,quantity=0;
+  const siteIds=[];
+  for(const {id:siteId,position,region} of [...sites].sort((a,b)=>a.id.localeCompare(b.id))){
+   const [west,south,east,north]=this.shape(position,region).bounds;
    const delta=((tile.lon-(west+east)/2+540)%360+360)%360-180;
    if(tile.south>north||tile.south+tile.height<south||Math.abs(delta)>(east-west+tile.width)/2)
-    return {id:siteId,areaM2:0,quantity:0};
+    continue;
+   const query=this.query(position,region);
    const tileParts=mappedIntersection(query,[ring]);
    const sameChart=p=>chart.project(query.chart.unproject(p));
-   let areaM2=0,quantity=0;
+   let intersects=false;
    for(const hit of query.intersections){
-    const allocated=used.get(hit.cell)??[];
     const pieces=hit.parts.flatMap(part=>tileParts.map(tilePart=>intersectConvex(part,tilePart)).filter(p=>p.length))
      .map(part=>part.map(sameChart));
-    for(const polygon of pieces){
-     let free=[polygon];
-     for(const previous of allocated)free=free.flatMap(part=>subtractConvex(part,previous));
-     const area=free.reduce((sum,part)=>sum+polygonArea(part.map(p=>{
-      const [lon,lat]=chart.unproject(p);
-      return {lon,lat};
-     }),this.radius)*1e6,0);
-     if(!area)continue;
-     allocated.push(...free);
-     areaM2+=area;
-     quantity+=area/1e6*density(hit)*stock(id,hit);
-    }
-    used.set(hit.cell,allocated);
+    if(!pieces.length)continue;
+    intersects=true;
+    const entry=used.get(hit.cell)??{hit,parts:[]};
+    entry.parts.push(...pieces);
+    used.set(hit.cell,entry);
    }
-   return {id:siteId,areaM2,quantity};
-  });
+   if(intersects)siteIds.push(siteId);
+  }
+  for(const {hit,parts} of used.values()){
+   const area=unionArea(parts,this.radius);
+   areaM2+=area;
+   quantity+=area/1e6*density(hit)*stock(id,hit);
+  }
+  return {id,siteIds,areaM2,quantity};
  }
 }

@@ -15,7 +15,7 @@ self.onmessage=({data})=>{
   return;
  }
  if(data.ownership){surface.ownership=data.ownership;potential.clear();return;}
- const {slot,id,paint,generation,site,stocks}=data;
+ const {slot,id,paint,generation,site,stocks,resolutionM}=data;
  try{
   const imported=importedResources(surface,slot);
   const painted=paintedResources(surface,slot,paint);
@@ -40,7 +40,7 @@ self.onmessage=({data})=>{
    }
   }
   generated.sort((a,b)=>b.share-a.share);
-  const query=new ResourceQuery(surface,generation,stocks,coast);
+  const query=new ResourceQuery(surface,generation,stocks,coast,resolutionM);
   const accessible=site?query.within(site,site.km,{aquatic:true}).map(row=>
    ({id:row.id,name:row.name,label:resourceSummary({...row,name:''}).slice(3)})):[];
   const samples=[];

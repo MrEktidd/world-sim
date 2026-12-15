@@ -46,8 +46,7 @@ export class Campaign {
   $('found').disabled=true;
   this.api.layout.mount({founded:Boolean(this.state.playerId)});
   this.render();
-  if(this.state.playerId)this.api.political();
-  else this.api.toast('Select land or use Nation setup to find a starting cell.');
+  if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
  close(){this.pause();this.record=this.state=this.clock=null;}
  pause(){
@@ -126,12 +125,17 @@ export class Campaign {
   this.api.projects.update({simulation:this.state});
   this.api.layout.setContext({founded:true});
   this.render();
-  this.api.political();
+  this.api.founded();
   this.api.toast(this.state.events[0].text);
  }
  inventory(id){
   const town=this.state?.settlements.find(t=>t.id===id);
   return town?Object.entries(town.inventory).map(([key,value])=>[goods[key],formatQuantity(key,value)]):[];
+ }
+ preferences(view){
+  if(!this.state)return;
+  this.state=command(this.state,{type:'set-map-view',view},this.record.world);
+  this.api.projects.update({simulation:this.state});
  }
  geographic(input){
   this.state=command(this.state,input,this.record.world);

@@ -27,7 +27,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#planet-open'),false);
   assert.equal(await page.isVisible('#resource-rules-open'),false);
   await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
-  assert.equal(await page.isVisible('#politics-overlay'),true);
+  await page.locator('#politics-overlay').waitFor({state:'visible'});
   assert.match(await text('thematic-keys'),/Sola/);
   await page.click('[data-workspace="history"]');
   assert.equal((await text('chronicle')).split('Sola was founded at Riva.').length,2);
@@ -125,6 +125,7 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await ready();
   assert.equal(await page.isVisible('#founding-guide'),true);
+  assert.equal(await page.isChecked('#cell-boundaries'),true);
   const globe=page.locator('#globe');
   const fullSize=await globe.evaluate(canvas=>canvas.clientWidth);
   await page.waitForFunction(width=>document.querySelector('#globe').width===width,fullSize);
@@ -182,6 +183,9 @@ export async function checkCampaign(browser,url){
   assert.match(await text('inspect-data'),/Moonstone/);
   await click('found');
   assert.equal(await page.isVisible('#founding-guide'),false);
+  assert.equal(await text('mode-label'),'SATELLITE');
+  assert.equal(await page.isChecked('#cell-boundaries'),false);
+  await page.selectOption('#atlas-thematic-mode','4');
   await click('capital-focus');
   assert.match(await text('entity-content'),/Sola[\s\S]*240[\s\S]*480/);
   await page.getByRole('button',{name:'Sola',exact:true}).first().click();
@@ -309,6 +313,10 @@ export async function checkCampaign(browser,url){
   for(const selector of ['#atlas-app .top','#atlas-app .rail','#atlas-app footer'])
    assert.match((await surface(selector))[0],/0\.97/);
   await page.click('[data-workspace=territory]');
+  await click('show-layers');
+  await page.locator('#map-overlay-opacity').fill('65');
+  await page.locator('#geographic-worksites').uncheck();
+  await click('show-layers');
   await click('project-save');
   const download=page.waitForEvent('download');
   await click('project-backup');
@@ -325,6 +333,8 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.locator('#source-page').isVisible(),true);
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
+  assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
+  assert.equal(await page.isChecked('#geographic-worksites'),false);
   await page.context().setOffline(false);
   await click('projects-back');
   await page.waitForSelector('#project-launcher:not([hidden]) #project-library[aria-busy=false]');
@@ -343,6 +353,8 @@ export async function checkCampaign(browser,url){
   await page.setInputFiles('#world-archive-file',{name:'copy.world',mimeType:'application/zip',buffer:archive});
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
+  assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
+  assert.equal(await page.isChecked('#geographic-worksites'),false);
   assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===3).length;}),2);
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);

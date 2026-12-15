@@ -30,12 +30,23 @@ export function stockTile(key,radius){
  return {west,south,width,height,lon:west+width/2,lat:south+height/2,
   areaKm2:radius**2*width*rad*(Math.sin((south+height)*rad)-Math.sin(south*rad))};
 }
-export function validStocks(stocks){
- return stocks&&typeof stocks==='object'&&!Array.isArray(stocks)&&Object.entries(stocks).every(([key,values])=>{
-  const [a,b]=key.replace(/^physical:/,'').split(',').map(Number);
-  return /^(physical:)?\d+,\d+$/.test(key)&&Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&
-   (key.startsWith('physical:')||a<360000&&b<180000)&&values&&typeof values==='object'&&
-   !Array.isArray(values)&&Object.entries(values).every(([id,fraction])=>
-    ['deposit','wild'].includes(registry.definitions.get(id)?.kind)&&Number.isFinite(fraction)&&fraction>=0&&fraction<=1);
- });
+export const DEFAULT_STOCK_RESOLUTION_M=100;
+export const validStockResolution=value=>Number.isInteger(value)&&value>=1&&value<=100000;
+export function stockResolution(key){
+ const match=/^physical(?:-([1-9]\d{0,5}))?:/.exec(key);
+ return match?Number(match[1]??DEFAULT_STOCK_RESOLUTION_M):null;
+}
+export function validStocks(stocks,resolution=DEFAULT_STOCK_RESOLUTION_M,radius){
+ return validStockResolution(resolution)&&stocks&&typeof stocks==='object'&&!Array.isArray(stocks)&&
+  Object.entries(stocks).every(([key,values])=>{
+   const match=/^(?:(physical(?:-[1-9]\d{0,5})?):)?(0|[1-9]\d*),(0|[1-9]\d*)$/.exec(key);
+   if(!match)return false;
+   const [,prefix,x,y]=match;
+   const expected=resolution===DEFAULT_STOCK_RESOLUTION_M?'physical':'physical-'+resolution;
+   const coordinates=[Number(x),Number(y)];
+   return coordinates.every(Number.isSafeInteger)&&(prefix?prefix===expected:coordinates[0]<360000&&coordinates[1]<180000)&&
+    (!radius||Boolean(stockTile(key,radius)))&&values&&typeof values==='object'&&!Array.isArray(values)&&
+    Object.entries(values).every(([id,fraction])=>['deposit','wild'].includes(registry.definitions.get(id)?.kind)&&
+     Number.isFinite(fraction)&&fraction>=0&&fraction<=1);
+  });
 }

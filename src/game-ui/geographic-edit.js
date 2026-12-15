@@ -1,5 +1,5 @@
-import {geographicDefinitions} from '../definitions/geographic.js';
-import {entityCategory,geographicEntities,inspectPlacement} from '../simulation/geographic.js';
+import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
+import {entityCategory,geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
 import {button,element} from './ui.js';
 
@@ -94,7 +94,7 @@ export class GeographicEdit {
    this.current.closed=false;this.current.activeVertex=null;
    this.controls();this.preview();
   };
-  $('geographic-resource').onclick=()=>api.resource(geographicDefinitions.get(this.current.input.definitionId).resource);
+  $('geographic-resource-list').parentElement.ontoggle=()=>{if(this.current)this.preview();};
   $('geographic-confirm').onclick=()=>this.confirm();
   this.catalogue();
  }
@@ -148,9 +148,11 @@ export class GeographicEdit {
   this.api.activate();
   const type=action??(existing?'correct-entity':'place-entity');
   const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:300}:undefined;
+  $('geographic-resource-list').replaceChildren();
+  $('geographic-resources').open=false;
   this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
    name:existing?.name??definition.name,position:position??existing?.position,region,
-   settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null},
+   settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null,resourceTargets:[...(existing?.resourceTargets??[])]},
    original:existing,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null};
   if(type==='associate-entity'){
    delete this.current.input.position;
@@ -220,7 +222,7 @@ export class GeographicEdit {
   $('geographic-support-label').hidden=definition.category!=='worksite'||!supports.length;
   $('geographic-support').replaceChildren(option('','Associated settlement'),...supports.map(entity=>option(entity.id,entity.name+(entity.lifecycle==='planned'?' · planned':''))));
   $('geographic-support').value=input.supportId??'';
-  $('geographic-resource').hidden=!definition.resource;
+  $('geographic-resources').hidden=!definition.resourceGroups||association;
   $('geographic-confirm').textContent=association?'Save association':original?'Save changes':
    definition.category==='building'?'Save building plan':definition.category==='worksite'?'Designate worksite':'Establish settlement';
   $('geographic-hint').textContent=association?'':this.positionPicking?'Click the globe to set the position.':
@@ -229,7 +231,6 @@ export class GeographicEdit {
 
  remember(region=this.current.input.region){
   const {input,closed,activeVertex}=this.current;
-  this.current.previousOutline=region?.type==='polygon'&&region.vertices.length>=3?structuredClone(region.vertices):null;
   this.current.history.push({position:input.position,region:structuredClone(region),closed,activeVertex});
   if(this.current.history.length>40)this.current.history.shift();
  }
@@ -239,7 +240,7 @@ export class GeographicEdit {
   if(!snapshot)return;
   const {position,region,closed,activeVertex}=snapshot;
   Object.assign(this.current.input,{position,region});
-  Object.assign(this.current,{closed,activeVertex,initialRadius:region?.radiusM,previousOutline:null});
+  Object.assign(this.current,{closed,activeVertex,initialRadius:region?.radiusM});
   this.controls();this.preview();
  }
 
@@ -299,7 +300,7 @@ export class GeographicEdit {
  hover(location){
   if(!this.current||this.dragging)return;
   this.cursor=location?[location.lon,location.lat]:null;
-  if(this.positionPicking||!this.current.input.position)this.schedulePreview();
+  if(this.positionPicking||!this.current.input.position||!this.current.closed&&this.current.input.region?.type==='polygon')this.schedulePreview();
   else{this.revision++;this.api.redraw();}
  }
 
@@ -340,8 +341,22 @@ export class GeographicEdit {
  preview(){
   if(!this.current)return;
   const {input,original,closed}=this.current;
-  const proposed=this.positionPicking&&this.cursor?this.proposal(this.cursor):input;
-  this.result=inspectPlacement(this.state,proposed,this.world);
+  const proposed=this.draft();
+  const transient=proposed.region!==input.region||Boolean(this.dragging)||this.positionPicking;
+  this.result=inspectPlacement(this.state,proposed,this.world,{geometryOnly:transient});
+  const resources=$('geographic-resources');
+  if(!transient&&!resources.hidden&&resources.open){
+   const definition=geographicDefinitions.get(input.definitionId);
+   const target=$('geographic-resource-list');
+   if(this.result.intersections&&input.position&&input.region){
+    this.resourceList(target,worksiteResources(this.state,this.world,definition,input.position,input.region),input.resourceTargets,id=>{
+     const next=new Set(input.resourceTargets);
+     if(next.has(id))next.delete(id);else next.add(id);
+     input.resourceTargets=[...next];
+     if(definition.requiresDeposit)this.preview();
+    });
+   }else target.textContent='Complete a valid operating region to estimate availability.';
+  }
   const result=this.result;
   const position=proposed.position??original?.position;
   const region=proposed.region;
@@ -364,7 +379,7 @@ export class GeographicEdit {
   const errors=incomplete?result.errors.filter(error=>!error.startsWith('Complete a polygon')):result.errors;
   message.textContent=errors.length?errors.join(' '):incomplete?'Complete the polygon to confirm.':'Placement valid';
   message.dataset.valid=String(!errors.length&&!incomplete);
-  $('geographic-confirm').disabled=Boolean(result.errors.length||incomplete||this.positionPicking);
+  $('geographic-confirm').disabled=Boolean(result.errors.length||incomplete||this.positionPicking||Boolean(this.dragging));
   this.revision++;this.api.redraw();
  }
 
@@ -377,14 +392,53 @@ export class GeographicEdit {
   }catch(error){this.api.notify(error.message);this.preview();}
  }
 
+ draft(){
+  const {input,closed}=this.current;
+  if(this.positionPicking&&this.cursor)return this.proposal(this.cursor);
+  const region=input.region;
+  if(!closed&&!this.dragging&&this.cursor&&region?.type==='polygon'&&region.vertices.length>=2&&region.vertices.length<MAX_VERTICES){
+   return {...input,region:{...region,vertices:[...region.vertices,this.cursor]}};
+  }
+  return input;
+ }
+
+ resourceList(root,rows,selected,change){
+  const key=JSON.stringify(rows);
+  if(root.dataset.survey===key&&root.firstChild)return;
+  root.dataset.survey=key;
+  root.replaceChildren();
+  for(const row of rows){
+   const entry=element('div',undefined,'geographic-resource-row');
+   const label=element('label');
+   if(change){
+    const input=element('input');
+    input.type='checkbox';
+    input.checked=selected.includes(row.id);
+    input.onchange=()=>change(row.id);
+    label.append(input);
+   }
+   label.append(' '+row.name+' · '+row.status+(row.quantity>0?' · '+format(row.quantity,3)+' '+row.unit:''));
+   entry.append(label);
+   if(row.status!=='Absent'&&row.status!=='Unsuitable')entry.append(button('Layer',()=>this.api.resource(row.id),'entity-action'));
+   root.append(entry);
+  }
+ }
+
  overlayState(){
   if(!this.current||!this.result)return null;
-  const {input,original,closed,activeVertex,previousOutline}=this.current;
-  const proposed=this.positionPicking&&this.cursor?this.proposal(this.cursor):input;
+  const {input,original,closed,activeVertex}=this.current;
+  const proposed=this.draft();
   return {revision:this.revision,id:original?.id,original:input.type==='correct-entity'?original.position:null,
    position:proposed.position??original?.position,region:proposed.region,
    category:geographicDefinitions.get(input.definitionId).category,closed,cursor:this.cursor,activeVertex,
-   previousOutline,anchor:this.result.anchor,result:this.result};
+   anchor:this.result.anchor,result:this.result};
+ }
+
+ remove(entity){
+  const label=removalLabel(entity);
+  if(!label||!window.confirm(label+' “'+entity.name+'”?'))return;
+  try{this.api.commit({type:'remove-entity',id:entity.id});}
+  catch(error){this.api.notify(error.message);}
  }
 
  inspect(entity){
@@ -417,7 +471,27 @@ export class GeographicEdit {
    actions.append(entity.region?button('Edit operating region',()=>this.change(entity,'edit-worksite'),'entity-action'):
     button('Correct position',()=>this.change(entity,'correct-entity'),'entity-action'));
    if(definition.category!=='settlement')actions.append(button('Reassign',()=>this.change(entity,'associate-entity'),'entity-action'));
+   if(entity.region&&definition.resourceGroups){
+    const survey=element('details');
+    survey.append(element('summary','Resource availability and targets'));
+    survey.ontoggle=()=>{
+     if(!survey.open||survey.children.length>1)return;
+     const list=element('div');
+     const selected=entity.resourceTargets??[];
+     if(selected.length)list.append(element('p','Selected targets: '+selected.map(id=>eligibleResources(definition).find(r=>r.id===id)?.name??id).join(', ')));
+     const results=element('div');
+     this.resourceList(results,worksiteResources(state,this.world,definition,entity.position,entity.region),selected);
+     list.append(results,button('Edit resource targets',()=>{
+      this.change(entity,'edit-worksite');
+      $('geographic-resources').open=true;
+     },'entity-action'));
+     survey.append(list);
+    };
+    section.append(survey);
+   }
    if(definition.resource)actions.append(button('Show resource layer',()=>this.api.resource(definition.resource),'entity-action'));
+   const remove=removalLabel(entity);
+   if(remove)actions.append(button(remove,()=>this.remove(entity),'entity-action'));
    section.append(actions);
   }
   if(definition.category==='settlement'||definition.category==='building'){

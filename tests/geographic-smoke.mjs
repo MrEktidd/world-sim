@@ -41,10 +41,17 @@ export async function checkGeographic(browser,url){
   await $('setup-lakes-enabled').uncheck();
   for(let i=0;i<3;i++)await click('setup-next');
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  assert.equal(await $('mode-label').innerText(),'SATELLITE');
+  await click('show-layers');
+  await $('cell-boundaries').uncheck();
+  await click('show-layers');
+  await page.locator('[data-mode="2"]').click();
   await click('found-suggest');
   await $('nation').fill('Westmark');
   await $('capital').fill('Harbour');
   await click('found');
+  assert.equal(await $('mode-label').innerText(),'BIOMES');
+  assert.equal(await $('cell-boundaries').isChecked(),false);
   await click('capital-focus');
   await save();
   const original=(await state()).settlements[0];
@@ -71,6 +78,9 @@ export async function checkGeographic(browser,url){
   assert.match(await $('geographic-details').innerText(),/Excess area/);
   await $('geographic-radius').fill('150');
   await assertValid();
+  await page.locator('#geographic-resources summary').click();
+  await page.getByText(/Blueberries ·/).locator('input').check();
+  await page.getByText(/Apples ·/).locator('input').check();
   await click('geographic-confirm');
   assert.match(await $('entity-content').innerText(),/Productive area estimate/);
   await action('Edit operating region').click();
@@ -79,6 +89,8 @@ export async function checkGeographic(browser,url){
   await mapClick(-45,-36);
   await mapClick(45,-36);
   await mapClick(45,36);
+  await page.mouse.move(...await mapPoint(-45,36));
+  await page.waitForFunction(()=>document.querySelector('#geographic-details').textContent.includes('Selected area'));
   await mapClick(-45,36);
   assert.ok(await $('geographic-confirm').isDisabled());
   await click('geographic-complete');
@@ -117,11 +129,21 @@ export async function checkGeographic(browser,url){
   assert.notDeepEqual(saved.settlements[0].position,original.position);
   assert.deepEqual(saved.facilities.map(entity=>entity.lifecycle),['planned','established','planned']);
   assert.equal(saved.facilities[1].region.vertices.length,4);
+  assert.deepEqual(saved.facilities[1].resourceTargets,['blueberries','apples']);
   assert.equal(saved.facilities[0].settlementId,original.id);
   await click('projects-back');
   await page.getByRole('button',{name:'Open',exact:true}).click();
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
   assert.deepEqual(await state(),saved);
+  assert.equal(await $('mode-label').innerText(),'BIOMES');
+  assert.equal(await $('cell-boundaries').isChecked(),false);
+  await department('development');
+  await page.locator('#development-page details summary').click();
+  await action('Eastern stockpile').click();
+  page.once('dialog',dialog=>dialog.accept());
+  await action('Cancel building plan').click();
+  await save();
+  assert.ok(!(await state()).facilities.some(entity=>entity.name==='Eastern stockpile'));
   assert.deepEqual(errors,[]);
   console.log('Geographic catalogue, department and context placement, polygon editing, correction and reload passed.');
  }finally{await page.close();}

@@ -1,6 +1,8 @@
-import {geographicDefinitions} from '../definitions/geographic.js';
+import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {placementTerrain,productiveArea} from '../world/geographic-terrain.js';
 import {distanceM,farthestDistance,validPosition,regionGeometry,regionContains} from '../world/operating-region.js';
+import {buildCellIndex,cellsInBounds} from '../world/cell-index.js';
+import {capBounds} from '../world/operating-region.js';
 import {WorksiteSpatial} from '../world/worksite-spatial.js';
 
 export const geographicActions=new Set(['place-entity','correct-entity','edit-worksite','associate-entity']);
@@ -9,11 +11,21 @@ const isDay=(day,state)=>Number.isSafeInteger(day)&&day>=0&&day<=state.day;
 export const entityCategory=entity=>geographicDefinitions.get(entity.definitionId)?.category;
 export const geographicEntities=state=>[...state.settlements,...state.facilities];
 export const geographicEntity=(state,id)=>state.settlements.find(town=>town.id===id)??state.facilities.find(site=>site.id===id);
-const spatialCache=new WeakMap();
+const spatialCache=new WeakMap(),spacingCache=new WeakMap();
+function nearbyPermanent(state,position,radius,reach){
+ let index=spacingCache.get(state.facilities);
+ if(index?.settlements!==state.settlements){
+  const entities=geographicEntities(state).filter(entity=>entityCategory(entity)!=='worksite');
+  const bounds=Float64Array.from(entities.flatMap(({position:[lon,lat]})=>[lon,lat,lon,lat]));
+  index={settlements:state.settlements,entities,bounds,cells:buildCellIndex(bounds)};
+  spacingCache.set(state.facilities,index);
+ }
+ return [...cellsInBounds(index.cells,index.bounds,capBounds(position,reach,radius))].map(i=>index.entities[i]);
+}
+const maxSpacing=Math.max(...[...geographicDefinitions.values()].map(def=>def.spacingM??0));
 
-export function worksiteSpatial(world){
+export function worksiteSpatial(world,resolutionM=world.geography?.resolutionM){
  const existing=spatialCache.get(world);
- const resolutionM=world.geography?.resolutionM;
  if(existing?.data===world.cells.data&&existing.radius===world.radius&&existing.resolutionM===(resolutionM??100))return existing;
  const spatial=new WorksiteSpatial(world.cells.data,world.radius,{resolutionM});
  spatialCache.set(world,spatial);
@@ -47,16 +59,64 @@ function association(state,world,draft,existing,definition){
   farthestM:draft.complete&&region?distance(settlement):undefined,maxDistanceM:limits.maxDistanceM};
 }
 
-function updateAssociations(state,world,settlements,ownerId){
+function updateAssociations(state,world,settlements,ownerId,affected=()=>true){
  return state.facilities.map(site=>{
-  if(site.ownerId!==ownerId)return site;
+  if(site.ownerId!==ownerId||!affected(site))return site;
   const next=association({...state,settlements},world,{...site,complete:true},site,geographicDefinitions.get(site.definitionId));
   if(next.farthestM>next.maxDistanceM+.001)throw Error('This correction would leave '+site.name+' beyond its permitted operating distance.');
   return next.settlementId===site.settlementId?site:{...site,settlementId:next.settlementId};
  });
 }
 
-export function inspectPlacement(state,input,world){
+function representativeSamples(samples,limit=192){
+ if(samples.length<=limit)return samples;
+ const groups=Map.groupBy(samples,sample=>sample.habitat);
+ return [...groups.values()].flatMap(group=>{
+  const pieces=Math.min(group.length,Math.max(4,Math.round(limit*group.length/samples.length)));
+  const total=group.reduce((sum,sample)=>sum+sample.areaKm2,0),step=total/pieces;
+  let i=0,edge=group[0].areaKm2;
+  return Array.from({length:pieces},(_,j)=>{
+   while(i+1<group.length&&edge<(j+.5)*step)edge+=group[++i].areaKm2;
+   return {...group[i],areaKm2:step};
+  });
+ });
+}
+
+const surveys=new WeakMap();
+export function worksiteResources(state,world,definition,position,region){
+ const catalog=eligibleResources(definition);
+ if(!catalog.length||!world.geography?.survey)return [];
+ const geometry=worksiteSpatial(world,state.stockResolutionM).query(position,region);
+ const terrain=productiveArea(world.cells,position,geometry,world.radius);
+ let cache=surveys.get(terrain);
+ if(cache?.stocks!==state.stocks){
+  cache={stocks:state.stocks,reports:new Map()};
+  surveys.set(terrain,cache);
+ }
+ if(cache.reports.has(definition.id))return cache.reports.get(definition.id);
+ const [west,south,east,north]=geometry.bounds;
+ const samples=terrain.samples.filter(sample=>sample.terrain===definition.terrain);
+ const reports=world.geography.survey(state,representativeSamples(samples),{
+  ids:new Set(catalog.map(resource=>resource.id)),aquatic:definition.terrain==='water',
+  contains:({lon,lat})=>regionContains(geometry,[lon,lat]),
+  intersects:tile=>tile.south<=north&&tile.south+tile.height>=south&&
+   Math.abs(((tile.lon-(west+east)/2+540)%360)-180)<=(east-west+tile.width)/2
+ });
+ const byId=new Map(reports.map(row=>[row.id,row]));
+ const rows=catalog.map(resource=>{
+  const result=byId.get(resource.id),medium=resource.components.habitat?.medium;
+  const suitable=samples.some(sample=>medium==='fresh'?['lake','river'].includes(sample.habitat):
+   medium==='sea'?['ocean','coast'].includes(sample.habitat):sample.terrain==='land');
+  const status=!suitable?'Unsuitable':!result?'Absent':result.quantity<=0?'Depleted':
+   result.suitability<.35||result.quantity<result.carryingCapacity*.25?'Scarce':'Abundant';
+  return {id:resource.id,name:resource.name,unit:result?.unit??resource.components.quantity?.unit??resource.unit,
+   quantity:result?.quantity??0,status};
+ });
+ cache.reports.set(definition.id,rows);
+ return rows;
+}
+
+export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
  const errors=[],result={errors};
  const existing=input.id?geographicEntity(state,input.id):null;
  const definition=geographicDefinitions.get(existing?.definitionId??input.definitionId);
@@ -77,6 +137,10 @@ export function inspectPlacement(state,input,world){
  if(input.name!==undefined&&!isName(input.name))errors.push('Enter a name of 1–60 characters.');
  if(!definition||errors.length)return result;
  const category=definition.category;
+ const targets=input.resourceTargets??existing?.resourceTargets??[];
+ if(!Array.isArray(targets)||new Set(targets).size!==targets.length||
+  targets.some(id=>!eligibleResources(definition).some(resource=>resource.id===id)))
+  errors.push('Choose resources eligible for this worksite.');
  if(input.type==='associate-entity')try{
   const link=association(state,world,{...input,position,ownerId,complete:true},existing,definition);
   if(link.farthestM>link.maxDistanceM+.001)errors.push('Part of the region is beyond the permitted operating distance.');
@@ -99,7 +163,7 @@ export function inspectPlacement(state,input,world){
     if(distanceM(existing.anchorPosition,position,radius)>limit+.001)errors.push('Exceeds the permanent correction limit.');
    }
   }
-  if(geographicEntities(state).some(entity=>entity.id!==existing?.id&&entityCategory(entity)!=='worksite'&&
+  if(nearbyPermanent(state,position,radius,maxSpacing).some(entity=>entity.id!==existing?.id&&
     distanceM(entity.position,position,radius)<Math.max(definition.spacingM,geographicDefinitions.get(entity.definitionId)?.spacingM??0)))
    errors.push('This position is too close to an existing permanent entity.');
  }
@@ -108,14 +172,19 @@ export function inspectPlacement(state,input,world){
  if(category==='settlement'&&existing&&!errors.length)try{
   updateAssociations(state,world,state.settlements.map(town=>town.id===existing.id?{...town,position,placementWarning:null}:town),ownerId);
  }catch(error){errors.push(error.message);}
+ if(category==='building'&&existing&&!errors.length)try{
+  const facilities=state.facilities.map(site=>site.id===existing.id?{...site,position}:site);
+  updateAssociations({...state,facilities},world,state.settlements,ownerId,site=>site.supportId===existing.id);
+ }catch(error){errors.push(error.message);}
  if(category!=='worksite')return result;
  const limits={...definition.limits,...world.geography?.limits?.(definition,ownerId,existing)};
  result.permittedM2=limits.maxAreaM2;
  result.maxDistanceM=limits.maxDistanceM;
  if(!region){errors.push('Set an operating region.');return result;}
  try{
-  const index=worksiteSpatial(world),query=index.shape(position,region);
+  const index=worksiteSpatial(world,state.stockResolutionM),query=index.shape(position,region);
   result.areaM2=query.areaM2;
+  result.geometry=query;
   result.excessM2=Math.max(0,query.areaM2-limits.maxAreaM2);
   if(result.excessM2>.001)errors.push('The region exceeds the permitted operating area.');
   if(result.anchor){
@@ -123,7 +192,7 @@ export function inspectPlacement(state,input,world){
    if(result.farthestM>limits.maxDistanceM+.001)errors.push('Part of the region is beyond the permitted operating distance.');
   }
   // Validation while drawing an oversized site does not query distant cells.
-  if(errors.length)return result;
+  if(errors.length||geometryOnly)return result;
   const spatial=index.query(position,region);
   let coveredM2=0,foreign=false;
   for(const hit of spatial.intersections){
@@ -137,9 +206,11 @@ export function inspectPlacement(state,input,world){
   const {landM2,waterM2}=productiveArea(cells,position,spatial,radius);
   result.productiveM2=definition.terrain==='water'?waterM2:landM2;
   if(result.productiveM2<=.001)errors.push(definition.terrain==='water'?'Include accessible water in the operating region.':'Include suitable dry land in the operating region.');
-  if(definition.deposit){
-   if(!regionContains(spatial,position)||terrain!=='land'||!world.geography?.hasDeposit?.(definition.deposit,position,state))
-    errors.push('Place the worksite marker on an accessible '+definition.deposit+' deposit inside the region.');
+  if(definition.requiresDeposit){
+   const available=targets.length?targets:eligibleResources(definition).map(resource=>resource.id);
+   if(!regionContains(spatial,position)||terrain!=='land'||
+    !available.some(id=>world.geography?.hasDeposit?.(id,position,state)))
+    errors.push('Place the worksite marker on an accessible stone deposit inside the region.');
   }
  }catch(error){errors.push(error.message);}
  return result;
@@ -164,7 +235,10 @@ export function applyGeographicCommand(state,input,world,identify){
  if(category==='settlement')Object.assign(entity,{stateId:ownerId,capital:existing?.capital??false,
   population:existing?.population??0,assigned:existing?.assigned??0,inventory:existing?.inventory??{}});
  else Object.assign(entity,{settlementId:result.settlementId,associationMode:result.associationMode,supportId:result.supportId});
- if(category==='worksite')entity.region=structuredClone(input.region??existing.region);
+ if(category==='worksite'){
+  entity.region=structuredClone(input.region??existing.region);
+  entity.resourceTargets=[...(input.resourceTargets??existing?.resourceTargets??[])];
+ }
  const list=category==='settlement'?'settlements':'facilities';
  const action={
   'place-entity':category==='building'?'planned':'established',
@@ -177,10 +251,38 @@ export function applyGeographicCommand(state,input,world,identify){
  if(category==='settlement')facilities=updateAssociations(state,world,settlements,ownerId);
  return {...state,random,settlements,facilities,
   events:[...state.events,{type:input.type,day:state.day,entityId:id,ownerId,
-   ...(existing?{previousPosition:existing.position,previousSettlementId:existing.settlementId??null,
+   ...(existing?{previousPosition:existing.position,previousSettlementId:existing.settlementId??null,previousSupportId:existing.supportId??null,
     ...(existing.region?{previousRegion:existing.region}:{})}:{}),
-   position,settlementId:entity.settlementId??null,...(entity.region?{region:entity.region}:{}),
+   position,settlementId:entity.settlementId??null,supportId:entity.supportId??null,...(entity.resourceTargets?{resourceTargets:entity.resourceTargets}:{}),...(entity.region?{region:entity.region}:{}),
    text:entity.name+' · '+action+'.'}]};
+}
+
+export function removalLabel(entity){
+ if(entity.capital)return null;
+ if(entityCategory(entity)==='settlement'){
+  return !entity.population&&!entity.assigned&&!Object.values(entity.inventory??{}).some(Boolean)?'Cancel settlement':null;
+ }
+ if(entity.region)return 'Remove worksite';
+ return entity.lifecycle==='planned'?'Cancel building plan':null;
+}
+
+export function removeEntity(state,input,world){
+ const entity=geographicEntity(state,input.id),ownerId=input.ownerId??state.playerId;
+ if(!entity||entity.ownerId!==ownerId||!removalLabel(entity))throw Error('This entity cannot be removed.');
+ const settlements=state.settlements.filter(town=>town.id!==entity.id);
+ const affected=site=>site.settlementId===entity.id||site.supportId===entity.id;
+ const changed=new Set();
+ const facilities=state.facilities.filter(site=>site.id!==entity.id).map(site=>{
+  if(!affected(site))return site;
+  changed.add(site.id);
+  return {...site,...(site.settlementId===entity.id?{associationMode:'automatic',settlementId:null}:{}),
+   ...(site.supportId===entity.id?{supportId:null}:{})};
+ });
+ const next=updateAssociations({...state,facilities},world,settlements,ownerId,site=>changed.has(site.id));
+ return {...state,settlements,facilities:next,removedEntities:[...state.removedEntities,
+  {id:entity.id,name:entity.name,definitionId:entity.definitionId,removedDay:state.day}],
+  events:[...state.events,{type:'remove-entity',day:state.day,entityId:entity.id,ownerId,position:entity.position,
+   text:entity.name+' · '+(entity.region?'removed.':'placement cancelled.')}]};
 }
 
 export function validGeographicState(state,world){
@@ -210,16 +312,27 @@ export function validGeographicState(state,world){
     !geographicDefinitions.get(support.definitionId).capabilities.includes('Worksite support'))return false;
   }
   if(category==='worksite'){
+   const targets=entity.resourceTargets??[];
+   const eligible=eligibleResources(geographicDefinitions.get(entity.definitionId));
+   if(!Array.isArray(targets)||new Set(targets).size!==targets.length||targets.some(id=>!eligible.some(resource=>resource.id===id)))return false;
    try{regionGeometry(entity.position,entity.region,world?.radius??10000000);}
    catch{return false;}
   }else if(entity.region!==undefined)return false;
   if(world&&world.cells.data.ids[world.cells.pick(...entity.position)]!==(entity.cell??undefined)&&!entity.placementWarning)return false;
  }
- return state.events.every(event=>!geographicActions.has(event.type)||
-  ids.has(event.entityId)&&owners.has(event.ownerId)&&validPosition(event.position)&&
+ if(!Array.isArray(state.removedEntities))return false;
+ const removed=new Map();
+ for(const entry of state.removedEntities){
+  if(!entry||!isName(entry.id)||!isName(entry.name)||!geographicDefinitions.has(entry.definitionId)||
+   ids.has(entry.id)||removed.has(entry.id)||!isDay(entry.removedDay,state))return false;
+  removed.set(entry.id,entry);
+ }
+ const historicalTown=id=>towns.has(id)||removed.get(id)?.definitionId==='settlement';
+ return state.events.every(event=>!(geographicActions.has(event.type)||event.type==='remove-entity')||
+  (ids.has(event.entityId)||removed.has(event.entityId))&&owners.has(event.ownerId)&&validPosition(event.position)&&
   (event.previousPosition===undefined||validPosition(event.previousPosition))&&
-  (event.settlementId==null||towns.has(event.settlementId))&&
-  (event.previousSettlementId==null||towns.has(event.previousSettlementId)));
+  (event.settlementId==null||historicalTown(event.settlementId))&&
+  (event.previousSettlementId==null||historicalTown(event.previousSettlementId)));
 }
 
 export function settlementMetadata(town,day,jurisdictionId=town.stateId){

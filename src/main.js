@@ -1,3 +1,5 @@
+import {removalLabel} from './simulation/geographic.js';
+import {defaultMapView,foundingBoundaries,mapLayers} from './game-ui/map-preferences.js';
 import {restore as restoreSimulation} from './simulation/engine.js';
 import {GeographicEdit} from './game-ui/geographic-edit.js';
 import {GeographicOverlay} from './game-ui/geographic-overlay.js';
@@ -15,9 +17,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.1';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.1';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.1';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.11';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.11';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.11';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -28,21 +30,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {closestCameraRange,metresPerPixel,ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.3.1';
+import {ResourceView} from './resource-view.js?v=0.3.11';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.3.1';
-import {stateAt} from './politics-model.js?v=0.3.1';
-import {WorldInspector} from './world-inspector.js?v=0.3.1';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.3.11';
+import {stateAt} from './politics-model.js?v=0.3.11';
+import {WorldInspector} from './world-inspector.js?v=0.3.11';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.3.1';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.1';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.3.11';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.11';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('geographic-editor')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.1'){
-  current.searchParams.set('release','0.3.1');
+ if(current.searchParams.get('release')!=='0.3.11'){
+  current.searchParams.set('release','0.3.11');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -187,7 +189,9 @@ let projectedSimulation;
 function projectCampaign(record){
   const directory=entityInspector.directory;
   directory.update(surface,projection(record.edits.simulation,record.project.keepCultures),renderer.resourceView.byId,record.mapLayers,record.edits.generation);
-  imported.bind(directory);
+  const layers=record.edits.simulation.mapView.layers;
+  imported.bind(directory,{...Object.fromEntries(['routes','markers','zones'].map(id=>[id,layers['layer-'+id]])),
+   group:record.edits.simulation.mapView.routeGroup});
   const state=record.edits.simulation;
   geography.bind(state,record.world);
   $('geographic-layers').hidden=!state.playerId;
@@ -205,12 +209,14 @@ const game=new Campaign({
   focusPlace(place);
   entityInspector.select(place);
  },
- political:()=>setMapMode(4),
+ founded(){
+  applyCampaignMap(game.state);
+ },
  focusSite:position=>focusLocation(position,1.65)
 });
 const thematic=new ThematicMap(()=>{dirty=true;},key=>inspectEntry(entityInspector.directory.entry(key)));
 const cells=new CellInspector($('cell-overlay'),{
- redraw:()=>{dirty=true;},remember:()=>{},planet:()=>planet,
+ redraw:()=>{dirty=true;},remember:()=>rememberMapLayer('cell-boundaries'),planet:()=>planet,
  directory:()=>entityInspector.directory,coordinates:coords,open:entry=>inspectEntry(entry),
  settlements:index=>entityInspector.directory.settlementsAt(index),
  resources:p=>renderer.resourceView.details(p),lake:generatedLake,
@@ -296,7 +302,7 @@ function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.3.1',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.3.11',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
@@ -355,6 +361,7 @@ async function setSurface(record){
  const renderEdits=record.renderEdits??record.edits;
  const {working,fields}=await prepareProjectSurface(record.surface,renderEdits);
  installSurface(working,fields);
+ record.world.geography.coast=fields.coast;
  setPlacementSurface(record.world.cells,surface,record.world.radius);
  ruler.release();measure.toggle(false);planet.setSurface(working,record.edits.planet);
  options.geology=renderEdits.geology;
@@ -712,6 +719,7 @@ function contextSite(clientX,clientY){
  $('spin').textContent='▷';
  return {
   location, land:dryLand, canPreview:dryLand&&row>=0&&!nation&&!game.state.playerId,
+  removalLabel:(facility??settlement)?.ownerId===owner&&(facility??settlement)?removalLabel(facility??settlement):null,
   facility,settlement:settlement&&directory.get('burg:'+settlement.id),
   canCorrect:owner&&((facility?facility.ownerId===owner&&!facility.region:hit?.type==='burg'&&settlement.ownerId===owner)),
   canEditRegion:owner&&facility?.ownerId===owner&&facility.region,
@@ -723,6 +731,7 @@ function contextSite(clientX,clientY){
    inspect:location=>inspect(location,true),
    entity:entity=>entityInspector.select(entity,true),
    inspectFacility:entity=>geography.api.select(entity),
+   remove:entity=>geography.remove(entity),
    correct:entity=>geography.change(entity,'correct-entity'),
    editRegion:entity=>geography.change(entity,'edit-worksite'),
    place:(id,{lon,lat})=>geography.start(id,[lon,lat]),
@@ -762,12 +771,48 @@ for(const [id,key] of [['sun-longitude','sunLongitude'],['sun-latitude','sunLati
  };
 }
 
-function setMapMode(mode,openFilters=false){
+const layerDefaults=Object.fromEntries(mapLayers.map(id=>[id,$(id).checked]));
+function rememberMapLayer(id){
+ if(!atlasActive||openingAtlas||!game.state)return;
+ const current=game.state.mapView;
+ game.preferences({...current,layers:{...current.layers,[id]:$(id).checked}});
+}
+for(const id of mapLayers.filter(id=>id!=='cell-boundaries')){
+ $(id).addEventListener('change',()=>rememberMapLayer(id));
+}
+$('layer-group').addEventListener('change',()=>{
+ if(atlasActive&&!openingAtlas&&game.state)
+  game.preferences({...game.state.mapView,routeGroup:$('layer-group').value});
+});
+const overlayOpacity=$('map-overlay-opacity');
+function applyOverlayOpacity(value){
+ overlayOpacity.value=value;
+ $('viewport').style.setProperty('--map-overlay-opacity',value/100);
+ options.mapOverlayOpacity=value/100;
+ dirty=true;
+}
+overlayOpacity.oninput=()=>applyOverlayOpacity(+overlayOpacity.value);
+overlayOpacity.onchange=()=>game.preferences({...game.state.mapView,overlayOpacity:+overlayOpacity.value});
+function applyCampaignMap(state){
+ const view=state.mapView??defaultMapView();
+ for(const id of mapLayers){
+  const fallback=id.startsWith('layer-')?!$(id).disabled:layerDefaults[id];
+  $(id).checked=id==='cell-boundaries'?foundingBoundaries(view,state.playerId):view.layers[id]??fallback;
+  if(Object.hasOwn(options,id))options[id]=$(id).checked;
+ }
+ refreshPoliticalControls();
+ applyOverlayOpacity(view.overlayOpacity);
+ setMapMode(view.mode,false,false);
+}
+function setMapMode(mode,openFilters=false,persist=true){
+ if(!Number.isInteger(mode)||mode<0||mode>8)return;
+ if(persist&&atlasActive&&!openingAtlas&&game.state&&game.state.mapView.mode!==mode)
+  game.preferences({...game.state.mapView,mode});
  options.mode=mode;
  for(const control of document.querySelectorAll('[data-mode]')){
   control.setAttribute('aria-pressed',String(Number(control.dataset.mode)===mode));
  }
- $('mode-label').textContent=['PHYSICAL','ELEVATION','BIOMES','RESOURCES','POLITICAL','CULTURES','RELIGIONS','POPULATION DENSITY','PROVINCES'][mode];
+ $('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES','RESOURCES','POLITICAL','CULTURES','RELIGIONS','POPULATION DENSITY','PROVINCES'][mode];
  $('atlas-thematic-mode').value=mode>=4?String(mode):'';
  thematic.switch(mode,entityInspector.directory,planet.radius);
  renderer?.resourceView.setEnabled(mode===3);
@@ -920,6 +965,9 @@ function initializeRenderer(){
   projects.update(edits);
   nationResources.clearReports();
   entityInspector.refreshResources();
+ },resources=>{
+  if(atlasActive&&!openingAtlas&&game.state)
+   game.preferences({...game.state.mapView,resources});
  });
  try{$('orbit-background-toggle').checked=localStorage.getItem('worldbuilder.orbitBackground.enabled')!=='false';}catch{}
  renderer.background.enabled=$('orbit-background-toggle').checked;
@@ -942,7 +990,7 @@ async function mountProject(record){
   loadTerrainRelief(true);
   loadTerrainPhotos(true);
   reset();
-  setMapMode(0);
+  setMapMode(0,false,false);
   await setSurface(record);
   projects.use(record);
   if(record.legacySimulation){
@@ -962,6 +1010,7 @@ async function mountProject(record){
   }
   game.mount(record);
   cells.setWorld(entityInspector.directory.cells);
+  applyCampaignMap(game.state);
   $('atlas-app').inert=false;
   atlasActive=true;
   last=lastDraw=0;

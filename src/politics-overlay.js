@@ -256,7 +256,7 @@ export class PoliticsOverlay {
     };
     drawRecords('state',this.states);
     if(settlements){
-      const records=scale>1000?this.majorBurgs:
+      const records=scale>1000||view.distance>=2?this.majorBurgs:
         [...cellsInView(this.burgIndex,view,width/height,Infinity,this.burgBounds)].sort((a,b)=>a-b).map(i=>this.burgs[i]);
       drawRecords('burg',records);
     }

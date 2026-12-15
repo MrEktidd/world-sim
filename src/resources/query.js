@@ -1,5 +1,5 @@
 import {ruleKey} from '../resource-rules.js';
-import {stockKey,stockTile} from './stocks.js';
+import {DEFAULT_STOCK_RESOLUTION_M,stockKey,stockResolution,stockTile} from './stocks.js';
 import {visibleResources,registry} from './registry.js';
 import {occurrenceSampler} from './ecology.js';
 import {depositSampler} from '../resource-model.js';
@@ -20,7 +20,8 @@ function destination({lon,lat},angle,bearing){
  return {lat:next/rad,lon:wrap(lon+Math.atan2(Math.sin(bearing)*Math.sin(angle)*Math.cos(phi),Math.cos(angle)-Math.sin(phi)*Math.sin(next))/rad)};
 }
 export class ResourceQuery {
- constructor(surface,generation,stocks={},coast){
+ constructor(surface,generation,stocks={},coast,resolutionM=DEFAULT_STOCK_RESOLUTION_M){
+  this.resolutionM=resolutionM;
   this.surface=surface;
   this.radius=surface.planet?.radiusKm||6371;
   this.stocks=stocks;
@@ -40,11 +41,11 @@ export class ResourceQuery {
   });
  }
  stockAt({lon,lat}){
-  const id=stockKey(lon,lat,this.radius);
+  const id=stockKey(lon,lat,this.radius,this.resolutionM);
   return {id,...stockTile(id,this.radius)};
  }
  point({lon,lat},{aquatic=false,river,ignoreStocks=false,ids}={}){
-  const key=stockKey(lon,lat,this.radius);
+  const key=stockKey(lon,lat,this.radius,this.resolutionM);
   const legacy=stockKey(lon,lat);
   const stocks=ignoreStocks?{}:{...this.stocks[legacy],...this.stocks[key]};
   const rows=[];
@@ -116,13 +117,13 @@ export class ResourceQuery {
   return results();
  }
  // Integrate caller-supplied geographical area samples, such as a territory mask.
- overArea(samples,{aquatic=false,contains}={}){
-  const {accumulate,results,adjust}=this.estimator(aquatic);
+ overArea(samples,{aquatic=false,contains,intersects,ids}={}){
+  const {accumulate,results,adjust}=this.estimator(aquatic,false,ids);
   for(const point of samples){
    if(!Number.isFinite(point.areaKm2)||point.areaKm2<=0)throw Error('Invalid area sample');
-   accumulate(point,point.areaKm2,point.habitat,undefined,Boolean(contains));
+   accumulate(point,point.areaKm2,point.habitat,undefined,Boolean(contains)&&point.habitat!=='river');
   }
-  if(contains)this.stockCorrections(adjust,{aquatic,contains});
+  if(contains)this.stockCorrections(adjust,{aquatic,contains,intersects});
   return results();
  }
  // Integrate changed tiles independently of the base survey so a small
@@ -135,18 +136,18 @@ export class ResourceQuery {
    for(let y=0;y<8;y++)for(let x=0;x<8;x++){
     const point={lon:tile.west+tile.width*(x+.5)/8,lat:tile.south+tile.height*(y+.5)/8};
     if(!contains(point))continue;
-    const physical=this.stocks[stockKey(point.lon,point.lat,this.radius)];
+    const physical=this.stocks[stockKey(point.lon,point.lat,this.radius,this.resolutionM)];
     for(const row of this.point(point,{aquatic,ids})){
-     if(row.habitat==='river'||(!key.startsWith('physical:')&&Object.hasOwn(physical??{},row.id)))continue;
+     if(row.habitat==='river'||(stockResolution(key)===null&&Object.hasOwn(physical??{},row.id)))continue;
      adjust(row,tile.areaKm2/64);
     }
    }
   }
  }
- estimator(aquatic,includeStocks=false){
+ estimator(aquatic,includeStocks=false,ids){
   const totals=new Map();
   const accumulate=(point,weight,habitat,river,ignoreStocks=false)=>{
-   for(const row of this.point(point,{aquatic,river,ignoreStocks})){
+   for(const row of this.point(point,{aquatic,river,ignoreStocks,ids})){
     if(!row.procedural||!row.capacityDensity||(habitat&&habitat!==row.habitat))continue;
     const total=totals.get(row.id)??{...row,areaKm2:0,quantity:0,carryingCapacity:0,extractable:0,weightedSuitability:0,habitats:new Set(),stockKeys:new Set()};
     total.areaKm2+=weight;

@@ -1,5 +1,6 @@
+import {GeographicOverlay} from '../src/game-ui/geographic-overlay.js';
 import {foundation} from "../src/simulation/foundation.js";
-import {worksiteSpatial} from '../src/simulation/geographic.js';
+import {inspectPlacement,worksiteSpatial} from '../src/simulation/geographic.js';
 import {destination} from '../src/world/operating-region.js';
 import {command} from "../src/simulation/engine.js";
 import {advance} from "../src/simulation/clock.js";
@@ -12,7 +13,8 @@ import {rasterizeCellSlots,themePixels} from '../src/world/thematic-data.js';
 import {generateLakes,buildHydrology} from '../src/world/hydrology-generation.js';
 import {defaultHydrology} from '../src/world/hydrology.js';
 
-const columns=600,rows=500,n=columns*rows, vertices=[], cells=[],grid=[];
+const small=process.argv.includes("--100k");
+const columns=small?400:600,rows=small?250:500,n=columns*rows, vertices=[], cells=[],grid=[];
 const world={info:{mapName:'Benchmark atlas',width:columns,height:rows,seed:'8500'},
  mapCoordinates:{lonW:-100,lonT:200,latN:75,latT:150},settings:{populationRate:1000,urbanization:1.5},
  pack:{vertices,cells,states:[],burgs:[],features:[null,{i:1,type:'island'}]},grid:{cells:grid}};
@@ -101,3 +103,48 @@ const cacheStart=performance.now();
 for(let i=0;i<10000;i++)if(spatial.query(siteCenter,region)!==cached)throw Error('Worksite cache missed.');
 console.log({worksiteQueries:100,intersections,worksiteQueryMs:Math.round(queried-siteStart),
  cachedWorksiteQueries:10000,cachedWorksiteQueryMs:Math.round(performance.now()-cacheStart)});
+
+const byOffset=(east,north)=>destination(destination(siteCenter,east,Math.PI/2,geography.radius),north,0,geography.radius);
+const capital=founded.settlements[0];
+const settlements=[capital,...Array.from({length:250},(_,i)=>({...capital,id:'town-'+i,capital:false,
+ position:byOffset(300+(i%25)*160,300+Math.floor(i/25)*160)}))];
+const facilities=Array.from({length:1750},(_,i)=>({id:'site-'+i,ownerId:capital.ownerId,
+ definitionId:i%5?'warehouse':'food-gathering',position:byOffset(300+(i%50)*160,2400+Math.floor(i/50)*160),
+ ...(i%5?{}:{region:{type:'circle',radiusM:70}})}));
+const busy={...founded,settlements,facilities};
+const placeStart=performance.now();
+for(let i=0;i<200;i++){
+ const position=byOffset(82+i*17,140);
+ const preview=inspectPlacement(busy,{type:'place-entity',definitionId:'warehouse',position},geography);
+ if(!preview.settlementId)throw Error('Settlement association is missing.');
+}
+const placementMs=Math.round(performance.now()-placeStart);
+const overlapPoint=byOffset(400,350),tile=spatial.subdivision(overlapPoint);
+const overlap=Array.from({length:60},(_,i)=>({id:'overlap-'+i,
+ position:destination(overlapPoint,i/2,Math.PI/2,geography.radius),region:{type:'circle',radiusM:25}}));
+const overlapStart=performance.now();
+const shared=spatial.sharedSubdivision(tile.id,overlap,()=>1000);
+console.log({entities:settlements.length+facilities.length,placementChecks:200,placementMs,
+ overlappingSites:overlap.length,sharedAreaM2:Math.round(shared.areaM2),sharedStockMs:Math.round(performance.now()-overlapStart)});
+
+// Exercise the real overlay code with a minimal drawing sink so timings measure
+// viewport culling, projection and marker placement independently of GPU drivers.
+globalThis.devicePixelRatio=1;
+globalThis.Path2D=class{moveTo(){} lineTo(){} closePath(){}};
+const noop=()=>{};
+const context=Object.fromEntries(['setTransform','clearRect','beginPath','arc','rect','stroke','fill','moveTo',
+ 'lineTo','closePath','strokeText','fillText'].map(name=>[name,noop]));
+const overlay=new GeographicOverlay({clientWidth:1200,clientHeight:800,getContext:()=>context});
+const overlayStart=performance.now();
+overlay.bind(facilities,geography.radius);
+const overlayIndexed=performance.now();
+const [lon,lat]=byOffset(4000,4000).map(value=>value*Math.PI/180);
+let visibleMarkers=0;
+for(let i=0;i<30;i++){
+ overlay.draw({yaw:lon+i*.00001,pitch:lat,distance:1+1/geography.radius},
+  {buildings:true,worksites:true,selected:facilities[4]});
+ visibleMarkers+=overlay.hits.length;
+}
+if(!visibleMarkers)throw Error('Facility overlay produced no visible entities.');
+console.log({facilityIndexMs:Math.round(overlayIndexed-overlayStart),overlayFrames:30,
+ overlayCpuMs:Math.round(performance.now()-overlayIndexed),meanHitRegions:Math.round(visibleMarkers/30)});

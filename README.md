@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.1 — Geographic Entities, Buildings & Worksites
+# World Sim — Alpha 0.3.11 — Geographic Foundation Polish
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, workforce overview and capital inventory are available in every founded campaign.
 
@@ -22,7 +22,7 @@ The service worker installs the application shell on localhost or HTTPS. Reopen 
 
 ## Development
 
-Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic import, simulation and worksite-query benchmark. For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
+Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic benchmark with 2,001 entities. Pass `npm run benchmark:world -- --100k` for the 100,000-cell scenario. For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
 
 See [the simulation guide](docs/simulation.md), [legacy data notes](docs/world-data.md), [material credits](docs/materials.md), [Spectral license](assets/fonts/Spectral-OFL.txt) and [fflate license](src/vendor/fflate-LICENSE.txt).
 
@@ -94,3 +94,13 @@ The campaign format now supports mutable inventories, populations and sparse sto
 - Campaign format v3 saves position corrections, lifecycle state, operating geometry, ownership, associations, establishment dates and chronicle events. Version 1 and 2 saves migrate on open. An invalid legacy capital is moved to a valid site in its cell when one can be found, with a chronicle event. If the search fails, its inspector shows a placement warning.
 
 Building plans support future construction and technology requirements. Workforce assignments, production, depletion, regeneration and territorial changes remain outside this release.
+
+
+## Alpha 0.3.11 — Geographic Foundation Polish
+
+- New campaigns open in Satellite view. Campaign saves and portable backups remember the map mode, layer toggles, and map overlay opacity. Cell boundaries appear during founding and return to their saved preference when founding finishes. Toggling boundaries during founding saves that choice.
+- Inspectors and the globe menu can cancel building plans, remove worksites, and cancel empty non-capital settlements. The chronicle keeps the original events. Affected facilities use a valid remaining association, and the command rejects removals that would strand a worksite.
+- Worksite definitions use eligible resource groups from the existing registry. Open **Resource targets and availability** to see sampled quantities and units, select several targets, or show an individual resource layer. Estimates use the campaign’s existing geology, ecosystems, and stocks.
+- Resource queries, stock changes, map overlays, and worksite accounting share one physical grid per campaign. The default tile is roughly 100 m across. Overlapping regions share the same tile stock, with allocation policy reserved for future workforce and production systems.
+- The polygon editor previews the pending vertex. For excessive area, a local west-to-east cut shows the permitted and excess portions using physical area. Separate validation messages distinguish range, borders, and terrain.
+- Productive-area and resource estimates depend on the source terrain and sampling resolution. Building plans, selected resource targets, and stock accounting support future construction and extraction systems.
