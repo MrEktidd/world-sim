@@ -1,3 +1,6 @@
+import {inventoryId} from './inventory.js';
+import {recordEconomicTransactions} from './economic-history.js';
+import {worksiteDeliveryPlan} from './worksite-route.js';
 import {sendFounders} from './founders.js';
 import {landTrail} from '../world/land-trail.js';
 import {advanceTransport,dispatchTransport,transportActions,transportCommand,validTransport} from './transport.js';
@@ -8,7 +11,7 @@ import {advance} from './clock.js';
 import {defaultMapView,validMapView} from '../game-ui/map-preferences.js';
 import {landArea} from '../world/hydrology.js';
 import {compactStockRecovery,upgradeAquaticRecovery,validStocks,validStockRecovery,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
-import {economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,upgradeInventoryHolds,validEconomy,validLogistics} from './economy.js';
+import {economicIndex,transaction,economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,upgradeInventoryHolds,validEconomy,validLogistics} from './economy.js';
 import {seedCohorts} from './demographics.js';
 import {scenarios} from '../definitions/scenarios.js';
 import {dawn} from '../definitions/dawn.js';
@@ -25,6 +28,28 @@ function identity(seed){
  let random=seed;
  const hex=Array.from({length:4},()=> (random=randomStep(random)).toString(16).padStart(8,'0')).join('');
  return ['wb-'+[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-'),random];
+}
+
+// Discard only stranded field stock, then take the normal removal path so
+// this releases workers, removes hauling progress, and preserves history.
+function abandonWorksite(state,input,world){
+ const {holders}=economicIndex(state);
+ const site=holders.get(input.id),town=holders.get(site?.settlementId);
+ const inventory=site&&state.inventories[inventoryId(site.id)];
+ if(!site?.region||site.ownerId!==state.playerId||inventory?.profile!=='field')
+  throw Error('Choose an owned worksite with field storage.');
+ if(worksiteDeliveryPlan(state,world,site,town).hours>0)
+  throw Error('This worksite can still haul its goods. Deliver them before removing it.');
+ if(Object.keys(inventory.reservations).length)
+  throw Error('Clear the field stock reservations before abandoning it.');
+ const goods=Object.entries(inventory.goods);
+ if(!goods.length)throw Error('No stranded stock remains. Use Remove worksite instead.');
+ const loss=goods.map(([id,amount])=>transaction(state,'withdraw','loss',id,amount,{from:inventory}));
+ const cleared={...state,inventories:{...state.inventories,[inventory.id]:{...inventory,goods:{}}}};
+ const removed=removeEntity(cleared,input,world);
+ const {events}=removed;
+ const event={...events.at(-1),type:'abandon-worksite',text:site.name+' abandoned. Field stock was lost.'};
+ return recordEconomicTransactions({...removed,events:[...events.slice(0,-1),event]},loss);
 }
 
 export function command(state,input,world){
@@ -61,11 +86,11 @@ export function command(state,input,world){
   const next=economicCommand(state,input,world);
   return ['assign-workers','reassign-workers','update-demographics'].includes(input.type)?reconcileLabour(state,next,input):next;
  }
- if(state&&(input?.type==='remove-entity'||geographicActions.has(input?.type))){
+ if(state&&(['remove-entity','abandon-worksite'].includes(input?.type)||geographicActions.has(input?.type))){
   if(['remove-entity','correct-entity'].includes(input.type)&&state.transportRoutes.some(route=>
    route.originId===input.id||route.destinationId===input.id))
    throw Error('Remove this settlement’s supply routes before moving or removing it.');
-  const changed=input.type==='remove-entity'?removeEntity(releaseBuildingMaterials(state,input,world.radius),input,world):applyGeographicCommand(state,input,world,identity);
+  const changed=input.type==='abandon-worksite'?abandonWorksite(state,input,world):input.type==='remove-entity'?removeEntity(releaseBuildingMaterials(state,input,world.radius),input,world):applyGeographicCommand(state,input,world,identity);
   return reconcileLabour(state,reconcileWorksiteActivity(state,reconcileEconomy(state,changed),input.id),input);
  }
  if(input?.type!=='found'||!state)throw Error('Unknown campaign command.');

@@ -1,5 +1,5 @@
 import {inventoryContainsGoods,inventoryId,inventoryRelocationError} from './inventory.js';
-import {storageReach} from './economy.js';
+import {storageReach,worksiteDeliveryPlan} from './worksite-route.js';
 import {cohortTotal} from './demographics.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {placementTerrain,productiveArea} from '../world/geographic-terrain.js';
@@ -128,13 +128,28 @@ function fundedJob(site){
 }
 
 export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
- const errors=[],result={errors};
+ const errors=[],warnings=[],result={errors,warnings};
  const existing=input.id?geographicEntity(state,input.id):null;
  const definition=geographicDefinitions.get(existing?.definitionId??input.definitionId);
  const ownerId=input.ownerId??existing?.ownerId??state.playerId;
  const position=Object.hasOwn(input,'position')?input.position:existing?.position;
  const region=input.region??existing?.region;
  const {cells,radius}=world;
+ const inspectDelivery=()=>{
+  if(geometryOnly||definition?.category!=='worksite'||errors.length||!result.settlementId)return;
+  if(definition.planningOnly){
+   warnings.push('Planned only: this worksite cannot hire workers or produce goods yet.');
+   return;
+  }
+  const town=state.settlements.find(candidate=>candidate.id===result.settlementId);
+  const site={id:existing?.id,ownerId,definitionId:definition.id,position,region,
+   settlementId:result.settlementId,lifecycle:'established'};
+  result.deliveryPlan=worksiteDeliveryPlan(state,world,site,town);
+  if(result.deliveryPlan.kind==='no-land-trail')
+   warnings.push('No usable land trail to the supporting settlement. Harvest will stay at this worksite.');
+  else if(!result.deliveryPlan.hours)
+   warnings.push('Outside delivery range. Harvest will stay at this worksite.');
+ };
  const nation=state.nations.find(nation=>nation.id===ownerId);
  if(!geographicActions.has(input.type))errors.push('Unknown placement action.');
  if(!definition||definition.upcoming)errors.push('Choose an available geographic entity.');
@@ -163,7 +178,9 @@ export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
   if(fundedJob(existing)&&link.settlementId!==existing.settlementId)errors.push('Finish the funded job before changing settlements.');
   if(definition.construction&&storageReach(link.anchor,position,radius)>state.logistics.localStorageM)
    errors.push('Choose a supporting settlement within local storage range.');
-  return {...result,...link,cell:existing.cell,jurisdictionId:existing.jurisdictionId,extraterritorial:existing.extraterritorial};
+  Object.assign(result,link,{cell:existing.cell,jurisdictionId:existing.jurisdictionId,extraterritorial:existing.extraterritorial});
+  inspectDelivery();
+  return result;
  }catch(error){errors.push(error.message);return result;}
  const {row,terrain}=placementTerrain(cells,position),cell=cells.data.ids[row]??null;
  const jurisdictionId=state.owners[cell]??null;
@@ -241,6 +258,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
     errors.push('Place the worksite marker on an accessible stone deposit inside the region.');
   }
  }catch(error){errors.push(error.message);}
+ inspectDelivery();
  return result;
 }
 

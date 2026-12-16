@@ -252,8 +252,9 @@ export function workforcePanel(report,assign,reassign){
    number.title='Enter 0–'+number.max+' workers using this settlement’s unassigned labour pool.';
    label.append(number);
    const save=element('button','Assign');save.type='submit';
-   form.append(label,save,element('small',status+' · '+required+' needed · '+maximum+' maximum',
-    workers<required?'geographic-warning':undefined));
+   number.disabled=save.disabled=Boolean(job.planningOnly&&!workers);
+   form.append(label,save,element('small',job.planningOnly?status:status+' · '+required+' needed · '+maximum+' maximum',
+    !job.planningOnly&&workers<required?'geographic-warning':undefined));
    form.onsubmit=event=>{event.preventDefault();assign(site.id,number.valueAsNumber);};
    if(reassign&&workers<maximum&&candidates.length>Number(workers>0))
     form.append(button('Move workers here',()=>chooseTarget(job)));

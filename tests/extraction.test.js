@@ -1,3 +1,4 @@
+import {inspectPlacement} from '../src/simulation/geographic.js';
 import {fromGeoJSON} from '../src/river-model.js';
 import {splitResourceRules} from '../src/resource-rules.js';
 import test from 'node:test';
@@ -87,7 +88,7 @@ test('harvesting consumes only deposited lots across overlapping crews and campa
 });
 
 test('staffing, technology and absence block production and multiple targets divide labour',()=>{
- const {world,state,add}=fixture({densities:{blueberries:12000,apples:12000,limestone:30000}});
+ const {world,state,run,add}=fixture({densities:{blueberries:12000,apples:12000,limestone:30000}});
  const ready=add(state,'food-gathering',['blueberries'],{workers:2,region:500});
  let result=advanceCampaign(ready,1,world);
  assert.equal(result.worksiteActivity[ready.facilities[0].id].status,'staffing');
@@ -96,10 +97,15 @@ test('staffing, technology and absence block production and multiple targets div
  const fullCrew={...locked,assignments:{[ready.facilities[0].id]:{settlementId:state.settlements[0].id,workers:8}}};
  result=advanceCampaign(fullCrew,1,world);
  assert.equal(result.worksiteActivity[ready.facilities[0].id].status,'knowledge');
- const farm=add(state,'farm',['apples']);
- assert.equal(advanceCampaign(farm,1,world).worksiteActivity[farm.facilities[0].id].status,'locked');
- const quarry=add(state,'quarry',['limestone']);
- assert.equal(advanceCampaign(quarry,1,world).worksiteActivity[quarry.facilities[0].id].status,'locked');
+ for(const [type,target] of [['farm','apples'],['quarry','limestone']]){
+  const plan=add(state,type,[target],{workers:0}),id=plan.facilities[0].id;
+  assert.throws(()=>run(plan,{type:'assign-workers',holderId:id,workers:12}),/planned only/);
+  assert.equal(advanceCampaign(plan,1,world).worksiteActivity[id],undefined);
+  const legacy={...plan,assignments:{[id]:{settlementId:state.settlements[0].id,workers:2}}};
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(legacy)),world),legacy);
+  assert.equal(advanceCampaign(legacy,1,world).worksiteActivity[id].status,'locked');
+  assert.equal(run(legacy,{type:'assign-workers',holderId:id,workers:0}).assignments[id],undefined);
+ }
  const absent=add(state,'food-gathering',['grapes']);
  assert.equal(advanceCampaign(absent,1,world).worksiteActivity[absent.facilities[0].id].status,'depleted');
  const isolated={...state,logistics:{...state.logistics,worksiteDeliveryM:100}};
@@ -443,6 +449,13 @@ test('land delivery shares ford costs, caches geometry and stops goods at a wide
  assert.ok(ford.hours>plain.hours);
  assert.equal(worksiteDeliveryPlan({...ready,day:1},world,{...site,position:[...site.position]},town),ford);
  installRiver(4);
+ const draft={type:'place-entity',definitionId:'food-gathering',position:at,
+  region:{type:'circle',radiusM:130},resourceTargets:['blueberries']};
+ const preview=inspectPlacement(state,draft,world);
+ assert.deepEqual(preview.errors,[]);
+ assert.equal(preview.deliveryPlan.kind,'no-land-trail');
+ assert.match(preview.warnings.join(' '),/Harvest will stay/);
+ assert.equal(inspectPlacement(state,draft,world,{geometryOnly:true}).deliveryPlan,undefined);
  assert.equal(worksiteDeliveryPlan(ready,world,site,town).kind,'no-land-trail');
  const isolated=advanceCampaign(ready,1,world);
  assert.equal(isolated.worksiteActivity[site.id].delivery,'no-land-trail');
@@ -450,4 +463,28 @@ test('land delivery shares ford costs, caches geometry and stops goods at a wide
  assert.deepEqual(isolated.worksiteActivity[site.id].delivered,{});
  assert.throws(()=>command(isolated,{type:'haul-worksite-goods',id:site.id},world),/No usable land trail/);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(isolated)),world),isolated);
+ const field=inventoryId(site.id),good='blueberries-crop',amount=isolated.inventories[field].goods[good];
+ const abandon={type:'abandon-worksite',id:site.id};
+ assert.throws(()=>command(isolated,{type:'remove-entity',id:site.id},world),/Empty the inventory/);
+ assert.throws(()=>command(isolated,{...abandon,id:town.id},world),/owned worksite/);
+ assert.throws(()=>command(ready,abandon,world),/No stranded stock remains/);
+ const held=command(isolated,{type:'reserve-goods',inventoryId:field,resourceId:good,amount:.001,
+  requester:{type:'project',id:'test'},purpose:'Hold field stock'},world);
+ assert.throws(()=>command(held,abandon,world),/reservations/);
+ installRiver(1);
+ assert.throws(()=>command(isolated,abandon,world),/still haul/);
+ installRiver(4);
+ const removed=command(isolated,abandon,world);
+ assert.equal(removed.facilities.length,0);
+ assert.equal(removed.inventories[field],undefined);
+ assert.equal(removed.assignments[site.id],undefined);
+ assert.equal(removed.worksiteActivity[site.id],undefined);
+ assert.deepEqual(removed.inventories[inventoryId(town.id)],isolated.inventories[inventoryId(town.id)]);
+ assert.equal(removed.events.at(-1).type,'abandon-worksite');
+ assert.equal(removed.transactions.at(-1).amount,amount);
+ assert.equal(removed.transactions.at(-1).reason,'loss');
+ assert.equal(totals(removed,good,'loss'),amount);
+ assert.equal(isolated.inventories[field].goods[good],amount);
+ assert.throws(()=>command(removed,abandon,world),/owned worksite/);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(removed)),world),removed);
 });

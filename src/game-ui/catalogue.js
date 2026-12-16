@@ -124,6 +124,7 @@ export function cataloguePreview(id,type){
   }else if(entry.type==='place'){
    copy=def.capabilities.length?'Used for '+def.capabilities.join(', ')+'.':'A '+def.category+' listed in the World Catalogue.';
    if(def.upcoming)copy+=' Not available to place yet.';
+   if(def.planningOnly)copy+=' You can mark a site, but it cannot hire workers or produce goods yet.';
   }else if(entry.type==='knowledge')copy=entry.future?'A discovery planned for a later update.':'A skill the early tribe starts with.';
   else copy='A starting scenario for a new campaign.';
  }
@@ -341,7 +342,7 @@ export class Catalogue {
   const name=element('span',def.name??pretty(def.id),'catalogue-entry-name catalogue-term');
   const food=def.components?.food;
   const meta=food?text(food.hunger)+' rations / '+(def.unit==='rations'?'ration':def.unit):
-   def.upcoming||entry.future?'Planned':entry.type==='recipe'&&!entry.active?'Planned':null;
+   def.upcoming||def.planningOnly||entry.future?'Planned':entry.type==='recipe'&&!entry.active?'Planned':null;
   control.append(contentIcon(def),name);
   if(meta)control.append(element('small',meta,'catalogue-entry-meta'));
   item.append(control);
@@ -400,7 +401,7 @@ export class Catalogue {
   }
   if(type==='place'){
    const recipes=extractionRecipes.get(def.id),knowledge=recipes?.values().next().value.knowledge;
-   rows.push(['Functionality',def.upcoming?'Planned':def.construction?'Playable construction':def.technology?.length?'Technology-locked':recipes?'Working extraction site':
+   rows.push(['Functionality',def.upcoming?'Planned':def.planningOnly?'Planning only · no staff or production':def.construction?'Playable construction':def.technology?.length?'Technology-locked':recipes?'Working extraction site':
     def.category==='building'&&def.activation!=='immediate'?'Placement planning available':'Implemented']);
    if(def.capabilities.length)rows.push(['Capabilities',def.capabilities.join(', ')]);
    if(def.technology){

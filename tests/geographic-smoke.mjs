@@ -369,12 +369,16 @@ export async function checkGeographic(browser,url){
   assert.ok(!(await state()).facilities.some(entity=>entity.name==='Eastern stockpile'));
   await $('development-entities').getByRole('button',{name:'Food gathering ground',exact:true}).click();
   await page.getByRole('heading',{name:'Production and delivery'}).waitFor();
+  await page.locator('.worksite-production').getByRole('button',{name:'Abandon worksite'}).waitFor({state:'hidden'});
   assert.match(await page.locator('.worksite-production').innerText(),/Insufficient workforce/);
   assert.match(await page.locator('.worksite-production').innerText(),/hours round trip · Land trail/);
   await click('pause');
   await page.locator('.worksite-production').getByText('Last work day',{exact:true}).waitFor();
   await click('pause');
   if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/worksite.jpg'});
+  await department('development');
+  await $('development-search').fill('farm');
+  await $('development-catalogue').getByText('Planned only · no production yet',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('Geographic catalogue, department and context placement, polygon editing, correction and reload passed.');
  }finally{await page.close();}
