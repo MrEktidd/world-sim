@@ -56,7 +56,7 @@ function surveyRow(row,state,onResource){
  const nameLabel=make('strong',name);
  if(/^#[0-9a-f]{6}$/i.test(row.color??''))nameLabel.style.setProperty('--survey-resource-color',row.color);
  title.append(nameLabel,make('small',group));
- const icon=contentIcon({id,group:row.iconGroup,icon:row.icon});
+ const icon=contentIcon({id,group:row.iconGroup,icon:row.icon},{item:true});
  icon.classList.add('survey-resource-icon');
  let value;
  if(count!==undefined){

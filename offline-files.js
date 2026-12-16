@@ -5,6 +5,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/content-icons.js",
  "./src/game-ui/catalogue.js",
  "./src/game-ui/worksite-production.js",
+ "./assets/icons/item-frame.png",
  "./assets/icons/01-materials/amethyst.png",
  "./assets/icons/01-materials/aquamarine.png",
  "./assets/icons/01-materials/birch_logs.png",

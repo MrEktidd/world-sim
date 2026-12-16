@@ -28,9 +28,9 @@ export function resolveItemIcon({id,group,category,icon}){
  return {src:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
 }
 
-export function contentIcon(definition){
+export function contentIcon(definition,{item=Boolean(definition.kind)}={}){
  const icon=document.createElement('span');
- icon.className='content-icon';
+ icon.className=item?'content-icon content-icon--item':'content-icon';
  icon.setAttribute('aria-hidden','true');
  const {src,glyph}=resolveItemIcon(definition);
  icon.textContent=glyph;

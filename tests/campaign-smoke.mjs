@@ -235,6 +235,17 @@ export async function checkCampaign(browser,url){
   await verifyAgeChart('#entity-content',120);
   await click('entity-storage-tab');
   assert.match(await text('entity-content'),/Available[\s\S]*Reserved/);
+  const inventoryFrame=page.locator('#entity-content .content-icon--item').first();
+  await inventoryFrame.waitFor();
+  assert.match(await inventoryFrame.evaluate(el=>getComputedStyle(el).backgroundImage),/item-frame\.png/);
+  assert.ok(await inventoryFrame.evaluate(async el=>{
+   const url=getComputedStyle(el).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
+   if(!url)return false;
+   const image=new Image();
+   image.src=url;
+   await image.decode();
+   return image.naturalWidth===32&&image.naturalHeight===32;
+  }));
   await click('entity-overview-tab');
   await page.getByRole('button',{name:'Sola',exact:true}).first().click();
   assert.match(await text('entity-content'),/Rural population\s+0/);
@@ -250,7 +261,8 @@ export async function checkCampaign(browser,url){
   const categoryToggle=firstCategory.locator(':scope > summary');
   const firstResource=firstCategory.locator('.survey-resource').first();
   await firstResource.waitFor();
-  assert.equal(await firstResource.locator('.survey-resource-icon').count(),1);
+  assert.equal(await firstResource.locator('.survey-resource-icon.content-icon--item').count(),1);
+  assert.equal(await firstResource.locator('details').evaluate(el=>getComputedStyle(el).borderRadius),'0px');
   await categoryToggle.click();
   assert.equal(await firstResource.isVisible(),false);
   await categoryToggle.click();

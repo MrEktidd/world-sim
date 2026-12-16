@@ -43,7 +43,7 @@ export function catalogueLink(id,label,type){
 export function illustratedLabel(id,label){
  const def=entries.get(catalogueKey(id))?.definition??{id};
  const title=element('span',undefined,'illustrated-label');
- title.append(contentIcon(def),document.createTextNode(label??def.name??pretty(id)));
+ title.append(contentIcon(def,{item:!def.category}),document.createTextNode(label??def.name??pretty(id)));
  return title;
 }
 
