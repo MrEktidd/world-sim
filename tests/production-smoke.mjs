@@ -19,24 +19,20 @@ export async function checkProduction(browser,url){
   await click('project-save');
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
  };
- const step=n=>page.evaluate(days=>new Promise((resolve,reject)=>{
-  const snapshot=document.getElementById('snapshot'),clock=document.getElementById('pause');
-  const expected=JSON.parse(snapshot.textContent).day+days;
-  const timeout=setTimeout(()=>{
-   observer.disconnect();
-   clock.click();
-   reject(Error('Campaign clock did not reach day '+expected));
-  },30000);
-  const observer=new MutationObserver(()=>{
-   if(JSON.parse(snapshot.textContent).day<expected)return;
-   observer.disconnect();
-   clearTimeout(timeout);
-   clock.click();
-   resolve(JSON.parse(snapshot.textContent));
-  });
-  observer.observe(snapshot,{childList:true});
-  clock.click();
- }),n);
+ const step=async days=>{
+  const start=(await read()).day;
+  // Keep the app's real timer and pause control, and advance them by exact
+  // intervals so software rendering stalls cannot skip an observed day.
+  await page.clock.pauseAt(await page.evaluate(()=>Date.now()+10000));
+  try{
+   await $('pause').evaluate(button=>button.click());
+   for(let day=0;day<days;day++)await page.clock.fastForward(1000);
+   await $('pause').evaluate(button=>button.click());
+   const current=await read();
+   assert.equal(current.day,start+days);
+   return current;
+  }finally{await page.clock.resume();}
+ };
  const staff=async(name,count)=>{
   await staffView();
   await click('entity-workforce-tab');
@@ -88,6 +84,7 @@ export async function checkProduction(browser,url){
   fixture.pack.cells[0].c=[11];
   fixture.pack.cells[1].c=[10];
   fixture.pack.cells[1].biome=6;
+  await page.clock.install();
   await page.goto(url);
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await $('create-world-files').setInputFiles({name:'Production.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
