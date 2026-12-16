@@ -134,6 +134,7 @@ export class ResourceView {
   this.imported=new Set(imported?[id]:[]);
   this.generated.checked=source!=='painted';
   $('resource-search').value='';
+  if(imported)$('resource-imported').open=true;
   this.naturalFilters(imported?undefined:id);
   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.changeLayers());
   this.changeLayers();
