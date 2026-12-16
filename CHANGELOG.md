@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.51 · The First Supply Line
+
+- Populate new settlements with actual founding parties and locally supplied provisions.
+- Plan repeat shipments along terrain-aware land trails and monitor the receiving settlement’s food and next delivery. Cargo and return trips survive reloads, and blocked unloading keeps its cargo.
+- Avoid rebuilding map geometry for ordinary facility job progress. Remove legacy editor files not used by the campaign; retain live geography and rendering fixtures.
+
 ## 0.3.5 · Production & Construction
 
 - Build working Woodworking Shelters and Communal Hearths with local wood, stone, and settlement labour. Construction reserves stock, spends it when work starts, and saves in-progress jobs.

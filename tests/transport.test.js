@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {initialEconomy} from '../src/simulation/economy.js';
+import {makeInventory,inventoryId,changeInventory} from '../src/simulation/inventory.js';
+import {starterFood} from '../src/resources/goods.js';
+import {advanceTransport,dispatchTransport,transportCommand,transportWorkers,validTransport,transportReport} from '../src/simulation/transport.js';
+
+const a={id:'a',definitionId:'settlement',ownerId:'owner',position:[0,0],cohorts:{25:20}};
+const b={id:'b',definitionId:'settlement',ownerId:'owner',position:[.1,0],cohorts:{25:5}};
+const world={radius:1000}, trail=(world,from,to)=>({points:[from,to],distanceM:12000,effortM:27000});
+const config={type:'configure-route',originId:'a',destinationId:'b',resourceId:'wood',workers:2,targetLoad:10};
+const aid=inventoryId('a'),bid=inventoryId('b');
+const setup=(goods={wood:12})=>({...initialEconomy(),day:0,random:1,playerId:'owner',settlements:[a,b],facilities:[],transportRoutes:[],
+ inventories:{[aid]:{...makeInventory(a,'settlement'),goods},[bid]:makeInventory(b,'settlement')}});
+const command=(state,input=config)=>transportCommand(state,input,world,n=>['r'+n,n+1],trail);
+const depart=state=>dispatchTransport(state,world);
+const tick=state=>advanceTransport({...state,day:state.day+1},world);
+
+test('physical deliveries occupy transit, endure save/reopen, and include a return leg',()=>{
+ let state=depart(command(setup()));
+ assert.equal(state.inventories[aid].goods.wood,2);
+ assert.equal(state.inventories[bid].goods.wood,undefined);
+ assert.equal(state.transportRoutes[0].trip.cargo,10);
+ assert.equal(transportReport(state,'r1').etaDays,2);
+ state=JSON.parse(JSON.stringify(tick(state)));
+ assert.ok(validTransport(state));
+ assert.equal(transportReport(state,'r1').etaDays,1);
+ state=tick(state);
+ assert.equal(state.inventories[bid].goods.wood,10);
+ assert.equal(state.transactions[0].amount,10);
+ assert.equal(state.transportRoutes[0].trip.phase,'returning');
+ state=tick(state);
+ assert.equal(depart(state).inventories[aid].goods.wood,2);
+ state=tick(state);
+ assert.equal(depart(state).transportRoutes[0].trip.cargo,2);
+});
+
+test('full receiver retains cargo and retries without reloading or duplicating',()=>{
+ let state=depart(command(setup()));
+ state.inventories[bid]={...state.inventories[bid],capacity:{massKg:0}};
+ state=tick(tick(state));
+ assert.equal(state.transportRoutes[0].status,'blocked');
+ assert.equal(transportReport(state,'r1').etaDays,null);
+ assert.throws(()=>command(state,{type:'remove-route',id:'r1'}),/finish/);
+ state=command(state,{type:'pause-route',id:'r1',paused:true});
+ state.inventories[bid]={...state.inventories[bid],capacity:{}};
+ state=tick(state);
+ assert.equal(state.inventories[bid].goods.wood,10);
+ state=tick(tick(state));
+ assert.equal(depart(state).transportRoutes[0].status,'paused');
+});
+
+test('two routes cannot double-spend available stock or workforce',()=>{
+ let state=command(command(setup()));
+ state=depart(state);
+ assert.equal(transportWorkers(state,'a'),4);
+ assert.deepEqual(state.transportRoutes.map(r=>r.trip.cargo),[10,2]);
+ assert.throws(()=>command(state,{...config,workers:17}),/unassigned/);
+ assert.ok(validTransport(state));
+});
+
+test('food departure leaves one day at origin and delivery participates in meals',()=>{
+ let state=setup({[starterFood]:1.5});
+ state=depart(command(state,{...config,resourceId:starterFood,targetLoad:2}));
+ assert.equal(state.transportRoutes[0].status,'no-stock');
+ state={...state,inventories:{...state.inventories,[aid]:changeInventory(state.inventories[aid],'deposit',starterFood,2.2)}};
+ state=depart(state);
+ assert.equal(state.transportRoutes[0].trip.cargo,2);
+ state=tick(tick(state));
+ assert.equal(state.foodDeliveries.b[starterFood],2);
+});
+

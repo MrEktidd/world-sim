@@ -5,14 +5,14 @@ import {recordEconomicTransactions} from './economic-history.js';
 import {availableQuantity,changeInventory} from './inventory.js';
 import {addQuantity,measurement,quantityFromTicks,quantityTicks,validInventoryQuantity} from './quantity.js';
 
-const rationScale=1000;
+export const rationScale=1000;
 const foodValues=new Map();
 for(const {id,components} of registry.definitions.values()){
  if(components.food)foodValues.set(id,components.food.hunger*rationScale/10**measurement(id).precision);
 }
 const maxCredit=Math.max(...foodValues.values())-1;
 
-function* edibleStock(state,town,radius){
+export function* edibleStock(state,town,radius){
  const network=localInventories(state,town.id,radius).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
  for(const inventory of network){
   for(const id of Object.keys(inventory.goods).sort()){

@@ -238,7 +238,7 @@ test('v2 migration preserves legacy settlement ID and corrects invalid geography
  world.cells.hydrology=indexLakes([{lon:legacy.settlements[0].position[0],lat:0,
   major:.003,minor:.003,angle:0,phase:0,level:.5,origin:'basin'}]);
  const next=restore(legacy,world);
- assert.equal(next.version,9);
+ assert.equal(next.version,10);
  assert.equal(next.settlements[0].id,state.settlements[0].id);
  assert.equal(next.settlements[0].establishedDay,0);
  assert.equal(next.events.at(-1).type,'correct-entity');

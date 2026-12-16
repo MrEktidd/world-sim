@@ -1,3 +1,4 @@
+import {sameFacilityPresentation} from './geographic-overlay.js';
 import {futureTechnologies} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {catalogueLink,illustratedLabel,bindCatalogueReference} from './catalogue.js';
@@ -104,7 +105,7 @@ export class GeographicEdit {
  }
 
  bind(state,world){
-  const changed=this.world!==world||this.state?.settlements!==state.settlements||this.state?.facilities!==state.facilities;
+  const changed=this.world!==world||this.state?.settlements!==state.settlements||!sameFacilityPresentation(this.state?.facilities,state.facilities);
   this.state=state;this.world=world;
   this.overlay.bind(state.facilities,world.radius,state.nations);
   if(changed)this.catalogue();

@@ -1,3 +1,4 @@
+import {transportWorkers} from './transport.js';
 import {registry} from '../resources/registry.js';
 import {starterFood} from '../resources/goods.js';
 import {distanceM} from '../world/operating-region.js';
@@ -109,7 +110,7 @@ function assignedBySettlement(assignments){
 
 export function workforceSummary(state,town){
  const population=cohortTotal(town.cohorts),eligible=eligibleWorkers(town.cohorts,state.laborPolicy);
- const assigned=assignedBySettlement(state.assignments).get(town.id)??0;
+ const assigned=(assignedBySettlement(state.assignments).get(town.id)??0)+transportWorkers(state,town.id);
  return {population,eligible,assigned,unassigned:eligible-assigned};
 }
 export function workplaceReport(state,site){
@@ -133,7 +134,7 @@ export function nationalEconomy(state,ownerId=state.playerId){
  }
  const {ids,...population}=reports.get(ownerId);
  const eligible=eligibleWorkers(population.cohorts,state.laborPolicy);
- let assigned=0;
+ let assigned=population.towns.reduce((sum,town)=>sum+transportWorkers(state,town.id),0);
  for(const [id,count] of assignedBySettlement(state.assignments))if(ids.has(id))assigned+=count;
  return {...population,eligible,assigned,unassigned:eligible-assigned,
   inventories:Object.values(state.inventories).filter(inventory=>inventory.ownerId===ownerId)};
@@ -161,7 +162,7 @@ export function reconcileEconomy(previous,next){
   const profile=holderProfile(holder),id=inventoryId(holder.id);
   if(profile&&!inventories[id])editableInventories()[id]=makeInventory(holder,profile);
  }
- const remaining=new Map(next.settlements.map(town=>[town.id,eligibleWorkers(town.cohorts,next.laborPolicy)])),assignments={};
+ const remaining=new Map(next.settlements.map(town=>[town.id,Math.max(0,eligibleWorkers(town.cohorts,next.laborPolicy)-transportWorkers(next,town.id))])),assignments={};
  for(const [id,assignment] of Object.entries(next.assignments).sort(([a],[b])=>a.localeCompare(b))){
   const site=index.holders.get(id),capacity=workplace(site);
   if(!capacity||site.settlementId!==assignment.settlementId)continue;
@@ -346,6 +347,8 @@ export function economicCommand(state,input,world){
  const town=index.holders.get(input.settlementId);
  if(input.type==='update-demographics'){
   if(town?.definitionId!=='settlement'||town.ownerId!==owner||!validCohorts(input.cohorts))throw Error('Invalid settlement demographics.');
+  if(eligibleWorkers(input.cohorts,state.laborPolicy)<transportWorkers(state,town.id))
+   throw Error('Reduce the settlement’s supply-route crews before changing its workforce.');
   return reconcileEconomy(state,{...state,settlements:state.settlements.map(record=>record.id===town.id?
    {...record,cohorts:{...input.cohorts}}:record)});
  }
@@ -408,7 +411,7 @@ export function validEconomy(state){
    !assignment.workers||assignment.workers>capacity.maximum)return false;
   counts.set(site.settlementId,(counts.get(site.settlementId)??0)+assignment.workers);
  }
- if(state.settlements.some(town=>(counts.get(town.id)??0)>eligibleWorkers(town.cohorts,state.laborPolicy)))return false;
+ if(state.settlements.some(town=>(counts.get(town.id)??0)+transportWorkers(state,town.id)>eligibleWorkers(town.cohorts,state.laborPolicy)))return false;
  return state.transactions.every((event,i)=>validTransaction(event,state.day)&&
   (event.reservationId===undefined||/^reservation:[1-9][0-9]*$/.test(event.reservationId)&&
    Number(event.reservationId.split(':')[1])<state.nextReservationId)&&

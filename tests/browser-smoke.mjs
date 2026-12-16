@@ -2,6 +2,7 @@ import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 import {checkGeographic} from './geographic-smoke.mjs';
 import {checkProduction} from './production-smoke.mjs';
+import {checkSupply} from './supply-smoke.mjs';
 import {checkCampaign} from './campaign-smoke.mjs';
 import {checkMapRendering} from './map-rendering-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
@@ -31,4 +32,5 @@ try{
  await checkCampaign(browser,baseUrl);
  await checkGeographic(browser,baseUrl);
  await checkProduction(browser,baseUrl);
+ await checkSupply(browser,baseUrl);
 }finally{await browser.close();}
