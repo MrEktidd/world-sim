@@ -18,7 +18,7 @@ export const renewableProducts=new Map();
 function conversion(family,resource){
  const {id,group,components}=resource;
  if(group==='Plants')return {lot:.001,outputs:{[id+'-crop']:.001}};
- if(group==='Trees')return {lot:.12,outputs:{[id+'-logs']:1}};
+ if(group==='Trees')return {lot:.12,outputs:{[id+'-logs']:1,wood:2}};
  if(group==='Stone and soil')return {lot:.001,outputs:{[id+'-raw']:.001}};
  if(family.site==='fishing')return {lot:.001,outputs:{[id+'-catch']:.001}};
  if(id==='bees')return {lot:50,rate:240,outputs:{'bees-honey':.025,'bees-wax':.004}};

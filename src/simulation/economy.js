@@ -31,10 +31,12 @@ export function economicIndex(state){
   if(!bySettlement.has(site.settlementId))bySettlement.set(site.settlementId,[]);
   bySettlement.get(site.settlementId).push(site);
  }
- const next={holders,bySettlement,settlements:state.settlements};
+ const jobSites=key.filter(site=>site.construction).sort((a,b)=>a.id.localeCompare(b.id));
+ const next={holders,bySettlement,jobSites,settlements:state.settlements};
  indexes.set(key,next);
  return next;
 }
+const builderStaffing=Object.freeze({required:1,maximum:4});
 const definition=entity=>geographicDefinitions.get(entity?.definitionId);
 export function holderProfile(holder){
  if(holder?.definitionId==='settlement')return 'settlement';
@@ -42,6 +44,8 @@ export function holderProfile(holder){
  return definition(holder)?.storageProfile??(holder.region?'field':null);
 }
 export function workplace(entity){
+ const build=definition(entity)?.construction;
+ if(entity?.lifecycle==='planned'&&build)return build.staffing??builderStaffing;
  return entity?.lifecycle==='established'?definition(entity)?.staffing??null:null;
 }
 
@@ -71,7 +75,7 @@ export function localInventories(state,townId,radius){
  if(!town||town.definitionId!=='settlement')return [];
  const linked=index.bySettlement.get(townId)??[];
  const local=linked.filter(site=>definition(site)?.storageProfile&&
-  storageReach(town,site.position,radius)<=state.logistics.localStorageM);
+  storageReach(town,site.position,radius)<=state.logistics.localStorageM).sort((a,b)=>a.id.localeCompare(b.id));
  return [town,...local].flatMap(holder=>{
   const inventory=state.inventories[inventoryId(holder.id)];
   return inventory?[inventory]:[];
@@ -190,14 +194,14 @@ function inventoryScope(state,inventory){
  return {nationId:inventory.ownerId,settlementId:holder.definitionId==='settlement'?holder.id:holder.settlementId??null};
 }
 
-function transaction(state,operation,reason,resourceId,amount,{from,to,reservation}={}){
+export function transaction(state,operation,reason,resourceId,amount,{from,to,reservation}={}){
  return {day:state.day,operation,reason,resourceId,amount,
   ...(from?{from:from.id,source:inventoryScope(state,from)}:{}),
   ...(to?{to:to.id,destination:inventoryScope(state,to)}:{}),
   ...(reservation?{reservationId:reservation.id,purpose:reservation.purpose,requester:{...reservation.requester}}:{})};
 }
 
-function localDepositPlan(inventories,resource,requested){
+export function localDepositPlan(inventories,resource,requested){
  const scale=10**measurement(resource).precision;
  let outstanding=requested;
  const placements=[];
@@ -276,7 +280,8 @@ export function worksiteLedger(state,radius){
 
 // An anchor-bounded correction can disconnect storage, but never extends
 // the distance goods can travel from the settlement's original location.
-function storageReach(town,position,radius){
+export function storageReach(town,position,radius){
+ if(!town||town.placementWarning)return Infinity;
  return Math.max(distanceM(town.position,position,radius),distanceM(town.anchorPosition??town.position,position,radius));
 }
 
@@ -291,6 +296,8 @@ export function deliveryRoute(state,site,town,radius){
 
 function reservationCommand(state,input,inventory,owner){
  const {requester,resourceId,amount}=input;
+ if(requester?.type==='project'&&typeof requester.id==='string'&&requester.id.startsWith('construction:'))
+  throw Error('Construction manages these reservations.');
  if(input.type==='reserve-goods'){
   if(!Number.isSafeInteger(state.nextReservationId+1))throw Error('Reservation ID space is exhausted.');
   if(!validRequester(requester)||requester.type==='entity'&&economicIndex(state).holders.get(requester.id)?.ownerId!==owner)

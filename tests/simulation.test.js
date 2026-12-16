@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {buildCellData} from '../src/world/cell-data.js';
 import {WorldEntities} from '../src/world-entities.js';
-import {command,restore,totals} from '../src/simulation/engine.js';
+import {command,restore,SIMULATION_VERSION,totals} from '../src/simulation/engine.js';
 import {advance,Clock,calendar} from '../src/simulation/clock.js';
 import {destination} from '../src/world/operating-region.js';
 import {foundation,claim,settlementPosition} from '../src/simulation/foundation.js';
@@ -155,7 +155,7 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  assert.equal(copy.edits.studio.territory.length,0);
  assert.equal(await result.files[0].text(),JSON.stringify(source));
  for(const corrupt of [s=>s.inventories[inventoryId(town.id)].goods['dried-apples']=-1,s=>s.inventories[inventoryId(town.id)].goods.tools=1.2,s=>s.inventories[inventoryId(town.id)].goods.flour=.0001,s=>s.day=-1,s=>s.events.push(s.events[0]),
-  s=>s.version=9,s=>s.random=-1,s=>s.facilities[1].supportId='missing',s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.assignments[s.facilities[1].id].workers=100000])
+  s=>s.version=SIMULATION_VERSION+1,s=>s.random=-1,s=>s.facilities[1].supportId='missing',s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.assignments[s.facilities[1].id].workers=100000])
  {
   const broken=structuredClone(saved);
   corrupt(broken);

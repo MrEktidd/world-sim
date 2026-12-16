@@ -3,6 +3,8 @@ export const OFFLINE_FILES = [
  "./src/game-ui/help-tooltip.css",
  "./src/game-ui/help-tooltip.js",
  "./src/game-ui/setup-help.js",
+ "./src/definitions/production.js",
+ "./src/simulation/production.js",
  "./src/definitions/extraction.js",
  "./src/simulation/extraction.js",
  "./src/simulation/food.js",

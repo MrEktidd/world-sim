@@ -1,4 +1,6 @@
 import {geographicDefinitions} from '../definitions/geographic.js';
+import {processingRecipes,siteRecipes} from '../definitions/production.js';
+import {formatQuantity} from '../simulation/quantity.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {futureTechnologies,inheritedKnowledge,scenarios} from '../definitions/scenarios.js';
 import {isPlayerResource,registry} from '../resources/registry.js';
@@ -51,6 +53,28 @@ for(const def of scenarios.values())add('scenario',7,def);
 const activeRecipes=[...extractionRecipes.values()].flatMap(recipes=>[...recipes.values()]);
 for(const def of registry.recipes.values())add('recipe',6,def);
 for(const def of activeRecipes)add('recipe',6,def,{active:true});
+for(const def of processingRecipes.values())add('recipe',6,def,{active:true,processing:true});
+const playableRecipes=[...activeRecipes,...processingRecipes.values()];
+
+export function catalogueMaterials(requirements){
+ const result=element('span');
+ function addOption({goods,amount}){
+  result.append(formatQuantity(goods[0],amount)+' · ');
+  goods.forEach((id,i)=>{
+   if(i)result.append(', ');
+   result.append(catalogueLink(id,null,'good'));
+  });
+ }
+ requirements.forEach((requirement,i)=>{
+  if(i)result.append(' + ');
+  addOption(requirement);
+  if(requirement.alternative){
+   result.append(' or ');
+   addOption(requirement.alternative);
+  }
+ });
+ return result;
+}
 
 export function catalogueEntries(){
  return entries;
@@ -94,7 +118,8 @@ export function cataloguePreview(id,type){
    else copy='A stockpile good in '+entry.subgroup.toLowerCase()+', measured in '+def.unit+'.';
   }else if(entry.type==='recipe'){
    const products=Object.keys(def.outputs).map(id=>registry.definitions.get(id)?.name??pretty(id));
-   copy=entry.active?'A working harvest method that yields '+products.join(', ')+'.':
+   copy=entry.processing?'A batch at the '+geographicDefinitions.get(def.site).name+' that yields '+products.join(', ')+'.':
+    entry.active?'A working harvest method that yields '+products.join(', ')+'.':
     'A planned production recipe for '+products.join(', ')+'.';
   }else if(entry.type==='place'){
    copy=def.capabilities.length?'Used for '+def.capabilities.join(', ')+'.':'A '+def.category+' listed in the World Catalogue.';
@@ -364,12 +389,18 @@ export class Catalogue {
    }
    const source=cataloguePreview(def.id,type)?.sourceId;
    if(source)add(source,null,'natural');
-   for(const recipe of activeRecipes.filter(row=>def.id in row.outputs))add(recipe.id,null,'recipe');
+   for(const recipe of playableRecipes)
+    if(def.id in recipe.outputs||Object.hasOwn(recipe.inputs??{},def.id)){
+     add(recipe.id,null,'recipe');
+     if(processingRecipes.has(recipe.id))add(recipe.site,null,'place');
+    }
+   for(const place of geographicDefinitions.values())if(place.construction?.materials.some(requirement=>
+    requirement.goods.includes(def.id)||requirement.alternative?.goods.includes(def.id)))add(place.id,null,'place');
    for(const recipe of registry.recipes.values())if(def.id in recipe.inputs||def.id in recipe.outputs)add(recipe.id,null,'recipe');
   }
   if(type==='place'){
    const recipes=extractionRecipes.get(def.id),knowledge=recipes?.values().next().value.knowledge;
-   rows.push(['Functionality',def.upcoming?'Planned':def.technology?.length?'Technology-locked':recipes?'Working extraction site':
+   rows.push(['Functionality',def.upcoming?'Planned':def.construction?'Playable construction':def.technology?.length?'Technology-locked':recipes?'Working extraction site':
     def.category==='building'&&def.activation!=='immediate'?'Placement planning available':'Implemented']);
    if(def.capabilities.length)rows.push(['Capabilities',def.capabilities.join(', ')]);
    if(def.technology){
@@ -382,6 +413,9 @@ export class Catalogue {
    const storage=storageProfiles[def.storageProfile??(def.category==='worksite'?'field':def.category==='settlement'?'settlement':'')];
    if(storage)rows.push(['Storage',text(storage.massKg)+' kg · '+text(storage.volumeM3)+' m³'+(storage.tags?' · '+storage.tags.join(', '):'')]);
    for(const recipe of recipes?.values()??[])add(recipe.id,recipe.name,'recipe');
+   if(def.construction)rows.push(['Construction materials',catalogueMaterials(def.construction.materials)],
+    ['Builder labour',text(def.construction.hours)+' worker-hours']);
+   for(const recipe of siteRecipes.get(def.id)??[])add(recipe.id,recipe.name,'recipe');
   }
   if(type==='knowledge'){
    rows.push(['Progression',entry.future?'Defined for a future update':
@@ -389,7 +423,7 @@ export class Catalogue {
     ['Prerequisites',def.prerequisites.length?this.references(def.prerequisites.map(id=>[id,null,'knowledge'])):'None']);
    for(const id of def.prerequisites)add(id,futureTechnologies.get(id)?.name??inheritedKnowledge.get(id)?.name??pretty(id),'knowledge');
    for(const place of geographicDefinitions.values())if(place.technology?.includes(def.id))add(place.id,place.name,'place');
-   for(const recipe of activeRecipes.filter(row=>row.knowledge===def.id))add(recipe.id,recipe.name,'recipe');
+   for(const recipe of playableRecipes.filter(row=>row.knowledge===def.id))add(recipe.id,recipe.name,'recipe');
   }
   if(type==='scenario'){
    rows.push(['Functionality','Playable'],['Default population',def.defaults.population],
@@ -397,8 +431,14 @@ export class Catalogue {
    for(const id of def.knowledge)add(id,pretty(id),'knowledge');
   }
   if(type==='recipe'){
-   rows.push(['Functionality',entry.active?'Implemented for extraction':'Defined for future production']);
-   if(entry.active){
+   rows.push(['Functionality',entry.processing?'Playable processing':entry.active?'Implemented for extraction':'Defined for future production']);
+   if(entry.processing){
+    rows.push(['Facility',catalogueLink(def.site,null,'place')],['Requirement',catalogueLink(def.knowledge,null,'knowledge')],
+     ['Labour',text(def.hours)+' worker-hours'],['Minimum time',text(def.days)+(def.days===1?' day':' days')],
+     ['Inputs',this.amounts(def.inputs)]);
+    add(def.site,null,'place');
+    add(def.knowledge,null,'knowledge');
+   }else if(entry.active){
     const resource=registry.definitions.get(def.resourceId);
     rows.push(['Natural input per harvest',this.references([[resource.id,resource.name,'natural',text(def.lot)+' '+def.unit+' · ']])],
      ['Base rate',text(def.rate)+' '+def.unit+' per worker day'],['Requirement',catalogueLink(def.knowledge,null,'knowledge')]);

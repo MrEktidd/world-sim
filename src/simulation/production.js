@@ -1,0 +1,312 @@
+import {geographicDefinitions} from '../definitions/geographic.js';
+import {processingRecipes,siteRecipes} from '../definitions/production.js';
+import {economicIndex,localDepositPlan,localInventories,reconcileEconomy,storageReach,transaction} from './economy.js';
+import {recordEconomicTransactions} from './economic-history.js';
+import {budgetFor,labourForDay,reconcileLabour,spend} from './extraction.js';
+import {availableQuantity,changeInventory,reserveInventory,settleReservation} from './inventory.js';
+import {addQuantity,quantityFromTicks,quantityTicks} from './quantity.js';
+
+export const facilityActions=new Set(['queue-construction','set-facility-recipe']);
+const definition=site=>geographicDefinitions.get(site.definitionId);
+const requesterFor=site=>({type:'project',id:'construction:'+site.id});
+const ownerKnows=(state,site,id)=>state.nations.find(nation=>nation.id===site.ownerId)?.knowledge.includes(id);
+const connected=(state,site,town,radius)=>town?.ownerId===site.ownerId&&
+ storageReach(town,site.position,radius)<=state.logistics.localStorageM;
+
+export function facilityCommand(state,input){
+ const site=economicIndex(state).holders.get(input.id);
+ if(!site?.construction||site.ownerId!==state.playerId)throw Error('Choose an owned facility.');
+ let next;
+ if(input.type==='queue-construction'){
+  if(site.construction.phase!=='plan')throw Error('This plan is already queued.');
+  next={...site,construction:{...site.construction,phase:'waiting'}};
+ }else{
+  const recipe=processingRecipes.get(input.recipeId);
+  if(site.lifecycle!=='established'||!siteRecipes.has(site.definitionId)||site.batch||input.recipeId!==null&&
+   (recipe?.site!==site.definitionId||!ownerKnows(state,site,recipe.knowledge)))
+   throw Error('Choose an available recipe after the current batch is complete.');
+  next={...site,recipeId:input.recipeId};
+ }
+ return {...state,facilities:state.facilities.map(entity=>entity===site?next:entity)};
+}
+
+// Each requirement is an ordered list of alternatives in compatible units.
+// Withdrawals and holds are planned for the complete cost before posting any.
+function planInputs(network,requirements,available){
+ const debits=[],missing=[],used=new Map();
+ for(const requirement of requirements){
+  let choice;
+  for(const option of [requirement,requirement.alternative].filter(Boolean)){
+   const pulls=[];
+   let remaining=option.amount;
+   for(const id of option.goods){
+    for(const inventory of network){
+     if(!remaining)break;
+     const key=inventory.id+'/'+id;
+     const room=addQuantity(id,available(inventory,id),-(used.get(key)??0));
+     const amount=Math.min(remaining,room);
+     if(!amount)continue;
+     pulls.push({inventory,id,key,amount});
+     remaining=addQuantity(id,remaining,-amount);
+    }
+   }
+   if(!remaining){choice=pulls;break;}
+  }
+  if(!choice){missing.push(requirement);continue;}
+  for(const {id,key,amount} of choice)used.set(key,addQuantity(id,used.get(key)??0,amount));
+  debits.push(...choice);
+ }
+ return {debits,missing};
+}
+
+const holdsReachNetwork=(holds,network)=>holds.every(hold=>network.some(inventory=>inventory.id===hold.inventoryId));
+
+const recipeInputs=recipe=>Object.entries(recipe.inputs).map(([id,amount])=>({goods:[id],amount}));
+
+function afterWithdrawals(network,debits){
+ const draft=new Map();
+ for(const {inventory,id,amount} of debits){
+  draft.set(inventory.id,changeInventory(draft.get(inventory.id)??inventory,'withdraw',id,amount));
+ }
+ return network.map(inventory=>draft.get(inventory.id)??inventory);
+}
+
+// Capacity is shared across all output goods. An incomplete plan commits nothing.
+function planOutputs(network,outputs){
+ const draft=network.slice(),placements=[];
+ const index=new Map(draft.map((inventory,i)=>[inventory.id,i]));
+ for(const [id,amount] of Object.entries(outputs)){
+  const plan=localDepositPlan(draft,id,quantityTicks(id,amount));
+  if(plan.outstanding)return null;
+  for(const {inventory,amount} of plan.placements){
+   draft[index.get(inventory.id)]=changeInventory(inventory,'deposit',id,amount);
+   placements.push({inventory,id,amount});
+  }
+ }
+ return placements;
+}
+
+function facilityLedger(state,radius){
+ const events=[],produced=new Map(),networks=new Map();
+ let inventories=state.inventories,nextReservationId=state.nextReservationId;
+ const write=inventory=>{
+  if(inventories===state.inventories)inventories={...inventories};
+  inventories[inventory.id]=inventory;
+ };
+ return {
+  network(town){
+   if(!networks.has(town.id))networks.set(town.id,localInventories(state,town.id,radius).map(inv=>inv.id));
+   return networks.get(town.id).map(id=>inventories[id]);
+  },
+  // Keep newly produced stock physically present for capacity, while excluding
+  // it from all input and construction costs for the rest of this day.
+  available(inventory,id){
+   return addQuantity(id,availableQuantity(inventory,id),-(produced.get(inventory.id)?.[id]??0));
+  },
+  withdraw(debits){
+   for(const {inventory,id,amount} of debits){
+    write(changeInventory(inventories[inventory.id],'withdraw',id,amount));
+    events.push(transaction(state,'withdraw','consumption',id,amount,{from:inventory}));
+   }
+  },
+  deposit(placements){
+   for(const {inventory,id,amount} of placements){
+    write(changeInventory(inventories[inventory.id],'deposit',id,amount));
+    events.push(transaction(state,'deposit','production',id,amount,{to:inventory}));
+    if(!produced.has(inventory.id))produced.set(inventory.id,{});
+    const totals=produced.get(inventory.id);
+    totals[id]=addQuantity(id,totals[id]??0,amount);
+   }
+  },
+  reserve(site,debits){
+   const requester=requesterFor(site);
+   if(!Number.isSafeInteger(nextReservationId+debits.length))throw Error('Reservation ID space is exhausted.');
+   return debits.map(({inventory,id:resourceId,amount})=>{
+    const id='reservation:'+nextReservationId++,inventoryId=inventory.id;
+    const reservation={id,inventoryId,resourceId,amount,requester,purpose:'Construction of '+site.name};
+    write(reserveInventory(inventories[inventoryId],reservation));
+    events.push(transaction(state,'reserve','reservation',resourceId,amount,{from:inventory,reservation}));
+    return {inventoryId,id};
+   });
+  },
+  settle(site,holds,consume){
+   for(const {inventoryId,id} of holds){
+    const from=inventories[inventoryId],reservation=from.reservations[id];
+    write(settleReservation(from,id,requesterFor(site),consume?'consume':'cancel'));
+    events.push(transaction(state,consume?'consume-reservation':'release',consume?'consumption':'reservation',
+     reservation.resourceId,reservation.amount,{from,reservation}));
+   }
+  },
+  finish(next){
+   return recordEconomicTransactions({...next,inventories,nextReservationId},events);
+  }
+ };
+}
+
+export function releaseBuildingMaterials(state,input,radius){
+ const site=economicIndex(state).holders.get(input.id);
+ if(!site?.construction?.holds.length||site.ownerId!==(input.ownerId??state.playerId))return state;
+ const ledger=facilityLedger(state,radius);
+ ledger.settle(site,site.construction.holds,false);
+ return ledger.finish(state);
+}
+
+function build(site,ledger,network,budget,state){
+ const cost=definition(site).construction,job=site.construction;
+ let {phase,hours,holds}=job;
+ if(phase==='waiting'&&!holds.length){
+  const {debits,missing}=planInputs(network,cost.materials,ledger.available);
+  if(missing.length)return site;
+  holds=ledger.reserve(site,debits);
+ }
+ if(!holdsReachNetwork(holds,network)||!budget)return holds===job.holds?site:{...site,construction:{...job,holds}};
+ if(phase==='waiting'){
+  ledger.settle(site,holds,true);
+  phase='building';
+  holds=[];
+ }
+ const spent=Math.min(cost.hours-hours,budget);
+ hours+=spent;
+ const complete=hours===cost.hours;
+ return {...site,construction:{phase:complete?'operational':phase,hours,holds},
+  ...(complete?{lifecycle:'established',establishedDay:state.day}:{})};
+}
+
+function process(site,ledger,network,budget,state){
+ const recipe=processingRecipes.get(site.recipeId);
+ let batch=site.batch,spent=0;
+ if(!recipe||!ownerKnows(state,site,recipe.knowledge))return {site,spent};
+ if(!batch){
+  if(!budget)return {site,spent};
+  const {debits,missing}=planInputs(network,recipeInputs(recipe),ledger.available);
+  if(missing.length)return {site,spent};
+  network=afterWithdrawals(network,debits);
+  if(!planOutputs(network,recipe.outputs))return {site,spent};
+  ledger.withdraw(debits);
+  batch={hours:0,startedDay:state.day};
+ }
+ spent=Math.min(budget,recipe.hours-batch.hours);
+ const hours=batch.hours+spent;
+ const output=hours===recipe.hours&&state.day-batch.startedDay+1>=recipe.days?
+  planOutputs(network,recipe.outputs):null;
+ if(output){
+  ledger.deposit(output);
+  return {site:{...site,batch:null,lastBatchDay:state.day},spent};
+ }
+ return {site:hours!==site.batch?.hours?{...site,batch:{...batch,hours}}:site,spent};
+}
+
+export function facilityDay(state,radius){
+ const index=economicIndex(state);
+ const active=index.jobSites.filter(site=>site.construction.phase==='waiting'||site.construction.phase==='building'||
+  site.lifecycle==='established'&&site.recipeId);
+ if(!active.length)return state;
+ const ledger=facilityLedger(state,radius),labour=labourForDay(state),changed=new Map(),completed=[];
+ let assignments=state.assignments;
+ // Stable rotating priority for shared stocks and capacity, independent of array order.
+ const start=state.day%active.length;
+ for(let i=0;i<active.length;i++){
+  const site=active[(start+i)%active.length],town=index.holders.get(site.settlementId);
+  if(!connected(state,site,town,radius))continue;
+  const budget=budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0);
+  const network=ledger.network(town);
+  if(site.lifecycle==='established'){
+   const result=process(site,ledger,network,budget,state);
+   if(result.site!==site)changed.set(site.id,result.site);
+   spend(labour,site,town,result.spent);
+  }else{
+   const next=build(site,ledger,network,budget,state);
+   if(next===site)continue;
+   changed.set(site.id,next);
+   spend(labour,site,town,next.construction.hours-site.construction.hours);
+   if(next.lifecycle==='established'){
+    completed.push({type:'complete-construction',day:state.day,entityId:site.id,text:site.name+' became operational.'});
+    const workers=assignments[site.id]?.workers??0,max=definition(site).staffing?.maximum??0;
+    if(workers>max){
+     if(assignments===state.assignments)assignments={...assignments};
+     if(max)assignments[site.id]={...assignments[site.id],workers:max};
+     else delete assignments[site.id];
+    }
+   }
+  }
+ }
+ const next=ledger.finish({...state,worksiteLabour:labour,
+  facilities:changed.size?state.facilities.map(site=>changed.get(site.id)??site):state.facilities,
+  events:completed.length?[...state.events,...completed]:state.events});
+ if(!completed.length)return next;
+ const operational=reconcileEconomy(state,{...next,assignments});
+ return reconcileLabour(next,operational,{type:'complete-construction'});
+}
+
+export function facilityReport(state,site,radius){
+ const town=economicIndex(state).holders.get(site.settlementId);
+ const workers=state.assignments[site.id]?.workers??0;
+ const job=site.construction,recipe=processingRecipes.get(site.recipeId);
+ const network=localInventories(state,site.settlementId,radius);
+ let status,missing=[];
+ if(job.phase==='plan')status='Ready to queue construction';
+ else if(!connected(state,site,town,radius)||!holdsReachNetwork(job.holds,network))status='Outside the settlement storage network';
+ else if(job.phase==='waiting'||job.phase==='building'){
+  if(job.phase==='waiting'&&!job.holds.length)({missing}=planInputs(network,definition(site).construction.materials,availableQuantity));
+  status=missing.length?'Waiting for materials':!workers?'No builders assigned':job.phase==='waiting'?'Ready to build':'Building';
+ }else if(!siteRecipes.has(site.definitionId))status='Operational';
+ else if(!recipe)status='Choose a recipe';
+ else if(!ownerKnows(state,site,recipe.knowledge))status='Missing recipe knowledge';
+ else if(!workers&&site.batch?.hours!==recipe.hours)status='No crew assigned';
+ else{
+  let destination=network;
+  if(!site.batch){
+   const {debits,missing:lacking}=planInputs(network,recipeInputs(recipe),availableQuantity);
+   missing=lacking;
+   if(!missing.length)destination=afterWithdrawals(network,debits);
+  }
+  status=missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs)?'Output storage is full':
+   site.batch?'Batch in progress':'Ready for the next day';
+ }
+ return {status,workers,recipe,missing};
+}
+
+export function validFacilityJobs(state){
+ const index=economicIndex(state),held=new Set();
+ const day=value=>Number.isSafeInteger(value)&&value>=1&&value<=state.day;
+ for(const site of state.facilities){
+  const cost=definition(site).construction,job=site.construction;
+  if(!cost){
+   if(job!==undefined||site.recipeId!==undefined||site.batch!==undefined||site.lastBatchDay!==undefined)return false;
+   continue;
+  }
+  if(!job||!Array.isArray(job.holds)||!Number.isFinite(job.hours))return false;
+  const {phase,hours,holds}=job;
+  if(phase==='operational'){
+   if(site.lifecycle!=='established'||hours!==cost.hours)return false;
+  }else{
+   if(site.lifecycle!=='planned'||site.recipeId!==undefined||site.batch!==undefined||site.lastBatchDay!==undefined)return false;
+   if(phase==='building'?(hours<=0||hours>=cost.hours):!['plan','waiting'].includes(phase)||hours!==0)return false;
+  }
+  if(holds.length){
+   if(phase!=='waiting')return false;
+   const totals={};
+   for(const hold of holds){
+    const inventory=state.inventories[hold?.inventoryId],reservation=inventory?.reservations[hold?.id];
+    const holder=index.holders.get(inventory?.holderId);
+    if(!reservation||held.has(hold.id)||inventory.ownerId!==site.ownerId||
+     (holder.settlementId??holder.id)!==site.settlementId||
+     reservation.requester.type!=='project'||reservation.requester.id!==requesterFor(site).id)return false;
+    held.add(hold.id);
+    const {resourceId:id,amount}=reservation;
+    totals[id]=addQuantity(id,totals[id]??0,amount);
+   }
+   const {debits,missing}=planInputs([totals],cost.materials,(stock,id)=>stock[id]??0);
+   if(missing.length)return false;
+   for(const {id,amount} of debits)totals[id]=addQuantity(id,totals[id],-amount);
+   if(Object.values(totals).some(Boolean))return false;
+  }
+  const recipe=processingRecipes.get(site.recipeId);
+  if(site.recipeId!=null&&(recipe?.site!==site.definitionId||!ownerKnows(state,site,recipe.knowledge)))return false;
+  if(site.lastBatchDay!==undefined&&(!siteRecipes.has(site.definitionId)||!day(site.lastBatchDay)||site.lastBatchDay<=site.establishedDay))return false;
+  if(site.batch!=null&&(!recipe||!day(site.batch.startedDay)||site.batch.startedDay<=(site.lastBatchDay??site.establishedDay)||
+   !Number.isFinite(site.batch.hours)||site.batch.hours<=0||site.batch.hours>recipe.hours))return false;
+ }
+ return Object.values(state.inventories).every(inventory=>Object.values(inventory.reservations).every(reservation=>
+  reservation.requester.type!=='project'||!reservation.requester.id.startsWith('construction:')||held.has(reservation.id)));
+}

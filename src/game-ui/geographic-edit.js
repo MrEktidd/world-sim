@@ -2,6 +2,7 @@ import {futureTechnologies} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {catalogueLink,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
+import {facilityPhase} from './economy.js';
 import {entityCategory,geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
 import {button,element} from './ui.js';
@@ -128,8 +129,14 @@ export class GeographicEdit {
     action.disabled=Boolean(definition.upcoming);
     action.dataset.definition=definition.id;
     row.append(action,catalogueLink(definition.id,'About','place'));
-    if(definition.technology?.length)row.append(element('small',
-     (definition.upcoming?'Upcoming · ':'Future requirement · ')+definition.technology.map(id=>futureTechnologies.get(id)?.name??id).join(', ')));
+    if(definition.technology?.length){
+    const requirements=element('small',definition.construction?'Requires · ':definition.upcoming?'Upcoming · ':'Future requirement · ');
+    definition.technology.forEach((id,index)=>{
+     if(index)requirements.append(', ');
+     requirements.append(catalogueLink(id,null,'knowledge'));
+    });
+    row.append(requirements);
+   }
     section.append(row);
    }
    root.append(section);
@@ -140,7 +147,7 @@ export class GeographicEdit {
    if(entity.ownerId!==this.state.playerId||query&&!entity.name.toLowerCase().includes(query)||
       category&&entityCategory(entity)!==category)continue;
    const row=element('li');
-   row.append(button(entity.name,()=>this.api.select(entity,true),'entity-action'),element('small',entity.lifecycle==='planned'?
+   row.append(button(entity.name,()=>this.api.select(entity,true),'entity-action'),element('small',entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?
     'Planned':entity.extraterritorial?'Extraterritorial':'Established'));
    list.append(row);
   }
@@ -459,7 +466,7 @@ export class GeographicEdit {
   const owner=state.nations.find(nation=>nation.id===entity.ownerId);
   const jurisdiction=state.nations.find(nation=>nation.id===entity.jurisdictionId);
   const town=state.settlements.find(record=>record.id===entity.settlementId);
-  const rows=[['Status',entity.lifecycle==='planned'?'Planned':'Established'],['Owner',owner?.name],
+  const rows=[['Status',entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?'Planned':'Established'],['Owner',owner?.name],
    ['Jurisdiction',jurisdiction?.name??'Unclaimed'],['Coordinates',coordinate(entity.position)],
    ['World cell',entity.cell?.toString()??'Unmapped']];
   if(entity.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);

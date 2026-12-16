@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.5 · Production & Construction
+
+- Build working Woodworking Shelters and Communal Hearths with local wood, stone, and settlement labour. Construction reserves stock, spends it when work starts, and saves in-progress jobs.
+- Turn delivered logs into boards and sawdust. Spend boards on a Plank Storehouse that expands local storage.
+- Cook surplus fish or game with wood after residents eat. Finished batches enter local storage and can feed residents or fund other jobs starting the next day.
+- Show recipe, crew, costs, progress and limits in facility inspectors, with linked Catalogue entries for goods, recipes and buildings.
+
 ## 0.3.45 · Catalogue references
 
 - Add reusable inline Catalogue references with concise previews and direct navigation. Keep the resource map colour on natural resources and their identifiable raw goods.
