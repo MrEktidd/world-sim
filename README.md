@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.3 — Resource Extraction & World Catalogue
+# World Sim — Alpha 0.3.35 — Extraction and Economic Refinements
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -125,9 +125,16 @@ Building plans support future construction and technology requirements. Workforc
 - Storage calculations use per-resource measurements where available, including bulk estimates for ores, metals, wood, food, and livestock.
 - Reservations identify their requester and purpose. Each hold can be consumed or released partially, or cancelled independently.
 - The economy retains detailed recent transactions and rolls older activity into monthly and annual reports. Production, consumption, initialization, losses, and distribution are tracked separately.
-- A simulation delivery command moves available worksite goods into compatible settlement storage. Partial delivery is optional. Stocked holders must clear their inventory before relocation or reassignment.
+- Automatic and manual deliveries spend crew hours to move available worksite goods into compatible settlement storage. Larger loads can require several days. Stocked holders must clear their inventory before relocation or reassignment.
 - Starting age groups support adjustable age bias and exact-year charts. The workforce inspector supports searching, filtering, paging, and one reassignment form for the selected workplace.
 
+
+## Alpha 0.3.35 — Extraction and Economic Refinements
+
+- Point inspections, surveys, and worksites use the same reserve rules. Surface extraction stops when the accessible layer is exhausted, even when geological reserves remain underground.
+- Hauling and extraction share crew hours. Worksites move available field goods, estimate the delivery cost of new production, and use remaining hours for work they can complete. Heavy logs and distant loads can carry trip progress across days.
+- Fruit, berries, honey, and wax draw from renewable yields. Logging and hunting reduce natural stocks. Recovery and production calculations are available in the simulation.
+- Existing campaigns retain their inventories, reservations, population, natural stocks, production progress, and economic history. See [the changelog](CHANGELOG.md) and [the simulation reference](docs/simulation.md).
 
 ## Alpha 0.3.3 — Resource Extraction & World Catalogue
 

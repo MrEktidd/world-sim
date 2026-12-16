@@ -1,6 +1,7 @@
 import {ruleKey} from '../resource-rules.js';
-import {DEFAULT_STOCK_RESOLUTION_M,stockKey,stockResolution,stockTile,recoveredFraction} from './stocks.js';
-import {visibleResources,registry} from './registry.js';
+import {DEFAULT_STOCK_RESOLUTION_M,stockKey,stockResolution,stockTile,accessibleFraction,stockFraction} from './stocks.js';
+import {visibleResources} from './registry.js';
+import {renewableProducts} from '../definitions/extraction.js';
 import {occurrenceSampler} from './ecology.js';
 import {depositSampler} from '../resource-model.js';
 import {wrap,sample} from '../geo.js';
@@ -33,8 +34,16 @@ export class ResourceQuery {
  setStocks(stocks={},renewal={},day=0){
   Object.assign(this,{stocks,renewal,day});
  }
- fraction(key,id,fallback=1){
-  return recoveredFraction(id,this.stocks[key]?.[id]??fallback,this.renewal[key]?.[id],this.day);
+ fraction(key,id,legacy){
+  return stockFraction(this.stocks,this.renewal,this.day,key,id,legacy);
+ }
+ availability(key,id){
+  const resource=this.byId.get(id)?.resource;
+  if(!resource)return 1;
+  const product=renewableProducts.get(id);
+  const full=accessibleFraction(resource,1);
+  const natural=this.fraction(key,id);
+  return full?accessibleFraction(resource,natural,product?this.fraction(key,product):1)/full:natural;
  }
  setGeneration(generation){
   const previous=new Map(this.entries.map(entry=>[entry.resource.id,entry]));
@@ -47,12 +56,14 @@ export class ResourceQuery {
    return at?[{resource,at,signature}]:[];
   });
   this.byId=new Map(this.entries.map(entry=>[entry.resource.id,entry]));
+  if(this.entries.length!==previous.size||this.entries.some(entry=>previous.get(entry.resource.id)!==entry))
+   this.revision={};
  }
  stockAt({lon,lat}){
   const id=stockKey(lon,lat,this.radius,this.resolutionM);
   return {id,...stockTile(id,this.radius)};
  }
- point({lon,lat},{aquatic=false,river,ignoreStocks=false,ids}={}){
+ point({lon,lat},{aquatic=false,river,ignoreStocks=false,ids,legacyOnly=false,compareLegacy=false}={}){
   const key=stockKey(lon,lat,this.radius,this.resolutionM);
   const legacy=ignoreStocks?null:stockKey(lon,lat);
   const entries=ids?[...ids].map(id=>this.byId.get(id)).filter(Boolean):this.entries;
@@ -64,11 +75,19 @@ export class ResourceQuery {
    if(!value||!value.potential)continue;
    const model=resource.components.quantity??{density:resource.components.geology?.reserveDensity??45000,unit:'t',fraction:.25};
    const reference=value.reference??1;
-   const current=value.current*(ignoreStocks?1:this.fraction(key,resource.id,this.stocks[legacy]?.[resource.id]));
-   const density=current/reference*model.density;
-   rows.push({...value,id:resource.id,name:resource.name,current,procedural:value.current,stockKey:key,characteristics:resource.components,
+   const older=this.stocks[legacy]?.[resource.id]??1;
+   const natural=ignoreStocks?1:legacyOnly?older:this.fraction(key,resource.id,legacy);
+   const productKey=renewableProducts.get(resource.id);
+   const product=ignoreStocks||legacyOnly||!productKey?1:this.fraction(key,productKey);
+   const current=value.current*natural;
+   const initialDensity=value.current/reference*model.density;
+   const density=initialDensity*natural;
+   rows.push({...value,id:resource.id,name:resource.name,current,procedural:value.current,initialDensity,stockKey:key,characteristics:resource.components,
     abundanceUnit:resource.unit,density,capacityDensity:value.potential/reference*model.density,
-    extractableDensity:density*model.fraction,unit:model.unit,concentration:resource.kind==='deposit'?current:null});
+    extractableDensity:initialDensity*accessibleFraction(resource,natural,product),
+    initialExtractableDensity:initialDensity*accessibleFraction(resource,1),
+    ...(compareLegacy?{legacyDensity:initialDensity*older,legacyExtractableDensity:initialDensity*accessibleFraction(resource,older)}:{}),
+    geologicalDensity:resource.kind==='deposit'?density:null,unit:model.unit,concentration:resource.kind==='deposit'?current:null});
   }
   return rows;
  }
@@ -130,22 +149,24 @@ export class ResourceQuery {
    if(!Number.isFinite(point.areaKm2)||point.areaKm2<=0)throw Error('Invalid area sample');
    accumulate(point,point.areaKm2,point.habitat,undefined,Boolean(contains)&&!localStocks&&point.habitat!=='river');
   }
-  if(contains&&!localStocks)this.stockCorrections(adjust,{aquatic,contains,intersects});
+  if(contains&&!localStocks)this.stockCorrections(adjust,{aquatic,contains,intersects,ids});
   return results();
  }
  // Integrate changed tiles independently of the base survey so a small
  // adjustment can affect a broad report even between its sample points.
- stockCorrections(adjust,{aquatic,contains,intersects=()=>true}){
+ stockCorrections(adjust,{aquatic,contains,intersects=()=>true,ids:filter}){
   for(const [key,values] of Object.entries(this.stocks)){
    const tile=stockTile(key,this.radius);
    if(!tile||!intersects(tile))continue;
-   const ids=new Set(Object.keys(values));
+   const legacyOnly=stockResolution(key)===null;
+   const ids=new Set(Object.keys(values).map(id=>id.startsWith('yield:')?id.slice(6):id)
+    .filter(id=>!filter||filter.has(id)));
+   if(!ids.size)continue;
    for(let y=0;y<8;y++)for(let x=0;x<8;x++){
     const point={lon:tile.west+tile.width*(x+.5)/8,lat:tile.south+tile.height*(y+.5)/8};
     if(!contains(point))continue;
-    const physical=this.stocks[stockKey(point.lon,point.lat,this.radius,this.resolutionM)];
-    for(const row of this.point(point,{aquatic,ids})){
-     if(row.habitat==='river'||(stockResolution(key)===null&&Object.hasOwn(physical??{},row.id)))continue;
+    for(const row of this.point(point,{aquatic,ids,legacyOnly,compareLegacy:!legacyOnly})){
+     if(row.habitat==='river')continue;
      adjust(row,tile.areaKm2/64);
     }
    }
@@ -156,9 +177,10 @@ export class ResourceQuery {
   const accumulate=(point,weight,habitat,river,ignoreStocks=false)=>{
    for(const row of this.point(point,{aquatic,river,ignoreStocks,ids})){
     if(!row.procedural||!row.capacityDensity||(habitat&&habitat!==row.habitat))continue;
-    const total=totals.get(row.id)??{...row,areaKm2:0,quantity:0,carryingCapacity:0,extractable:0,weightedSuitability:0,habitats:new Set(),stockKeys:new Set()};
+    const total=totals.get(row.id)??{...row,areaKm2:0,quantity:0,geologicalReserve:row.geologicalDensity===null?null:0,carryingCapacity:0,extractable:0,weightedSuitability:0,habitats:new Set(),stockKeys:new Set()};
     total.areaKm2+=weight;
     total.quantity+=row.density*weight;
+    if(total.geologicalReserve!==null)total.geologicalReserve+=row.geologicalDensity*weight;
     total.carryingCapacity+=row.capacityDensity*weight;
     total.extractable+=row.extractableDensity*weight;
     total.weightedSuitability+=row.suitability*weight;
@@ -169,14 +191,15 @@ export class ResourceQuery {
   };
   const adjust=(row,weight)=>{
    const total=totals.get(row.id);
-   if(!total||row.current===row.procedural||!row.procedural)return;
-   const model=row.characteristics.quantity;
-   const lost=(row.procedural-row.current)/(row.reference??1)*(model?.density??45000)*weight;
-   total.quantity=Math.max(0,total.quantity-lost);
-   total.extractable=Math.max(0,total.extractable-lost*(model?.fraction??.25));
+   if(!total||!row.procedural)return;
+   const initialDensity=row.legacyDensity??row.initialDensity;
+   total.quantity+=(row.density-initialDensity)*weight;
+   total.extractable+=(row.extractableDensity-(row.legacyExtractableDensity??row.initialExtractableDensity))*weight;
+   if(total.geologicalReserve!==null)total.geologicalReserve=total.quantity;
   };
   const results=()=>[...totals.values()].map(({weightedSuitability,habitats,stockKeys,...row})=>({...row,
-   suitability:weightedSuitability/row.areaKm2,habitats:[...habitats],...(includeStocks?{stockKeys:[...stockKeys]}:{})}));
+   quantity:Math.max(0,row.quantity),extractable:Math.max(0,Math.min(row.quantity,row.extractable)),
+   geologicalReserve:row.geologicalReserve===null?null:Math.max(0,row.geologicalReserve),suitability:weightedSuitability/row.areaKm2,habitats:[...habitats],...(includeStocks?{stockKeys:[...stockKeys]}:{})}));
   return {accumulate,results,adjust};
  }
 }

@@ -1,17 +1,17 @@
 import {wrap} from '../geo.js';
 import {riversNear,riverAt} from '../resources/waterways.js';
-import {extractionRecipes,hauling,recoveryDays} from '../definitions/extraction.js';
+import {extractionRecipes,hauling,recoveryDays,renewableProducts,productionBalance} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {registry} from '../resources/registry.js';
-import {stockKey,stockTile,recoveredFraction} from '../resources/stocks.js';
+import {stockKey,stockTile,stockFraction,accessibleFraction} from '../resources/stocks.js';
 import {productiveArea,productionSamples} from '../world/geographic-terrain.js';
 import {distanceM} from '../world/operating-region.js';
 import {worksiteSpatial} from './geographic.js';
 import {deliveryRoute,economicIndex,supportedWorksite,workforceSummary,worksiteLedger} from './economy.js';
 import {availableQuantity,depositCapacityTicks,inventoryUsage} from './inventory.js';
-import {measurement,quantityTicks,quantityFromTicks,validInventoryQuantity} from './quantity.js';
+import {addQuantity,measurement,quantityTicks,quantityFromTicks,validInventoryQuantity} from './quantity.js';
 
-const EPS=1e-9, footprints=new WeakMap(), activeCache=new WeakMap(), reserves=new WeakMap();
+const EPS=1e-9, footprints=new WeakMap(), activeCache=new WeakMap(), reserves=new WeakMap(), loads=new Map();
 const scale=id=>10**measurement(id).precision;
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 
@@ -28,7 +28,7 @@ function stockDraft(state){
  const touched=new Set();
  return {
   fraction(tile,id){
-   return recoveredFraction(id,stocks[tile.key]?.[id]??state.stocks[tile.legacy]?.[id]??1,stockRecovery[tile.key]?.[id],state.day);
+   return stockFraction(stocks,stockRecovery,state.day,tile.key,id,tile.legacy);
   },
   take(tile,id,fraction){
    if(!touched.has(tile.key)){
@@ -46,7 +46,7 @@ function stockDraft(state){
 
 function footprint(state,world,site,resources){
  const old=footprints.get(site),spatial=worksiteSpatial(world,state.stockResolutionM);
- if(old?.spatial===spatial&&old.resources===resources)return old;
+ if(old?.spatial===spatial&&old.resources===resources&&old.revision===resources.revision)return old;
  const definition=geographicDefinitions.get(site.definitionId);
  const query=spatial.query(site.position,site.region),terrain=productiveArea(world.cells,site.position,query,world.radius);
  const ids=new Set(site.resourceTargets.filter(id=>extractionRecipes.get(site.definitionId).has(id)));
@@ -68,7 +68,7 @@ function footprint(state,world,site,resources){
  }
  const targets=new Map([...groups].map(([id,tiles])=>[id,[...tiles.values()]
   .sort((a,b)=>b.amount-a.amount||a.key.localeCompare(b.key))]));
- const result={spatial,resources,productiveKm2:(definition.terrain==='land'?terrain.landM2:terrain.waterM2)/1e6,targets};
+ const result={spatial,resources,revision:resources.revision,productiveKm2:(definition.terrain==='land'?terrain.landM2:terrain.waterM2)/1e6,targets};
  footprints.set(site,result);
  return result;
 }
@@ -120,8 +120,9 @@ function reserveDensity(resources,geometry,id){
 function tileCapacity(resources,tile,id){
  if(tile.capacity!==undefined)return tile.capacity;
  const geometry=stockTile(tile.key,resources.radius);
- if(!reserves.has(resources))reserves.set(resources,new Map());
- const cache=reserves.get(resources),key=tile.key+'/'+id;
+ const identity=resources.revision??resources;
+ if(!reserves.has(identity))reserves.set(identity,new Map());
+ const cache=reserves.get(identity),key=tile.key+'/'+id;
  if(!cache.has(key)){
   if(cache.size>=12000)cache.delete(cache.keys().next().value);
   cache.set(key,reserveDensity(resources,geometry,id));
@@ -136,19 +137,21 @@ function tileCapacity(resources,tile,id){
 function harvestPlan(resources,tiles,id,wanted,stocks){
  let amount=0;
  const draws=[];
- const resource=registry.definitions.get(id);
- const reserve=resource.kind==='deposit'?1-resource.components.quantity.fraction:0;
+ const resource=registry.definitions.get(id),productKey=renewableProducts.get(id);
  for(const tile of tiles){
   const capacity=tileCapacity(resources,tile,id);
   if(capacity<=EPS)continue;
-  const fraction=stocks.fraction(tile,id);
-  const take=Math.min(tile.access*Math.max(0,fraction-reserve),wanted-amount);
+  const natural=stocks.fraction(tile,id);
+  const fraction=productKey?stocks.fraction(tile,productKey):natural;
+  const accessible=accessibleFraction(resource,natural,fraction);
+  const take=Math.min(tile.access*accessible,wanted-amount);
   if(take<=EPS)continue;
+  const depletionCapacity=productKey?capacity*accessibleFraction(resource,natural):capacity;
   amount+=take;
-  draws.push({tile,capacity,fraction,take});
+  draws.push({tile,capacity:depletionCapacity,fraction,take});
   if(amount>=wanted-EPS)break;
  }
- return {amount,draws};
+ return {amount,draws,stockId:productKey??id};
 }
 
 function fitLots(inventory,recipe,wanted){
@@ -165,91 +168,198 @@ function fitLots(inventory,recipe,wanted){
   Math.floor(((usage.capacity.volumeM3??Infinity)-usage.volumeM3+EPS)/volume)));
 }
 
-function extract(state,world,site,town,recipes,workers,hours,prior,ledger,stocks,resources){
- const progress={...prior},output={},abundance={};
- if(!recipes)return {status:'locked',progress:{},output,abundance,efficiency:0};
- if(!supportedWorksite(site,town))
-  return {status:'unsupported',progress,output,abundance,efficiency:0};
- const targets=site.resourceTargets.map(id=>recipes.get(id)).filter(Boolean);
- if(!targets.length)return {status:'targets',progress:{},output,abundance,efficiency:0};
+function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks,resources){
+ const recipes=extractionRecipes.get(site.definitionId);
+ const targets=recipes?site.resourceTargets.map(id=>recipes.get(id)).filter(Boolean):[];
+ const report={progress:{...prior},output:{},abundance:{},efficiency:0,hours:0,
+  targets:Object.fromEntries(targets.map(recipe=>[recipe.resourceId,{
+   baseRate:recipe.rate,unit:recipe.unit,lot:recipe.lot,stock:recipe.stock,abundance:0,expected:{},actual:{},
+   hours:0,status:'depleted',limits:{fieldLots:0,reserveLots:0}
+  }])),modifiers:{productiveKm2:0,distanceKm:0,area:0,distance:0}};
+ const candidates=[];
+ const finish=status=>{
+  if(!candidates.length&&status!=='storage')for(const target of Object.values(report.targets))target.status=status;
+  return {candidates,report:{...report,status}};
+ };
+ if(!recipes)return finish('locked');
+ if(!supportedWorksite(site,town))return finish('unsupported');
+ if(!targets.length)return finish('targets');
  const nation=state.nations.find(nation=>nation.id===site.ownerId);
- if(targets.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return {status:'knowledge',progress,output,abundance,efficiency:0};
+ if(targets.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return finish('knowledge');
  const def=geographicDefinitions.get(site.definitionId);
- if(workers<def.staffing.required)return {status:'staffing',progress,output,abundance,efficiency:0};
- if(!resources)return {status:'unavailable',progress,output,abundance,efficiency:0};
+ if(workers<def.staffing.required)return finish('staffing');
+ if(!resources)return finish('unavailable');
  const {productiveKm2,targets:footprints}=footprint(state,world,site,resources);
- const commute=distanceM(site.position,town.position,world.radius)/1000;
- const reach=1/(1+commute/6);
- const area=Math.min(1,Math.sqrt(productiveKm2/(def.limits.maxAreaM2/1e6*.35)));
- const working=targets.filter(recipe=>footprints.has(recipe.resourceId)).map(recipe=>{
-  const tiles=footprints.get(recipe.resourceId);
+ const distanceKm=distanceM(site.position,town.position,world.radius)/1000;
+ const distance=1/(1+distanceKm/productionBalance.distanceKm);
+ const area=Math.min(1,Math.sqrt(productiveKm2/(def.limits.maxAreaM2/1e6*productionBalance.areaShare)));
+ report.modifiers={productiveKm2,distanceKm,area,distance};
+ report.efficiency=distance*area;
+ let status='depleted';
+ for(const recipe of targets){
+  const {resourceId:id,lot}=recipe;
+  const target=report.targets[id];
+  const tiles=footprints.get(id);
+  if(!tiles)continue;
+  const resource=registry.definitions.get(id),productKey=renewableProducts.get(id);
   let density=0,weight=0;
   for(const tile of tiles){
-   density+=tile.amount*stocks.fraction(tile,recipe.resourceId);
+   const natural=stocks.fraction(tile,id);
+   density+=tile.amount*accessibleFraction(resource,natural,productKey?stocks.fraction(tile,productKey):1);
    weight+=tile.area;
   }
-  const resource=registry.definitions.get(recipe.resourceId);
-  const richness=Math.min(1,density/(weight*resource.components.quantity.density*.3));
-  abundance[recipe.resourceId]=richness;
-  return {recipe,richness,tiles};
- }).filter(row=>row.richness>EPS);
- const efficiency=reach*area;
- let status='depleted';
- for(const {recipe,richness,tiles} of working){
-  const {resourceId,lot}=recipe;
-  // Divide labour across productive targets, never multiply it per target.
-  const work=hours/hauling.hoursPerWorker*efficiency*richness*recipe.rate/working.length;
-  const accrued=(progress[resourceId]??0)+work/lot;
-  const carry=Math.max(0,accrued-Math.floor(accrued+EPS));
-  const capacity=fitLots(ledger.inventory(site),recipe,Math.max(1,Math.floor(accrued+EPS)));
-  if(!capacity){if(status!=='producing')status='storage';continue;}
-  const desired=Math.min(capacity,Math.floor(accrued+EPS));
-  const plan=harvestPlan(resources,tiles,resourceId,Math.max(1,desired)*lot,stocks);
-  if(plan.amount+EPS<lot)continue;
-  if(carry>EPS)progress[resourceId]=carry;
-  else delete progress[resourceId];
-  const lots=Math.min(desired,Math.floor((plan.amount+EPS)/lot));
-  if(!lots){if(status==='depleted')status='accumulating';continue;}
-  status='producing';
-  let remaining=lots*lot;
-  for(const {tile,capacity,fraction,take} of plan.draws){
+  const normal=accessibleFraction(resource,1);
+  const richness=Math.min(1,density/(weight*normal*resource.components.quantity.density*productionBalance.abundanceShare));
+  target.abundance=report.abundance[id]=richness;
+  const rate=recipe.rate*report.efficiency*richness/(hauling.hoursPerWorker*lot);
+  if(!(rate>EPS))continue;
+  const progress=prior[id]??0;
+  const wanted=Math.max(1,Math.floor(progress+budget*rate+EPS));
+  const capacity=fitLots(ledger.inventory(site),recipe,wanted);
+  const harvest=harvestPlan(resources,tiles,id,Math.max(1,capacity)*lot,stocks);
+  const reserveLots=Math.floor((harvest.amount+EPS)/lot);
+  target.limits={fieldLots:capacity,reserveLots};
+  if(!reserveLots)continue;
+  if(!capacity){status=target.status='storage';continue;}
+  candidates.push({recipe,target,rate,progress,harvest,maxLots:Math.min(capacity,reserveLots)});
+ }
+ return finish(candidates.length?'accumulating':status);
+}
+
+function expectedLots(candidate,hours){
+ return Math.min(candidate.maxLots,Math.floor(candidate.progress+hours*candidate.rate+EPS));
+}
+
+// Estimate the labour needed to take planned output home. Destination
+// capacity is quoted from the same inventory draft used to post deliveries.
+function extractionBudget(site,ledger,candidates,budget,tripHours){
+ if(!tripHours||!candidates.length)return budget;
+ const destination=candidates.map(candidate=>Object.entries(candidate.recipe.outputs).map(([id,amount])=>{
+  const perLot=quantityTicks(id,amount);
+  const ticks=ledger.deliveryCapacity(site,id,perLot*expectedLots(candidate,budget/candidates.length));
+  return {id,perLot,ticks};
+ }));
+ const cost=hours=>candidates.reduce((sum,candidate,index)=>{
+  const lots=expectedLots(candidate,hours/candidates.length);
+  for(const {id,perLot,ticks} of destination[index])
+   sum+=tripCost(id,Math.min(ticks,lots*perLot),tripHours);
+  return sum;
+ },0);
+ if(!cost(budget))return budget;
+ let low=0,high=budget;
+ for(let i=0;i<10;i++){
+  const middle=(low+high)/2;
+  if(middle+cost(middle)<=budget)low=middle;
+  else high=middle;
+ }
+ // If a first lot can be produced today but needs a later delivery,
+ // keep producing so an oversized item never stalls at the lot boundary.
+ if(candidates.every(candidate=>!expectedLots(candidate,low/candidates.length)))return budget;
+ return low;
+}
+
+function extract(site,ledger,stocks,plan,hours){
+ const {candidates,report}=plan;
+ let remainingHours=hours;
+ for(let i=0;i<candidates.length;i++){
+  const candidate=candidates[i],{recipe,target,rate,progress,harvest}=candidate;
+  const share=remainingHours/(candidates.length-i);
+  const capacity=fitLots(ledger.inventory(site),recipe,candidate.maxLots);
+  const cap=Math.min(capacity,candidate.maxLots);
+  const potential=progress+share*rate;
+  for(const [id,amount] of Object.entries(recipe.outputs))
+   target.expected[id]=potential*amount;
+  if(!cap){target.status='storage';continue;}
+  const accrued=Math.min(cap,potential);
+  const lots=Math.floor(accrued+EPS);
+  const carry=Math.max(0,accrued-lots);
+  const used=Math.min(share,Math.max(0,accrued-progress)/rate);
+  remainingHours-=used;
+  report.hours+=used;
+  target.hours=used;
+  if(carry>EPS)report.progress[recipe.resourceId]=carry;
+  else delete report.progress[recipe.resourceId];
+  target.status=lots?'producing':'accumulating';
+  if(!lots)continue;
+  report.status='producing';
+  let remaining=lots*recipe.lot;
+  for(const {tile,capacity,fraction,take} of harvest.draws){
    const drawn=Math.min(remaining,take);
-   stocks.take(tile,resourceId,fraction-drawn/capacity);
+   stocks.take(tile,harvest.stockId,fraction-drawn/capacity);
    remaining-=drawn;
    if(remaining<=EPS)break;
   }
   for(const [id,perLot] of Object.entries(recipe.outputs)){
    const amount=quantityFromTicks(id,quantityTicks(id,perLot)*lots);
    ledger.harvest(site,id,amount);
-   output[id]=amount;
+   report.output[id]=addQuantity(id,report.output[id]??0,amount);
+   target.actual[id]=amount;
   }
  }
- return {status,progress,output,abundance,efficiency};
+ return report;
 }
 
-function haul(state,world,site,town,ledger,budget){
- const output={};let hours=0;
+function tripDuration(state,world,site,town){
+ if(!deliveryRoute(state,site,town,world.radius))return 0;
+ return hauling.loadingHours+2*distanceM(site.position,town.position,world.radius)/1000/hauling.speedKmH;
+}
+
+// A trip carries an integer number of inventory ticks. An oversized tick
+// uses a larger crew, expressed as additional worker-hours on the same trip.
+function loadSize(id){
+ if(loads.has(id))return loads.get(id);
+ const {massKg,volumeM3}=registry.definitions.get(id).components.storage;
+ const share=Math.max(massKg/hauling.kgPerTrip,volumeM3/hauling.m3PerTrip)/scale(id);
+ const load={ticks:Math.max(1,Math.floor(1/share+EPS)),crew:Math.max(1,Math.ceil(share-EPS))};
+ loads.set(id,load);
+ return load;
+}
+
+function tripCost(id,ticks,tripHours){
+ if(!ticks)return 0;
+ const load=loadSize(id);
+ return Math.ceil(ticks/load.ticks)*load.crew*tripHours;
+}
+
+function haul(site,ledger,budget,tripHours,previous,request){
+ const output={};
+ let hours=0,trip=previous,status='blocked';
  const inventory=ledger.inventory(site);
- if(!inventory||!Object.keys(inventory.goods).length)return {status:'empty',hours,output};
- if(!deliveryRoute(state,site,town,world.radius))return {status:'disconnected',hours,output};
- const distance=distanceM(site.position,town.position,world.radius)/1000;
- const tripHours=hauling.loadingHours+2*distance/hauling.speedKmH;
- let loads=budget/tripHours,status=budget>EPS?'blocked':'staffing';
- for(const id of Object.keys(inventory.goods).sort()){
-  const amount=availableQuantity(inventory,id);
-  if(!amount)continue;
-  const dimensions=registry.definitions.get(id).components.storage;
-  const load=Math.max(dimensions.massKg/hauling.kgPerTrip,dimensions.volumeM3/hauling.m3PerTrip);
-  const ticks=Math.min(quantityTicks(id,amount),Math.floor((loads+EPS)/load*scale(id)));
-  if(!ticks){if(!hours)status='capacity';continue;}
-  const delivered=ledger.deliver(site,id,ticks);
-  if(!delivered)continue;
-  output[id]=delivered;
-  loads-=delivered*load;
-  hours+=delivered*load*tripHours;
-  status='delivered';
+ if(!tripHours)return {status:'disconnected',hours,output};
+ if(!Object.keys(inventory.goods).length)return {status:'empty',hours,output};
+ if(trip&&(trip.duration!==tripHours||!availableQuantity(inventory,trip.good)))trip=undefined;
+ const goods=request?[request.id]:Object.keys(inventory.goods).sort();
+ if(trip&&goods.includes(trip.good))goods.unshift(...goods.splice(goods.indexOf(trip.good),1));
+ for(const id of goods){
+  const amount=quantityTicks(id,availableQuantity(inventory,id));
+  const wanted=Math.min(amount,request?.ticks??amount);
+  const fitting=ledger.deliveryCapacity(site,id,wanted);
+  if(!fitting){
+   if(trip?.good===id)trip=undefined;
+   continue;
+  }
+  const load=loadSize(id),duration=load.crew*tripHours;
+  const saved=trip?.good===id?trip.hours:0;
+  const remaining=Math.max(0,budget-hours);
+  const trips=Math.floor((remaining+saved+EPS)/duration);
+  const ticks=Math.min(fitting,trips*load.ticks);
+  if(ticks){
+   hours+=Math.max(0,Math.ceil(ticks/load.ticks)*duration-saved);
+   output[id]=ledger.deliver(site,id,ticks);
+   if(saved)trip=undefined;
+  }
+  const unused=Math.max(0,budget-hours);
+  if(fitting>ticks&&unused>EPS&&!trip){
+   trip={good:id,hours:unused,duration:tripHours};
+   hours+=unused;
+  }else if(fitting>ticks&&unused>EPS&&trip?.good===id){
+   trip={...trip,hours:trip.hours+unused};
+   hours+=unused;
+  }
+  status=hours>EPS?'in-transit':'staffing';
  }
- return {status,hours,output};
+ if(Object.keys(output).length)status='delivered';
+ return {status,hours,output,trip};
 }
 
 export const productionStatus={
@@ -260,59 +370,145 @@ export const productionStatus={
 };
 export const deliveryStatus={delivered:'Delivered',empty:'No goods awaiting delivery',disconnected:'No eligible delivery route',
  blocked:'Destination has insufficient compatible storage or goods are reserved',staffing:'No hauling hours available',
- capacity:'The available hauling hours cannot carry one unit'};
+ capacity:'The available hauling hours cannot carry one unit', 'in-transit':'Labour committed toward the next delivery'};
+
+export function worksiteProductionReport(state,id){
+ return state.worksiteActivity[id]?.calculation??null;
+}
+
+function mergeDelivered(into,result){
+ for(const [id,amount] of Object.entries(result))
+  into[id]=addQuantity(id,into[id]??0,amount);
+ return into;
+}
+
+function labourForDay(state){
+ if(state.worksiteLabour.day!==state.day)return {day:state.day,hours:{},crews:{},idle:{}};
+ return {...state.worksiteLabour,hours:{...state.worksiteLabour.hours},
+  crews:{...state.worksiteLabour.crews},idle:{...state.worksiteLabour.idle}};
+}
+
+function budgetFor(state,labour,site,town,workers){
+ if(!town)return 0;
+ return Math.max(0,Math.min(
+  workforceSummary(state,town).eligible*hauling.hoursPerWorker-(labour.hours[town.id]??0),
+  workers*hauling.hoursPerWorker-(labour.crews[site.id]??0)));
+}
+
+function spend(labour,site,town,hours){
+ if(hours<=EPS)return;
+ labour.hours[town.id]=(labour.hours[town.id]??0)+hours;
+ labour.crews[site.id]=(labour.crews[site.id]??0)+hours;
+}
+
+// Crews are population counts. Transfer the same share of the crew's
+// spent hours as its headcount, including moves through the unassigned pool.
+export function reconcileLabour(previous,state,input){
+ if(previous.assignments===state.assignments||previous.worksiteLabour.day!==state.day||!Object.keys(previous.worksiteLabour.hours).length)return state;
+ const labour=labourForDay(previous);
+ const move=(source,target,workers,headcount)=>{
+  if(!source[0][source[1]]||!workers)return;
+  const used=source[0][source[1]]*workers/Math.max(workers,headcount);
+  source[0][source[1]]-=used;
+  if(source[0][source[1]]<=EPS)delete source[0][source[1]];
+  target[0][target[1]]=(target[0][target[1]]??0)+used;
+ };
+ if(input.type==='reassign-workers'){
+  move([labour.crews,input.fromHolderId],[labour.crews,input.holderId],input.workers,
+   previous.assignments[input.fromHolderId].workers);
+ }else{
+  const {holders}=economicIndex(state);
+  for(const id of new Set([...Object.keys(previous.assignments),...Object.keys(state.assignments)])){
+   const before=previous.assignments[id],after=state.assignments[id];
+   const oldTown=before?.settlementId,newTown=after?.settlementId;
+   const removed=(before?.workers??0)-(oldTown===newTown?after?.workers??0:0);
+   if(removed>0)move([labour.crews,id],[labour.idle,oldTown],removed,before.workers);
+   const added=(after?.workers??0)-(oldTown===newTown?before?.workers??0:0);
+   const town=holders.get(newTown);
+   if(added>0&&town){
+    const idle=workforceSummary(state,town).unassigned+added;
+    move([labour.idle,newTown],[labour.crews,id],added,idle);
+   }
+  }
+ }
+ return {...state,worksiteLabour:labour};
+}
 
 export function extractDay(state,world){
  const index=economicIndex(state),sites=activeWorksites(state,index);
  if(!sites.length)return state;
  const resources=world.geography?.resources?.(state);
  const ledger=worksiteLedger(state,world.radius),stocks=stockDraft(state),worksiteActivity={...state.worksiteActivity};
- const labour={day:state.day,hours:{}};
- // Stable rotation prevents command or array order from setting a permanent
- // priority when multiple crews have access to the same physical reserves.
+ const labour=labourForDay(state);
+ // Rotate priority deterministically among crews sharing a tile or storage.
  const start=state.day%sites.length;
  for(let i=0;i<sites.length;i++){
   const site=sites[(start+i)%sites.length],town=index.holders.get(site.settlementId);
   if(!ledger.inventory(site))continue;
-  const workers=state.assignments[site.id].workers,totalHours=workers*hauling.hoursPerWorker;
-  const canDeliver=deliveryRoute(state,site,town,world.radius);
-  const haulHours=canDeliver?totalHours*hauling.workFraction:0;
-  const earlier=haul(state,world,site,town,ledger,haulHours);
-  const harvestHours=extractionRecipes.has(site.definitionId)&&workers>=geographicDefinitions.get(site.definitionId).staffing.required?
-   totalHours-haulHours:0;
-  const report=extract(state,world,site,town,extractionRecipes.get(site.definitionId),workers,harvestHours,
-   state.worksiteActivity[site.id]?.progress??{},ledger,stocks,resources);
-  const later=haul(state,world,site,town,ledger,totalHours-harvestHours-earlier.hours);
-  const delivered={...earlier.output};
-  for(const [id,amount] of Object.entries(later.output))
-   delivered[id]=quantityFromTicks(id,quantityTicks(id,delivered[id]??0)+quantityTicks(id,amount));
-  const hoursUsed=harvestHours+earlier.hours+later.hours;
-  worksiteActivity[site.id]={day:state.day,...report,delivered,delivery:earlier.hours||later.hours?'delivered':later.status,hoursUsed};
-  if(hoursUsed>EPS&&town)labour.hours[town.id]=(labour.hours[town.id]??0)+hoursUsed;
+  const workers=state.assignments[site.id].workers,budget=budgetFor(state,labour,site,town,workers);
+  const tripHours=tripDuration(state,world,site,town),previous=state.worksiteActivity[site.id];
+  const earlier=haul(site,ledger,budget,tripHours,previous?.trip);
+  const available=budget-earlier.hours;
+  const plan=productionPlan(state,world,site,town,workers,available,previous?.progress??{},ledger,stocks,resources);
+  const allocated=extractionBudget(site,ledger,plan.candidates,available,tripHours);
+  const {hours:extractionHours,targets,modifiers,...report}=extract(site,ledger,stocks,plan,allocated);
+  const later=haul(site,ledger,Math.max(0,available-extractionHours),tripHours,earlier.trip);
+  const delivered=mergeDelivered(earlier.output,later.output);
+  const haulingHours=earlier.hours+later.hours,hoursUsed=extractionHours+haulingHours;
+  const delivery=Object.keys(delivered).length?'delivered':later.trip?'in-transit':later.status;
+  const calculation={availableHours:budget,extractionHours,haulingHours,unusedHours:Math.max(0,budget-hoursUsed),
+   tripHours,modifiers,targets,production:report.status,delivery};
+  worksiteActivity[site.id]={day:state.day,...report,delivered,delivery,hoursUsed,calculation,
+   ...(later.trip?{trip:later.trip}:{})};
+  spend(labour,site,town,hoursUsed);
  }
  return ledger.finish({...state,...stocks.finish(),worksiteActivity,worksiteLabour:labour});
 }
 
-export function manualWorksiteDelivery(state,id,world){
- const {holders}=economicIndex(state),site=holders.get(id),town=holders.get(site?.settlementId);
- if(site?.ownerId!==state.playerId||!deliveryRoute(state,site,town,world.radius))throw Error(deliveryStatus.disconnected);
+export function manualWorksiteDelivery(state,input,world){
+ const {holders}=economicIndex(state);
+ const legacy=input.type==='deliver-worksite-goods';
+ const owner=(legacy?input.ownerId:undefined)??state.playerId;
+ const inventory=legacy?state.inventories[input.inventoryId]:null;
+ const id=legacy?inventory?.holderId:input.id,site=holders.get(id),town=holders.get(site?.settlementId);
+ if(!state.nations.some(nation=>nation.id===owner))throw Error('Choose an existing owner.');
+ if(!site||site.ownerId!==owner||legacy&&(inventory.profile!=='field'||town?.id!==input.settlementId))
+  throw Error('Deliveries require an established worksite and its supporting settlement within delivery range.');
+ const tripHours=tripDuration(state,world,site,town);
+ if(!tripHours)throw Error('No eligible delivery route within delivery range.');
  const ledger=worksiteLedger(state,world.radius),previous=state.worksiteActivity[id];
  const sameDay=previous?.day===state.day,hoursUsed=sameDay?previous.hoursUsed:0;
- const labour=state.worksiteLabour.day===state.day?state.worksiteLabour.hours:{};
- const used=labour[town.id]??0;
- const pool=workforceSummary(state,town).eligible*hauling.hoursPerWorker-used;
- const crew=(state.assignments[id]?.workers??0)*hauling.hoursPerWorker-hoursUsed;
- const result=haul(state,world,site,town,ledger,Math.max(0,Math.min(pool,crew)));
+ const labour=labourForDay(state),workers=state.assignments[id]?.workers??0;
+ const budget=budgetFor(state,labour,site,town,workers);
+ let request;
+ if(legacy){
+  const {resourceId:good,amount,allowPartial}=input;
+  if(allowPartial!==undefined&&typeof allowPartial!=='boolean')throw Error('Invalid partial delivery setting.');
+  const ticks=quantityTicks(good,amount);
+  if(ticks<=0)throw Error('Enter a positive quantity.');
+  if(!allowPartial){
+   if(availableQuantity(inventory,good)<amount)throw Error('Insufficient available goods in the worksite.');
+   if(ledger.deliveryCapacity(site,good,ticks)<ticks)throw Error('The settlement has insufficient compatible storage capacity.');
+  }
+  request={id:good,ticks};
+ }
+ if(budget<=EPS)throw Error(deliveryStatus.staffing);
+ const result=haul(site,ledger,budget,tripHours,previous?.trip,request);
  if(!result.hours)throw Error(deliveryStatus[result.status]);
- const delivered={...(sameDay?previous.delivered:{})};
- for(const [id,amount] of Object.entries(result.output))
-  delivered[id]=quantityFromTicks(id,quantityTicks(id,delivered[id]??0)+quantityTicks(id,amount));
- return ledger.finish({...state,worksiteLabour:{day:state.day,hours:{...labour,[town.id]:used+result.hours}},
+ if(request&&!input.allowPartial&&(result.output[request.id]??0)!==input.amount)
+  throw Error('Insufficient hauling hours for the requested delivery.');
+ const delivered=mergeDelivered(sameDay?{...previous.delivered}:{},result.output);
+ spend(labour,site,town,result.hours);
+ const prior=sameDay?previous.calculation:null;
+ const calculation={...prior,availableHours:hoursUsed+budget,extractionHours:prior?.extractionHours??0,
+  haulingHours:(prior?.haulingHours??0)+result.hours,unusedHours:Math.max(0,budget-result.hours),
+  production:sameDay?previous.status:'ready',delivery:result.status,tripHours,targets:prior?.targets??{},modifiers:prior?.modifiers??null};
+ return ledger.finish({...state,worksiteLabour:labour,
   worksiteActivity:{...state.worksiteActivity,[id]:{
-  status:sameDay?previous.status:'ready',efficiency:sameDay?previous.efficiency:0,progress:previous?.progress??{},
-  output:sameDay?previous.output:{},abundance:sameDay?previous.abundance:{},day:state.day,
-  delivered,delivery:'delivered',hoursUsed:hoursUsed+result.hours
- }}});
+   status:calculation.production,efficiency:sameDay?previous.efficiency:0,progress:previous?.progress??{},
+   output:sameDay?previous.output:{},abundance:sameDay?previous.abundance:{},day:state.day,
+   delivered,delivery:result.status,hoursUsed:hoursUsed+result.hours,calculation,...(result.trip?{trip:result.trip}:{})
+  }}});
 }
 
 export function reconcileWorksiteActivity(previous,state,id){
@@ -321,14 +517,32 @@ export function reconcileWorksiteActivity(previous,state,id){
  if(!site)delete worksiteActivity[id];
  else if(JSON.stringify([site.position,site.region,site.resourceTargets,site.settlementId])!==
   JSON.stringify([former.position,former.region,former.resourceTargets,former.settlementId]))
-  worksiteActivity[id]={...worksiteActivity[id],progress:{},abundance:{}};
+  {
+  const {trip,calculation,...activity}=worksiteActivity[id];
+  worksiteActivity[id]={...activity,progress:{},abundance:{}};
+ }
  return {...state,worksiteActivity};
+}
+
+function validCalculation(report,site){
+ const nonnegative=value=>Number.isFinite(value)&&value>=0;
+ const quantities=rows=>record(rows)&&Object.entries(rows).every(([id,value])=>validInventoryQuantity(id,0)&&nonnegative(value));
+ return record(report)&&[report.availableHours,report.extractionHours,report.haulingHours,report.unusedHours,report.tripHours].every(nonnegative)&&
+  Object.hasOwn(productionStatus,report.production)&&Object.hasOwn(deliveryStatus,report.delivery)&&
+  (report.modifiers===null||record(report.modifiers)&&
+   [report.modifiers.productiveKm2,report.modifiers.distanceKm,report.modifiers.area,report.modifiers.distance].every(nonnegative))&&
+  record(report.targets)&&Object.entries(report.targets).every(([id,target])=>
+   site.resourceTargets.includes(id)&&record(target)&&typeof target.unit==='string'&&
+   [target.baseRate,target.lot,target.abundance,target.hours,target.limits?.fieldLots,target.limits?.reserveLots].every(nonnegative)&&
+   Object.hasOwn(productionStatus,target.status)&&quantities(target.expected)&&quantities(target.actual));
 }
 
 export function validWorksiteActivity(state){
  const labour=state.worksiteLabour;
  if(!record(state.worksiteActivity)||!record(labour)||!Number.isSafeInteger(labour.day)||labour.day<0||labour.day>state.day||
   !record(labour.hours)||Object.entries(labour.hours).some(([id,hours])=>!id||id.length>60||!Number.isFinite(hours)||hours<=0))return false;
+ const spending=rows=>record(rows)&&Object.entries(rows).every(([id,hours])=>id&&id.length<=60&&Number.isFinite(hours)&&hours>0);
+ if(!spending(labour.crews)||!spending(labour.idle))return false;
  const {holders}=economicIndex(state);
  const amounts=rows=>record(rows)&&Object.entries(rows).every(([id,amount])=>validInventoryQuantity(id,amount)&&amount>0);
  const fractions=(rows,site,max)=>record(rows)&&Object.entries(rows).every(([id,value])=>
@@ -338,7 +552,11 @@ export function validWorksiteActivity(state){
   return site?.region&&row&&Number.isSafeInteger(row.day)&&row.day>=0&&row.day<=state.day&&
    Object.hasOwn(productionStatus,row.status)&&Object.hasOwn(deliveryStatus,row.delivery)&&
    Number.isFinite(row.efficiency)&&row.efficiency>=0&&row.efficiency<=1&&
-   Number.isFinite(row.hoursUsed)&&row.hoursUsed>=0&&row.hoursUsed<=geographicDefinitions.get(site.definitionId).staffing.maximum*hauling.hoursPerWorker+EPS&&
+   Number.isFinite(row.hoursUsed)&&row.hoursUsed>=0&&
+   (row.trip===undefined||record(row.trip)&&validInventoryQuantity(row.trip.good,0)&&
+    Number.isFinite(row.trip.duration)&&row.trip.duration>=hauling.loadingHours&&
+    Number.isFinite(row.trip.hours)&&row.trip.hours>0&&row.trip.hours<loadSize(row.trip.good).crew*row.trip.duration)&&
+   (row.calculation===undefined||validCalculation(row.calculation,site))&&
    amounts(row.output)&&amounts(row.delivered)&&fractions(row.progress,site,1)&&fractions(row.abundance,site,1);
  });
 }

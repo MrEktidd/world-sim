@@ -1,6 +1,6 @@
 import {wrap} from '../geo.js';
 import {registry} from './registry.js';
-import {recoveryDays} from '../definitions/extraction.js';
+import {extractionByResource,recoveryDays,renewableProducts} from '../definitions/extraction.js';
 
 const rad=Math.PI/180;
 function grid(radius,tileKm){
@@ -37,6 +37,20 @@ export function stockResolution(key){
  const match=/^physical(?:-([1-9]\d{0,5}))?:/.exec(key);
  return match?Number(match[1]??DEFAULT_STOCK_RESOLUTION_M):null;
 }
+// All fractions are relative to the generated stock in a physical tile.
+export function accessibleFraction(resource,natural,product=1){
+ const method=extractionByResource.get(resource.id);
+ if(!method)return 0;
+ const fraction=resource.components.quantity.fraction;
+ if(method.stock==='deposit')return Math.max(0,natural-(1-fraction));
+ if(method.stock==='product')return natural*fraction*product;
+ return natural;
+}
+
+export function stockFraction(stocks,recovery,day,key,id,legacy){
+ return recoveredFraction(id,stocks[key]?.[id]??stocks[legacy]?.[id]??1,recovery[key]?.[id],day);
+}
+
 export function validStocks(stocks,resolution=DEFAULT_STOCK_RESOLUTION_M,radius){
  return validStockResolution(resolution)&&stocks&&typeof stocks==='object'&&!Array.isArray(stocks)&&
   Object.entries(stocks).every(([key,values])=>{
@@ -47,7 +61,7 @@ export function validStocks(stocks,resolution=DEFAULT_STOCK_RESOLUTION_M,radius)
    const coordinates=[Number(x),Number(y)];
    return coordinates.every(Number.isSafeInteger)&&(prefix?prefix===expected:coordinates[0]<360000&&coordinates[1]<180000)&&
     (!radius||Boolean(stockTile(key,radius)))&&values&&typeof values==='object'&&!Array.isArray(values)&&
-    Object.entries(values).every(([id,fraction])=>['deposit','wild'].includes(registry.definitions.get(id)?.kind)&&
+    Object.entries(values).every(([id,fraction])=>(['deposit','wild'].includes(registry.definitions.get(id)?.kind)||renewableProducts.get(id.slice(6))===id)&&
      Number.isFinite(fraction)&&fraction>=0&&fraction<=1);
   });
 }
