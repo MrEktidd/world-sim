@@ -9,7 +9,12 @@ const families=[
  {site:'wood-gathering',groups:['Trees'],knowledge:'woodworking',rate:.36,recoveryDays:2400},
  {site:'stone-gathering',groups:['Stone and soil'],knowledge:'stone-tools',rate:.028,recoveryDays:0}
 ];
+const productRecoveryDays=new Map([
+ ['blueberries',100],['strawberries',100],['apples',100],['grapes',100],
+ ['dates',100],['olives',100],['bees',45]
+]);
 export const recoveryDays=new Map();
+export const renewableProducts=new Map();
 function conversion(family,resource){
  const {id,group,components}=resource;
  if(group==='Plants')return {lot:.001,outputs:{[id+'-crop']:.001}};
@@ -29,9 +34,16 @@ export const extractionRecipes=new Map(families.map(family=>[family.site,
   (family.site!=='food-gathering'||registry.definitions.get(resource.id+'-crop')?.group==='Food')).map(resource=>{
   const details=conversion(family,resource);
   recoveryDays.set(resource.id,family.recoveryDays);
-  return [resource.id,{id:family.site+'-'+resource.id,site:family.site,resourceId:resource.id,
+  const productRecovery=productRecoveryDays.get(resource.id);
+  if(productRecovery){
+   const key='yield:'+resource.id;
+   renewableProducts.set(resource.id,key);
+   recoveryDays.set(key,productRecovery);
+  }
+  return [resource.id,{stock:productRecovery?'product':resource.kind==='deposit'?'deposit':'population',id:family.site+'-'+resource.id,site:family.site,resourceId:resource.id,
    name:'Harvest '+resource.name.toLowerCase(),unit:resource.components.quantity.unit,knowledge:family.knowledge,
    rate:family.rate,...details}];
  }))
 ]));
-export const hauling=Object.freeze({speedKmH:3,kgPerTrip:25,m3PerTrip:.075,hoursPerWorker:8,loadingHours:.4,workFraction:.5});
+export const productionBalance=Object.freeze({distanceKm:6,areaShare:.35,abundanceShare:.3});
+export const hauling=Object.freeze({speedKmH:3,kgPerTrip:25,m3PerTrip:.075,hoursPerWorker:8,loadingHours:.4});

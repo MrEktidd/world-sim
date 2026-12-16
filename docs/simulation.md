@@ -1,4 +1,4 @@
-# Dawn of Civilization · simulation version 6
+# Dawn of Civilization · simulation version 7
 
 ## Campaign and geography
 
@@ -24,13 +24,19 @@ A reservation records the inventory, resource, amount, purpose, and requesting e
 
 ## Extraction and delivery
 
-Early harvest profiles define natural inputs, required inherited knowledge, natural resource units per worker-day, and fixed inventory output lots. Foraging yields wild crops, fishing yields species-specific catches, and woodworking yields whole logs. Wildlife converts into meat and applicable hides or feathers. Stone gathering reaches the surface fraction of generated deposits. Farming and quarrying have placement definitions and future technology requirements.
+Early harvest profiles define the input stock, required inherited knowledge, base rate in natural resource units per eight-hour worker-day, and inventory output per lot. For example, logging consumes 0.12 m³ of standing timber per log, 50 bee-equivalents of yield produce 25 g of honey and 4 g of wax, and 0.001 t of accessible stone produces 0.001 t of raw stone. Output quantities use inventory ticks. Mass and volume constrain storage and load sizes independently.
 
-Crews need the worksite’s minimum staffing before extracting. Operating area, local generated density and distance reduce the base rate. Simultaneous targets share the same labour budget. Whole lots carry fractional work progress between days. The ledger checks space for every output in a lot before depositing it and depletes only the amount harvested. Worksites accrue no quantity credit when the field inventory cannot accept a harvest.
+Crews need minimum staffing to extract. Productive area, local abundance, and settlement distance modify the base rate. Selected targets share available hours. Whole lots can accrue fractional production progress, and the ledger checks field storage for every output in a lot before withdrawing the natural input. Work only charges hours for quantities completed or fractional progress retained.
 
-Worksite footprints use bounded spatial sampling and cached terrain intersections. All sites use the campaign’s physical stock tile resolution and the same estimate of each tile’s original reserve. Modifications store fractions of those reserves. A stable rotation of worksite order reduces permanent priority when crews overlap. Renewable tiles recover toward the original generated stock on demand. Time constants are 100 days for plants, 240 for aquatic populations, 720 for wildlife and 2,400 for forests. Monthly cleanup drops fully recovered sparse entries. National resource surveys refresh on month boundaries during production. Fine terrain edges and very small custom tile resolutions remain approximate.
+Physical stock tiles share one canonical reserve estimate across crews. The accessible portion of geological stock is the excess above the inaccessible layer. Hunting, fishing, timber cutting, and destructive foraging debit their underlying stocks. Fruit, berries, honey, and wax debit a separate yield within the tile, scaled to the natural stock that supplies it. Harvest-specific stock modes, recovery durations, rates, and output conversions live in the extraction definitions. The stock and recovery interfaces can also support future changes to population dynamics.
 
-Automatic hauling uses the crew’s hours and estimates a round trip at 3 km/h, with 24 minutes of handling per trip. A load is constrained by 25 kg and 0.075 m³ per carrying share. Larger indivisible units can require multiple carrying shares. A crew with a valid route budgets half its worker-day for hauling when harvesting. Manual delivery uses remaining hours that day. Hauling uses direct-distance estimates and a single local destination network.
+Only changed tiles store fractions and update timestamps. Recovery is calculated from elapsed days on demand. The time constants are 45 days for bee products, 100 days for plants and fruit, 240 days for aquatic populations, 720 days for wildlife, and 2,400 days for forests. Monthly cleanup removes fully recovered entries. A stable rotation changes which crew draws from a shared tile first. National surveys refresh on month boundaries during production. Footprints and surveys approximate fine terrain edges and partial tiles.
+
+Hauling uses abstract round trips at 3 km/h plus 24 minutes of handling. Each trip has 25 kg and 0.075 m³ of capacity per carrying share. An oversized indivisible item requires enough shares to carry the full unit. An oak log weighs 75 kg and requires three shares, so its round trip over 10 km costs 21.2 worker-hours. Fractional hours committed to an unfinished trip carry over for the same good and route duration. Goods remain in field storage until the trip can finish and the destination can accept them.
+
+Crews prioritize available unreserved field inventory, then estimate the labour needed to deliver projected extraction output. Destination capacity, route distance, and available labour determine the allocation. When production or delivery is blocked, the other activity can use the time. Automatic delivery and both worksite delivery commands share the same trip and inventory ledger. The legacy amount-based command supports an atomic quantity request or partial delivery with `allowPartial`. Explicit worker reassignments transfer the moving crew's share of spent hours. Worksite and settlement balances cap further work that day.
+
+`worksiteProductionReport(state, id)` returns the most recent calculation for a worksite. It includes available hours, extraction and hauling hours charged, unused time, route time, operating area and distance modifiers, and production and delivery statuses. Per resource it includes base rate and units, lot size, abundance, field and reserve lot limits, target hours, expected pre-rounding output, and actual completed quantities. Historical saves get calculation details when the worksite next runs.
 
 ## Economic history
 
@@ -42,4 +48,15 @@ Production, consumption, initialization, and loss each record their own quantiti
 
 The engine accepts commands and produces validated snapshots. Calendar callbacks can run at daily, weekly, monthly, seasonal, or annual intervals. Simulation advances independently of rendering, and opening a campaign resumes from its saved day in a paused state. Daily extraction and hauling use manual workforce assignments. Aging, population consumption, construction progression and physical transport are future simulation systems.
 
-IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5. Version 6 keeps these records and adds sparse renewal timestamps and recent per-worksite output, delivery and fractional progress.
+IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5. Version 6 adds sparse recovery timestamps and per-worksite production, delivery, and fractional progress. Version 7 preserves those fields and adds renewable yield stocks, in-progress delivery hours, per-crew labour accounting, and the latest production calculations.
+
+## Active economy benchmark
+
+Run `node --expose-gc scripts/benchmark-civilization.mjs` or add `--100k` for the smaller fixture. Both run 180 days across five extraction methods, 14 target selections, and overlapping regions on procedural land and river habitat. The warm average measures the next 12 days after the first day. Sustained timing covers the remaining 167 days. RSS includes world import, mapping, and simulation. Save size is the uncompressed JSON for the campaign, including its economy and history.
+
+Observed on the release validation machine with Node 24:
+
+| Cells | Crews | Cold day | Warm mean per day | Sustained mean per day | RSS before / after | Peak RSS | Save size before / after |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 120 | 428 ms | 25 ms | 21 ms | 519 / 519 MiB | 626 MiB | 3.78 / 7.49 MB |
+| 300,000 | 320 | 1,671 ms | 142 ms | 86 ms | 1,055 / 1,060 MiB | 1,255 MiB | 3.94 / 12.55 MB |

@@ -1,4 +1,7 @@
-import {stockKey} from '../src/resources/stocks.js';
+import {extractionRecipes} from '../src/definitions/extraction.js';
+import {ResourceQuery} from '../src/resources/query.js';
+import {splitResourceRules} from '../src/resource-rules.js';
+import {geoPoint,makeRiver} from '../src/river-model.js';
 import {seedCohorts} from '../src/simulation/demographics.js';
 import {inventoryTotals,nationalEconomy,workforceReport} from '../src/simulation/economy.js';
 import {makeInventory} from '../src/simulation/inventory.js';
@@ -183,31 +186,73 @@ if(report.assigned!==20000||moved.assignments[workplaces[1].id].workers!==3)
 console.log({workplaces:report.workplaces.length,workforceReportMs:Math.round(workforceReady-workforceStart),
  workforceReassignmentMs:Math.round(performance.now()-workforceReady)});
 
-const crews=small?250:1000;
+const crews=small?120:320,days=180,warmDays=12;
+const methods=[
+ ['food-gathering',['apples','blueberries','wheat'],400],
+ ['wood-gathering',['oak','birch','pine'],470],
+ ['hunting',['bees','rabbits','deer'],680],
+ ['stone-gathering',['limestone','clay'],380],
+ ['fishing',['trout','salmon','perch'],250]
+];
+const source=message.result.surface;
+const riverStart=byOffset(1400,50),riverEnd=byOffset(1400,6000);
+const river=makeRiver('economy-river',[geoPoint(...riverStart),geoPoint(...riverEnd)],{discharge:300});
+const activeSurface={...source,riverModel:[river],temperature:new Uint8Array(source.width*source.height).fill(92),
+ planet:{radiusKm:geography.radius,seed:'active-economy-atlas'}};
+const activeWorld=foundation(cellData,geography.radius,undefined,activeSurface);
+const rules=splitResourceRules();
+// Guarantee native ranges for reproducible mixed work, while using real
+// climate, habitat, river geometry, geology and procedural density.
+rules.ecosystem.guarantee=true;
+const generation={rules};
+let resourceQuery;
+activeWorld.geography={resources(current){
+ resourceQuery??=new ResourceQuery(activeSurface,generation,current.stocks,undefined,current.stockResolutionM);
+ resourceQuery.setStocks(current.stocks,current.stockRecovery,current.day);
+ return resourceQuery;
+}};
 const activeSites=Array.from({length:crews},(_,i)=>{
- const town=towns[i];
- return {id:'harvest-'+i,definitionId:'food-gathering',lifecycle:'established',ownerId:town.ownerId,settlementId:town.id,
-  position:byOffset(100+i%40*40,100+Math.floor(i/40)*40),region:{type:'circle',radiusM:125},resourceTargets:['blueberries']};
+ const [definitionId,resourceTargets,radiusM]=methods[i%methods.length];
+ const town=towns[i],offset=Math.floor(i/methods.length);
+ const position=definitionId==='fishing'?byOffset(1400,200+offset*37):
+  byOffset(2600+(offset%16)*65,450+Math.floor(offset/16)*75+(i%5)*30);
+ return {id:'harvest-'+i,definitionId,lifecycle:'established',ownerId:town.ownerId,settlementId:town.id,
+  position,region:{type:'circle',radiusM},resourceTargets};
 });
 const harvestInventories={...inventories};
 for(const site of activeSites){
  const inventory=makeInventory(site,'field');
  harvestInventories[inventory.id]=inventory;
 }
-const renderFreeResources={radius:geography.radius,point({lon,lat}){
- return [{id:'blueberries',density:3000,habitat:'land',stockKey:stockKey(lon,lat,geography.radius)}];
-}};
-geography.geography={resources:()=>renderFreeResources};
 const activeEconomy={...economicState,facilities:activeSites,inventories:harvestInventories,
- assignments:Object.fromEntries(activeSites.map(site=>[site.id,{settlementId:site.settlementId,workers:4}]))};
+ assignments:Object.fromEntries(activeSites.map((site,i)=>[site.id,{settlementId:site.settlementId,workers:3+i%6}]))};
+const snapshotBytes=state=>Buffer.byteLength(JSON.stringify(state));
+globalThis.gc?.();
+const memory=()=>{const {rss,heapUsed}=process.memoryUsage();return {rssMiB:mib(rss),heapMiB:mib(heapUsed)};};
+const initialBytes=snapshotBytes(activeEconomy),memoryBefore=memory();
 const productionStart=performance.now();
-const firstHarvest=advanceCampaign(activeEconomy,1,geography);
+const firstHarvest=advanceCampaign(activeEconomy,1,activeWorld);
 const firstDayMs=Math.round(performance.now()-productionStart);
+const coldBytes=snapshotBytes(firstHarvest),memoryCold=memory();
 const warmStart=performance.now();
-const harvest=advanceCampaign(firstHarvest,10,geography);
-const warmDaysMs=Math.round(performance.now()-warmStart);
-const production=inventoryTotals(Object.values(harvest.inventories))['blueberries-crop']?.stored;
-if(!production||harvest.transactions.length>128)throw Error('Extraction benchmark failed conservation or history limits.');
-console.log({crews,firstDayMs,warmedMeanDayMs:Math.round(warmDaysMs/10),
- harvestedKg:production,modifiedTiles:Object.keys(harvest.stocks).length,
- economicStateKiB:Math.round(Buffer.byteLength(JSON.stringify(harvest))/1024)});
+const warmed=advanceCampaign(firstHarvest,warmDays,activeWorld);
+const warmMs=performance.now()-warmStart;
+const sustainedStart=performance.now();
+const harvest=advanceCampaign(warmed,days-1-warmDays,activeWorld);
+const sustainedMs=performance.now()-sustainedStart;
+globalThis.gc?.();
+const memoryAfter=memory(),finalBytes=snapshotBytes(harvest);
+const harvested=inventoryTotals(Object.values(harvest.inventories));
+const production=Object.fromEntries(methods.map(([method])=>{
+ const rows=extractionRecipes.get(method);
+ const ids=new Set([...rows.values()].flatMap(recipe=>Object.keys(recipe.outputs)));
+ return [method,Object.fromEntries([...ids].filter(id=>harvested[id]).map(id=>[id,harvested[id].stored]))];
+}));
+const producedMethods=Object.values(production).filter(goods=>Object.keys(goods).length).length;
+if(producedMethods!==methods.length||harvest.transactions.length>128)
+ throw Error('Extraction benchmark failed to exercise all methods or retain bounded recent history. '+JSON.stringify(production));
+console.log({crews,days,targets:methods.reduce((sum,[,ids])=>sum+ids.length,0),
+ firstDayMs,warmedMeanDayMs:Math.round(warmMs/warmDays),
+ sustainedMeanDayMs:Math.round(sustainedMs/(days-1-warmDays)),sustainedMs:Math.round(sustainedMs),production,
+ modifiedTiles:Object.keys(harvest.stocks).length,initialBytes,coldBytes,finalBytes,saveGrowthBytes:finalBytes-initialBytes,
+ memoryBefore,memoryCold,memoryAfter,peakRssMiB:mib(process.resourceUsage().maxRSS*1024)});

@@ -9,7 +9,7 @@ import {addQuantity,measurement,quantityFromTicks,quantityTicks} from './quantit
 
 export const economicActions=new Set(['configure-scenario','assign-workers','reassign-workers','update-demographics','deposit-goods',
  'withdraw-goods','reserve-goods','release-reservation','consume-reservation','cancel-reservation',
- 'transfer-goods','deposit-local-goods','deliver-worksite-goods']);
+ 'transfer-goods','deposit-local-goods']);
 const defaultLogistics={localStorageM:geographicRules.localStorageM,worksiteDeliveryM:24000};
 export const validLogistics=policy=>policy&&Object.keys(defaultLogistics).every(key=>
  Number.isSafeInteger(policy[key])&&policy[key]>0&&policy[key]<=1000000);
@@ -207,20 +207,16 @@ function localDepositPlan(inventories,resource,requested){
  return {placements,accepted:(requested-outstanding)/scale,outstanding};
 }
 
-function depositIntoNetwork(state,town,input,radius,source=null){
+function depositIntoNetwork(state,town,input,radius){
  const {resourceId,amount}=input;
  const requested=quantityTicks(resourceId,amount);
  if(requested<=0)throw Error('Enter a positive quantity.');
- const available=source?quantityTicks(resourceId,availableQuantity(source,resourceId)):requested;
- if(source&&!input.allowPartial&&available<requested)throw Error('Insufficient available goods in the worksite.');
- const plan=localDepositPlan(localInventories(state,town.id,radius),resourceId,Math.min(requested,available));
- if(!plan.placements.length||plan.outstanding&&(!source||!input.allowPartial))
-  throw Error('The settlement has insufficient compatible storage capacity.');
+ const plan=localDepositPlan(localInventories(state,town.id,radius),resourceId,requested);
+ if(plan.outstanding)throw Error('The settlement has insufficient compatible storage capacity.');
  const inventories={...state.inventories};
- if(source)inventories[source.id]=changeInventory(source,'withdraw',resourceId,plan.accepted);
  const events=plan.placements.map(({inventory,amount:placed})=>{
   inventories[inventory.id]=changeInventory(inventory,'deposit',resourceId,placed);
-  return transaction(state,source?'delivery':'deposit',source?'distribution':input.reason,resourceId,placed,{from:source,to:inventory});
+  return transaction(state,'deposit',input.reason,resourceId,placed,{to:inventory});
  });
  return recordEconomicTransactions({...state,inventories},events);
 }
@@ -229,6 +225,12 @@ function depositIntoNetwork(state,town,input,radius,source=null){
 export function worksiteLedger(state,radius){
  const {holders}=economicIndex(state),networks=new Map(),events=[];
  let inventories=state.inventories;
+ const destinationPlan=(site,resourceId,ticks)=>{
+  const town=holders.get(site.settlementId);
+  if(!deliveryRoute(state,site,town,radius))return null;
+  if(!networks.has(town.id))networks.set(town.id,localInventories(state,town.id,radius).map(inv=>inv.id));
+  return localDepositPlan(networks.get(town.id).map(id=>inventories[id]),resourceId,ticks);
+ };
  const write=(inventory,operation,id,amount)=>{
   if(inventories===state.inventories)inventories={...inventories};
   inventories[inventory.id]=changeInventory(inventory,operation,id,amount);
@@ -240,13 +242,15 @@ export function worksiteLedger(state,radius){
    write(to,'deposit',resourceId,amount);
    events.push(transaction(state,'deposit','production',resourceId,amount,{to}));
   },
+  deliveryCapacity(site,resourceId,ticks){
+   const plan=destinationPlan(site,resourceId,ticks);
+   return plan?ticks-plan.outstanding:0;
+  },
   deliver(site,resourceId,ticks){
-   const from=this.inventory(site),town=holders.get(site.settlementId);
-   if(!from||!deliveryRoute(state,site,town,radius))return 0;
-   if(!networks.has(town.id))networks.set(town.id,localInventories(state,town.id,radius).map(inv=>inv.id));
-   const destinations=networks.get(town.id).map(id=>inventories[id]);
-   const plan=localDepositPlan(destinations,resourceId,Math.min(ticks,quantityTicks(resourceId,availableQuantity(from,resourceId))));
-   if(!plan.accepted)return 0;
+   const from=this.inventory(site);
+   if(!from)return 0;
+   const plan=destinationPlan(site,resourceId,Math.min(ticks,quantityTicks(resourceId,availableQuantity(from,resourceId))));
+   if(!plan?.accepted)return 0;
    write(from,'withdraw',resourceId,plan.accepted);
    for(const {inventory:to,amount} of plan.placements){
     write(to,'deposit',resourceId,amount);
@@ -335,12 +339,6 @@ export function economicCommand(state,input,world){
  if(!inventory||inventory.ownerId!==owner)throw Error('Choose an owned inventory.');
  if(input.type==='reserve-goods'||input.type.endsWith('-reservation'))return reservationCommand(state,input,inventory,owner);
  const sourceHolder=index.holders.get(inventory.holderId);
- if(input.type==='deliver-worksite-goods'){
-  if(input.allowPartial!==undefined&&typeof input.allowPartial!=='boolean')throw Error('Invalid partial delivery setting.');
-  if(inventory.profile!=='field'||!deliveryRoute(state,sourceHolder,town,world.radius))
-   throw Error('Deliveries require an established worksite and its supporting settlement within delivery range.');
-  return depositIntoNetwork(state,town,input,world.radius,inventory);
- }
  if(input.type==='transfer-goods'){
   const target=state.inventories[input.toInventoryId];
   const network=localInventories(state,sourceHolder.settlementId??sourceHolder.id,world.radius);
