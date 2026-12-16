@@ -1,11 +1,13 @@
 import {sample,toUV} from './geo.js';
 import {ruleKey} from './resource-rules.js';
-import {ResourceQuery,resourceSummary} from './resources/query.js';
+import {ResourceQuery} from './resources/query.js';
 import {generateField,RESOURCES,W,H} from './resource-model.js?v=0.1.77-r4';
 import {importedResources,paintedResources,territoryWeights,generatedShare} from './nation-resource-report.js';
 
 let surface,coast;
 const potential=new Map();
+const surveyQuantity=({id,name,unit,quantity,carryingCapacity,extractable,suitability})=>
+ ({id,name,unit,quantity,carryingCapacity,extractable,suitability});
 
 
 self.onmessage=({data})=>{
@@ -42,8 +44,7 @@ self.onmessage=({data})=>{
   generated.sort((a,b)=>b.share-a.share);
   const query=new ResourceQuery(surface,generation,stocks,coast,resolutionM);
   query.setStocks(stocks,renewal,day);
-  const accessible=site?query.within(site,site.km,{aquatic:true}).map(row=>
-   ({id:row.id,name:row.name,label:resourceSummary({...row,name:''}).slice(3)})):[];
+  const accessible=site?query.within(site,site.km,{aquatic:true}).map(surveyQuantity):[];
   const samples=[];
   if(territory.land){
    // Systematic area-weighted samples over the existing territorial land mask.
@@ -64,8 +65,8 @@ self.onmessage=({data})=>{
    const row=Math.min(surface.height-1,Math.floor(v*surface.height));
    return surface.ownership[row*surface.width+Math.floor(u*surface.width)]===slot&&sample(surface,lon,lat).type===1;
   };
-  const quantities=query.overArea(samples,{contains}).map(row=>({id:row.id,name:row.name,label:resourceSummary({...row,name:''}).slice(3)}));
-  self.postMessage({slot,id,result:{imported,painted,generated,accessible,quantities}});
+  const quantities=query.overArea(samples,{contains}).map(surveyQuantity);
+  self.postMessage({slot,id,result:{imported,painted,generated,accessible,quantities,capitalKm:site?.km??null}});
  }catch{
   self.postMessage({slot,id,error:true});
  }
