@@ -262,7 +262,7 @@ export async function checkCampaign(browser,url){
   const firstResource=firstCategory.locator('.survey-resource').first();
   await firstResource.waitFor();
   assert.equal(await firstResource.locator('.survey-resource-icon.content-icon--item').count(),1);
-  assert.equal(await firstResource.locator('details').evaluate(el=>getComputedStyle(el).borderRadius),'0px');
+  assert.equal(await firstResource.evaluate(el=>getComputedStyle(el).borderRadius),'0px');
   await categoryToggle.click();
   assert.equal(await firstResource.isVisible(),false);
   await categoryToggle.click();
