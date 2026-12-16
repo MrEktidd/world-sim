@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.42 — Atlas and inventory polish
+# World Sim — Alpha 0.3.43 — Cell resource survey
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -128,6 +128,10 @@ Building plans support future construction and technology requirements. Workforc
 - Automatic and manual deliveries spend crew hours to move available worksite goods into compatible settlement storage. Larger loads can require several days. Stocked holders must clear their inventory before relocation or reassignment.
 - Starting age groups support adjustable age bias and exact-year charts. The workforce inspector supports searching, filtering, paging, and one reassignment form for the selected workplace.
 
+
+## Alpha 0.3.43 — Cell resource survey
+
+The cell inspector has collapsible geography and resource categories. Resource rows show a point estimate and expand for details. Use **Show on resource map** to isolate a resource; you can then add other map layers as usual.
 
 ## Alpha 0.3.42 — Atlas and inventory polish
 

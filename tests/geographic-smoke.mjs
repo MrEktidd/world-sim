@@ -194,7 +194,7 @@ export async function checkGeographic(browser,url){
    await page.mouse.move(640,95);
    await page.locator('#management-content').evaluate(el=>el.scrollTo(0,0));
    await page.evaluate(()=>document.fonts.ready);
-   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.42-catalogue.png'});
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.43-catalogue.png'});
   }
   for(const name of ['Fish','Timber']){
    await catalogueSearch.fill(name);
@@ -221,7 +221,7 @@ export async function checkGeographic(browser,url){
    await catalogueSearch.fill('salmon catch');
    await catalogue.getByRole('button',{name:/^salmon catch 10 rations/i}).click();
    await page.mouse.move(640,95);
-   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.42-item-details.png'});
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.43-item-details.png'});
   }
   await action('Back to results').click();
   await catalogueSearch.fill('apple');

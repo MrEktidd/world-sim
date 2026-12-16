@@ -311,7 +311,39 @@ export async function checkCampaign(browser,url){
   await click('close-inspector');
   await click('globe');
   assert.match(await text('site'),/Cell 10 .*2 cells/);
-  assert.match(await text('inspect-data'),/Moonstone/);
+  const cell=page.locator('#inspect-data');
+  const geography=cell.locator('.cell-fact-section').filter({has:page.locator('summary strong',{hasText:/^Geography$/})});
+  assert.equal(await geography.evaluate(el=>el.open),true);
+  await geography.locator('summary').click();
+  assert.equal(await geography.getByText('Coordinates',{exact:true}).isVisible(),false);
+  await geography.locator('summary').click();
+  assert.equal(await geography.getByText('Coordinates',{exact:true}).isVisible(),true);
+  const firstCellResource=cell.locator('.cell-resource-row[data-source=generated]').first();
+  await firstCellResource.locator('summary').click();
+  assert.match(await firstCellResource.innerText(),/Est. remaining[\s\S]*Est. extractable[\s\S]*Modeled capacity/);
+  if(process.env.WORLD_SIM_CELL_SCREENSHOT)await page.locator('#world-inspector').screenshot({path:process.env.WORLD_SIM_CELL_SCREENSHOT});
+  await firstCellResource.locator('summary').click();
+
+  await page.locator('[data-mode="3"]').click();
+  const filters=page.locator('#resource-filters'), importFilters=page.locator('#resource-imported-filters');
+  for(const resource of ['Copper','Iron']){
+   await page.fill('#resource-search',resource);
+   await filters.getByRole('checkbox',{name:resource,exact:true}).check();
+  }
+  assert.equal(await filters.getByRole('checkbox',{name:'Iron',exact:true}).isChecked(),true);
+  const sourceCard=cell.locator('.cell-resource-row[data-source=imported]');
+  const sourceGroup=cell.locator('.cell-resource-category').filter({has:page.locator('.cell-resource-row[data-source=imported]')});
+  if(!await sourceGroup.evaluate(el=>el.open))await sourceGroup.locator(':scope > summary').click();
+  await sourceCard.locator('summary').click();
+  await sourceCard.getByRole('button',{name:'Show Moonstone on resource map (imported)',exact:true}).click();
+  assert.equal(await page.inputValue('#resource-search'),'');
+  assert.equal(await filters.locator('label input:checked').count(),0);
+  assert.equal(await importFilters.getByRole('checkbox',{name:'Moonstone',exact:true}).isChecked(),true);
+  await page.fill('#resource-search','iron');
+  await filters.getByRole('checkbox',{name:'Iron',exact:true}).check();
+  assert.equal(await filters.getByRole('checkbox',{name:'Iron',exact:true}).isChecked(),true);
+  assert.equal(await importFilters.getByRole('checkbox',{name:'Moonstone',exact:true}).isChecked(),true);
+  await page.locator('[data-mode="0"]').click();
   await click('found');
   assert.equal(await page.isVisible('#founding-guide'),false);
   assert.equal(await text('mode-label'),'SATELLITE');
@@ -377,6 +409,13 @@ export async function checkCampaign(browser,url){
   assert.equal(await firstResource.isVisible(),false);
   await categoryToggle.click();
   assert.equal(await firstResource.isVisible(),true);
+  const firstDetail=survey.locator('.survey-resource').first();
+  if(!await firstDetail.evaluate(el=>el.open))await firstDetail.locator('summary').click();
+  const shown=(await firstDetail.locator('.survey-resource-title strong').innerText()).trim();
+  await firstDetail.getByRole('button',{name:/Show on map/}).click();
+  assert.equal(await filters.locator('label input:checked').count(),1);
+  assert.equal(await filters.getByRole('checkbox',{name:shown,exact:true}).isChecked(),true);
+  assert.equal(await importFilters.locator('label input:checked').count(),0);
   await survey.getByRole('button',{name:'Capital waters'}).click();
   assert.match(await survey.innerText(),/within [\d,.]+ km of the capital/i);
   await survey.getByRole('button',{name:'Map sources'}).click();

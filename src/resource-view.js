@@ -45,7 +45,7 @@ export class ResourceView {
    return label;
   }));
  }
- naturalFilters(){
+ naturalFilters(reveal){
   const container=$('resource-filters');
   const query=$('resource-search').value.trim().toLowerCase();
   const groups=Map.groupBy(visibleResources(this.generation),r=>r.group);
@@ -56,7 +56,7 @@ export class ResourceView {
    if(!matches.length)continue;
    const section=document.createElement('details'),title=document.createElement('summary');
    section.dataset.group=name;
-   section.open=!!query||expanded.has(name);
+   section.open=!!query||expanded.has(name)||items.some(item=>item.id===reveal);
    const all=document.createElement('input');
    all.type='checkbox';all.setAttribute('aria-label','Show all '+name);
    const filters=document.createElement('div');
@@ -126,17 +126,19 @@ export class ResourceView {
   this.savePreferences({generated:this.generated.checked,natural:[...this.selected],imported:[...this.imported]});
   this.refresh();
  }
- showResource(id,source){
-  if(source==='imported'){
-   this.imported.add(id);
-   this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.changeLayers());
-  }else{
-   if(!isPlayerResource(id))return;
-   this.selected.add(id);
-   if(source==='generated')this.generated.checked=true;
-   this.naturalFilters();
-  }
+ showResource(id,source='generated'){
+  const imported=source==='imported';
+  if(imported?!this.byId?.has(id):!isPlayerResource(id))return false;
+  this.stopPainting();
+  this.selected=new Set(imported?[]:[id]);
+  this.imported=new Set(imported?[id]:[]);
+  this.generated.checked=source!=='painted';
+  $('resource-search').value='';
+  if(imported)$('resource-imported').open=true;
+  this.naturalFilters(imported?undefined:id);
+  this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.changeLayers());
   this.changeLayers();
+  return true;
  }
  regenerate(generation,target,clearPaint){
   if(!this.surface)return false;
@@ -172,7 +174,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.42',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.43',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -246,9 +248,12 @@ export class ResourceView {
   if(changed||recovering)this.waterSelection=null;
   return changed||recovering;
  }
+ pointResources(p){
+  return this.query&&p?this.query.point(p).filter(row=>row.procedural>0):[];
+ }
  details(p){
   if(!this.surface||!p)return [];
-  const native=this.query.point(p).filter(r=>r.procedural>0).map(r=>r.name+' · current '+r.current.toPrecision(2)+' · capacity '+
+  const native=this.pointResources(p).map(r=>r.name+' · current '+r.current.toPrecision(2)+' · capacity '+
    r.potential.toPrecision(2)+' '+r.abundanceUnit+' · '+Math.round(r.suitability*100)+'% suitable · '+
    r.extractableDensity.toPrecision(2)+' '+r.unit+'/km² extractable'+
    (r.current!==r.procedural?' · initial '+r.procedural.toPrecision(2)+' '+r.abundanceUnit:''));
