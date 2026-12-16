@@ -98,7 +98,7 @@ export async function checkSupply(browser,url){
   assert.equal(delivered.meals[outpost.id].delivered['dried-apples'],20);
   assert.equal(delivered.meals[outpost.id].shortfall,0);
   await capital();await click('entity-supply-tab');
-  await page.locator('.supply-editor summary').click();
+  await page.locator('.supply-editor > summary').click();
   await page.getByRole('combobox',{name:'Goods',exact:true}).selectOption('oak-logs');
   await page.getByRole('spinbutton',{name:/Target load/}).fill('1');
   await button('Create route').click();
