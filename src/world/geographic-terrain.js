@@ -61,7 +61,7 @@ export function productiveArea(cells,position,query,radius){
  const water=waterRings(cells,position,query,radius)
   .flatMap(ring=>mappedIntersection(query,[ring]));
  let landM2=0,waterM2=0;
- const samples=[];
+ const samples=[],triangles=[];
  const surface=cells.placementSurface;
  const visit=(parts,expected,row)=>{
   for(const part of parts){
@@ -69,6 +69,7 @@ export function productiveArea(cells,position,query,radius){
    for(let i=1;i<part.length-1;i++){
     const triangle=[origin,part[i],part[i+1]],weight=query.area([triangle])/4;
     if(!weight)continue;
+    triangles.push({triangle,expected,row,areaKm2:weight*4/1e6});
     for(const [u,v] of [[1/3,1/3],[1/6,1/6],[2/3,1/6],[1/6,2/3]]){
      const position=query.chart.unproject(origin.map((a,j)=>a+(part[i][j]-a)*u+(part[i+1][j]-a)*v));
      const terrain=expected??placementTerrain(cells,position,row).terrain;
@@ -101,7 +102,28 @@ export function productiveArea(cells,position,query,radius){
   visit(remaining,surface?undefined:'land',row);
  }
  if(coast)visit(unmapped);
- const result={landM2:Math.min(query.areaM2,landM2),waterM2:Math.min(query.areaM2,waterM2),samples};
+ const result={landM2:Math.min(query.areaM2,landM2),waterM2:Math.min(query.areaM2,waterM2),samples,triangles};
  productivityCache.set(query,{surface:cells.placementSurface,hydrology:cells.hydrology,result});
  return result;
+}
+
+// Subdivide the same productive terrain triangles for physical stock accounting.
+export function* productionSamples(cells,query,terrain,type,resolutionM){
+ const nominalArea=Math.max((resolutionM/1000)**2/2,query.areaM2/1e6/1500);
+ const surface=cells.placementSurface;
+ for(const {triangle:[a,b,c],expected,row,areaKm2} of terrain.triangles){
+  if(expected&&expected!==type)continue;
+  const steps=Math.max(1,Math.ceil(Math.sqrt(areaKm2/nominalArea)));
+  const area=areaKm2/(steps*steps);
+  const at=(u,v)=>query.chart.unproject(a.map((value,i)=>value+((b[i]-value)*u+(c[i]-value)*v)/steps));
+  for(let i=0;i<steps;i++)for(let j=0;j<steps-i;j++){
+   for(const shift of i+j===steps-1?[1/3]:[1/3,2/3]){
+    const point=at(i+shift,j+shift);
+    if((expected??placementTerrain(cells,point,row).terrain)!==type)continue;
+    const [lon,lat]=point;
+    const habitat=type==='land'?'land':surface?waterHabitat(surface,lon,lat,sample(surface,lon,lat)):null;
+    yield {lon,lat,areaKm2:area,habitat};
+   }
+  }
+ }
 }

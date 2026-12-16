@@ -13,13 +13,14 @@ export function prepareCampaign(record){
  const resources=state=>{
   if(query?.surface!==world.cells.placementSurface)
    query=new ResourceQuery(world.cells.placementSurface,edits.generation,state.stocks,world.geography.coast,state.stockResolutionM);
-  query.stocks=state.stocks;
+  query.setStocks(state.stocks,state.stockRecovery,state.day);
   return query;
  };
  world.geography={
   hasDeposit(id,[lon,lat],state){
    return resources(state).point({lon,lat},{ids:new Set([id])}).some(value=>value.procedural>0);
   },
+  resources,
   survey(state,samples,options){return resources(state).overArea(samples,options);}
  };
  if(project.simulationVersion!==undefined&&!supportedSimulationVersions.includes(project.simulationVersion))throw Error('Unsupported simulation version.');

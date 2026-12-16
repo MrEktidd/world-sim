@@ -115,6 +115,8 @@ export function inventoryContainsGoods(inventory){
 export function inventoryRelocationError(inventory,former,holder){
  if(!inventory||!former||!inventoryContainsGoods(inventory))return null;
  if(!holder)return 'Empty the inventory and clear its reservations before removing this entity.';
+ // Settlement storage stays with the same town during its anchor-bounded correction.
+ if(former.definitionId==='settlement'&&holder.definitionId==='settlement')return null;
  if(former.position.some((value,i)=>value!==holder.position[i])||former.settlementId!==holder.settlementId)
   return 'Empty the inventory and clear its reservations before correcting the position or changing the supporting settlement.';
  return null;

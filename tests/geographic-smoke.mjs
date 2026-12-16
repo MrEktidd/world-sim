@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
 export async function checkGeographic(browser,url){
- const page=await browser.newPage({viewport:{width:1600,height:900},reducedMotion:'reduce'});
+ const page=await browser.newPage({viewport:{width:1600,height:900},reducedMotion:'reduce',serviceWorkers:'block'});
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.setDefaultTimeout(30000);
@@ -59,6 +59,23 @@ export async function checkGeographic(browser,url){
   await click('capital-focus');
   await save();
   const original=(await state()).settlements[0];
+
+  await department('catalogue');
+  await page.route('**/assets/icons/01-materials/oak_logs.png',route=>route.abort());
+  await page.getByRole('searchbox',{name:'Search the World Catalogue'}).fill('oak logs');
+  await page.locator('#catalogue-page').getByRole('button',{name:/oak logs/i}).click();
+  await page.locator('.catalogue-detail h2').filter({hasText:'oak logs'}).waitFor();
+  assert.equal(await page.locator('.catalogue-detail h2 img').count(),0);
+  assert.match(await page.locator('.catalogue-facts').innerText(),/Mass per unit/);
+  await page.locator('.catalogue-related').getByRole('button',{name:'Harvest oak',exact:true}).click();
+  assert.match(await page.locator('.catalogue-facts').innerText(),/Implemented for extraction/);
+  await action('Back to results').click();
+  await page.getByRole('searchbox',{name:'Search the World Catalogue'}).fill('apple');
+  await page.locator('#catalogue-page').getByRole('button',{name:/^Apples Flora and fauna$/i}).click();
+  assert.match(await page.locator('.catalogue-facts').innerText(),/Current world/);
+  await page.locator('.catalogue-credits summary').click();
+  await page.getByRole('link',{name:'Huts village',exact:true}).waitFor();
+  if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/catalogue.jpg'});
 
   await department('development');
   await $('development-upcoming').check();
@@ -125,8 +142,7 @@ export async function checkGeographic(browser,url){
   await click('geographic-focus');
   await mapClick(-36,28);
   assert.match(await $('geographic-details').innerText(),/Displacement/);
-  assert.match(await $('geographic-validation').innerText(),/Empty the inventory/);
-  assert.equal(await $('geographic-confirm').isDisabled(),true);
+  assert.doesNotMatch(await $('geographic-validation').innerText(),/Empty the inventory/);
   await click('geographic-cancel');
   await click('entity-workforce-tab');
   await page.getByRole('spinbutton',{name:'Food gathering ground'}).fill('4');
@@ -172,6 +188,13 @@ export async function checkGeographic(browser,url){
   await action('Cancel building plan').click();
   await save();
   assert.ok(!(await state()).facilities.some(entity=>entity.name==='Eastern stockpile'));
+  await $('development-entities').getByRole('button',{name:'Food gathering ground',exact:true}).click();
+  await page.getByRole('heading',{name:'Production and delivery'}).waitFor();
+  assert.match(await page.locator('.worksite-production').innerText(),/Insufficient workforce/);
+  await click('pause');
+  await page.locator('.worksite-production').getByText('Last work day').waitFor();
+  await click('pause');
+  if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/worksite.jpg'});
   assert.deepEqual(errors,[]);
   console.log('Geographic catalogue, department and context placement, polygon editing, correction and reload passed.');
  }finally{await page.close();}

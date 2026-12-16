@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.21 — Economic Foundation Refinements
+# World Sim — Alpha 0.3.3 — Resource Extraction & World Catalogue
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -20,9 +20,15 @@ Full JSON needs valid polygons, land classification and cell neighbors. Cells Ge
 
 The service worker installs the application shell on localhost or HTTPS. Reopen a previously loaded campaign offline in the same browser. Optional textures and backgrounds depend on prior asset caching. Source files stay local. Limits are 384 MiB per file, 576 MiB of combined sources and 640 MiB per expanded archive. Memory and browser storage limits also apply.
 
+## Extraction and the World Catalogue
+
+Use **Construction & Development → Placement** to designate an early worksite. Draw an operating region with suitable terrain, choose its resource targets and assign workers from the supporting settlement. Resume the campaign to begin harvesting. The worksite inspector shows staffing, local abundance, daily output, field storage and delivery status. Crews automatically carry available field goods to the supporting settlement. **Deliver field goods** uses any hauling hours still available that day.
+
+Open **World Catalogue** from the main navigation to browse goods, species, geology, infrastructure, worksites, knowledge, recipes and scenarios. Entries show current generation eligibility, implemented functions and technology requirements. Geographic markers use attributed SVGs from [Game-icons.net](assets/icons/map-nodes/CREDITS.md).
+
 ## Development
 
-Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic benchmark with 2,001 entities. Pass `npm run benchmark:world -- --100k` for the 100,000-cell scenario. For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
+Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic benchmark with 2,001 entities. Pass `npm run benchmark:world -- --100k` for the 100,000-cell scenario. These fixtures also measure 1,000 and 250 active extraction crews respectively. For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
 
 See [the simulation guide](docs/simulation.md), [legacy data notes](docs/world-data.md), [material credits](docs/materials.md), [Spectral license](assets/fonts/Spectral-OFL.txt) and [fflate license](src/vendor/fflate-LICENSE.txt).
 
@@ -121,3 +127,10 @@ Building plans support future construction and technology requirements. Workforc
 - The economy retains detailed recent transactions and rolls older activity into monthly and annual reports. Production, consumption, initialization, losses, and distribution are tracked separately.
 - A simulation delivery command moves available worksite goods into compatible settlement storage. Partial delivery is optional. Stocked holders must clear their inventory before relocation or reassignment.
 - Starting age groups support adjustable age bias and exact-year charts. The workforce inspector supports searching, filtering, paging, and one reassignment form for the selected workplace.
+
+
+## Alpha 0.3.3 — Resource Extraction & World Catalogue
+
+Food gathering, hunting, fishing, wood gathering and surface stone gathering now run on simulation days. Crews divide their available work among selected targets. Generated abundance, operating area, distance, staffing and storage constrain production. Overlapping sites harvest shared physical tiles. Plants, forests, wildlife and fish recover at different rates, and geological deposits stay depleted. Field inventories hold harvests until delivery and economic history separates production from distribution.
+
+Inventory lists use item art and meters for mass and volume. The globe uses illustrated geographic markers, including a separate capital marker. The World Catalogue reads the game’s content registries and links to and from resource and entity panels. Existing campaigns retain their settlement, population, inventory, reservation and economic records.

@@ -1,6 +1,8 @@
+import {extractDay,manualWorksiteDelivery,reconcileWorksiteActivity,validWorksiteActivity} from './extraction.js';
+import {advance} from './clock.js';
 import {defaultMapView,validMapView} from '../game-ui/map-preferences.js';
 import {landArea} from '../world/hydrology.js';
-import {validStocks,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
+import {compactStockRecovery,validStocks,validStockRecovery,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
 import {economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,upgradeInventoryHolds,validEconomy,validLogistics} from './economy.js';
 import {seedCohorts} from './demographics.js';
 import {scenarios} from '../definitions/scenarios.js';
@@ -24,7 +26,7 @@ export function command(state,input,world){
  if(input?.type==='initialize'){
   const stockResolutionM=input.stockResolutionM??DEFAULT_STOCK_RESOLUTION_M;
   if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM)||input.logistics!==undefined&&!validLogistics(input.logistics))throw Error('Invalid campaign initialization.');
-  return {version:SIMULATION_VERSION,facilities:[],mapView:defaultMapView(),stockResolutionM,removedEntities:[],stocks:{},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
+  return {version:SIMULATION_VERSION,facilities:[],mapView:defaultMapView(),stockResolutionM,removedEntities:[],stocks:{},stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{}},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
    playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn,...initialEconomy(input.logistics)};
  }
  if(state&&input?.type==='set-map-view'){
@@ -37,11 +39,20 @@ export function command(state,input,world){
   const key=stockKey(lon,lat,world.radius,state.stockResolutionM);
   const stocks={...state.stocks,[key]:{...state.stocks[key],[id]:fraction}};
   if(!validStocks(stocks,state.stockResolutionM,world.radius))throw Error('Invalid resource stock.');
-  return {...state,stocks};
+  const stockRecovery={...state.stockRecovery};
+  if(stockRecovery[key]){
+   const times={...stockRecovery[key]};
+   delete times[id];
+   if(Object.keys(times).length)stockRecovery[key]=times;
+   else delete stockRecovery[key];
+  }
+  return {...state,stocks,stockRecovery};
  }
+ if(state&&input?.type==='haul-worksite-goods')return manualWorksiteDelivery(state,input.id,world);
  if(state&&economicActions.has(input?.type))return economicCommand(state,input,world);
- if(state&&input?.type==='remove-entity')return reconcileEconomy(state,removeEntity(state,input,world));
- if(state&&geographicActions.has(input?.type))return reconcileEconomy(state,applyGeographicCommand(state,input,world,identity));
+ if(state&&input?.type==='remove-entity')return reconcileWorksiteActivity(state,reconcileEconomy(state,removeEntity(state,input,world)),input.id);
+ if(state&&geographicActions.has(input?.type))return reconcileWorksiteActivity(state,
+  reconcileEconomy(state,applyGeographicCommand(state,input,world,identity)),input.id);
  if(input?.type!=='found'||!state)throw Error('Unknown campaign command.');
  if(state.playerId||state.nations.length||state.settlements.length)throw Error('This campaign already has a capital.');
  const {nation,color,capital,cell}=input;
@@ -61,17 +72,18 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement);
 }
 
-export const SIMULATION_VERSION=5;
-export const supportedSimulationVersions=[1,2,3,4,SIMULATION_VERSION];
+export const SIMULATION_VERSION=6;
+export const supportedSimulationVersions=[1,2,3,4,5,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||saved?.version===4?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
+  if(saved.version<6)state={...state,stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{}}};
   if(!validMapView(state.mapView))fail();
  }
  if(state?.version!==SIMULATION_VERSION||state.mode!=='dawn'||!name(state.id)||!uint(state.seed)||!uint(state.random)||
@@ -132,8 +144,12 @@ export function restore(saved,world){
  if(!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
- if(!validEconomy(state))fail();
+ if(!validEconomy(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  return state;
+}
+
+export function advanceCampaign(state,days,world){
+ return advance(state,days,{daily:next=>extractDay(next,world),monthly:next=>compactStockRecovery(next,world.radius)});
 }
 
 export function processCommands(state,inputs,world){

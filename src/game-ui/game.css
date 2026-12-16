@@ -140,3 +140,28 @@
 .age-year-axis { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
 .staffing-form[hidden] { display:none; }
 .setup-age-options { margin:8px 0; }
+
+.illustrated-label { display:inline-flex; align-items:center; gap:.4rem; min-width:0; max-width:100%; }
+.content-icon { display:inline-grid; place-items:center; flex:none; width:1.4rem; height:1.4rem; }
+.content-icon img { width:100%; height:100%; object-fit:contain; image-rendering:pixelated; }
+.catalogue-link { text-align:start; }
+.catalogue-results, .worksite-output { list-style:none; padding:0; margin:.5rem 0; }
+#catalogue-page .catalogue-entry { display:grid; grid-template-columns:1.5rem minmax(0, 1fr) auto; align-items:center; gap:.5rem; width:100%; text-align:start; margin:.18rem 0; }
+.catalogue-entry small { text-align:end; opacity:.75; }
+.catalogue-detail h2 { display:flex; align-items:center; gap:.6rem; overflow-wrap:anywhere; }
+.catalogue-detail h2 .content-icon { width:2rem; height:2rem; }
+#catalogue-page .catalogue-facts { display:grid; grid-template-columns:minmax(6rem, .8fr) minmax(0, 1.6fr); gap:.35rem .65rem; }
+.catalogue-facts dd { margin:0; overflow-wrap:anywhere; }
+#catalogue-page .catalogue-facts dd { text-align:start; }
+#catalogue-page .geographic-actions button, #catalogue-page .catalogue-related button, #catalogue-page > .entity-action { width:auto; }
+.catalogue-related { display:flex; flex-wrap:wrap; gap:.35rem; }
+.catalogue-credits { margin-top:1rem; }
+.worksite-output li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.2rem .6rem; }
+.storage-meter { display:grid; grid-template-columns:minmax(0, 2fr) minmax(3rem, 1fr); align-items:center; gap:.45rem; }
+.storage-meter meter { width:100%; accent-color:var(--accent); }
+.inventory-capacity h4 { margin:.6rem 0 .2rem; }
+.geographic-resource-row label { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem; }
+@media (max-width:470px) {
+ #catalogue-page .catalogue-entry { grid-template-columns:1.5rem minmax(0,1fr); }
+ .catalogue-entry small { grid-column:2; text-align:start; }
+}

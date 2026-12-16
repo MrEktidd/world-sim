@@ -1,0 +1,74 @@
+import {extractionRecipes,hauling} from '../definitions/extraction.js';
+import {geographicDefinitions} from '../definitions/geographic.js';
+import {registry} from '../resources/registry.js';
+import {deliveryStatus,productionStatus} from '../simulation/extraction.js';
+import {economicIndex,deliveryRoute} from '../simulation/economy.js';
+import {inventoryId} from '../simulation/inventory.js';
+import {formatScaledQuantity} from '../simulation/quantity.js';
+import {button,element,stats} from './ui.js';
+import {catalogueLink,illustratedLabel} from './catalogue.js';
+
+const number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:3});
+
+function outputs(values,empty){
+ const list=element('ul',undefined,'worksite-output');
+ for(const [id,amount] of Object.entries(values??{})){
+  const row=element('li'),link=catalogueLink(id,null);
+  link.append(illustratedLabel(id));
+  row.append(link,element('span',formatScaledQuantity(id,amount)));
+  list.append(row);
+ }
+ return list.childElementCount?list:empty;
+}
+
+export function worksiteProduction(site,getState,radius,deliver){
+ const section=element('section',undefined,'entity-section worksite-production');
+ section.dataset.production=site.id;
+ const rows=element('dl'),rates=element('ul',undefined,'worksite-output');
+ const definition=geographicDefinitions.get(site.definitionId);
+ const recipes=extractionRecipes.get(site.definitionId),selected=site.resourceTargets.map(id=>recipes?.get(id)).filter(Boolean);
+ const manual=button('Deliver field goods',deliver,'entity-action');
+ manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
+ section.append(element('h3','Production and delivery'),rows);
+ if(selected.length){
+  const details=element('details');
+  details.append(element('summary','Base rates by resource'),rates);
+  for(const recipe of selected){
+   const row=element('li');
+   const title=catalogueLink(recipe.id,null,'recipe');
+   title.append(illustratedLabel(recipe.resourceId));
+   row.append(title,element('span',number.format(recipe.rate)+' '+recipe.unit+' / worker day'));
+   rates.append(row);
+  }
+  section.append(details);
+ }
+ section.append(manual);
+ section.refresh=()=>{
+  const state=getState();
+  const workers=state.assignments[site.id]?.workers??0;
+  const town=economicIndex(state).holders.get(site.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
+  const siteActivity=state.worksiteActivity[site.id];
+  const hasRoute=deliveryRoute(state,site,town,radius);
+  const status=!recipes?'locked':!selected.length?'targets':selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge))?'knowledge':
+   workers<definition.staffing.required?'staffing':siteActivity?.status;
+  const metrics=[['Production',productionStatus[status]??'Ready for the next day'],
+   ['Crew',workers+' assigned · '+definition.staffing.required+' needed'],
+   ['Delivery',!hasRoute?'No eligible delivery route':siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
+  if(siteActivity){
+   metrics.push(['Last work day',number.format(siteActivity.day+1)],
+    ['Operating efficiency',Math.round(siteActivity.efficiency*100)+'% before resource abundance'],
+    ['Harvested',outputs(siteActivity.output,'None')],
+    ['Delivered',outputs(siteActivity.delivered,'None')]);
+   const abundance=Object.entries(siteActivity.abundance);
+   if(abundance.length)metrics.push(['Productive abundance',abundance.map(([id,value])=>
+    registry.definitions.get(id).name+' '+Math.round(value*100)+'%').join(' · ')]);
+  }
+  stats(rows,metrics);
+  const inventory=state.inventories[inventoryId(site.id)];
+  manual.disabled=!hasRoute||!Object.keys(inventory?.goods??{}).length||workers*hauling.hoursPerWorker<=
+   (siteActivity?.day===state.day?siteActivity.hoursUsed+1e-9:0);
+  manual.hidden=site.ownerId!==state.playerId;
+ };
+ section.refresh();
+ return section;
+}

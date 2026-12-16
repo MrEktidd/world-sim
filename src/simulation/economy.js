@@ -15,7 +15,7 @@ export const validLogistics=policy=>policy&&Object.keys(defaultLogistics).every(
  Number.isSafeInteger(policy[key])&&policy[key]>0&&policy[key]<=1000000);
 const nonnegative=value=>Number.isSafeInteger(value)&&value>=0;
 const isRecord=value=>value&&typeof value==='object'&&!Array.isArray(value);
-const indexes=new WeakMap(),assignmentCounts=new WeakMap();
+const indexes=new WeakMap(),assignmentCounts=new WeakMap(),nationalDemographics=new WeakMap();
 
 export const initialEconomy=(logistics=defaultLogistics)=>({
  scenario:scenarioSettings(),laborPolicy:{...defaultLaborPolicy},logistics:{...logistics},
@@ -67,7 +67,7 @@ export function localInventories(state,townId,radius){
  if(!town||town.definitionId!=='settlement')return [];
  const linked=index.bySettlement.get(townId)??[];
  const local=linked.filter(site=>definition(site)?.storageProfile&&
-  distanceM(town.position,site.position,radius)<=state.logistics.localStorageM);
+  storageReach(town,site.position,radius)<=state.logistics.localStorageM);
  return [town,...local].flatMap(holder=>{
   const inventory=state.inventories[inventoryId(holder.id)];
   return inventory?[inventory]:[];
@@ -115,13 +115,19 @@ export function workforceReport(state,town){
  return {...workforceSummary(state,town),workplaces};
 }
 export function nationalEconomy(state,ownerId=state.playerId){
- const towns=state.settlements.filter(town=>town.ownerId===ownerId);
- const ids=new Set(towns.map(town=>town.id)),cohorts=aggregateCohorts(towns);
- const eligible=eligibleWorkers(cohorts,state.laborPolicy);
- const assigned=[...assignedBySettlement(state.assignments)].reduce((sum,[id,count])=>sum+(ids.has(id)?count:0),0);
- return {cohorts,population:cohortTotal(cohorts),eligible,assigned,unassigned:eligible-assigned,
-  housing:towns.reduce((sum,town)=>sum+town.housing,0),
-  unhoused:towns.reduce((sum,town)=>sum+Math.max(0,cohortTotal(town.cohorts)-town.housing),0),towns,
+ if(!nationalDemographics.has(state.settlements))nationalDemographics.set(state.settlements,new Map());
+ const reports=nationalDemographics.get(state.settlements);
+ if(!reports.has(ownerId)){
+  const towns=state.settlements.filter(town=>town.ownerId===ownerId),cohorts=aggregateCohorts(towns);
+  reports.set(ownerId,{ids:new Set(towns.map(town=>town.id)),cohorts,population:cohortTotal(cohorts),
+   housing:towns.reduce((sum,town)=>sum+town.housing,0),
+   unhoused:towns.reduce((sum,town)=>sum+Math.max(0,cohortTotal(town.cohorts)-town.housing),0),towns});
+ }
+ const {ids,...population}=reports.get(ownerId);
+ const eligible=eligibleWorkers(population.cohorts,state.laborPolicy);
+ let assigned=0;
+ for(const [id,count] of assignedBySettlement(state.assignments))if(ids.has(id))assigned+=count;
+ return {...population,eligible,assigned,unassigned:eligible-assigned,
   inventories:Object.values(state.inventories).filter(inventory=>inventory.ownerId===ownerId)};
 }
 
@@ -187,11 +193,11 @@ function transaction(state,operation,reason,resourceId,amount,{from,to,reservati
   ...(reservation?{reservationId:reservation.id,purpose:reservation.purpose,requester:{...reservation.requester}}:{})};
 }
 
-function localDepositPlan(state,town,resource,requested,radius){
+function localDepositPlan(inventories,resource,requested){
  const scale=10**measurement(resource).precision;
  let outstanding=requested;
  const placements=[];
- for(const inventory of localInventories(state,town.id,radius)){
+ for(const inventory of inventories){
   if(!outstanding)break;
   const ticks=depositCapacityTicks(inventory,resource,outstanding);
   if(!ticks)continue;
@@ -207,7 +213,7 @@ function depositIntoNetwork(state,town,input,radius,source=null){
  if(requested<=0)throw Error('Enter a positive quantity.');
  const available=source?quantityTicks(resourceId,availableQuantity(source,resourceId)):requested;
  if(source&&!input.allowPartial&&available<requested)throw Error('Insufficient available goods in the worksite.');
- const plan=localDepositPlan(state,town,resourceId,Math.min(requested,available),radius);
+ const plan=localDepositPlan(localInventories(state,town.id,radius),resourceId,Math.min(requested,available));
  if(!plan.placements.length||plan.outstanding&&(!source||!input.allowPartial))
   throw Error('The settlement has insufficient compatible storage capacity.');
  const inventories={...state.inventories};
@@ -217,6 +223,54 @@ function depositIntoNetwork(state,town,input,radius,source=null){
   return transaction(state,source?'delivery':'deposit',source?'distribution':input.reason,resourceId,placed,{from:source,to:inventory});
  });
  return recordEconomicTransactions({...state,inventories},events);
+}
+
+// A simulation day stages all production and deliveries in one inventory draft.
+export function worksiteLedger(state,radius){
+ const {holders}=economicIndex(state),networks=new Map(),events=[];
+ let inventories=state.inventories;
+ const write=(inventory,operation,id,amount)=>{
+  if(inventories===state.inventories)inventories={...inventories};
+  inventories[inventory.id]=changeInventory(inventory,operation,id,amount);
+ };
+ return {
+  inventory(site){return inventories[inventoryId(site.id)];},
+  harvest(site,resourceId,amount){
+   const to=this.inventory(site);
+   write(to,'deposit',resourceId,amount);
+   events.push(transaction(state,'deposit','production',resourceId,amount,{to}));
+  },
+  deliver(site,resourceId,ticks){
+   const from=this.inventory(site),town=holders.get(site.settlementId);
+   if(!from||!deliveryRoute(state,site,town,radius))return 0;
+   if(!networks.has(town.id))networks.set(town.id,localInventories(state,town.id,radius).map(inv=>inv.id));
+   const destinations=networks.get(town.id).map(id=>inventories[id]);
+   const plan=localDepositPlan(destinations,resourceId,Math.min(ticks,quantityTicks(resourceId,availableQuantity(from,resourceId))));
+   if(!plan.accepted)return 0;
+   write(from,'withdraw',resourceId,plan.accepted);
+   for(const {inventory:to,amount} of plan.placements){
+    write(to,'deposit',resourceId,amount);
+    events.push(transaction(state,'delivery','distribution',resourceId,amount,{from,to}));
+   }
+   return plan.accepted;
+  },
+  finish(next){return recordEconomicTransactions({...next,inventories},events);}
+ };
+}
+
+// An anchor-bounded correction can disconnect storage, but never extends
+// the distance goods can travel from the settlement's original location.
+function storageReach(town,position,radius){
+ return Math.max(distanceM(town.position,position,radius),distanceM(town.anchorPosition??town.position,position,radius));
+}
+
+export function supportedWorksite(site,town){
+ return site?.lifecycle==='established'&&site.region&&!site.placementWarning&&town?.definitionId==='settlement'&&
+  !town.placementWarning&&site.ownerId===town.ownerId&&site.settlementId===town.id;
+}
+
+export function deliveryRoute(state,site,town,radius){
+ return supportedWorksite(site,town)&&storageReach(town,site.position,radius)<=state.logistics.worksiteDeliveryM;
 }
 
 function reservationCommand(state,input,inventory,owner){
@@ -283,9 +337,7 @@ export function economicCommand(state,input,world){
  const sourceHolder=index.holders.get(inventory.holderId);
  if(input.type==='deliver-worksite-goods'){
   if(input.allowPartial!==undefined&&typeof input.allowPartial!=='boolean')throw Error('Invalid partial delivery setting.');
-  if(inventory.profile!=='field'||sourceHolder.lifecycle!=='established'||!sourceHolder.region||
-   town?.definitionId!=='settlement'||town.ownerId!==owner||sourceHolder.settlementId!==town.id||
-   distanceM(sourceHolder.position,town.position,world.radius)>state.logistics.worksiteDeliveryM)
+  if(inventory.profile!=='field'||!deliveryRoute(state,sourceHolder,town,world.radius))
    throw Error('Deliveries require an established worksite and its supporting settlement within delivery range.');
   return depositIntoNetwork(state,town,input,world.radius,inventory);
  }

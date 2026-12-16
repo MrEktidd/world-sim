@@ -1,5 +1,5 @@
 import {ruleKey} from '../resource-rules.js';
-import {DEFAULT_STOCK_RESOLUTION_M,stockKey,stockResolution,stockTile} from './stocks.js';
+import {DEFAULT_STOCK_RESOLUTION_M,stockKey,stockResolution,stockTile,recoveredFraction} from './stocks.js';
 import {visibleResources,registry} from './registry.js';
 import {occurrenceSampler} from './ecology.js';
 import {depositSampler} from '../resource-model.js';
@@ -27,7 +27,14 @@ export class ResourceQuery {
   this.stocks=stocks;
   this.coast=coast;
   this.entries=[];
+  this.setStocks(stocks);
   this.setGeneration(generation);
+ }
+ setStocks(stocks={},renewal={},day=0){
+  Object.assign(this,{stocks,renewal,day});
+ }
+ fraction(key,id,fallback=1){
+  return recoveredFraction(id,this.stocks[key]?.[id]??fallback,this.renewal[key]?.[id],this.day);
  }
  setGeneration(generation){
   const previous=new Map(this.entries.map(entry=>[entry.resource.id,entry]));
@@ -39,6 +46,7 @@ export class ResourceQuery {
     depositSampler(this.surface,resource,generation,this.coast);
    return at?[{resource,at,signature}]:[];
   });
+  this.byId=new Map(this.entries.map(entry=>[entry.resource.id,entry]));
  }
  stockAt({lon,lat}){
   const id=stockKey(lon,lat,this.radius,this.resolutionM);
@@ -46,18 +54,17 @@ export class ResourceQuery {
  }
  point({lon,lat},{aquatic=false,river,ignoreStocks=false,ids}={}){
   const key=stockKey(lon,lat,this.radius,this.resolutionM);
-  const legacy=stockKey(lon,lat);
-  const stocks=ignoreStocks?{}:{...this.stocks[legacy],...this.stocks[key]};
+  const legacy=ignoreStocks?null:stockKey(lon,lat);
+  const entries=ids?[...ids].map(id=>this.byId.get(id)).filter(Boolean):this.entries;
   const rows=[];
-  for(const {resource,at} of this.entries){
-   if(ids&&!ids.has(resource.id))continue;
+  for(const {resource,at} of entries){
    const medium=resource.components.habitat?.medium;
    if(aquatic&&!['sea','fresh'].includes(medium))continue;
    const value=at(lon,lat,{river});
    if(!value||!value.potential)continue;
    const model=resource.components.quantity??{density:resource.components.geology?.reserveDensity??45000,unit:'t',fraction:.25};
    const reference=value.reference??1;
-   const current=value.current*(stocks?.[resource.id]??1);
+   const current=value.current*(ignoreStocks?1:this.fraction(key,resource.id,this.stocks[legacy]?.[resource.id]));
    const density=current/reference*model.density;
    rows.push({...value,id:resource.id,name:resource.name,current,procedural:value.current,stockKey:key,characteristics:resource.components,
     abundanceUnit:resource.unit,density,capacityDensity:value.potential/reference*model.density,

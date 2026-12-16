@@ -118,6 +118,7 @@ export class ResourceView {
   this.generation=edits.generation;
   this.stockOverlay=null;
   this.query=new ResourceQuery(surface,this.generation,edits.simulation?.stocks,coast,edits.simulation?.stockResolutionM);
+  this.query.setStocks(edits.simulation?.stocks,edits.simulation?.stockRecovery,edits.simulation?.day);
   this.waterSelection=null;
   $('resource-search').value='';
   this.naturalFilters();
@@ -176,7 +177,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.21',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.3',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -247,12 +248,14 @@ export class ResourceView {
   gl.uniform1f(this.fishRichnessUniform,this.fishRichness);
   gl.activeTexture(gl.TEXTURE0+16);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.activeTexture(gl.TEXTURE0);
  }
- setStocks(stocks){
-  if(!this.query||this.query.stocks===stocks)return false;
-  this.query.stocks=stocks??{};
-  this.stockOverlay=null;
-  this.waterSelection=null;
-  return true;
+ setStocks(stocks,renewal,day){
+  if(!this.query)return false;
+  const changed=this.query.stocks!==stocks;
+  const recovering=this.query.renewal!==renewal||this.query.day!==day&&Object.keys(renewal??{}).length>0;
+  this.query.setStocks(stocks,renewal,day);
+  if(changed)this.stockOverlay=null;
+  if(changed||recovering)this.waterSelection=null;
+  return changed||recovering;
  }
  details(p){
   if(!this.surface||!p)return [];
@@ -279,15 +282,15 @@ export class ResourceView {
   if(!this.stockOverlay){
    const tiles=Object.entries(this.query.stocks).flatMap(([id,values])=>{
     const tile=stockTile(id,this.query.radius);
-    return tile?[{...tile,values}]:[];
+    return tile?[{...tile,id,values}]:[];
    });
    const bounds=Float64Array.from(tiles.flatMap(tile=>[tile.west,tile.south,tile.west+tile.width,tile.south+tile.height]));
    this.stockOverlay={tiles,bounds,index:buildCellIndex(bounds)};
   }
   const {tiles,bounds,index}=this.stockOverlay,ctx=this.ctx;
   for(const i of cellsInView(index,view,w/h,Infinity,bounds)){
-   const {west,south,width,height,values}=tiles[i];
-   const fractions=Object.entries(values).filter(([id])=>this.selected.has(id)).map(([,fraction])=>fraction);
+   const {id:key,west,south,width,height,values}=tiles[i];
+   const fractions=Object.keys(values).filter(id=>this.selected.has(id)).map(id=>this.query.fraction(key,id));
    if(!fractions.length)continue;
    const points=[[west,south],[west+width,south],[west+width,south+height],[west,south+height]].map(p=>project(...p));
    if(points.some(point=>!point))continue;

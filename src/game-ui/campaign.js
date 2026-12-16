@@ -2,8 +2,8 @@ import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
 import {stats as renderStats} from './ui.js';
 import {lakeAt} from '../world/hydrology.js';
-import {command,totals} from '../simulation/engine.js';
-import {advance,Clock,calendar} from '../simulation/clock.js';
+import {advanceCampaign,command,totals} from '../simulation/engine.js';
+import {Clock,calendar} from '../simulation/clock.js';
 import {claim,settlementPosition} from '../simulation/foundation.js';
 
 const $=id=>document.getElementById(id);
@@ -35,6 +35,7 @@ export class Campaign {
  }
  mount(record){
   this.economicPaint=null;
+  $('inventory').replaceChildren();
   this.record=record;
   this.state=record.edits.simulation;
   this.clock=new Clock(this.state.rules.millisecondsPerDay);
@@ -59,10 +60,14 @@ export class Campaign {
   if(document.hidden)return this.pause();
   const days=this.clock.poll(performance.now());
   if(!days)return;
-  this.state=advance(this.state,days);
+  const previous=this.state;
+  this.state=advanceCampaign(this.state,days,this.record.world);
   this.api.projects.update({simulation:this.state});
+  this.api.project(this.record);
   $('date').textContent=date(this.state.day);
+  if(previous.inventories!==this.state.inventories)this.refreshEconomy();
   this.debug();
+  if(previous.worksiteActivity!==this.state.worksiteActivity||previous.inventories!==this.state.inventories)this.api.productionChanged?.();
  }
  debug(){
   $('snapshot').hidden=!$('developer').checked;
@@ -134,6 +139,7 @@ export class Campaign {
    this.state=command(this.state,input,this.record.world);
    this.api.projects.update({simulation:this.state});
    this.render();
+   this.api.productionChanged?.();
   }catch(error){this.api.toast(error.message);}
  }
  preferences(view){
@@ -163,14 +169,8 @@ export class Campaign {
   this.debug();
   if(!active)return;
   const nation=state.nations[0],capital=state.settlements[0];
-  const prior=this.economicPaint;
-  const demographics=!prior||prior.state.settlements!==state.settlements;
-  const workforce=demographics||prior.state.facilities!==state.facilities||prior.state.assignments!==state.assignments||
-   prior.state.laborPolicy!==state.laborPolicy;
-  const inventory=!prior||prior.state.inventories!==state.inventories;
-  const report=workforce||inventory?nationalEconomy(state):prior.report;
+  const report=this.refreshEconomy();
   const stats=totals(state,this.record.world,state.playerId,report);
-  this.economicPaint={state,report};
   $('date').textContent=date(state.day);
   $('nation-summary').textContent=nation.name+' · '+format(stats.population)+' people · '+format(stats.available)+' workers';
   $('nation-title').style.borderLeft='6px solid '+nation.color;
@@ -178,15 +178,27 @@ export class Campaign {
   $('capital-focus').textContent='Capital · '+capital.name;
   renderStats($('statistics'),[['Population',stats.population],['Workforce',stats.available],
    ['Territory (km²)',stats.area],['Settlements',stats.count]]);
+  renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
+ }
+ refreshEconomy(){
+  const state=this.state;
+  const prior=this.economicPaint;
+  const demographics=!prior||prior.state.settlements!==state.settlements;
+  const workforce=demographics||prior.state.facilities!==state.facilities||prior.state.assignments!==state.assignments||
+   prior.state.laborPolicy!==state.laborPolicy;
+  const inventory=!prior||prior.state.inventories!==state.inventories;
+  const report=workforce||inventory?nationalEconomy(state):prior.report;
+  this.economicPaint={state,report};
   if(demographics||workforce||inventory){
    const panels=nationalPanels(state,{
     assign:(holderId,workers)=>this.economic({type:'assign-workers',holderId,workers}),
     select:this.api.selectSettlement
-   },{demographics,workforce,inventory},report);
+   },{demographics,workforce,inventory:inventory&&!$('inventory').firstChild?.updateInventories},report);
    if(panels.workforce)$('workforce-stats').replaceChildren(panels.workforce);
    if(panels.demographics)$('national-demographics').replaceChildren(panels.demographics);
-   if(panels.inventory)$('inventory').replaceChildren(panels.inventory);
+   if(inventory&&$('inventory').firstChild?.updateInventories)$('inventory').firstChild.updateInventories(report.inventories);
+   else if(panels.inventory)$('inventory').replaceChildren(panels.inventory);
   }
-  renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
+  return report;
  }
 }

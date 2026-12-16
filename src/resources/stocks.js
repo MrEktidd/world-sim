@@ -1,5 +1,6 @@
 import {wrap} from '../geo.js';
 import {registry} from './registry.js';
+import {recoveryDays} from '../definitions/extraction.js';
 
 const rad=Math.PI/180;
 function grid(radius,tileKm){
@@ -49,4 +50,43 @@ export function validStocks(stocks,resolution=DEFAULT_STOCK_RESOLUTION_M,radius)
     Object.entries(values).every(([id,fraction])=>['deposit','wild'].includes(registry.definitions.get(id)?.kind)&&
      Number.isFinite(fraction)&&fraction>=0&&fraction<=1);
   });
+}
+
+// Recovery approaches the original generated stock. Missing timestamps
+// describe fixed adjustments, including all pre-extraction campaign stocks.
+export function recoveredFraction(id,fraction,lastDay,day){
+ const duration=recoveryDays.get(id);
+ if(!duration||lastDay===undefined||day<=lastDay)return fraction;
+ const recovered=1-(1-fraction)*Math.exp(-(day-lastDay)/duration);
+ return recovered>=.9999?1:recovered;
+}
+
+export function validStockRecovery(renewal,stocks,day){
+ return renewal&&typeof renewal==='object'&&!Array.isArray(renewal)&&Object.entries(renewal).every(([key,ids])=>
+  stocks[key]&&ids&&typeof ids==='object'&&!Array.isArray(ids)&&Object.entries(ids).every(([id,lastDay])=>
+   Object.hasOwn(stocks[key],id)&&recoveryDays.get(id)>0&&Number.isSafeInteger(lastDay)&&lastDay>=0&&lastDay<=day));
+}
+
+// Sweep only modified renewable tiles at month boundaries. A rested tile
+// drops out of the save once it is back at generation's initial fraction.
+export function compactStockRecovery(state,radius){
+ let {stocks,stockRecovery}=state;
+ for(const [key,ids] of Object.entries(state.stockRecovery)){
+  let values,times;
+  for(const [id,day] of Object.entries(ids)){
+   if(recoveredFraction(id,state.stocks[key][id],day,state.day)!==1)continue;
+   if(stocks===state.stocks){stocks={...stocks};stockRecovery={...stockRecovery};}
+   values??={...stocks[key]};times??={...ids};
+   const tile=stockTile(key,radius);
+   if(tile&&state.stocks[stockKey(tile.lon,tile.lat)]?.[id]!==undefined)values[id]=1;
+   else delete values[id];
+   delete times[id];
+  }
+  if(!values)continue;
+  if(Object.keys(values).length)stocks[key]=values;
+  else delete stocks[key];
+  if(Object.keys(times).length)stockRecovery[key]=times;
+  else delete stockRecovery[key];
+ }
+ return stocks===state.stocks?state:{...state,stocks,stockRecovery};
 }

@@ -1,3 +1,4 @@
+import {drawMapMarker,markerRevision} from './content-icons.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {viewportProjector} from '../geo.js';
 import {metresPerPixel} from '../scale-ruler.js';
@@ -13,9 +14,10 @@ export class GeographicOverlay {
   this.bind([],1);
  }
 
- bind(facilities,radius){
+ bind(facilities,radius,nations=[]){
   if(this.facilities===facilities&&this.radius===radius)return;
   this.facilities=facilities;
+  this.colors=new Map(nations.map(nation=>[nation.id,nation.color]));
   this.radius=radius;
   this.byId=new Map();
   this.bounds=new Float64Array(facilities.length*4);
@@ -38,7 +40,7 @@ export class GeographicOverlay {
   const {canvas,context}=this,{clientWidth:w,clientHeight:h}=canvas;
   if(!w||!h)return;
   const dpr=Math.min(devicePixelRatio||1,2);
-  const key=[w,h,dpr,view.yaw,view.pitch,view.distance,selected?.id,editor?.revision,buildings,worksites].join(',');
+  const key=[w,h,dpr,view.yaw,view.pitch,view.distance,selected?.id,editor?.revision,buildings,worksites,this.hovered?.id,markerRevision()].join(',');
   if(this.key===key)return;
   this.key=key;
   if(canvas.width!==Math.round(w*dpr))canvas.width=Math.round(w*dpr);
@@ -92,18 +94,28 @@ export class GeographicOverlay {
    return closed?shape:null;
   }
   const occupied=new Set();
-  const box=(x,y)=>Math.floor(x/14)+','+Math.floor(y/14);
+  const box=(x,y)=>Math.floor(x/20)+','+Math.floor(y/20);
   const drawEntity=(entity,active)=>{
    if(editor?.id===entity.id)return;
    const worksite=Boolean(entity.region);
    const point=project(...entity.position);
-   const color=active?'#d5f7e9':entity.extraterritorial?'#e5bd80':worksite?'#8cdbac':'#ead5a8';
+   const hovered=this.hovered?.id===entity.id;
+   const color=active||hovered?'#d5f7e9':entity.extraterritorial?'#e5bd80':this.colors.get(entity.ownerId)??(worksite?'#8cdbac':'#ead5a8');
    const outline=this.outlines.get(entity.id);
    const slot=point&&box(point.x,point.y);
    const visible=within(point,w,h)&&(active||!occupied.has(slot));
    const shape=outline&&(active||mpp<135&&(visible||!within(point,w,h)))&&path(outline,true,color);
    if(visible)occupied.add(slot);
-   if(visible)marker(point,color,worksite?'worksite':'building',entity.lifecycle==='planned',active?entity.name:null);
+   if(visible){
+    const svg=drawMapMarker(context,entity.definitionId,point,color,{selected:active,hovered,planned:entity.lifecycle==='planned'});
+    if(!svg)marker(point,color,worksite?'worksite':'building',entity.lifecycle==='planned',active?entity.name:null);
+    else if(active){
+     context.font='600 12px system-ui';
+     context.strokeStyle='#171717';context.lineWidth=3;
+     context.strokeText(entity.name,point.x+14,point.y-7,190);
+     context.fillStyle=color;context.fillText(entity.name,point.x+14,point.y-7,190);
+    }
+   }
    if(visible||shape)this.hits.push({entity,point:visible?point:null,shape});
   };
   if(selected&&this.byId.has(selected.id)){
@@ -157,7 +169,7 @@ export class GeographicOverlay {
 
  hit(x,y){
   const hits=this.hits??[];
-  let nearest=null,limit=9;
+  let nearest=null,limit=11;
   for(const {entity,point} of hits){
    if(!point)continue;
    const distance=Math.hypot(point.x-x,point.y-y);
