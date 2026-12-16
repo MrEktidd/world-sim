@@ -60,6 +60,59 @@ export async function checkGeographic(browser,url){
   await save();
   const original=(await state()).settlements[0];
 
+  // The map toolbar and both titles are independent of the resizable bodies.
+  const toolbar=page.locator('#studio-mapbar'), leftTitle=page.locator('.studio-side-header');
+  const rightTitle=$('entity-toolbar'), left=$('sidebar'), right=$('world-inspector');
+  const leftGrip=$('studio-sidebar-resize'), rightGrip=$('entity-resize');
+  const bounds=async()=>{
+   const [l,r,app,rail]=await Promise.all([left.boundingBox(),right.boundingBox(),
+    $('atlas-app').boundingBox(),page.locator('.rail').boundingBox()]);
+   return {l,r,app,rail};
+  };
+  assert.equal(await $('world-name').isVisible(),true);
+  assert.equal(await $('world-name').evaluate(el=>el.parentElement.classList.contains('top')),true);
+  assert.equal(await page.locator('#viewport #view-name').count(),0);
+  const fixed=await toolbar.boundingBox(), fixedLeft=await leftTitle.boundingBox();
+  const fixedRight=await rightTitle.boundingBox();
+  await leftGrip.press('End');
+  let dock=await bounds();
+  assert.ok(Math.abs(dock.l.x+dock.l.width-dock.r.x)<1);
+  assert.deepEqual(await toolbar.boundingBox(),fixed);
+  assert.deepEqual(await leftTitle.boundingBox(),fixedLeft);
+  assert.deepEqual(await rightTitle.boundingBox(),fixedRight);
+  assert.ok(dock.l.y<fixed.y&&dock.r.y>=fixed.y+fixed.height);
+  const half=(dock.app.width-dock.rail.width)/2;
+  const start=await rightGrip.boundingBox();
+  await page.mouse.move(start.x+4,start.y+start.height/2);
+  await page.mouse.down();
+  await page.mouse.move(start.x+4-(half-dock.r.width),start.y+start.height/2,{steps:4});
+  await page.mouse.up();
+  dock=await bounds();
+  assert.ok(Math.abs(dock.l.width-half)<=1&&Math.abs(dock.r.width-half)<=1);
+  assert.deepEqual(await toolbar.boundingBox(),fixed);
+  if(process.env.WORLDSIM_DOCKS_VISUAL)await page.screenshot({path:process.env.WORLDSIM_DOCKS_VISUAL+'/split.png'});
+  await click('studio-fold');
+  await rightGrip.press('End');
+  dock=await bounds();
+  assert.equal(dock.l,null);
+  assert.ok(Math.abs(dock.r.x-dock.rail.x-dock.rail.width)<1);
+  assert.ok(Math.abs(dock.r.x+dock.r.width-dock.app.width)<1);
+  assert.deepEqual(await rightTitle.boundingBox(),fixedRight);
+  await page.getByRole('button',{name:'Collapse world inspector',exact:true}).click();
+  assert.equal((await bounds()).r,null);
+  assert.deepEqual(await toolbar.boundingBox(),fixed);
+  await page.getByRole('button',{name:'Expand world inspector',exact:true}).click();
+  await rightGrip.dblclick();
+  await click('entity-close');
+  await department('atlas');
+  await leftGrip.press('End');
+  dock=await bounds();
+  assert.equal(dock.r,null);
+  assert.ok(Math.abs(dock.l.x+dock.l.width-dock.app.width)<1);
+  assert.deepEqual(await toolbar.boundingBox(),fixed);
+  await leftGrip.dblclick();
+  await click('capital-focus');
+
   await department('catalogue');
   const catalogueSearch=page.getByRole('searchbox',{name:'Search the World Catalogue'});
   const catalogue=page.locator('#catalogue-page');
@@ -137,6 +190,8 @@ export async function checkGeographic(browser,url){
   await department('catalogue');
   await page.locator('#atlas-app.sidebar-open').waitFor();
   assert.equal(await catalogue.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  const drawer=await left.boundingBox(), bottomDock=await right.boundingBox();
+  if(bottomDock)assert.ok(drawer.y+drawer.height<=bottomDock.y+1);
   await action('Back to results').click();
   assert.equal(await catalogueSearch.inputValue(),'apple');
   assert.equal(await catalogue.evaluate(el=>el.scrollWidth<=el.clientWidth),true);

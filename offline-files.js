@@ -184,6 +184,7 @@ export const OFFLINE_FILES = [
  "./src/studio/radial.js",
  "./src/studio/storage.js",
  "./src/studio/workspace-layout.js",
+ "./src/studio/dock-widths.js",
  "./src/surface-cache.js",
  "./src/terrain-3d-shader.js",
  "./src/terrain-camera.js",

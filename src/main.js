@@ -190,7 +190,7 @@ const entityInspector = new WorldInspector({
   return rows;
  }
 });
-const layout=new WorkspaceLayout(()=>{dirty=true;});
+const layout=new WorkspaceLayout(()=>{dirty=true;},entityInspector);
 const worldCatalogue=new Catalogue($('catalogue-page'),()=>layout.openPage('catalogue'),()=>({
  available:new Set(renderer?.resourceView.query?.byId.keys()??[]),nation:game.state?.nations[0]
 }));
@@ -429,7 +429,8 @@ async function setSurface(record){
  options.geology=renderEdits.geology;
  installPolitics(working.politics??null);
  bindResources(record,fields.coast);
- for(const id of ['world-name','view-name'])$(id).textContent=record.project.name;
+ $('world-name').textContent=record.project.name;
+ $('world-name').title=record.project.name;
  $('source').textContent=working.source;
  $('cell-count').textContent=working.cells.toLocaleString();
  $('resolution').textContent=working.width+' × '+working.height;

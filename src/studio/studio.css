@@ -329,7 +329,7 @@
 
 /* World data stays beside the atlas. Wider tables can scroll independently. */
 /* Draw one globe behind both docks. Keep the controls in the open map
-   column and above the bottom dock on narrow screens. */
+   column below the fixed workspace header. */
 #viewport {
  grid-column:2/-1;grid-row:2/-2;z-index:0;
  display:grid;grid-template-columns:subgrid;grid-template-rows:subgrid;
@@ -339,7 +339,7 @@
  grid-column:2;grid-row:1;position:relative;min-width:0;min-height:0;
  container-type:inline-size;pointer-events:none;z-index:3;
 }
-#map-chrome > :is(#studio-mapbar,#founding-guide,aside,.inspector,.nav-controls,#scale-ruler) {
+#map-chrome > :is(#founding-guide,aside,.inspector,.nav-controls,#scale-ruler) {
  pointer-events:auto;
 }
 .database-expanded .database-filters {
@@ -467,9 +467,8 @@
 @media(max-width:760px) { #territory-editor { top:auto;bottom:50px;right:7px;width:min(290px,calc(100% - 14px)); } }
 
 
-/* Keep map controls anchored to the available globe area as panels resize. */
+/* Keep the fixed toolbar and its popovers usable on narrow screens. */
 #studio-mapbar { flex-wrap:wrap; }
-#viewport .studio-popover { overscroll-behavior:contain; }
 .map-modes,.map-tool-group { flex-wrap:wrap; }
 #viewport .view-header,#viewport #toast,.studio-drawbar { top:calc(var(--mapbar-height,42px) + 21px); }
 #viewport .view-header { max-width:calc(100% - 30px); }

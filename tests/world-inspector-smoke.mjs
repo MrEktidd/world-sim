@@ -131,7 +131,8 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   await page.mouse.up();
   assert.ok((await panel.boundingBox()).width<wide,'Dragging the separator resizes the panel');
   await named('Collapse world inspector').click();
-  assert.ok((await panel.boundingBox()).width<80);
+  assert.equal(await panel.isVisible(),false);
+  assert.equal(await $('entity-toolbar').isVisible(),true);
   await named('Expand world inspector').click();
 
   await panel.getByRole('tab',{name:'Settlements'}).click();
