@@ -68,11 +68,31 @@ export function validStocks(stocks,resolution=DEFAULT_STOCK_RESOLUTION_M,radius)
 
 // Recovery approaches the original generated stock. Missing timestamps
 // describe fixed adjustments, including all pre-extraction campaign stocks.
-export function recoveredFraction(id,fraction,lastDay,day){
- const duration=recoveryDays.get(id);
+export function recoveredFraction(id,fraction,lastDay,day,duration=recoveryDays.get(id)){
  if(!duration||lastDay===undefined||day<=lastDay)return fraction;
  const recovered=1-(1-fraction)*Math.exp(-(day-lastDay)/duration);
  return recovered>=.9999?1:recovered;
+}
+
+// Settle recovery accrued under the old rate before starting the new clock.
+export function upgradeAquaticRecovery(state){
+ let {stocks,stockRecovery}=state;
+ for(const [key,times] of Object.entries(state.stockRecovery)){
+  const aquatic=Object.entries(times).filter(([id,lastDay])=>lastDay<state.day&&
+   ['fresh','sea'].includes(registry.definitions.get(id)?.components.habitat?.medium));
+  if(!aquatic.length)continue;
+  if(stocks===state.stocks){
+   stocks={...stocks};
+   stockRecovery={...stockRecovery};
+  }
+  stocks[key]={...stocks[key]};
+  stockRecovery[key]={...times};
+  for(const [id,lastDay] of aquatic){
+   stocks[key][id]=recoveredFraction(id,stocks[key][id],lastDay,state.day,240);
+   stockRecovery[key][id]=state.day;
+  }
+ }
+ return stocks===state.stocks?state:{...state,stocks,stockRecovery};
 }
 
 export function validStockRecovery(renewal,stocks,day){

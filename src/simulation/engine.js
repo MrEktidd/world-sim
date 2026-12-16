@@ -3,7 +3,7 @@ import {extractDay,manualWorksiteDelivery,reconcileLabour,reconcileWorksiteActiv
 import {advance} from './clock.js';
 import {defaultMapView,validMapView} from '../game-ui/map-preferences.js';
 import {landArea} from '../world/hydrology.js';
-import {compactStockRecovery,validStocks,validStockRecovery,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
+import {compactStockRecovery,upgradeAquaticRecovery,validStocks,validStockRecovery,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
 import {economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,upgradeInventoryHolds,validEconomy,validLogistics} from './economy.js';
 import {seedCohorts} from './demographics.js';
 import {scenarios} from '../definitions/scenarios.js';
@@ -157,7 +157,7 @@ export function restore(saved,world){
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
  if(!validEconomy(state)||!validFoodState(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
- return state;
+ return saved.version<8?upgradeAquaticRecovery(state):state;
 }
 
 export function advanceCampaign(state,days,world){

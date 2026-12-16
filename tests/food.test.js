@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registry} from '../src/resources/registry.js';
+import {recoveredFraction,stockKey} from '../src/resources/stocks.js';
 import {ResourceQuery} from '../src/resources/query.js';
 import {splitResourceRules} from '../src/resource-rules.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
@@ -62,6 +63,17 @@ test('rations preserve partial meals, the remainder of a serving, and legacy pro
  assert.equal(advanceCampaign(old,1,world).meals[town.id].met,120);
  assert.deepEqual(registry.definitions.get('bread').components.food,{hunger:8,groups:['grains']});
  assert.equal(registry.definitions.get('wheat-crop').components.food,undefined);
+});
+
+test('older campaigns retain the fish recovery accrued at the previous rate',()=>{
+ const {world,state,town}=setup();
+ const key=stockKey(...town.position,world.radius);
+ const old={...state,version:7,day:60,stocks:{[key]:{trout:.2}},stockRecovery:{[key]:{trout:0}}};
+ const migrated=restore(old,world);
+ assert.equal(migrated.stocks[key].trout,recoveredFraction('trout',.2,0,60,240));
+ assert.equal(migrated.stockRecovery[key].trout,60);
+ assert.equal(old.stocks[key].trout,.2);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(migrated)),world),migrated);
 });
 
 test('meals use local unreserved stock and recognize only completed deliveries',()=>{
