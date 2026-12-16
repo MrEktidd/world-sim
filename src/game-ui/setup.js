@@ -1,3 +1,5 @@
+import {installCampaignHelp} from './setup-help.js';
+import {dismissHelpTip} from './help-tooltip.js';
 import {scenarioSettings,validScenario,earlyTribe} from '../definitions/scenarios.js';
 import {seedCohorts} from '../simulation/demographics.js';
 import {startingSupplies,validateStartingSupplies} from '../simulation/economy.js';
@@ -46,9 +48,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
    offsets[id]=((offsets[id]??0)+1)>>>0;
    this.refreshRules();this.schedule();
   };
-  this.controls=RULE_SLIDERS.map(({key,label,min,max,hint})=>{
+  this.controls=RULE_SLIDERS.map(({key,label,min,max})=>{
    const row=document.createElement('label'),output=document.createElement('output'),input=document.createElement('input');
-   input.type='range';input.min=min;input.max=max;input.step=1;input.id='setup-rule-'+key;input.title=hint;
+   input.type='range';input.min=min;input.max=max;input.step=1;input.id='setup-rule-'+key;
    output.htmlFor=input.id;row.append(label+' ',output,input);$('setup-sliders').append(row);
    input.oninput=()=>{this.profile()[key]=input.valueAsNumber;output.value=input.value+'%';this.schedule();};
    return {key,input,output};
@@ -95,6 +97,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   };
   this.demographicInputs=startingDemographicsControls($('setup-age-weights'),()=>this.previewCivilization());
   this.ageBiasInputs=startingDemographicsControls($('setup-age-bias'),()=>this.previewCivilization(),{min:-95,max:95});
+  this.setupHelp=installCampaignHelp({weights:this.demographicInputs,bias:this.ageBiasInputs});
   for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])
    $('start-'+key).oninput=()=>this.previewCivilization();
   $('setup-back').onclick=()=>this.show(this.step-1);
@@ -155,6 +158,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   return new Promise(resolve=>{this.resolve=resolve;});
  }
  finish(value){
+  dismissHelpTip();
   clearTimeout(this.timer);this.sequence=(this.sequence??0)+1;
   this.worker?.terminate();this.worker=null;
   this.dialog.close();const resolve=this.resolve;
@@ -162,6 +166,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  }
  show(step){
   this.step=step;
+  this.setupHelp(step);
   const positionStage=()=>{
    this.dialog.querySelector('.setup-body').scrollTop=0;
    if(this.dialog.open)$('setup-title').focus({preventScroll:true});

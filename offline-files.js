@@ -1,5 +1,8 @@
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
+ "./src/game-ui/help-tooltip.css",
+ "./src/game-ui/help-tooltip.js",
+ "./src/game-ui/setup-help.js",
  "./src/definitions/extraction.js",
  "./src/simulation/extraction.js",
  "./src/game-ui/content-icons.js",
