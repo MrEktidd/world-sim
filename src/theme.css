@@ -305,7 +305,7 @@ body.launcher-open{overflow:auto}
 #entity-tabs{display:flex;gap:13px;margin:0 15px;border-bottom:1px solid var(--line)}
 #entity-tabs button{padding:9px 4px;color:var(--muted);border-bottom:2px solid transparent;font-size:12px}
 #entity-tabs button[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent)}
-#entity-content{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:13px 16px 18px}
+#entity-content{min-height:0;flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:13px var(--panel-padding,16px) 18px}
 #entity-content:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
 .entity-stats{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 13px}
 .entity-stats>div{min-width:0;border-bottom:1px solid var(--line);padding:8px 0}
