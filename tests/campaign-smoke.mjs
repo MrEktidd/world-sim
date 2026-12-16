@@ -356,7 +356,7 @@ export async function checkCampaign(browser,url){
   if(process.env.WORLD_SIM_RESOURCE_REFERENCE_SCREENSHOT)await page.screenshot({path:process.env.WORLD_SIM_RESOURCE_REFERENCE_SCREENSHOT});
   await ironRef.click();
   await page.getByRole('heading',{name:'Iron',exact:true}).waitFor();
-  assert.equal(await filters.getByRole('checkbox',{name:'Iron',exact:true}).isChecked(),true);
+  assert.equal(await filters.locator('input[aria-label="Iron"]').isChecked(),true);
   await click('management-back');
   const sourceCard=cell.locator('.cell-resource-row[data-source=imported]');
   const sourceGroup=cell.locator('.cell-resource-category').filter({has:page.locator('.cell-resource-row[data-source=imported]')});
