@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.43 · Cell resource survey
+
+- Add collapsible geography and civilization facts, categorized resource rows, and clearly labeled point estimates. Keep imported map goods and painted marks separate from simulated reserves.
+- Show on resource map clears the previous resource selection. Manual filter changes can still combine layers.
+
 ## 0.3.42 · Atlas and inventory polish
 
 - Give the right inspector a wider resize target and preserve mouse dragging across the map. Keep side-by-side panels available in compact desktop windows.

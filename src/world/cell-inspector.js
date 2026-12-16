@@ -1,6 +1,6 @@
 import {landFraction} from './hydrology.js';
 import {BIOMES,viewportProjector} from '../geo.js';
-import {PLAYER_RESOURCES} from '../resources/registry.js';
+import {cellResources} from '../game-ui/cell-resources.js';
 import {renderDimensions} from '../render-quality.js';
 import {cellsInView,viewportRaySlope} from './cell-index.js';
 
@@ -38,6 +38,7 @@ export class CellInspector {
   this.colors=null;
   this.draft=null;
   this.position=null;
+  this.lastCell=null;
   $('cell-boundaries').disabled=!cells?.data;
   $('cell-inspect-mode').disabled=!cells?.data;
   this.toggleTool(false);
@@ -73,6 +74,15 @@ export class CellInspector {
  render(){
   const i=this.selected, d=this.cells.data, planet=this.api.planet();
   const directory=this.api.directory();
+  const root=$('inspect-data');
+  const open=new Map();
+  if(this.lastCell!==null){
+   for(const card of root.querySelectorAll('details[data-cell-open]')){
+    const key=card.dataset.cellOpen;
+    if(this.lastCell===d.ids[i]||key.startsWith('section:'))open.set(key,card.open);
+   }
+  }
+  this.lastCell=d.ids[i];
   const value=key=>this.cells.value(i,key);
   const position=this.position;
   const population=this.cells.population(i,planet.radius);
@@ -93,18 +103,26 @@ export class CellInspector {
    button.onclick=()=>this.api.open(entry);
    return button;
   };
-  const group=(label,rows)=>{
+  const group=(label,rows,defaultOpen=true)=>{
    rows=rows.filter(([,value])=>value!=null);
    if(!rows.length)return;
-   const section=make('section');
-   section.append(make('h3',label));
+   const section=make('details');
+   section.className='cell-fact-section';
+   section.dataset.cellOpen='section:'+label;
+   section.open=open.get(section.dataset.cellOpen)??defaultOpen;
+   const title=make('summary'),arrow=make('span','›');
+   arrow.className='cell-chevron';
+   arrow.setAttribute('aria-hidden','true');
+   title.append(arrow,make('strong',label));
    const list=make('dl');
+   list.className='cell-facts';
    for(const [name,value] of rows){
-    const info=make('dd');
+    const fact=make('div'),info=make('dd');
     info.append(value);
-    list.append(make('dt',name),info);
+    fact.append(make('dt',name),info);
+    list.append(fact);
    }
-   section.append(list);
+   section.append(title,list);
    return section;
   };
   const neighbors=this.cells.neighbors(i);
@@ -141,22 +159,19 @@ export class CellInspector {
    [authoredPopulation||this.cells.mask.has('population')?'Rural population':full?'Imported rural population':'Exported population',population===null?(value('population')===null?null:'Scale unavailable'):format(population)],
    ['Population density',population!==null&&square*fraction>0?format((population+residents)/(square*fraction))+' people/km²':null]
   ]);
-  const painted=this.api.painted(position);
-  const deposits=PLAYER_RESOURCES.filter(resource=>painted.get(resource.id)>=.01)
-   .map(resource=>resource.name+' · '+format(painted.get(resource.id)*100)+'% paint');
-  const economy=group('Economy and resources',[
-   ['Imported good',ref('good',value('good'))],
-   ...(this.api.resources(position).map(detail=>['Resource',detail])),
-   ['Authored deposits',deposits.length?list(deposits):null],
+  const imported=this.api.imported(value('good'));
+  const resources=cellResources(this.api.resources(position),this.api.painted(position),imported,open,this.api.onResource);
+  const economy=group('Trade and development',[
+   ['Imported good',imported?null:ref('good',value('good'))],
    ['Development',field('development')],['Prosperity',field('prosperity')],
    ['Market',ref('market',value('market'))],['Routes',routeLink?(routes.length?list(routes):'None'):null]
-  ]);
+  ],false);
   const status=make('p',authoredPopulation?'Scenario rural density.':
    this.cells.mask.has('population')?'Imported population is inactive for Dawn.':full?'Azgaar Full JSON · cell population excludes settlements.':
    'Cells GeoJSON · exported population includes settlements. Named entity records may be unavailable.');
   status.className='quality-note';
   $('inspect-title').textContent=(lake?'Generated lake · cell ':'Cell ')+d.ids[i];
-  $('inspect-data').replaceChildren(...[geo,civilization,economy,status].filter(Boolean));
+  root.replaceChildren(...[geo,civilization,resources,economy,status].filter(Boolean));
   $('inspector').dataset.cell='true';
  }
 

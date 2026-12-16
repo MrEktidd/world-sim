@@ -23,9 +23,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.42';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.42';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.42';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.43';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.43';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.43';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -36,21 +36,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {closestCameraRange,metresPerPixel,ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.3.42';
+import {ResourceView} from './resource-view.js?v=0.3.43';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.3.42';
-import {stateAt} from './politics-model.js?v=0.3.42';
-import {WorldInspector} from './world-inspector.js?v=0.3.42';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.3.43';
+import {stateAt} from './politics-model.js?v=0.3.43';
+import {WorldInspector} from './world-inspector.js?v=0.3.43';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.3.42';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.42';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.3.43';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.43';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('setup-civilization')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.42'){
-  current.searchParams.set('release','0.3.42');
+ if(current.searchParams.get('release')!=='0.3.43'){
+  current.searchParams.set('release','0.3.43');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -148,10 +148,7 @@ const entityInspector = new WorldInspector({
  planetSettings: () => planet,
  resourceReport: id => nationResources.report(id),
  importedGoods: () => renderer.resourceView.byId,
- onResource: (id,source) => {
-  setMapMode(3,true);
-  renderer.resourceView.showResource(id,source);
- },
+ onResource:showResourceOnMap,
  siteDetails: (position,id) => {
   if (!position || !surface) return [];
   const [lon, lat] = position;
@@ -281,7 +278,8 @@ const cells=new CellInspector($('cell-overlay'),{
  redraw:()=>{dirty=true;},remember:()=>rememberMapLayer('cell-boundaries'),planet:()=>planet,
  directory:()=>entityInspector.directory,coordinates:coords,open:entry=>inspectEntry(entry),
  settlements:index=>entityInspector.directory.settlementsAt(index),
- resources:p=>renderer.resourceView.details(p),lake:generatedLake,
+ resources:p=>renderer.resourceView.pointResources(p),lake:generatedLake,
+ imported:id=>id?renderer.resourceView.byId?.get(String(id)):null,onResource:showResourceOnMap,
  painted:position=>{
   const painter=renderer.resourceView.painter;
   return painter.valuesAt(position,new Set(painter.strokes.map(stroke=>stroke.resource)));
@@ -331,7 +329,7 @@ const geography=new GeographicEdit({
  scale:()=>metresPerPixel(view,canvas.clientHeight,planet.radius),
  focus:(position,close)=>focusLocation(position,close?Math.min(view.distance,1+1.4/planet.radius):view.distance),
  commit:input=>game.geographic(input),
- resource(id){setMapMode(3);renderer.resourceView.showResource(id,'generated');}
+ resource:id=>showResourceOnMap(id,'generated',false)
 });
 const politicalLayer=new PoliticalLayer(installResolvedPolitics,toast,()=>{
  const current=politics.model;
@@ -364,7 +362,7 @@ function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.3.42',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.3.43',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
@@ -870,6 +868,16 @@ function applyCampaignMap(state){
  applyOverlayOpacity(view.overlayOpacity);
  setMapMode(view.mode,false,false);
 }
+function showResourceOnMap(id,source,openFilters=true){
+ if(!renderer.resourceView.showResource(id,source))return;
+ setMapMode(3,openFilters);
+ if(layout.desktopDocks.matches&&layout.visibleDocks?.center===0){
+  if(!entityInspector.panel.hidden)entityInspector.setCollapsed(true,false);
+  layout.updateDocks();
+  if(layout.visibleDocks.center===0&&layout.expanded())layout.collapse();
+ }
+}
+
 function setMapMode(mode,openFilters=false,persist=true){
  if(!Number.isInteger(mode)||mode<0||mode>8)return;
  if(persist&&atlasActive&&!openingAtlas&&game.state&&game.state.mapView.mode!==mode)

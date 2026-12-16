@@ -196,6 +196,8 @@ export const OFFLINE_FILES = [
  "./src/world-entities.js",
  "./src/world-inspector.js",
  "./src/game-ui/resource-survey.js",
+ "./src/game-ui/cell-resources.js",
+ "./src/game-ui/cell-inspector.css",
  "./src/world/world-placement.js",
  "./src/world/world-placement-worker.js",
  "./src/world/cell-data.js",
