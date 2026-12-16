@@ -151,52 +151,90 @@ export function demographicChart(cohorts){
  return figure;
 }
 
-function capacitySummary(inventories,name){
- const section=element('div',undefined,'inventory-capacity');
- for(const inventory of inventories){
+function capacitySummary(inventories,name,expanded){
+ const section=element('section',undefined,'inventory-capacity');
+ section.append(element('h3','Storage capacity','ledger-heading'));
+ if(!inventories.length)section.append(element('p','No storage assigned.','ledger-empty'));
+ for(const [index,inventory] of inventories.entries()){
   const {massKg,volumeM3,capacity,overcapacity}=inventoryUsage(inventory);
-  if(name)section.append(element('h4',name(inventory.holderId)));
-  for(const [label,used,limit,unit] of [['Mass',massKg,capacity.massKg,'kg'],['Volume',volumeM3,capacity.volumeM3,'m³']]){
+  const label=name?.(inventory.holderId)??(inventories.length>1?'Storage '+(index+1):'Local storage');
+  const card=element(inventories.length>1?'details':'div',undefined,'storage-capacity-card');
+  if(inventories.length>1){
+   card.open=expanded.get(inventory.id)??(index===0);
+   const summary=element('summary',label);
+   if(overcapacity)summary.append(element('span','Over capacity','storage-warning'));
+   card.append(summary);
+   card.addEventListener('toggle',()=>{if(card.isConnected)expanded.set(inventory.id,card.open);});
+  }else{
+   const title=element('h4',label);
+   if(overcapacity)title.append(element('span','Over capacity','storage-warning'));
+   card.append(title);
+  }
+
+  const meters=element('div',undefined,'storage-capacity-metrics');
+  for(const [name,used,limit,unit] of [['Mass',massKg,capacity.massKg,'kg'],['Space',volumeM3,capacity.volumeM3,'m³']]){
    const row=element('div',undefined,'storage-meter');
-   const title=label+' · '+numeric(used)+(limit===undefined?'':' / '+numeric(limit))+' '+unit;
-   row.append(element('span',title));
+   const usedText=numeric(used)+' '+unit,limitText=limit===undefined?'No limit':numeric(limit)+' '+unit;
+   const amount=element('div',undefined,'storage-meter-value');
+   amount.append(element('strong',usedText),element('span',limit===undefined?'No limit':'of '+limitText));
+   row.append(element('span',name,'storage-meter-label'),amount);
    if(limit!==undefined&&limit>0){
     const bar=element('meter');
     bar.max=limit;bar.value=Math.min(used,limit);bar.high=limit*.9;
-    bar.setAttribute('aria-label',title);
+    bar.setAttribute('aria-label',label+' '+name.toLowerCase()+': '+usedText+' of '+limitText);
+    if(used>limit)row.dataset.over='true';
     row.append(bar);
    }
-   section.append(row);
+   meters.append(row);
   }
-  if(overcapacity)section.append(element('p','Storage is over capacity','geographic-warning'));
-  if(capacity.tags)section.append(element('p','Accepts '+capacity.tags.join(', '),'muted'));
+  card.append(meters);
+  if(capacity.tags)card.append(element('p','Accepts '+capacity.tags.join(', '),'ledger-note'));
+  section.append(card);
  }
  return section;
 }
 
+function ledgerQuantity(id,value,field){
+ const text=formatScaledQuantity(id,value),space=text.lastIndexOf(' ');
+ const cell=element('span',undefined,'ledger-quantity');
+ cell.dataset.field=field;
+ if(value===0)cell.classList.add('ledger-zero');
+ cell.append(element('strong',text.slice(0,space)),' ',element('small',text.slice(space+1)));
+ return cell;
+}
+
 export function inventoryPanel(inventories,{capacity=false,name}={}){
- const root=element('section',undefined,'economic-panel');
+ const root=element('section',undefined,'economic-panel stock-ledger');
  let rows=[];
+ const expanded=new Map();
  const capacitySlot=element('div');
  if(capacity)root.append(capacitySlot);
- const controls=element('div',undefined,'inventory-filters');
+ const ledger=element('section',undefined,'ledger-list');
+ const heading=element('div',undefined,'ledger-header');
+ const title=element('h3','Stock on hand','ledger-heading');
+ const count=element('span',undefined,'ledger-count');
+ count.setAttribute('role','status');
+ heading.append(title,count);
+ const controls=element('div',undefined,'inventory-filters ledger-filters');
  const search=element('input'),category=element('select'),sort=element('select');
- search.type='search';search.placeholder='Search goods';search.setAttribute('aria-label','Search goods');
+ search.type='search';search.placeholder='Find goods…';search.setAttribute('aria-label','Search goods');
  category.setAttribute('aria-label','Resource category');
-
  sort.setAttribute('aria-label','Sort inventory');
  sort.append(new Option('Name','name'),new Option('Category','category'),new Option('In stock first','available'),new Option('Stored mass','mass'));
  controls.append(search,category,sort);
- const table=element('table',undefined,'ui-table');
+ const table=element('table',undefined,'ui-table ledger-table');
  table.setAttribute('aria-label','Inventory quantities');
- const pagination=element('div',undefined,'geographic-actions'),previous=button('Previous',()=>{page--;render();}),next=button('Next',()=>{page++;render();});
- const count=element('span');
- pagination.append(previous,count,next);
+ const columns=element('colgroup');
+ for(const [i] of ['Goods','Stored','Available','Reserved'].entries())columns.append(element('col',undefined,i===0?'ledger-goods-column':undefined));
+ const empty=element('p',undefined,'ledger-empty');
+ const pagination=element('div',undefined,'geographic-actions ledger-pagination');
+ const previous=button('Previous',()=>{page--;render();}),next=button('Next',()=>{page++;render();});
+ pagination.append(previous,next);
  let page=0;
  function render(){
   const query=search.value.trim().toLowerCase();
   const matched=rows.filter(({resource,id})=>(!category.value||resource.group===category.value)&&
-   [resource.name,id,...resource.tags].some(value=>value.toLowerCase().includes(query)));
+   [resource.name,id,resource.group,...resource.tags].some(value=>value.toLowerCase().includes(query)));
   matched.sort((a,b)=>sort.value==='category'?a.resource.group.localeCompare(b.resource.group)||a.resource.name.localeCompare(b.resource.name):
    sort.value==='available'?Number(b.available>0)-Number(a.available>0)||a.resource.name.localeCompare(b.resource.name):
    sort.value==='mass'?(b.resource.components.storage?.massKg??5)*b.stored-(a.resource.components.storage?.massKg??5)*a.stored:
@@ -204,27 +242,33 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
   page=Math.min(page,Math.max(0,Math.ceil(matched.length/40)-1));
   const start=page*40;
   dataTable(table,['Goods','Stored','Available','Reserved'],matched.slice(start,start+40).map(row=>{
-   const name=element('span');
+   const name=element('span',undefined,'ledger-item');
    const link=catalogueLink(row.id,null);
+   link.className='ledger-item-link';
    link.append(illustratedLabel(row.id,row.resource.name));
-   name.append(link);
-   name.append(element('small',row.resource.group,'inventory-category'));
-   return [name,...['stored','available','reserved'].map(key=>formatScaledQuantity(row.id,row[key]))];
+   name.append(link,element('small',row.resource.group,'inventory-category'));
+   return [name,...['stored','available','reserved'].map(key=>ledgerQuantity(row.id,row[key],key))];
   }));
-  count.textContent=matched.length?String(start+1)+'–'+Math.min(start+40,matched.length)+' of '+matched.length:'No matching goods';
+  table.prepend(columns);
+  table.hidden=!matched.length;
+  empty.hidden=Boolean(matched.length);
+  empty.textContent=rows.length?'No goods match these filters.':'Nothing in storage yet.';
+  count.textContent=matched.length>40?String(start+1)+'–'+Math.min(start+40,matched.length)+' of '+matched.length:
+   matched.length+' '+(matched.length===1?'entry':'entries');
   previous.disabled=!page;next.disabled=start+40>=matched.length;
-  previous.hidden=next.hidden=matched.length<=40;
+  pagination.hidden=matched.length<=40;
  }
  search.oninput=category.onchange=sort.onchange=()=>{page=0;render();};
- root.append(controls,table,pagination);
+ ledger.append(heading,controls,table,empty,pagination,element('p','Available stock excludes reserved goods.','ledger-note'));
+ root.append(ledger);
  root.updateInventories=next=>{
   rows=Object.entries(inventoryTotals(next)).map(([id,values])=>({id,resource:registry.definitions.get(id),...values}));
   const groups=[...new Set(rows.map(({resource})=>resource.group))].sort(),prior=category.value;
   if(category.options.length!==groups.length+1||groups.some((group,i)=>category.options[i+1].value!==group)){
-   category.replaceChildren(new Option('All categories',''),...groups.map(group=>new Option(group,group)));
+   category.replaceChildren(new Option('All types',''),...groups.map(group=>new Option(group,group)));
    category.value=groups.includes(prior)?prior:'';
   }
-  if(capacity)capacitySlot.replaceChildren(capacitySummary(next,name));
+  if(capacity)capacitySlot.replaceChildren(capacitySummary(next,name,expanded));
   render();
  };
  root.updateInventories(inventories);
