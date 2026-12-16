@@ -147,7 +147,7 @@ export function resourceSurvey(result,resources,importedGoods,onResource,state){
   valueHeader.textContent=scope.label;
   const categories=[...new Set(rows.map(row=>row.group))].sort((a,b)=>a.localeCompare(b));
   if(!categories.includes(state.group))state.group='';
-  group.replaceChildren(new Option('All categories',''),...categories.map(name=>new Option(name,name)));
+  group.replaceChildren(new Option('All types',''),...categories.map(name=>new Option(name,name)));
   group.value=state.group;
   group.disabled=categories.length<2;
   filters.hidden=rows.length===0;
