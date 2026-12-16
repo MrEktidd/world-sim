@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.52 · Better Supply Lines
+
+- Allow land routes to ford narrow streams when both banks are passable. Each crossing adds travel time; wide rivers, lakes and seas still block trails.
+- Set a minimum load and an optional destination stock target per good. The target accounts for unreserved local stock plus cargo already committed to the destination. Warn when the assigned crew cannot carry the minimum load.
+- Recall cargo from the trail or a full destination. Carriers return the cargo to the origin and the route stays paused. If the origin is full, the cargo stays with the carriers.
+- Prioritize local jobs before dispatch. Queued construction protects the stock it has gathered even while another material is missing.
+- After three consecutive short meals, non-food workshops lose up to 35% of effective working time, proportionate to the missing share of meals. Severe hunger can also extend the minimum batch time. A full meal removes the penalty; food production, local gathering, hauling and construction are unaffected.
+- Small founding parties now get an eligible worker where possible without cutting an existing crew.
+
 ## 0.3.51 · The First Supply Line
 
 - Populate new settlements with actual founding parties and locally supplied provisions.

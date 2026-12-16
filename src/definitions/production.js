@@ -4,13 +4,13 @@ import {species} from '../resources/species.js';
 // One batch at a time per facility. Elapsed days and worker-hours are independent:
 // extra workers can finish the labour sooner, but cannot skip the minimum time.
 const saw = recipes.filter(recipe=>recipe.id.startsWith('saw-')).map(recipe=>({
- ...recipe,name:'Saw '+recipe.id.slice(4),site:'woodworking-shelter',knowledge:'woodworking',hours:12,days:2
+ ...recipe,name:'Saw '+recipe.id.slice(4),site:'woodworking-shelter',workClass:'manufacturing',knowledge:'woodworking',hours:12,days:2
 }));
 const cook = species.flatMap(({id,group})=>{
  const fish=['Freshwater','Marine'].includes(group);
  if(!fish&&(group!=='Wildlife'||id==='bees'))return [];
  return [{
-  id:'cook-'+id,name:'Cook '+id.replace(/^wild-/,'').replaceAll('-',' '),site:'communal-hearth',
+  id:'cook-'+id,name:'Cook '+id.replace(/^wild-/,'').replaceAll('-',' '),site:'communal-hearth',workClass:'food',
   knowledge:'fire-making',hours:4,days:1,
   inputs:{[id+(fish?'-catch':'-meat')]:2,wood:1},outputs:{[fish?'cooked-fish':'cooked-game']:2}
  }];

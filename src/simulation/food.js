@@ -24,12 +24,18 @@ export function* edibleStock(state,town,radius){
  }
 }
 
+// Keep the recovery jobs untouched: applies only to non-food processing.
+export function foodWorkLoss(meal){
+ if(!meal?.demand||meal.shortageDays<3)return 0;
+ return 0.35*Math.min(1,Math.max(0,meal.shortfall/meal.demand));
+}
+
 export function settlementFood(state,town,radius){
  const meal=state.meals?.[town.id];
  const demand=cohortTotal(town.cohorts);
  let available=meal?.credit??0;
  for(const {hunger,ticks} of edibleStock(state,town,radius))available+=hunger*ticks;
- return {meal,demand,rations:available/rationScale,days:demand?available/rationScale/demand:null};
+ return {meal,demand,rations:available/rationScale,days:demand?available/rationScale/demand:null,workLoss:foodWorkLoss(meal)};
 }
 
 export function feedSettlements(state,radius){

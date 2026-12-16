@@ -143,3 +143,14 @@ test('a fishing-rich coast replenishes the starting stock sooner than a food-poo
  assert.equal(rich.shortfall,0);
  assert.ok(poor.shortfall>0);
 });
+
+test('hunger effects start after three shortages and scale with the missing share',()=>{
+ const {world,state,town,deposit,clear,population}=setup();
+ let next=population(clear(state),12);
+ next=advanceCampaign(next,2,world);
+ assert.equal(settlementFood(next,town,world.radius).workLoss,0);
+ next=advanceCampaign(deposit(next,'dried-apples',.5),1,world);
+ assert.equal(settlementFood(next,town,world.radius).workLoss,.175);
+ next=advanceCampaign(deposit(next,'dried-apples',1),1,world);
+ assert.equal(settlementFood(next,town,world.radius).workLoss,0);
+});

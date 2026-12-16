@@ -147,6 +147,9 @@ export async function checkProduction(browser,url){
   await detail.getByRole('heading',{name:storage,exact:true}).waitFor();
 
   current=await step(2);
+  assert.equal(inventory(current)['oak-planks'],undefined,'Severe hunger delays the sawyer by a day.');
+  assert.match(await inspector.innerText(),/at least 3 days per batch/);
+  current=await step(1);
   const plankDeposit=current.transactions.find(event=>event.operation==='deposit'&&event.resourceId==='oak-planks');
   assert.equal(plankDeposit?.amount,6,JSON.stringify({
    day:current.day,inventory:inventory(current),shelter:building(current,'woodworking-shelter')
