@@ -8,12 +8,34 @@ import {contentIcon,mapIconManifest} from './content-icons.js';
 
 const categories=['Items and goods','Geology and resources','Flora and fauna','Buildings and worksites',
  'Infrastructure','Technologies and knowledge','Production recipes','Starting scenarios'];
+const sections=[
+ ['What goes into storage, meals, and production','items'],
+ ['Minerals, deposits, and other natural materials','geology'],
+ ['Plants, wildlife, and aquatic species','ecology'],
+ ['Settlements, structures, and extraction sites','construction'],
+ ['Routes and transport networks','infrastructure'],
+ ['Starting knowledge and future discoveries','knowledge'],
+ ['Harvest methods and material transformations','production'],
+ ['Campaign premise and starting supplies','scenarios']
+];
+const sectionByName=new Map(categories.map((name,i)=>[name,sections[i]]));
+const compare=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+const normal=value=>String(value??'').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'').replace(/[-_]/g,' ');
 const text=value=>value.toLocaleString(undefined,{maximumSignificantDigits:5});
 const pretty=id=>id?.replaceAll('-',' ');
 const key=(type,id)=>type+'/'+id;
 const entries=new Map();
 function add(type,category,definition,extra={}){
- const entry={type,key:key(type,definition.id),category:categories[category],definition,...extra};
+ const {id,name,description,group,category:place,tags,capabilities,components}=definition;
+ const heading=categories[category];
+ const subgroup=type==='good'||type==='natural'?group??'Other':
+  type==='place'?({building:'Buildings',worksite:'Worksites',settlement:'Settlements',infrastructure:'Transport'}[place]??'Other'):
+  type==='knowledge'?extra.future?'Future technologies':'Inherited knowledge':
+  type==='recipe'?extra.active?geographicDefinitions.get(definition.site)?.name??'Extraction':'Processing and crafting':
+  'Playable scenarios';
+ const search=normal([id,name??pretty(id),description,heading,subgroup,...tags??[],...capabilities??[],
+  ...components?.food?.groups??[]].filter(Boolean).join(' '));
+ const entry={type,key:key(type,id),category:heading,subgroup,definition,search,...extra};
  entries.set(entry.key,entry);
 }
 for(const def of registry.definitions.values()){
@@ -67,41 +89,68 @@ function creditsPanel(root){
  root.append(details);
 }
 
+function subhead(label,count,description){
+ const line=element('span',undefined,'catalogue-tree-label');
+ line.append(element('strong',label));
+ if(description)line.append(element('span',description,'catalogue-section-description'));
+ const total=element('span',count.toLocaleString(),'catalogue-branch-count');
+ total.setAttribute('aria-label',count+' entries');
+ return [line,total];
+}
+
 export class Catalogue {
  constructor(root,open,world){
-  this.root=root;this.open=open;this.world=world;
-  const controls=element('div',undefined,'inventory-filters');
+  this.open=open;this.world=world;
+  this.expanded=new Set();
+  this.matchesExpanded=new Set();
+  this.browse=element('section',undefined,'catalogue-browse');
+  const intro=element('header',undefined,'catalogue-intro');
+  const lead=element('div');
+  lead.append(element('span','World reference','catalogue-kicker'),
+   element('h2','The World Catalogue'),
+   element('p','Browse your world’s resources, goods, and ways to build.'));
+  const tally=element('div',undefined,'catalogue-tally');
+  tally.append(element('strong',entries.size.toLocaleString()),element('span','Entries'));
+  intro.append(lead,tally);
+  const controls=element('div',undefined,'catalogue-controls');
   this.search=element('input');
   this.search.type='search';
-  this.search.placeholder='Search the World Catalogue';
+  this.search.placeholder='Search entries…';
   this.search.setAttribute('aria-label','Search the World Catalogue');
   this.category=element('select');
   this.category.setAttribute('aria-label','Catalogue category');
   this.category.append(new Option('All categories',''),...categories.map(name=>new Option(name,name)));
   controls.append(this.search,this.category);
-  this.list=element('ul',undefined,'catalogue-results');
+  const status=element('div',undefined,'catalogue-status');
   this.count=element('span');
-  this.count.setAttribute('aria-live','polite');
-  this.previous=button('Previous',()=>{this.page--;this.results();});
-  this.next=button('Next',()=>{this.page++;this.results();});
-  const paging=element('div',undefined,'geographic-actions');
-  paging.append(this.previous,this.count,this.next);
+  this.count.setAttribute('role','status');
+  this.clear=button('Clear filters',()=>{
+   this.search.value=this.category.value='';
+   this.filterChanged();
+   this.search.focus();
+  },'catalogue-clear');
+  status.append(this.count,this.clear);
+  this.list=element('div',undefined,'catalogue-tree');
+  this.browse.append(intro,controls,status,this.list);
   this.detail=element('article',undefined,'catalogue-detail');
   this.back=button('Back to results',()=>{
    this.resetView();
-   (this.list.querySelector('[aria-current="true"]')??this.search).focus();
-  },'entity-action');
-  this.browse=element('section',undefined,'catalogue-browse');
-  this.browse.append(controls,this.list,paging);
+   (this.list.querySelector('[data-entry="'+this.origin+'"]')??this.search).focus();
+  },'entity-action catalogue-back');
   root.append(this.browse,this.back,this.detail);
   creditsPanel(root);
-  this.search.oninput=this.category.onchange=()=>{this.page=0;this.results();};
-  this.page=0;
+  this.search.oninput=this.category.onchange=()=>this.filterChanged();
   openEntry=ref=>{
    this.open();
+   if(this.detail.hidden)this.origin=null;
    this.show(ref,true);
   };
   this.resetView();
+ }
+
+ filterChanged(){
+  this.matchesExpanded.clear();
+  this.results();
  }
 
  resetView(){
@@ -111,24 +160,83 @@ export class Catalogue {
  }
 
  results(){
-  const query=this.search.value.toLowerCase().trim();
-  const matches=[...entries.values()].filter(({category,definition:def})=>
-   (!this.category.value||category===this.category.value)&&
-   [def.id,def.name,def.description,def.group,category,...def.tags??[]].some(value=>value?.toLowerCase().includes(query)))
-   .sort((a,b)=>(a.definition.name??a.definition.id).localeCompare(b.definition.name??b.definition.id));
-  const start=this.page*22;
-  this.list.replaceChildren(...matches.slice(start,start+22).map(entry=>{
-   const item=element('li'),def=entry.definition;
-   const control=button(null,()=>this.show(entry.key,true),'catalogue-entry');
-   if(entry.key===this.selected)control.setAttribute('aria-current','true');
-   control.append(contentIcon(def),element('span',def.name??pretty(def.id)),element('small',entry.category));
-   item.append(control);
-   return item;
-  }));
-  this.count.textContent=matches.length?(start+1)+'–'+Math.min(start+22,matches.length)+' of '+matches.length:'No catalogue entries match';
-  this.previous.disabled=!this.page;
-  this.next.disabled=start+22>=matches.length;
-  this.previous.hidden=this.next.hidden=matches.length<=22;
+  const terms=normal(this.search.value).trim().split(/\s+/).filter(Boolean);
+  const filtered=terms.length>0||Boolean(this.category.value);
+  const matches=[...entries.values()].filter(entry=>
+   (!this.category.value||entry.category===this.category.value)&&terms.every(term=>entry.search.includes(term)));
+  this.clear.hidden=!filtered;
+  const grouped=new Map();
+  for(const entry of matches){
+   if(!grouped.has(entry.category))grouped.set(entry.category,new Map());
+   const section=grouped.get(entry.category);
+   if(!section.has(entry.subgroup))section.set(entry.subgroup,[]);
+   section.get(entry.subgroup).push(entry);
+  }
+  this.count.textContent=filtered?matches.length.toLocaleString()+' of '+entries.size.toLocaleString()+' entries':
+   categories.length+' categories';
+  const nodes=[];
+  for(const name of categories){
+   const groups=grouped.get(name);
+   if(!groups)continue;
+   const [description,style]=sectionByName.get(name);
+   const count=[...groups.values()].reduce((sum,rows)=>sum+rows.length,0);
+   const category=this.branch('catalogue-category',name,subhead(name,count,description),filtered,()=>{
+    const children=element('div',undefined,'catalogue-groups');
+    for(const [group,rows] of [...groups].sort(([a],[b])=>compare(a,b))){
+     children.append(this.branch('catalogue-group',name+'/'+group,subhead(group,rows.length),filtered,()=>{
+      const list=element('ul',undefined,'catalogue-results');
+      const byName=rows.sort((a,b)=>compare(a.definition.name??pretty(a.definition.id),b.definition.name??pretty(b.definition.id)));
+      for(const entry of byName)list.append(this.row(entry));
+      return list;
+     },terms.length>0));
+    }
+    return children;
+   },filtered);
+   category.dataset.section=style;
+   nodes.push(category);
+  }
+  if(!nodes.length){
+   const empty=element('div',undefined,'catalogue-empty');
+   empty.append(element('strong','No entries match'),element('p','Try a shorter search or choose a different category.'));
+   nodes.push(empty);
+  }
+  this.list.replaceChildren(...nodes);
+ }
+
+ branch(className,id,caption,filtered,content,defaultOpen){
+  const branch=element('details',undefined,className);
+  const summary=element('summary');
+  summary.append(...caption);
+  branch.append(summary);
+  branch.open=filtered?Boolean(defaultOpen)!==this.matchesExpanded.has(id):this.expanded.has(id);
+  const load=()=>{if(branch.open&&branch.childElementCount===1)branch.append(content());};
+  load();
+  branch.addEventListener('toggle',()=>{
+   if(!branch.isConnected)return;
+   if(filtered){
+    if(branch.open===Boolean(defaultOpen))this.matchesExpanded.delete(id);
+    else this.matchesExpanded.add(id);
+   }else if(branch.open)this.expanded.add(id);
+   else this.expanded.delete(id);
+   load();
+  });
+  return branch;
+ }
+
+ row(entry){
+  const item=element('li'),def=entry.definition;
+  const control=button(null,()=>{this.origin=entry.key;this.show(entry.key,true);},'catalogue-entry');
+  control.dataset.entry=entry.key;
+  if(entry.key===this.selected)control.setAttribute('aria-current','true');
+  const name=element('span',def.name??pretty(def.id),'catalogue-entry-name');
+  if(entry.type==='natural')name.style.color='color-mix(in srgb,'+def.color+' 56%, var(--text))';
+  const food=def.components?.food;
+  const meta=food?text(food.hunger)+' rations / '+(def.unit==='rations'?'ration':def.unit):
+   def.upcoming||entry.future?'Planned':entry.type==='recipe'&&!entry.active?'Planned':null;
+  control.append(contentIcon(def),name);
+  if(meta)control.append(element('small',meta,'catalogue-entry-meta'));
+  item.append(control);
+  return item;
  }
 
  show(ref,focus=false){
@@ -142,7 +250,7 @@ export class Catalogue {
   head.tabIndex=-1;
   head.append(contentIcon(def),document.createTextNode(def.name??pretty(def.id)));
   const list=element('dl',undefined,'catalogue-facts');
-  const rows=[['Category',entry.category]];
+  const rows=[];
   const related=[];
   const add=(id,label,kind)=>related.push(catalogueLink(id,label,kind));
   const {available,nation}=this.world();
@@ -159,6 +267,11 @@ export class Catalogue {
    const storage=def.components.storage;
    rows.push(['Inventory unit',def.unit],['Mass per unit',storage?text(storage.massKg)+' kg':'5 kg'],
     ['Bulk volume per unit',storage?text(storage.volumeM3)+' m³':'0.012 m³']);
+   const food=def.components.food;
+   if(food){
+    rows.unshift(['Food value',text(food.hunger)+(food.hunger===1?' ration per ':' rations per ')+(def.unit==='rations'?'ration':def.unit)],
+     ['Food groups',food.groups.map(group=>group[0].toUpperCase()+group.slice(1)).join(', ')||'Unclassified']);
+   }
    if(def.components.ancestor)add(def.components.ancestor,registry.definitions.get(def.components.ancestor).name);
    for(const recipe of activeRecipes.filter(row=>def.id in row.outputs))add(recipe.id,recipe.name,'recipe');
   }
@@ -205,13 +318,14 @@ export class Catalogue {
    for(const id of [...Object.keys(def.inputs??{}),...Object.keys(def.outputs)])add(id,registry.definitions.get(id).name);
   }
   stats(list,rows);
-  this.detail.replaceChildren(head);
-  if(def.description&&def.description!==def.name)this.detail.append(element('p',def.description));
-  this.detail.append(list);
+  const hero=element('header',undefined,'catalogue-record-heading');
+  hero.append(element('p',entry.category+' / '+entry.subgroup,'catalogue-kicker'),head);
+  if(def.description&&def.description!==def.name)hero.append(element('p',def.description,'catalogue-record-description'));
+  this.detail.replaceChildren(hero,element('h3','Details','catalogue-record-label'),list);
   if(related.length){
    const links=element('div',undefined,'catalogue-related');
    links.append(...related);
-   this.detail.append(element('h3','Related entries'),links);
+   this.detail.append(element('h3','Related entries','catalogue-record-label'),links);
   }
   if(focus)head.focus();
  }

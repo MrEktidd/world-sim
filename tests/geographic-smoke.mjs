@@ -63,12 +63,48 @@ export async function checkGeographic(browser,url){
   await department('catalogue');
   const catalogueSearch=page.getByRole('searchbox',{name:'Search the World Catalogue'});
   const catalogue=page.locator('#catalogue-page');
+  const chapter=catalogue.locator('[data-section="geology"]');
+  const metals=chapter.locator('.catalogue-group').filter({has:page.locator('summary strong',{hasText:/^Metals$/})});
+  assert.equal(await chapter.evaluate(el=>el.open),false);
+  await chapter.locator(':scope > summary').focus();
+  await page.keyboard.press('Enter');
+  const metalToggle=metals.locator('summary');
+  await metalToggle.click();
+  await metals.getByRole('button',{name:'Gold',exact:true}).waitFor();
+  const metalNames=await metals.locator('.catalogue-entry-name').allTextContents();
+  assert.ok(metalNames.includes('Gold'));
+  assert.deepEqual(metalNames,[...metalNames].sort((a,b)=>a.localeCompare(b)));
+  await metalToggle.click();
+  assert.equal(await metals.getByRole('button',{name:'Gold',exact:true}).count(),0);
+  await metalToggle.click();
+  await chapter.locator(':scope > summary').click();
+  await chapter.locator(':scope > summary').click();
+  assert.equal(await metals.evaluate(el=>el.open),true);
+  const filter=catalogue.getByRole('combobox',{name:'Catalogue category'});
+  await filter.selectOption('Geology and resources');
+  assert.equal(await catalogue.locator('.catalogue-category').count(),1);
+  await catalogueSearch.fill('not a real entry');
+  await catalogue.getByText('No entries match',{exact:true}).waitFor();
+  await catalogue.getByRole('button',{name:'Clear filters',exact:true}).click();
+  assert.equal(await catalogueSearch.inputValue(),'');
+  assert.equal(await filter.inputValue(),'');
+  assert.equal(await metals.evaluate(el=>el.open),true);
+  if(process.env.WORLDBUILDER_VISUAL_DIR){
+   await metals.locator('summary').click();
+   const gems=chapter.locator('.catalogue-group').filter({has:page.locator('summary strong',{hasText:/^Gemstones$/})});
+   await gems.locator('summary').click();
+   await gems.getByRole('button',{name:'Amethyst',exact:true}).waitFor();
+   await page.mouse.move(640,95);
+   await page.locator('#management-content').evaluate(el=>el.scrollTo(0,0));
+   await page.evaluate(()=>document.fonts.ready);
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.41-catalogue.png'});
+  }
   for(const name of ['Fish','Timber']){
    await catalogueSearch.fill(name);
-   assert.equal(await catalogue.getByText(name,{exact:true}).count(),0);
+   assert.equal(await catalogue.getByRole('button',{name,exact:true}).count(),0);
   }
   await catalogueSearch.fill('salmon');
-  assert.equal(await catalogue.getByText('Salmon',{exact:true}).count(),1);
+  await catalogue.getByRole('button',{name:'Salmon',exact:true}).waitFor();
   await page.route('**/assets/icons/01-materials/oak_logs.png',route=>route.abort());
   await page.getByRole('searchbox',{name:'Search the World Catalogue'}).fill('oak logs');
   await page.locator('#catalogue-page').getByRole('button',{name:/oak logs/i}).click();
@@ -78,12 +114,33 @@ export async function checkGeographic(browser,url){
   await page.locator('.catalogue-related').getByRole('button',{name:'Harvest oak',exact:true}).click();
   assert.match(await page.locator('.catalogue-facts').innerText(),/Implemented for extraction/);
   await action('Back to results').click();
-  await page.getByRole('searchbox',{name:'Search the World Catalogue'}).fill('apple');
-  await page.locator('#catalogue-page').getByRole('button',{name:/^Apples Flora and fauna$/i}).click();
+  assert.equal(await catalogueSearch.inputValue(),'oak logs');
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.entry),'good/oak-logs');
+  await catalogueSearch.fill('dried apples');
+  await catalogue.getByRole('button',{name:/^Dried apples\b/i}).click();
+  assert.match(await page.locator('.catalogue-facts').innerText(),/12 rations per kg[\s\S]*Fruit/);
+  if(process.env.WORLDBUILDER_VISUAL_DIR){
+   await action('Back to results').click();
+   await catalogueSearch.fill('salmon catch');
+   await catalogue.getByRole('button',{name:/^salmon catch 10 rations/i}).click();
+   await page.mouse.move(640,95);
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.41-item-details.png'});
+  }
+  await action('Back to results').click();
+  await catalogueSearch.fill('apple');
+  await catalogue.getByRole('button',{name:'Apples',exact:true}).click();
   assert.match(await page.locator('.catalogue-facts').innerText(),/Current world/);
   await page.locator('.catalogue-credits summary').click();
   await page.getByRole('link',{name:'Huts village',exact:true}).waitFor();
-  if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/catalogue.jpg'});
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#atlas-app:not(.sidebar-open)').waitFor();
+  await department('catalogue');
+  await page.locator('#atlas-app.sidebar-open').waitFor();
+  assert.equal(await catalogue.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await action('Back to results').click();
+  assert.equal(await catalogueSearch.inputValue(),'apple');
+  assert.equal(await catalogue.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  await page.setViewportSize({width:1600,height:900});
 
   await department('development');
   await $('development-upcoming').check();
