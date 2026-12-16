@@ -24,7 +24,7 @@ export async function checkCampaign(browser,url){
   const groups=await chart.locator('.age-chart-value strong').allTextContents();
   assert.equal(groups.length,4);
   assert.equal(groups.reduce((n,count)=>n+Number(count),0),total);
-  assert.equal(await chart.getByRole('img',{name:/Residents by year of age/}).count(),1);
+  assert.equal(await chart.getByRole('slider',{name:/Explore residents by year of age/}).count(),1);
   assert.equal(await chart.locator('.age-chart-minor-tick').first().isVisible(),
    await chart.evaluate(el=>el.clientWidth-24>=400));
   return chart;
@@ -140,6 +140,14 @@ export async function checkCampaign(browser,url){
   await verifyAgeChart('#setup-civilization-preview',120);
   await page.fill('#start-population','130');
   const setupChart=await verifyAgeChart('#setup-civilization-preview',130);
+  assert.match(await setupChart.locator('.age-chart-readout').innerText(),/^Median age /);
+  const scrubber=setupChart.getByRole('slider',{name:/Explore residents by year of age/});
+  await scrubber.press('Home');
+  await scrubber.press('ArrowRight');
+  assert.equal(await scrubber.getAttribute('aria-valuenow'),'1');
+  assert.match(await setupChart.locator('.age-chart-readout').innerText(),/^Age 1 · /);
+  assert.equal(await setupChart.locator('.age-chart-indicator').isVisible(),true);
+
   await setupChart.getByText('Exact age counts',{exact:true}).click();
   const exact=setupChart.getByRole('table',{name:'Exact age counts'});
   await exact.waitFor({state:'visible'});
