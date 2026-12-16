@@ -1,3 +1,4 @@
+import {foodWorkLoss} from './food.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,siteRecipes} from '../definitions/production.js';
 import {economicIndex,localDepositPlan,localInventories,reconcileEconomy,storageReach,transaction} from './economy.js';
@@ -196,6 +197,10 @@ function process(site,ledger,network,budget,state){
  return {site:hours!==site.batch?.hours?{...site,batch:{...batch,hours}}:site,spent};
 }
 
+function manufacturingWorkLoss(state,site,recipe=processingRecipes.get(site.recipeId)){
+ return recipe?.workClass==='manufacturing'?foodWorkLoss(state.meals?.[site.settlementId]):0;
+}
+
 export function facilityDay(state,radius){
  const index=economicIndex(state);
  const active=index.jobSites.filter(site=>site.construction.phase==='waiting'||site.construction.phase==='building'||
@@ -211,7 +216,7 @@ export function facilityDay(state,radius){
   const budget=budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0);
   const network=ledger.network(town);
   if(site.lifecycle==='established'){
-   const result=process(site,ledger,network,budget,state);
+   const result=process(site,ledger,network,budget*(1-manufacturingWorkLoss(state,site)),state);
    if(result.site!==site)changed.set(site.id,result.site);
    spend(labour,site,town,result.spent);
   }else{
@@ -263,7 +268,7 @@ export function facilityReport(state,site,radius){
   status=missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs)?'Output storage is full':
    site.batch?'Batch in progress':'Ready for the next day';
  }
- return {status,workers,recipe,missing};
+ return {status,workers,recipe,missing,workLoss:manufacturingWorkLoss(state,site,recipe)};
 }
 
 export function validFacilityJobs(state){

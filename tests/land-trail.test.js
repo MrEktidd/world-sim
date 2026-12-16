@@ -1,3 +1,4 @@
+import {fromGeoJSON} from "../src/river-model.js";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {buildCellData,CellData} from '../src/world/cell-data.js';
@@ -42,4 +43,34 @@ test('the longitude seam is traversed by the short arc',()=>{
  const world=fixture([cell(8,179,0,[80]),cell(80,-180,0,[8])]);
  const route=landTrail(world,[179.8,.5],[-179.8,.5]);
  assert.ok(route&&route.distanceM<400);
+});
+
+function riverWorld(widthScale=1,path=[[.5,-1],[.5,2]]){
+ const world=fixture([cell(15,0,0,[])],100);
+ const width=360,height=180,data=new Uint8Array(width*height*4);
+ for(let i=0;i<data.length;i+=4)data.set([30,4,1,0],i);
+ world.cells.placementSurface={width,height,data,planet:{radiusKm:world.radius},riverModel:fromGeoJSON({features:[{
+  geometry:{type:'LineString',coordinates:path},properties:{discharge:10,worldbuilderWidth:widthScale}
+ }]})};
+ return world;
+}
+test('a narrow stream is fordable, with one deterministic transport cost',()=>{
+ const world=riverWorld();
+ const trail=landTrail(world,[.1,.5],[.9,.5]);
+ assert.ok(trail);
+ assert.equal(trail.crossings,1);
+ assert.equal(trail.crossingEffortM,900);
+ assert.ok(Math.abs(trail.effortM-trail.distanceM-900)<.01);
+ assert.equal(landTrail(world,[.9,.5],[.1,.5]).crossings,1);
+});
+test('a broad river or a parallel channel is not a ford',()=>{
+ assert.equal(landTrail(riverWorld(4),[.1,.5],[.9,.5]),null);
+ assert.equal(landTrail(riverWorld(1,[[.1,.5],[.9,.5]]),[.15,.5],[.85,.5]),null);
+});
+test('a river geometry cannot turn a raster coast or lake into a ford',()=>{
+ for(const kind of [0,2]){
+  const world=riverWorld();
+  world.cells.placementSurface.data[(89*360+180)*4+2]=kind;
+  assert.equal(landTrail(world,[.2,.45],[.8,.45]),null);
+ }
 });

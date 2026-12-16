@@ -176,7 +176,8 @@ export function advanceCampaign(state,days,world){
   daily(next){
    const delivered=extractDay(next,world);
    const fed=feedSettlements(advanceTransport(delivered,world),world.radius);
-   return facilityDay(dispatchTransport(fed,world),world.radius);
+   const produced=facilityDay(fed,world.radius);
+   return dispatchTransport(produced,world);
   },
   monthly:next=>compactStockRecovery(next,world.radius)
  });

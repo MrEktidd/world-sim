@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.51 — The First Supply Line
+# World Sim — Alpha 0.3.52 — Better Supply Lines
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -30,7 +30,7 @@ Open **World Catalogue** from the main navigation to browse goods, species, geol
 
 Place a second settlement through Construction & Development, then open its **Supply routes** tab. Send a founding party from an inhabited settlement with up to seven days of food drawn from stock. The party is transferred when you confirm; normal shipments take travel time. Their crew comes from the origin's existing workforce.
 
-At a populated origin, open **Supply routes**, choose a destination, item, load and crew, and preview the land trail. A waypoint can suggest a different corridor. Steep ground adds travel time, and a trail without a verified dry crossing is rejected. Use the destination's food runway and next arrival to see whether it will run short. Filled receivers keep the cargo waiting on the trail. Pause the route to stop new trips without abandoning cargo. Let the carriers return before changing a route's endpoints or removing it.
+At a populated origin, open **Supply routes**, choose a destination, item, load and crew, and preview the land trail. A waypoint can suggest a different corridor. Steep ground and narrow stream crossings add travel time. Trails still cannot cross open water or wide rivers. Use the destination's food runway and next arrival to see whether it will run short. Optional rules let a route wait for a minimum load or stop when the destination has enough of that item, counting unreserved stock and goods already on the way. Local jobs use supplies before routes dispatch. If a receiver is full, keep the carriers waiting or **Recall cargo** to send it home and pause the route. If the origin is also full, leave room there to recover the goods. Pause alone prevents new trips but lets carriers finish the current one. Let the carriers return before changing a route's endpoints or removing it.
 
 ## Production and construction
 
@@ -39,7 +39,7 @@ Place a **Woodworking Shelter** and a **Communal Hearth** within 1 km of a settl
 - At an operational **Woodworking Shelter**, select the recipe for a locally delivered log species and assign workers. One log produces six boards and sawdust. Queue a **Plank Storehouse** nearby and assign a building crew. It uses six boards of any species plus stone and adds 35 tonnes and 100 m³ of local capacity.
 - At an operational **Communal Hearth**, select a recipe for a locally delivered fish or game species and assign a worker. Each batch cooks 2 kg of raw food with 1 kg of wood. As usual, raw fish and game also feed residents directly. The hearth uses the surplus after meals and gives two extra rations per batch.
 
-The inspector shows missing stock, crew, progress and available recipes. After local extraction and hauling, arriving shipments unload and residents eat. Outbound shipments protect one day of local food; facilities then work with the remaining stock. Finished goods appear in local storage immediately and are available to the next day’s meals, recipes, and construction.
+The inspector shows missing stock, crew, progress and available recipes. After local extraction and hauling, arriving shipments unload and residents eat. Local construction and workshops work before outbound shipments leave, and those shipments protect one day of local food. Three consecutive short meals slow non-food workshop work by up to 15%. A full meal removes the penalty. Finished goods appear in local storage immediately and are available to the next day’s meals, recipes, and construction.
 
 ## Development
 

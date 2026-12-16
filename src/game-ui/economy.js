@@ -274,7 +274,7 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
   food.append(element('h3','Food supply'),rows);
   panel.prepend(food);
   panel.updateFood=(current,settlement)=>{
-   const {meal,days,rations,demand}=settlementFood(current,settlement,radius);
+   const {meal,days,rations,demand,workLoss}=settlementFood(current,settlement,radius);
    const portions=items=>{
     const pairs=Object.entries(items??{});
     if(!pairs.length)return 'None';
@@ -291,7 +291,8 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
    stats(rows,[['Days of food',days===null?'No daily demand':numeric(days)+' days'],
     ['Available food',numeric(rations)+' rations'],['Daily demand',demand+' rations'],
     ['Yesterday’s deliveries',meal?portions(meal.delivered):'No meal recorded'],
-    ['Yesterday’s meals',meal?portions(meal.eaten):'No meal recorded'],['Food status',status]]);
+    ['Yesterday’s meals',meal?portions(meal.eaten):'No meal recorded'],['Food status',status],
+    ...(workLoss?[['Hunger effect',numeric(workLoss*100)+'% fewer non-food workshop hours']]:[])]);
   };
   panel.updateFood(state,town);
   return panel;
@@ -383,7 +384,7 @@ export function facilityProduction(state,site,radius,command){
   if(!live?.construction)return;
   const job=live.construction;
   refreshForm?.(live);
-  const {status,workers,recipe,missing}=facilityReport(current,live,radius);
+  const {status,workers,recipe,missing,workLoss}=facilityReport(current,live,radius);
   const rows=[['Stage',facilityPhase[job.phase]],['Limiting condition',status]];
   if(building){
    rows.push(['Materials',catalogueMaterials(def.construction.materials)],
@@ -391,6 +392,7 @@ export function facilityProduction(state,site,radius,command){
     ['Builders',workers],['Progress',numeric(job.hours)+' / '+def.construction.hours+' worker-hours']);
   }else if(recipes){
    rows.push(['Crew',workers]);
+   if(workLoss)rows.push(['Hunger effect',numeric(workLoss*100)+'% fewer workshop hours']);
    if(recipe){
     const requirements=goods=>catalogueMaterials(Object.entries(goods).map(([id,amount])=>({goods:[id],amount})));
     rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',requirements(recipe.inputs)],

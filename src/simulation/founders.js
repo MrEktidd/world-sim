@@ -6,7 +6,7 @@ import {changeInventory} from './inventory.js';
 import {quantityFromTicks} from './quantity.js';
 import {landTrail} from '../world/land-trail.js';
 
-function splitCohorts(cohorts,population,total){
+function splitCohorts(cohorts,population,total,policy){
  // Largest remainder gives a deterministic, proportionate mix without creating ages.
  const order=Object.entries(cohorts).map(([age,count])=>{
   const share=count*population/total;
@@ -14,6 +14,14 @@ function splitCohorts(cohorts,population,total){
  }).sort((a,b)=>b.fraction-a.fraction||Number(a.age)-Number(b.age));
  const remaining=population-order.reduce((sum,row)=>sum+row.move,0);
  order.slice(0,remaining).forEach(row=>row.move++);
+ // A small proportionate party can round to all children. Swap one cohort
+ // member for a worker before checking the origin's committed workforce.
+ const working=row=>eligibleWorkers({[row.age]:1},policy)>0;
+ if(!order.some(row=>row.move&&working(row))){
+  const worker=order.find(row=>row.count>row.move&&working(row));
+  const member=order.findLast(row=>row.move);
+  if(worker&&member){worker.move++;member.move--;}
+ }
  return [
   Object.fromEntries(order.filter(row=>row.count>row.move).map(row=>[row.age,row.count-row.move])),
   Object.fromEntries(order.filter(row=>row.move).map(row=>[row.age,row.move]))
@@ -30,7 +38,7 @@ export function sendFounders(state,{originId,destinationId,population,foodDays=7
  if(!Number.isSafeInteger(population)||population<1||population>=total||
   !Number.isSafeInteger(foodDays)||foodDays<0||foodDays>7)
   throw Error('Leave residents at the origin and choose 0–7 days of carried provisions.');
- const [remaining,party]=splitCohorts(origin.cohorts,population,total);
+ const [remaining,party]=splitCohorts(origin.cohorts,population,total,state.laborPolicy);
  if(eligibleWorkers(remaining,state.laborPolicy)<workforceSummary(state,origin).assigned)
   throw Error('The party would leave too few workers for current jobs. Reduce the party size or free workers first.');
  if(!eligibleWorkers(party,state.laborPolicy))throw Error('The founding party needs at least one eligible worker.');

@@ -2,9 +2,13 @@ import {placementTerrain} from './geographic-terrain.js';
 import {cellRings} from './cell-data.js';
 import {destination,distanceM,localChart,validPosition} from './operating-region.js';
 import {sample,wrap} from '../geo.js';
-import {riversNear} from '../resources/waterways.js';
+import {lakeAt} from './hydrology.js';
+import {riverAt,riversNear} from '../resources/waterways.js';
 
 const radians=Math.PI/180;
+// Simulated width, not map-pixel width. Oblique approaches must fit
+// the same effective ford width, and shallow angles do not count.
+const fordWidthM=85, fordEffortM=900;
 const bound=(n,min,max)=>Math.min(max,Math.max(min,n));
 
 class Queue {
@@ -30,7 +34,8 @@ class Queue {
 }
 
 function join(a,b){
- return {points:[...a.points,...b.points.slice(1)],distanceM:a.distanceM+b.distanceM,effortM:a.effortM+b.effortM};
+ return {points:[...a.points,...b.points.slice(1)],distanceM:a.distanceM+b.distanceM,effortM:a.effortM+b.effortM,
+  crossings:a.crossings+b.crossings,crossingEffortM:a.crossingEffortM+b.crossingEffortM};
 }
 
 function search(world,from,to,budget){
@@ -44,11 +49,17 @@ function search(world,from,to,budget){
   return {height:found?.height??cells.value(row,'elevation')??20,wet:(found?.biome??cells.value(row,'biome'))===12};
  };
  const step=surface?bound(Math.PI*radius*1000/Math.max(surface.height,surface.width/2)/2,30,150):150;
+ function fordGround(p,row){
+  if(row<0||data.kinds[row]!==1||lakeAt(cells.hydrology,...p))return false;
+  const tile=sample(surface,...p);
+  return tile.type===1&&tile.biome!==11&&tile.height<95;
+ }
  function segment(a,b,rowA,rowB){
   const distance=distanceM(a,b,radius),chart=localChart(a,radius),end=chart.project(b);
   if(!end||budget.samples<=0)return null;
-  // Sampling alone can step over a narrow river. Check for crossings
-  // between the segment and actual river centerlines as well.
+  const fords=[];
+  // Sampling alone can miss a channel. Inspect centerline crossings so
+  // even an unsampled crossing has a cost or blocks this edge.
   if(surface&&distance>0){
    const [lon,lat]=chart.unproject(end.map(x=>x/2));
    const length=Math.hypot(...end),side=p=>(end[0]*p[1]-end[1]*p[0])/length;
@@ -58,26 +69,47 @@ function search(world,from,to,budget){
     if(!r||!s)continue;
     const x=side(r),y=side(s),first=along(r),last=along(s);
     if(x===0&&y===0&&Math.max(first,last)>=0&&Math.min(first,last)<=length)return null;
-    if(x*y<=0&&x!==y){
-     const cross=first+(last-first)*x/(x-y);
-     if(cross>=0&&cross<=length)return null;
+    if(x*y>0||x===y)continue;
+    const cross=first+(last-first)*x/(x-y);
+    if(cross<0||cross>length)continue;
+    const sine=Math.abs(y-x)/Math.hypot(s[0]-r[0],s[1]-r[1]);
+    const width=river.widthKm*1000/sine;
+    if(sine<.5||!(width>0&&width<=fordWidthM))return null;
+    if(!fords.some(ford=>ford.id===river.riverId&&Math.abs(ford.cross-cross)<.5))
+     fords.push({id:river.riverId,cross,width});
+   }
+   for(const ford of fords){
+    // Check the ford and both approaches independently of normal samples.
+    // A channel overlapping a bay/lake isn't a land crossing.
+    for(const along of [ford.cross-ford.width/2-3,ford.cross,ford.cross+ford.width/2+3]){
+     if(along<0||along>length)return null;
+     const point=chart.unproject(end.map(x=>x*along/length)),row=cells.pick(...point);
+     if((row!==rowA&&row!==rowB)||!fordGround(point,row))return null;
+     if(along!==ford.cross&&!dry(point,row))return null;
     }
    }
   }
   const n=Math.max(2,Math.ceil(distance/step));
   if(n+1>budget.samples)return null;
-  let last,effortM=0;
+  const crossings=fords.length,crossingEffortM=crossings*fordEffortM;
+  let last,effortM=crossingEffortM;
+  const length=Math.hypot(...end);
   for(let i=0;i<=n;i++){
    budget.samples--;
    const point=i===0?a:i===n?b:chart.unproject(end.map(x=>x*i/n));
    const row=cells.pick(...point);
-   if(row<0||(row!==rowA&&row!==rowB)||!dry(point,row))return null;
+   if(row<0||(row!==rowA&&row!==rowB))return null;
+   if(!dry(point,row)){
+    if(!surface||!fords.length||!fordGround(point,row))return null;
+    const river=riverAt(surface,...point);
+    if(!river||!fords.some(ford=>ford.id===river.riverId&&Math.abs(ford.cross-length*i/n)<=ford.width/2+3))return null;
+   }
    const now=terrain(point,row);
    if(last)effortM+=distance/n*(1+.8*bound((Math.max(last.height,now.height)-35)/35,0,2)+(.5*(now.wet||last.wet)))
       +28*Math.abs(now.height-last.height);
    last=now;
   }
-  return {points:[a,b],distanceM:distance,effortM};
+  return {points:[a,b],distanceM:distance,effortM,crossings,crossingEffortM};
  }
 
  function anchor(row){
@@ -156,12 +188,12 @@ function search(world,from,to,budget){
   if(id===END){
    const legs=[];
    for(let u=END;u!==START;){const node=nodes.get(u);legs.push(node.path);u=node.previous;}
-   const points=[];let distanceM=0,effortM=0;
+   const points=[];let distanceM=0,effortM=0,crossings=0,crossingEffortM=0;
    for(const leg of legs.reverse()){
     points.push(...(points.length?leg.points.slice(1):leg.points));
-    distanceM+=leg.distanceM;effortM+=leg.effortM;
+    distanceM+=leg.distanceM;effortM+=leg.effortM;crossings+=leg.crossings;crossingEffortM+=leg.crossingEffortM;
    }
-   return {points,distanceM,effortM};
+   return {points,distanceM,effortM,crossings,crossingEffortM};
   }
   const row=rowOf(id);
   const adjacent=Array.from(cells.neighbors(row)??[],other=>cells.row(other))

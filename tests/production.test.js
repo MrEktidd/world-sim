@@ -211,3 +211,38 @@ test('funding stays local and can combine raw construction materials from connec
  assert.equal(f.state.inventories[inventoryId(pile)].goods['obsidian-raw'],undefined);
  assert.equal(f.state.inventories[outpost].goods.stone,40);
 });
+
+test('sustained hunger slows non-food workshop hours and a full meal clears the effect',()=>{
+ const f=fixture(),shelter=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ assert.equal(f.site(shelter).lifecycle,'established');
+ const food=f.goods()['dried-apples'];
+ f.withdraw('dried-apples',food);
+ f.tick(2);
+ f.deposit('oak-logs',2);
+ f.staff(shelter,1);
+ f.run('set-facility-recipe',{id:shelter,recipeId:'saw-oak'});
+ f.tick();
+ assert.equal(f.state.meals[f.town.id].shortageDays,3);
+ assert.equal(f.site(shelter).batch.hours,6.8);
+ assert.equal(facilityReport(f.state,f.site(shelter),f.world.radius).workLoss,.15);
+ f.deposit('dried-apples',10);
+ f.tick();
+ assert.equal(f.state.meals[f.town.id].shortageDays,0);
+ assert.equal(facilityReport(f.state,f.site(shelter),f.world.radius).workLoss,0);
+ assert.equal(f.goods()['oak-planks'],6);
+});
+
+test('queued local construction has first claim on wood before routes dispatch',()=>{
+ const f=fixture(),shelter=f.queue('woodworking-shelter',145,1);
+ const origin=f.town.id;
+ f.run('place-entity',{definitionId:'settlement',position:destination(f.town.position,480,0,f.world.radius),name:'Upland'});
+ const dest=f.state.settlements.find(town=>town.id!==origin).id;
+ f.run('send-founders',{originId:origin,destinationId:dest,population:8,foodDays:0});
+ f.withdraw('wood',48);
+ f.run('configure-route',{originId:origin,destinationId:dest,resourceId:'wood',targetLoad:5,workers:1});
+ f.tick();
+ assert.equal(f.site(shelter).construction.phase,'building');
+ assert.equal(f.goods().wood,undefined);
+ assert.equal(f.state.transportRoutes[0].trip,null);
+});

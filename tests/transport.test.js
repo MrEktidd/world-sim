@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialEconomy} from '../src/simulation/economy.js';
-import {makeInventory,inventoryId,changeInventory} from '../src/simulation/inventory.js';
+import {makeInventory,inventoryId,changeInventory,reserveInventory} from '../src/simulation/inventory.js';
 import {starterFood} from '../src/resources/goods.js';
 import {advanceTransport,dispatchTransport,transportCommand,transportWorkers,validTransport,transportReport} from '../src/simulation/transport.js';
 
@@ -106,4 +106,79 @@ test('unused shares from smaller requests go to routes that can use them',()=>{
  let state=setup({wood:25});
  state=depart(command(command(state,{...config,targetLoad:5}),{...config,targetLoad:50}));
  assert.deepEqual(state.transportRoutes.map(route=>route.trip.cargo),[5,20]);
+});
+
+test('destination targets include unreserved shelf stock and all shipments across origins',()=>{
+ const c={...a,id:'c',position:[-.1,0]};
+ let state=setup({wood:12});
+ state.settlements=[a,b,c];
+ const bStock=changeInventory(state.inventories[bid],'deposit','wood',7);
+ state.inventories[bid]=reserveInventory(bStock,{id:'reservation:1',inventoryId:bid,
+  resourceId:'wood',amount:3,requester:{type:'project',id:'reserve'},purpose:'Building'});
+ state.inventories[inventoryId(c.id)]={...makeInventory(c,'settlement'),goods:{wood:10}};
+ state=command(state,{...config,targetLoad:8,stockTarget:14});
+ state=depart(command(state,{...config,originId:c.id,targetLoad:8,stockTarget:14}));
+ assert.deepEqual(state.transportRoutes.map(r=>r.trip.cargo),[8,2]);
+ state=command(state,{...config,stockTarget:14});
+ state=depart(state);
+ assert.equal(state.transportRoutes.at(-1).status,'target-met');
+});
+
+test('minimums preserve feasible small batches and redistribute unusable partial shares',()=>{
+ let state=command(setup({wood:10}),{...config,minLoad:8});
+ state=depart(command(state,{...config,minLoad:2}));
+ assert.deepEqual(state.transportRoutes.map(r=>r.trip.cargo),[8,2]);
+ state=depart(command(command(setup({wood:10}),{...config,minLoad:8}),{...config,minLoad:8}));
+ assert.deepEqual(state.transportRoutes.map(r=>r.trip?.cargo??0),[10,0]);
+ assert.equal(state.transportRoutes[1].status,'below-minimum');
+ assert.throws(()=>command(setup(),{...config,minLoad:11}),/Minimum/);
+});
+
+test('outbound recall travels only the elapsed leg, survives load, and does not deliver',()=>{
+ let state=tick(depart(command(setup())));
+ state=command(state,{type:'recall-route',id:'r1'});
+ assert.equal(state.transportRoutes[0].trip.remainingHours,8);
+ assert.equal(transportReport(state,'r1').recallDays,1);
+ state=JSON.parse(JSON.stringify(state));
+ assert.ok(validTransport(state));
+ state=tick(state);
+ assert.equal(state.inventories[aid].goods.wood,12);
+ assert.equal(state.inventories[bid].goods.wood,undefined);
+ assert.equal(state.transportRoutes[0].status,'paused');
+ assert.equal(tick(state).inventories[aid].goods.wood,12);
+ assert.equal(depart(state).transportRoutes[0].trip,null);
+});
+
+test('a recalled blocked delivery travels a full leg and waits for room at origin',()=>{
+ let state=depart(command(setup()));
+ state.inventories[bid]={...state.inventories[bid],capacity:{massKg:0}};
+ state=tick(tick(state));
+ state=command(state,{type:'recall-route',id:'r1'});
+ assert.equal(state.transportRoutes[0].trip.remainingHours,9);
+ state.inventories[aid]={...state.inventories[aid],capacity:{massKg:2}};
+ state=tick(tick(state));
+ assert.equal(state.transportRoutes[0].status,'recall-blocked');
+ assert.equal(state.transportRoutes[0].trip.cargo,10);
+ assert.ok(validTransport(JSON.parse(JSON.stringify(state))));
+ state.inventories[aid]={...state.inventories[aid],capacity:{}};
+ state=tick(state);
+ assert.equal(state.inventories[aid].goods.wood,12);
+ assert.equal(state.transportRoutes[0].status,'paused');
+ assert.equal(tick(state).inventories[aid].goods.wood,12);
+});
+
+test('a configured minimum cannot exceed the stock target',()=>{
+ assert.throws(()=>command(setup(),{...config,minLoad:8,stockTarget:7}),/destination stock target/);
+});
+
+test('same-destination competitors share one stock target and leave stock for other destinations',()=>{
+ const c={...a,id:'c',position:[-.1,0]};
+ let state=setup({wood:12});
+ state.settlements=[a,b,c];
+ state.inventories[inventoryId(c.id)]=makeInventory(c,'settlement');
+ state=command(state,{...config,stockTarget:4});
+ state=command(state,{...config,stockTarget:4});
+ state=depart(command(state,{...config,destinationId:c.id}));
+ assert.equal(state.transportRoutes.filter(r=>r.destinationId==='b').reduce((n,r)=>n+(r.trip?.cargo??0),0),4);
+ assert.equal(state.transportRoutes[2].trip.cargo,8);
 });
