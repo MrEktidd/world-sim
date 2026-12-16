@@ -37,6 +37,7 @@ test('same-cell trails preserve exact endpoints and avoid a mapped inland water 
  assert.ok(trail&&trail.points.length>2);
  assert.deepEqual(trail.points[0],from);assert.deepEqual(trail.points.at(-1),to);
  assert.equal(landTrail(world,from,to,{maxNodes:0}),null);
+ assert.equal(landTrail(world,from,to,{maxDistanceM:trail.distanceM-1}),null);
  assert.deepEqual(landTrail(world,[.1,.1],[.2,.1]).points,[[.1,.1],[.2,.1]]);
 });
 test('the longitude seam is traversed by the short arc',()=>{
