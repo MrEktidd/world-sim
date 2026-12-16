@@ -262,6 +262,7 @@
 .ledger-table .ledger-goods-column { width:40%; }
 .ledger-table :is(th,td) { padding:6px 4px; border-bottom:1px solid var(--ledger-rule); }
 .stock-ledger .ledger-table th { color:var(--muted); font:10px var(--mono); overflow-wrap:anywhere; }
+.ledger-table :is(th,td):first-child { padding-inline-start:9px; }
 .ledger-table :is(th,td):not(:first-child) { text-align:end; }
 .ledger-table tbody tr { background:var(--ledger-inset); }
 .ledger-table tbody tr:hover { background:var(--wash); }
