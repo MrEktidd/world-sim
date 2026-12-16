@@ -254,6 +254,10 @@ export async function checkCampaign(browser,url){
    const frame=icon.getBoundingClientRect(),cell=icon.closest('td').getBoundingClientRect();
    return Math.abs(frame.top+frame.height/2-cell.top-cell.height/2)<1;
   }));
+  assert.ok(await inventoryFrame.evaluate(icon=>{
+   const frame=icon.getBoundingClientRect(),row=icon.closest('tr').getBoundingClientRect();
+   return getComputedStyle(icon).direction==='rtl'?row.right-frame.right>=8:frame.left-row.left>=8;
+  }), 'Item frame should be inset from the outer edge of the row');
   assert.match(await inventoryFrame.evaluate(el=>getComputedStyle(el).backgroundImage),/item-frame\.png/);
   assert.ok(await inventoryFrame.evaluate(async el=>{
    const url=getComputedStyle(el).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
