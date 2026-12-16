@@ -88,7 +88,7 @@ function listen(){
   else if(!active)stopTimer();
  },true);
  window.addEventListener('scroll',event=>{
-  if(!active?.bubble.contains(event.target instanceof Node?event.target:null))dismissHelpTip();
+  if(active&&!active.bubble.contains(event.target instanceof Node?event.target:null))dismissHelpTip();
  },true);
  window.addEventListener('resize',dismissHelpTip);
  window.visualViewport?.addEventListener('resize',dismissHelpTip);
@@ -126,7 +126,7 @@ function bindTip(tip){
  const {trigger}=tip;
  trigger.addEventListener('pointerenter',event=>{
   if(event.pointerType==='touch'||active===tip)return;
-  stopTimer();pending=setTimeout(()=>show(tip),260);
+  stopTimer();pending=setTimeout(()=>{if(trigger.matches(':hover'))show(tip);},260);
  });
  trigger.addEventListener('pointerleave',()=>{
   if(active===tip)deferClose(tip);else stopTimer();

@@ -388,8 +388,10 @@ export async function checkCampaign(browser,url){
   assert.equal(await ledger.getByRole('meter').count(),2);
   const foodLink=ledger.getByRole('button',{name:'Dried apples',exact:true});
   assert.equal(await foodLink.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
-  await foodLink.hover();
-  await bubble().waitFor();
+  await foodLink.scrollIntoViewIfNeeded();
+  await page.mouse.move(0,0);
+  await foodLink.locator('.catalogue-term').hover();
+  await bubble().waitFor({timeout:8000});
   assert.match(await bubble().innerText(),/Dried apples[\s\S]*12 rations[\s\S]*Open in World Catalogue/);
   assert.equal(await foodLink.locator('.catalogue-term').evaluate(el=>getComputedStyle(el).textDecorationStyle),'dotted');
   assert.equal(await page.locator('#catalogue-page').isVisible(),false);
