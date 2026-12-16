@@ -1,4 +1,5 @@
-import {catalogueLink,illustratedLabel} from './catalogue.js';
+import {catalogueLink} from './catalogue.js';
+import {contentIcon} from './content-icons.js';
 import {ageBands} from '../definitions/scenarios.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {registry} from '../resources/registry.js';
@@ -242,12 +243,14 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
   page=Math.min(page,Math.max(0,Math.ceil(matched.length/40)-1));
   const start=page*40;
   dataTable(table,['Goods','Stored','Available','Reserved'],matched.slice(start,start+40).map(row=>{
-   const name=element('span',undefined,'ledger-item');
    const link=catalogueLink(row.id,null);
    link.className='ledger-item-link';
-   link.append(illustratedLabel(row.id,row.resource.name));
-   name.append(link,element('small',row.resource.group,'inventory-category'));
-   return [name,...['stored','available','reserved'].map(key=>ledgerQuantity(row.id,row[key],key))];
+   link.setAttribute('aria-label',row.resource.name);
+   const text=element('span',undefined,'ledger-item-text');
+   text.append(element('span',row.resource.name,'ledger-item-name'),
+    element('small',row.resource.group,'inventory-category'));
+   link.append(contentIcon(row.resource),text);
+   return [link,...['stored','available','reserved'].map(key=>ledgerQuantity(row.id,row[key],key))];
   }));
   table.prepend(columns);
   table.hidden=!matched.length;

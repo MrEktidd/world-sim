@@ -250,6 +250,10 @@ export async function checkCampaign(browser,url){
   assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),4);
   const inventoryFrame=page.locator('#entity-content .content-icon--item').first();
   await inventoryFrame.waitFor();
+  assert.ok(await inventoryFrame.evaluate(icon=>{
+   const frame=icon.getBoundingClientRect(),cell=icon.closest('td').getBoundingClientRect();
+   return Math.abs(frame.top+frame.height/2-cell.top-cell.height/2)<1;
+  }));
   assert.match(await inventoryFrame.evaluate(el=>getComputedStyle(el).backgroundImage),/item-frame\.png/);
   assert.ok(await inventoryFrame.evaluate(async el=>{
    const url=getComputedStyle(el).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
