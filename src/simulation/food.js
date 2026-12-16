@@ -27,7 +27,7 @@ export function* edibleStock(state,town,radius){
 // Keep the recovery jobs untouched: applies only to non-food processing.
 export function foodWorkLoss(meal){
  if(!meal?.demand||meal.shortageDays<3)return 0;
- return 0.15*Math.min(1,Math.max(0,meal.shortfall/meal.demand));
+ return 0.35*Math.min(1,Math.max(0,meal.shortfall/meal.demand));
 }
 
 export function settlementFood(state,town,radius){

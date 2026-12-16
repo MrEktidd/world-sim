@@ -22,7 +22,12 @@ const storage=id=>registry.definitions.get(id)?.components.storage??(id==='timbe
 const foodValue=id=>registry.definitions.get(id)?.components.food?.hunger??0;
 const travelHours=trail=>Math.max(1,Math.ceil(trail.effortM/PACE_M_PER_HOUR));
 export const transportTrailDays=trail=>validPath(trail)?Math.ceil(travelHours(trail)/HOURS_PER_DAY):null;
-const idleStatus=r=>r.paused?'paused':!r.workers?'no-crew':cargoLimit(r)>0?'ready':'no-capacity';
+function idleStatus(route,capacity=cargoLimit(route)){
+ if(route.paused)return 'paused';
+ if(!route.workers)return 'no-crew';
+ if(quantityTicks(route.resourceId,route.minLoad??0)>capacity)return 'minimum-over-capacity';
+ return capacity>0?'ready':'no-capacity';
+}
 
 export function transportWorkers(state,townId,exceptId){
  const list=routes(state);
@@ -102,18 +107,28 @@ export function transportCommand(state,input,world,identify,findTrail){
 
 export function transportReport(state,routeId){
  const r=typeof routeId==='object'?routeId:routes(state).find(r=>r.id===routeId);
- return r?{...r,etaDays:r.trip?.phase==='outbound'?Math.ceil(r.trip.remainingHours/HOURS_PER_DAY):null,
+ return r?{...r,capacity:transportCapacity(r.resourceId,r.workers),etaDays:r.trip?.phase==='outbound'?Math.ceil(r.trip.remainingHours/HOURS_PER_DAY):null,
   recallDays:r.trip?.phase==='recalling'?Math.max(1,Math.ceil(r.trip.remainingHours/HOURS_PER_DAY)):null,
   oneWayDays:Math.ceil(r.travelHours/HOURS_PER_DAY),returnDays:r.trip?.phase==='returning'?Math.ceil(r.trip.remainingHours/HOURS_PER_DAY):null}:null;
 }
 
-function cargoLimit(route){
- const {resourceId,workers,targetLoad}=route;
- const {massKg,volumeM3}=storage(resourceId);
+function capacityTicks(resourceId,workers){
+ const dimensions=storage(resourceId);
+ if(!dimensions||!Number.isSafeInteger(workers)||workers<=0||!validInventoryQuantity(resourceId,0))return 0;
+ const {massKg,volumeM3}=dimensions;
  const scale=10**measurement(resourceId).precision;
- return Math.floor(Math.min(quantityTicks(resourceId,targetLoad),
+ return Math.floor(Math.min(Number.MAX_SAFE_INTEGER,
   massKg>0?workers*KG_PER_CARRIER/massKg*scale:Infinity,
   volumeM3>0?workers*M3_PER_CARRIER/volumeM3*scale:Infinity));
+}
+
+export function transportCapacity(resourceId,workers){
+ const ticks=capacityTicks(resourceId,workers);
+ return ticks?ticks/10**measurement(resourceId).precision:0;
+}
+
+function cargoLimit({resourceId,workers,targetLoad}){
+ return Math.min(quantityTicks(resourceId,targetLoad),capacityTicks(resourceId,workers));
 }
 
 // Max-min share of one origin's available item. Fill smaller requests first,
@@ -141,7 +156,7 @@ function shareCargo(group,stock){
  return result;
 }
 
-export function dispatchTransport(state,world){
+export function dispatchTransport(state,world,protectedStock){
  if(!routes(state).length)return state;
  let next=state;
  const groups=new Map(),changes=new Map(),incoming=new Map(),shelf=new Map();
@@ -172,9 +187,8 @@ export function dispatchTransport(state,world){
  };
  for(const route of routes(state)){
   if(route.trip)continue;
-  if(route.paused||!route.workers){status(route,idleStatus(route));continue;}
-  const capacity=cargoLimit(route);
-  if(!capacity){status(route,'no-capacity');continue;}
+  const capacity=cargoLimit(route),readiness=idleStatus(route,capacity);
+  if(readiness!=='ready'){status(route,readiness);continue;}
   const key=stockKey(route.originId,route.resourceId);
   if(!groups.has(key))groups.set(key,[]);
   groups.get(key).push({route,capacity});
@@ -188,11 +202,19 @@ export function dispatchTransport(state,world){
   const origin=town(next,originId);
   const candidates=localInventories(next,originId,world.radius);
   const hunger=foodValue(resource);
-  let stock=stocked(originId,resource,candidates);
+  const protectedGoods=protectedStock?.get(originId);
+  const unreserved=stocked(originId,resource,candidates);
+  let stock=Math.max(0,unreserved-(protectedGoods?.get(resource)??0));
+  const unavailable=unreserved>0&&stock===0?'construction-reserve':'no-stock';
   if(hunger){
    const scale=10**measurement(resource).precision;
    const {demand,rations,meal}=settlementFood(next,origin,world.radius);
-   stock=Math.min(stock,Math.max(0,Math.floor((rations-(meal?.credit??0)/1000-demand)*scale/hunger+1e-8)));
+   let protectedRations=0;
+   for(const [id,ticks] of protectedGoods??[]){
+    const value=foodValue(id);
+    if(value&&ticks>0)protectedRations+=quantityFromTicks(id,Math.min(ticks,stocked(originId,id,candidates)))*value;
+   }
+   stock=Math.min(stock,Math.max(0,Math.floor((rations-protectedRations-(meal?.credit??0)/1000-demand)*scale/hunger+1e-8)));
   }
   let index=0;
   const waiting=(a,b)=>(a.route.lastDispatchDay??-1)-(b.route.lastDispatchDay??-1)||
@@ -203,7 +225,7 @@ export function dispatchTransport(state,world){
    for(const entry of pending){
     const {route,min}=entry,need=room(route),capacity=Math.min(need,entry.capacity);
     if(!need){status(route,'target-met');continue;}
-    if(!stock){status(route,'no-stock');continue;}
+    if(!stock){status(route,unavailable);continue;}
     if(Math.min(capacity,stock)<min){status(route,'below-minimum');continue;}
     candidatesForShare.push({...entry,capacity});
    }
@@ -312,7 +334,7 @@ export function validTransport(state){
   if(r.lastDelivery!==null&&(!r.lastDelivery||!Number.isSafeInteger(r.lastDelivery.day)||r.lastDelivery.day<0||r.lastDelivery.day>state.day||
    !validLoad(r.resourceId,r.lastDelivery.amount)))return false;
   if(r.lastDispatchDay!=null&&(!Number.isSafeInteger(r.lastDispatchDay)||r.lastDispatchDay<0||r.lastDispatchDay>state.day))return false;
-  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','target-met','below-minimum'].includes(r.status);
+  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','target-met','below-minimum'].includes(r.status);
   const t=r.trip;
   if(!t||!r.workers||r.status!==t.phase||!Number.isInteger(t.remainingHours)||t.remainingHours>r.travelHours)return false;
   if(t.phase==='returning')return t.cargo===0&&t.remainingHours>0;

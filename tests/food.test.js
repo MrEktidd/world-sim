@@ -150,7 +150,7 @@ test('hunger effects start after three shortages and scale with the missing shar
  next=advanceCampaign(next,2,world);
  assert.equal(settlementFood(next,town,world.radius).workLoss,0);
  next=advanceCampaign(deposit(next,'dried-apples',.5),1,world);
- assert.equal(settlementFood(next,town,world.radius).workLoss,.075);
+ assert.equal(settlementFood(next,town,world.radius).workLoss,.175);
  next=advanceCampaign(deposit(next,'dried-apples',1),1,world);
  assert.equal(settlementFood(next,town,world.radius).workLoss,0);
 });

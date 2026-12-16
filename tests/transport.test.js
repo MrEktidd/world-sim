@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {initialEconomy} from '../src/simulation/economy.js';
 import {makeInventory,inventoryId,changeInventory,reserveInventory} from '../src/simulation/inventory.js';
 import {starterFood} from '../src/resources/goods.js';
-import {advanceTransport,dispatchTransport,transportCommand,transportWorkers,validTransport,transportReport} from '../src/simulation/transport.js';
+import {quantityTicks} from '../src/simulation/quantity.js';
+import {advanceTransport,dispatchTransport,transportCommand,transportWorkers,validTransport,transportReport,transportCapacity} from '../src/simulation/transport.js';
 
 const a={id:'a',definitionId:'settlement',ownerId:'owner',position:[0,0],cohorts:{25:20}};
 const b={id:'b',definitionId:'settlement',ownerId:'owner',position:[.1,0],cohorts:{25:5}};
@@ -181,4 +182,49 @@ test('same-destination competitors share one stock target and leave stock for ot
  state=depart(command(state,{...config,destinationId:c.id}));
  assert.equal(state.transportRoutes.filter(r=>r.destinationId==='b').reduce((n,r)=>n+(r.trip?.cargo??0),0),4);
  assert.equal(state.transportRoutes[2].trip.cargo,8);
+});
+
+test('distinct minimum exceeds carrying capacity and a bigger crew can fix it',()=>{
+ const id='oak-logs';
+ let state=command(setup({[id]:5}),{...config,resourceId:id,targetLoad:2,minLoad:2,workers:3});
+ assert.equal(transportCapacity(id,3),1);
+ assert.equal(transportReport(state,'r1').capacity,1);
+ assert.equal(depart(state).transportRoutes[0].status,'minimum-over-capacity');
+ assert.ok(validTransport(state));
+ state=command(state,{type:'configure-route',id:'r1',workers:6});
+ assert.equal(depart(state).transportRoutes[0].trip.cargo,2);
+});
+
+test('construction reserve limits the matching origin and is shared by simultaneous routes',()=>{
+ const protectedStock=new Map([['a',new Map([['wood',quantityTicks('wood',8)]])]]);
+ const before=command(command(setup()));
+ const after=dispatchTransport(before,world,protectedStock);
+ assert.equal(after.inventories[aid].goods.wood,8);
+ assert.deepEqual(after.transportRoutes.map(route=>route.trip.cargo),[2,2]);
+ assert.deepEqual(after.inventories[aid].reservations,{});
+ assert.equal(before.inventories[aid].goods.wood,12);
+ assert.equal(protectedStock.get('a').get('wood'),quantityTicks('wood',8));
+});
+
+test('a material reserve does not change food dispatch to the same destination',()=>{
+ const starting=command(command(setup({wood:12,[starterFood]:4}),{...config,resourceId:starterFood,targetLoad:4}));
+ const result=dispatchTransport(starting,world,new Map([['a',new Map([['wood',quantityTicks('wood',8)]])]]));
+ assert.equal(result.inventories[aid].goods.wood,8);
+ assert.equal(result.inventories[aid].goods[starterFood],1.667);
+ assert.equal(result.transportRoutes[0].trip.cargo,2.333);
+});
+
+test('if a protected input is edible, the same stock cannot count as both food buffer and protected input',()=>{
+ const starting=command(setup({[starterFood]:4}),{...config,resourceId:starterFood,targetLoad:4});
+ const result=dispatchTransport(starting,world,new Map([['a',new Map([[starterFood,quantityTicks(starterFood,1)]])]]));
+ assert.equal(result.inventories[aid].goods[starterFood],2.667);
+ assert.equal(result.transportRoutes[0].trip.cargo,1.333);
+});
+
+test('dispatch distinguishes stock fully protected for construction from an empty origin',()=>{
+ const protection=new Map([['a',new Map([['wood',quantityTicks('wood',12)]])]]);
+ const state=dispatchTransport(command(setup()),world,protection);
+ assert.equal(state.transportRoutes[0].status,'construction-reserve');
+ assert.ok(validTransport(state));
+ assert.equal(dispatchTransport(command(setup({})),world,protection).transportRoutes[0].status,'no-stock');
 });

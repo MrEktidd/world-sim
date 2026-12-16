@@ -384,7 +384,7 @@ export function facilityProduction(state,site,radius,command){
   if(!live?.construction)return;
   const job=live.construction;
   refreshForm?.(live);
-  const {status,workers,recipe,missing,workLoss}=facilityReport(current,live,radius);
+  const {status,workers,recipe,missing,workLoss,minimumDays}=facilityReport(current,live,radius);
   const rows=[['Stage',facilityPhase[job.phase]],['Limiting condition',status]];
   if(building){
    rows.push(['Materials',catalogueMaterials(def.construction.materials)],
@@ -392,12 +392,12 @@ export function facilityProduction(state,site,radius,command){
     ['Builders',workers],['Progress',numeric(job.hours)+' / '+def.construction.hours+' worker-hours']);
   }else if(recipes){
    rows.push(['Crew',workers]);
-   if(workLoss)rows.push(['Hunger effect',numeric(workLoss*100)+'% fewer workshop hours']);
+   if(workLoss)rows.push(['Hunger effect',numeric(workLoss*100)+'% fewer workshop hours'+(recipe&&minimumDays>recipe.days?' · at least '+minimumDays+' days per batch':'')]);
    if(recipe){
     const requirements=goods=>catalogueMaterials(Object.entries(goods).map(([id,amount])=>({goods:[id],amount})));
     rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',requirements(recipe.inputs)],
      ['Outputs per batch',requirements(recipe.outputs)],['Progress',numeric(live.batch?.hours??0)+' / '+recipe.hours+' worker-hours · '+
-      Math.min(live.batch?current.day-live.batch.startedDay+1:0,recipe.days)+' / '+recipe.days+' days']);
+      Math.min(live.batch?current.day-live.batch.startedDay+1:0,minimumDays)+' / '+minimumDays+' days']);
     if(live.lastBatchDay!==undefined)rows.push(['Last batch','Campaign day '+(live.lastBatchDay+1)]);
    }
   }

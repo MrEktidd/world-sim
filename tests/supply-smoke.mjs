@@ -79,7 +79,7 @@ export async function checkSupply(browser,url){
   await page.getByRole('combobox',{name:'Goods',exact:true}).selectOption('dried-apples');
   await page.getByRole('spinbutton',{name:/Maximum load/}).fill('20');
   await button('Preview trail').click();
-  assert.match(await page.locator('.supply-form [role=status]').innerText(),/km trail · 1 day/);
+  assert.match(await page.locator('.supply-trail-status').innerText(),/km trail · 1 day/);
   await button('Create route').click();
   assert.equal((await read()).transportRoutes.length,1);
   const loaded=await step(1);
@@ -139,6 +139,15 @@ export async function checkSupply(browser,url){
   await button('Create route').click();
   await page.getByText('Load too heavy for this crew · assign more carriers',{exact:false}).waitFor();
   assert.equal((await read()).transportRoutes.find(r=>r.resourceId==='oak-logs').status,'no-capacity');
+  await page.locator('.supply-editor > summary').click();
+  await page.getByRole('combobox',{name:'Goods',exact:true}).selectOption('wood');
+  await page.getByRole('spinbutton',{name:/Maximum load/}).fill('50');
+  await page.getByText('Optional load rules',{exact:true}).click();
+  await page.getByRole('spinbutton',{name:/Minimum load/}).fill('50');
+  await page.locator('.supply-form').getByText(/Minimum load exceeds this crew/).waitFor();
+  await button('Create route').click();
+  await page.locator('.supply-route').getByText(/Minimum load exceeds this crew/).waitFor();
+  assert.equal((await read()).transportRoutes.find(r=>r.resourceId==='wood').status,'minimum-over-capacity');
   assert.deepEqual(errors,[]);
   console.log('Supply campaign: 120-person founding, real stock shipment, land preview, save/reopen in transit, same-day meals, load controls, and cargo recall passed.');
  }finally{await page.close();}

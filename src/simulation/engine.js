@@ -1,7 +1,7 @@
 import {sendFounders} from './founders.js';
 import {landTrail} from '../world/land-trail.js';
 import {advanceTransport,dispatchTransport,transportActions,transportCommand,validTransport} from './transport.js';
-import {facilityActions,facilityCommand,facilityDay,releaseBuildingMaterials,validFacilityJobs} from './production.js';
+import {facilityActions,facilityCommand,facilityDay,protectedConstructionStock,releaseBuildingMaterials,validFacilityJobs} from './production.js';
 import {feedSettlements,validFoodState} from './food.js';
 import {extractDay,manualWorksiteDelivery,reconcileLabour,reconcileWorksiteActivity,validWorksiteActivity} from './extraction.js';
 import {advance} from './clock.js';
@@ -177,7 +177,7 @@ export function advanceCampaign(state,days,world){
    const delivered=extractDay(next,world);
    const fed=feedSettlements(advanceTransport(delivered,world),world.radius);
    const produced=facilityDay(fed,world.radius);
-   return dispatchTransport(produced,world);
+   return dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius));
   },
   monthly:next=>compactStockRecovery(next,world.radius)
  });
