@@ -47,7 +47,7 @@ export class ResourceQuery {
  }
  setGeneration(generation){
   const previous=new Map(this.entries.map(entry=>[entry.resource.id,entry]));
-  this.entries=visibleResources(generation).filter(r=>r.kind!=='legacy').flatMap(resource=>{
+  this.entries=visibleResources(generation).flatMap(resource=>{
    const {id,kind,group}=resource,signature=ruleKey(generation,id,kind,group);
    const cached=previous.get(id);
    if(cached?.signature===signature)return [cached];

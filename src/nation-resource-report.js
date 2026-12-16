@@ -1,5 +1,6 @@
 import {lakeAt,visitLakeArea} from './world/hydrology.js';
 import {toUV} from './geo.js';
+import {isPlayerResource} from './resources/registry.js';
 import {brushPartOpacity,segments} from './resource-brush-shape.js';
 
 export const POTENTIAL_THRESHOLD=26; // About 10 on the atlas's 0–100 scale.
@@ -32,6 +33,7 @@ export function importedResources(surface,slot){
 export function paintedResources(surface,slot,strokes){
  const counts=new Map();
  for(const stroke of strokes){
+  if(!isPlayerResource(stroke.resource))continue;
   if(stroke.centers.some(center=>inside(surface,slot,...location(center).map(angle=>angle/radians))) ||
       segments(stroke).some(part=>partTouches(surface,slot,part,stroke))){
    counts.set(stroke.resource,(counts.get(stroke.resource)??0)+1);

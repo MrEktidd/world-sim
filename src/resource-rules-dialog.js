@@ -106,11 +106,12 @@ export class ResourceRulesDialog {
   this.refreshOverride();
  }
  markOverrides(){
+  let count=0;
   for(const option of this.resource.options){
    const custom=Object.hasOwn(this.draft.overrides,option.value);
+   if(custom)count++;
    option.label=option.textContent+(custom?' (custom)':'');
   }
-  const count=Object.keys(this.draft.overrides).length;
   $('resource-rules-count').textContent=count?count+(count===1?' override':' overrides'):'';
  }
  refreshOverride(){
@@ -123,6 +124,7 @@ export class ResourceRulesDialog {
  open(generation,selected,hasPaint){
   this.start=generation;
   this.resource.value=selected??'copper';
+  if(!this.resource.value)this.resource.selectedIndex=0;
   this.mode.options.namedItem('resource-rules-replace').disabled=!hasPaint;
   $('resource-rules-advanced').open=false;
   this.previousButton.hidden=!this.previous;

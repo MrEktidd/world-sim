@@ -1,6 +1,6 @@
 import {landFraction} from './hydrology.js';
 import {BIOMES,viewportProjector} from '../geo.js';
-import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
+import {PLAYER_RESOURCES} from '../resources/registry.js';
 import {renderDimensions} from '../render-quality.js';
 import {cellsInView,viewportRaySlope} from './cell-index.js';
 
@@ -142,7 +142,7 @@ export class CellInspector {
    ['Population density',population!==null&&square*fraction>0?format((population+residents)/(square*fraction))+' people/km²':null]
   ]);
   const painted=this.api.painted(position);
-  const deposits=RESOURCES.filter(resource=>painted.get(resource.id)>=.01)
+  const deposits=PLAYER_RESOURCES.filter(resource=>painted.get(resource.id)>=.01)
    .map(resource=>resource.name+' · '+format(painted.get(resource.id)*100)+'% paint');
   const economy=group('Economy and resources',[
    ['Imported good',ref('good',value('good'))],

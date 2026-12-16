@@ -2,7 +2,7 @@ import {AzgaarOverlay} from './azgaar-overlay.js';
 import {CivilizationEditor} from './civilization-editor.js';
 import {GROUPS} from '../world/civilization.js';
 import {BIOMES} from '../geo.js';
-import {RESOURCES} from '../resource-model.js?v=0.1.77-r4';
+import {PLAYER_RESOURCES} from '../resources/registry.js';
 import {articleImage} from './storage.js';
 import {ArticleLibrary} from './library.js';
 import {ArticleEditor} from './article-editor.js';
@@ -526,7 +526,7 @@ export class Studio {
   return this.api.resourceReport(entry.record.id).then(report=>{
    if(!report)return 'No resource report available.';
    const {generated,painted,imported}=report;
-   const catalog=new Map(RESOURCES.map(resource=>[resource.id,resource.name]));
+   const catalog=new Map(PLAYER_RESOURCES.map(resource=>[resource.id,resource.name]));
    const goods=this.api.sources().goods;
    const shares=generated.slice(0,4).map(({id,share})=>catalog.get(id)+' '+Math.round(share*100)+'%');
    const counts=(rows,names,label)=>[...rows].sort((a,b)=>b[1]-a[1]).slice(0,4)
@@ -572,8 +572,8 @@ export class Studio {
   if(this.editor.current)articleActions.push({name:'Link open article here',glyph:'link',run:()=>{
    this.patchArticle(this.editor.active,{position,entity:entity??this.editor.current.entity});
   }});
-  const groups=[...new Set(RESOURCES.map(resource=>resource.group))].map(group=>{
-   const items=RESOURCES.filter(resource=>resource.group===group).map(resource=>({
+  const groups=[...new Set(PLAYER_RESOURCES.map(resource=>resource.group))].map(group=>{
+   const items=PLAYER_RESOURCES.filter(resource=>resource.group===group).map(resource=>({
     name:resource.name,glyph:'resource',run:()=>this.api.paintResource(resource.id,position)
    }));
    if(items.length<=6)return {name:group,glyph:'resource',children:items};

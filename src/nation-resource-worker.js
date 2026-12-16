@@ -1,7 +1,8 @@
 import {sample,toUV} from './geo.js';
 import {ruleKey} from './resource-rules.js';
 import {ResourceQuery} from './resources/query.js';
-import {generateField,RESOURCES,W,H} from './resource-model.js?v=0.1.77-r4';
+import {visibleResources} from './resources/registry.js';
+import {generateField,W,H} from './resource-model.js?v=0.1.77-r4';
 import {importedResources,paintedResources,territoryWeights,generatedShare} from './nation-resource-report.js';
 
 let surface,coast,query;
@@ -30,7 +31,7 @@ self.onmessage=({data})=>{
   }
   const {territory,shares}=cached,generated=[];
   if(territory.land){
-   for(const resource of RESOURCES){
+   for(const resource of visibleResources(generation)){
     if(resource.province==='water')continue;
     const {id,kind,group}=resource,key=ruleKey(generation,id,kind,group);
     let entry=shares.get(id);

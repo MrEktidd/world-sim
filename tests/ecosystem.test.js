@@ -68,6 +68,10 @@ test('habitat, capacity, inspection, legacy and climate',()=>{
  }
  assert(!field(g,'oak',{...world(),temperature:Uint8Array.of(35)}).some(Boolean));
  assert(!field({resources:3}).some(Boolean));
- assert(visibleResources({resources:3}).includes(get('fish')));
- assert(!visibleResources(g).includes(get('fish')));
+ for(const id of ['timber','fish']){
+  assert.equal(get(id).kind,'legacy');
+  assert(!visibleResources({resources:3}).includes(get(id)));
+  assert(!visibleResources(g).includes(get(id)));
+ }
+ for(const id of ['oak','spruce','salmon','crab'])assert(visibleResources(g).includes(get(id)));
 });

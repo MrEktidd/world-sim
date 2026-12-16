@@ -1020,7 +1020,7 @@ function frame(ms){
 function initializeRenderer(){
  if(renderer)return;
  renderer=new GlobeRenderer(canvas);
- renderer.resourceView=new ResourceView(renderer.gl,renderer.program,()=>{
+ renderer.resourceView=new ResourceView(renderer.gl,()=>{
   dirty=true;
   if(options.mode===3&&cells.selected>=0)cells.render();
  },edits=>{

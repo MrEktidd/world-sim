@@ -66,7 +66,11 @@ export function createRegistry(...packs){
 }
 export const registry=createRegistry({version:1,resources:[...geology,...species,...goods],recipes});
 export const RESOURCES=registry.natural;
+// Keep old aggregate field IDs in the registry for generation and save data,
+// but only concrete resources and goods belong in player-facing lists.
+export const isPlayerResource=(id)=>registry.definitions.has(id)&&registry.definitions.get(id).kind!=='legacy';
+export const PLAYER_RESOURCES=RESOURCES.filter(resource=>isPlayerResource(resource.id));
 export function visibleResources(generation){
  const eco=generation?.rules?.ecosystem;
- return RESOURCES.filter(r=>r.kind==='wild'?eco&&(!eco.species||eco.species[r.id]===1):r.kind!=='legacy'||!eco);
+ return PLAYER_RESOURCES.filter(r=>r.kind!=='wild'||eco&&(!eco.species||eco.species[r.id]===1));
 }
