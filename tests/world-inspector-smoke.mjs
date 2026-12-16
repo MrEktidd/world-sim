@@ -94,10 +94,12 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   const survey=page.getByRole('region',{name:'Resource survey'});
   await survey.waitFor({timeout:60000});
   assert.match(await survey.innerText(),/mapped land inside this nation’s borders/);
+  await survey.getByRole('searchbox').fill('Copper');
   const details=survey.locator('.survey-resource').filter({hasText:'Copper'}).first();
   await details.locator('summary').click();
   assert.match(await details.innerText(),/Estimated remaining|Map signal only/);
   assert.match(await details.innerText(),/Land coverage|Modeled capacity/);
+  await survey.getByRole('searchbox').clear();
   await survey.getByRole('button',{name:'Map sources'}).click();
   await survey.locator('summary').filter({hasText:'Moonstone'}).click();
   const deposit=named('Moonstone · 1 site · Show on map');
@@ -108,7 +110,8 @@ export async function checkWorldInspector(browser,baseUrl='http://localhost:8080
   assert.equal(await page.locator('#resource-imported-filters input').isChecked(),true);
   await page.getByRole('button',{name:'Paint Copper'}).click();
   await click(-33,12);
-  const painted=survey.locator('summary').filter({hasText:'Copper'});
+  await survey.getByRole('searchbox').fill('Copper');
+  const painted=survey.locator('.survey-resource>summary').filter({hasText:'Copper'});
   await painted.waitFor({timeout:60000});
   await painted.click();
   await named('Copper · 1 mark · Show on map').waitFor({timeout:60000});

@@ -1,3 +1,4 @@
+import {contentIcon} from './content-icons.js';
 import {element as make} from './ui.js';
 
 const amount=new Intl.NumberFormat(undefined,{maximumSignificantDigits:3});
@@ -10,10 +11,13 @@ const byName=(a,b)=>a.name.localeCompare(b.name);
 
 export function surveyRows(result,resources,importedGoods){
  const land=new Map();
- const collect=(row,source,catalog)=>({
-  ...row,source,name:row.name??catalog.get(row.id)?.name??row.id,
-  group:catalog.get(row.id)?.group??'Other resources'
- });
+ const collect=(row,source,catalog)=>{
+  const definition=catalog.get(row.id);
+  return {
+   ...row,source,name:row.name??definition?.name??row.id,group:definition?.group??'Other resources',
+   color:definition?.color,icon:definition?.icon,iconGroup:definition?.group
+  };
+ };
  for(const row of result.generated)land.set(row.id,collect(row,'generated',resources));
  for(const row of result.quantities)land.set(row.id,collect({...land.get(row.id),...row},'generated',resources));
  const sources=[
@@ -25,6 +29,15 @@ export function surveyRows(result,resources,importedGoods){
   water:result.accessible.map(row=>collect(row,'generated',resources)).sort(byName),
   sources:sources.sort((a,b)=>a.group.localeCompare(b.group)||byName(a,b))
  };
+}
+
+export function groupSurveyRows(rows){
+ const groups=new Map();
+ for(const row of rows){
+  if(!groups.has(row.group))groups.set(row.group,[]);
+  groups.get(row.group).push(row);
+ }
+ return [...groups].sort(([a],[b])=>a.localeCompare(b)).map(([name,items])=>[name,items.sort(byName)]);
 }
 
 function metric(label,value){
@@ -40,13 +53,17 @@ function surveyRow(row,state,onResource){
  details.open=state.open.has(key);
  const summary=make('summary');
  const title=make('span',undefined,'survey-resource-title');
- title.append(make('strong',name),make('small',group));
+ const nameLabel=make('strong',name);
+ if(/^#[0-9a-f]{6}$/i.test(row.color??''))nameLabel.style.setProperty('--survey-resource-color',row.color);
+ title.append(nameLabel,make('small',group));
+ const icon=contentIcon({id,group:row.iconGroup,icon:row.icon});
+ icon.classList.add('survey-resource-icon');
  let value;
  if(count!==undefined){
   const noun=source==='imported'?'site':'mark';
   value=whole.format(count)+' '+noun+(count===1?'':'s');
  }else value=quantity!==undefined?formatQuantity(quantity,unit,true):'Map signal only';
- summary.append(title,make('span',value,'survey-resource-value'),make('span','›','survey-resource-chevron'));
+ summary.append(icon,title,make('span',value,'survey-resource-value'),make('span','›','survey-resource-chevron'));
  summary.lastElementChild.setAttribute('aria-hidden','true');
 
  const detail=make('div',undefined,'survey-resource-detail');
@@ -79,7 +96,25 @@ function surveyRow(row,state,onResource){
  return entry;
 }
 
+function surveyCategory(name,rows,state,defaultOpen,filtering,onResource){
+ const key=state.scope+':'+name;
+ const block=make('details',undefined,'survey-category');
+ block.open=filtering||(state.categories.get(key)??defaultOpen);
+ const summary=make('summary');
+ const arrow=make('span','›','survey-category-chevron');
+ arrow.setAttribute('aria-hidden','true');
+ summary.append(arrow,make('strong',name),make('span',whole.format(rows.length),'survey-category-count'));
+ const items=make('ul',undefined,'survey-resources');
+ items.append(...rows.map(row=>surveyRow(row,state,onResource)));
+ block.append(summary,items);
+ block.addEventListener('toggle',()=>{
+  if(!filtering&&block.isConnected)state.categories.set(key,block.open);
+ });
+ return block;
+}
+
 export function resourceSurvey(result,resources,importedGoods,onResource,state){
+ state.categories??=new Map();
  const panel=make('section',undefined,'resource-survey');
  panel.setAttribute('aria-label','Resource survey');
  const data=surveyRows(result,resources,importedGoods);
@@ -107,7 +142,7 @@ export function resourceSurvey(result,resources,importedGoods,onResource,state){
  const resultCount=make('span'), valueHeader=make('span');
  resultCount.setAttribute('role','status');
  tableHeader.append(resultCount,valueHeader);
- const list=make('ul',undefined,'survey-resources');
+ const list=make('div',undefined,'survey-categories');
  const help=make('details',undefined,'survey-method');
  help.append(make('summary','How to read these numbers'));
  const glossary=make('dl');
@@ -137,8 +172,11 @@ export function resourceSurvey(result,resources,importedGoods,onResource,state){
   const rows=data[state.scope].filter(row=>(!state.group||row.group===state.group)&&
    (!query||row.name.toLocaleLowerCase().includes(query)||row.group.toLocaleLowerCase().includes(query)));
   resultCount.textContent=rows.length+' '+(state.scope==='sources'?(rows.length===1?'entry':'entries'):(rows.length===1?'resource':'resources'));
-  list.replaceChildren(...(rows.length?rows.map(row=>surveyRow(row,state,onResource)):
-   [make('li',data[state.scope].length?'No matches. Try another search or category.':scopes[state.scope].empty,'survey-empty')]));
+  const filtering=Boolean(query||state.group);
+  list.replaceChildren(...(rows.length?groupSurveyRows(rows).map(([name,items],i)=>
+   surveyCategory(name,items,state,i===0,filtering,onResource)):
+   [make('p',data[state.scope].length?'No matches. Try another search or category.':scopes[state.scope].empty,'survey-empty')]));
+
  }
  function changeScope(){
   const scope=scopes[state.scope],rows=data[state.scope];

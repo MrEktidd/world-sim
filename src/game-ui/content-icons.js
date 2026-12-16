@@ -7,7 +7,7 @@ const files={
  'iron-refined':'iron_bar','copper-refined':'copper_bar','gold-refined':'gold_bar','silver-refined':'silver_bar',
  oak:'oak_logs',birch:'birch_logs',spruce:'spruce_logs','cotton-crop':'raw_cotton'
 };
-const fallbackAssets={Timber:'wood_scrap',Materials:'stone',Fibre:'raw_cotton',Hides:'leather','Raw materials':'stone'};
+const fallbackAssets={Timber:'wood_scrap',Trees:'wood_scrap','Stone and soil':'stone',Materials:'stone',Fibre:'raw_cotton',Hides:'leather','Raw materials':'stone'};
 const fallbackGlyphs={Food:'◉',Seafood:'≈',Equipment:'⚒',Livestock:'●',Plants:'❧',Wildlife:'◆',worksite:'◇',building:'□'};
 let manifestPromise;
 const images=new Map();
