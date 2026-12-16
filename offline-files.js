@@ -217,6 +217,8 @@ export const OFFLINE_FILES = [
  "./src/theme.css",
  "./src/studio/studio.css",
  "./src/game-ui/game.css",
+ "./src/game-ui/chart.css",
+ "./src/game-ui/chart.js",
  "./assets/fonts/spectral-latin-600.woff2",
  "./assets/fonts/spectral-latin-ext-600.woff2"
 ];

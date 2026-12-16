@@ -161,6 +161,21 @@ export async function checkGeographic(browser,url){
   const catalogueSearch=page.getByRole('searchbox',{name:'Search the World Catalogue'});
   const catalogue=page.locator('#catalogue-page');
   const chapter=catalogue.locator('[data-section="geology"]');
+  const chapterTheme=await catalogue.evaluate(el=>{
+   const heading=el.querySelector('.catalogue-intro'),kicker=heading.querySelector('.catalogue-kicker');
+   const branch=el.querySelector('[data-section=geology]'), summary=branch.querySelector('summary');
+   const sample=()=>[
+    getComputedStyle(heading).borderTopColor,getComputedStyle(heading).backgroundImage,
+    getComputedStyle(kicker).color,getComputedStyle(branch).borderInlineStartColor,
+    getComputedStyle(summary).backgroundImage,
+   ];
+   const root=document.documentElement.style,original=root.getPropertyValue('--highlight'),before=sample();
+   root.setProperty('--highlight','#426dd9');
+   const after=sample();
+   root.setProperty('--highlight',original);
+   return {before,after};
+  });
+  for(const [index,before] of chapterTheme.before.entries())assert.notEqual(before,chapterTheme.after[index]);
   const metals=chapter.locator('.catalogue-group').filter({has:page.locator('summary strong',{hasText:/^Metals$/})});
   assert.equal(await chapter.evaluate(el=>el.open),false);
   await chapter.locator(':scope > summary').focus();
@@ -194,7 +209,7 @@ export async function checkGeographic(browser,url){
    await page.mouse.move(640,95);
    await page.locator('#management-content').evaluate(el=>el.scrollTo(0,0));
    await page.evaluate(()=>document.fonts.ready);
-   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.43-catalogue.png'});
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.44-catalogue.png'});
   }
   for(const name of ['Fish','Timber']){
    await catalogueSearch.fill(name);
@@ -221,7 +236,7 @@ export async function checkGeographic(browser,url){
    await catalogueSearch.fill('salmon catch');
    await catalogue.getByRole('button',{name:/^salmon catch 10 rations/i}).click();
    await page.mouse.move(640,95);
-   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.43-item-details.png'});
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.44-item-details.png'});
   }
   await action('Back to results').click();
   await catalogueSearch.fill('apple');

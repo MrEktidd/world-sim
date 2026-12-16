@@ -5,11 +5,11 @@
 #catalogue-page [hidden] {display:none}
 #catalogue-page .catalogue-intro {
  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:14px;
- border:1px solid var(--line);border-top:2px solid #bfa883;padding:14px;
- background:linear-gradient(115deg,#bb9d6c12,transparent 65%),var(--surface-inset);
+ border:1px solid var(--line);border-top:2px solid var(--highlight-rule);padding:14px;
+ background:linear-gradient(115deg,var(--highlight-wash),transparent 65%),var(--surface-inset);
 }
 #catalogue-page .catalogue-kicker {
- display:block;color:#e1caa5;font-size:10px;font-weight:650;letter-spacing:.14em;
+ display:block;color:var(--accent);font-size:10px;font-weight:650;letter-spacing:.14em;
  text-transform:uppercase;margin:0 0 5px;overflow-wrap:anywhere;
 }
 #management-content #catalogue-page .catalogue-intro h2 {
@@ -42,16 +42,9 @@
 #catalogue-page .catalogue-clear:hover {text-decoration:underline}
 #catalogue-page .catalogue-tree {display:grid;gap:5px}
 #catalogue-page .catalogue-category {
- --chapter:#bfa883;border:1px solid var(--line);border-inline-start:2px solid var(--chapter);min-width:0;
+ border:1px solid var(--line);border-inline-start:2px solid var(--highlight-rule);min-width:0;
  background:var(--surface-inset);
 }
-#catalogue-page [data-section=geology] {--chapter:#b59c81}
-#catalogue-page [data-section=ecology] {--chapter:#92b399}
-#catalogue-page [data-section=construction] {--chapter:#a2aebc}
-#catalogue-page [data-section=infrastructure] {--chapter:#8aabae}
-#catalogue-page [data-section=knowledge] {--chapter:#b5a4c7}
-#catalogue-page [data-section=production] {--chapter:#c2a390}
-#catalogue-page [data-section=scenarios] {--chapter:#b6af94}
 #catalogue-page :is(.catalogue-category,.catalogue-group)>summary {
  display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;column-gap:9px;
  padding:8px 10px;list-style:none;cursor:pointer;min-height:37px;box-sizing:border-box;color:var(--text);
@@ -59,11 +52,11 @@
 #catalogue-page :is(.catalogue-category,.catalogue-group)>summary::-webkit-details-marker {display:none}
 #catalogue-page :is(.catalogue-category,.catalogue-group)>summary::before {
  content:"";display:block;width:6px;height:6px;box-sizing:border-box;border-right:1px solid currentColor;
- border-bottom:1px solid currentColor;transform:rotate(-45deg);color:var(--chapter);
+ border-bottom:1px solid currentColor;transform:rotate(-45deg);color:var(--accent);
 }
 #catalogue-page :is(.catalogue-category,.catalogue-group)[open]>summary::before {transform:rotate(45deg)}
 #catalogue-page .catalogue-category>summary {
- background:linear-gradient(to right,color-mix(in srgb,var(--chapter) 12%, transparent),transparent 84%);
+ background:linear-gradient(to right,var(--highlight-wash),transparent 84%);
 }
 #catalogue-page :is(.catalogue-category,.catalogue-group)>summary:hover {background:var(--hover)}
 #catalogue-page .catalogue-tree-label strong {display:block;font-size:12px;font-weight:650}
@@ -94,7 +87,7 @@
 #management-content #catalogue-page :is(.catalogue-back,.catalogue-related button) {width:auto;margin:0;padding:5px 8px}
 #management-content #catalogue-page .catalogue-back {margin-bottom:9px}
 #catalogue-page .catalogue-record-heading {
- padding:12px;border:1px solid var(--line);border-top:2px solid #bfa883;background:var(--surface-inset);
+ padding:12px;border:1px solid var(--line);border-top:2px solid var(--highlight-rule);background:var(--surface-inset);
 }
 #management-content #catalogue-page .catalogue-record-heading h2 {
  display:flex;align-items:center;gap:9px;margin:0;padding:0;color:var(--text);

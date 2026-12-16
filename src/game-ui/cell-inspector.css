@@ -33,12 +33,12 @@
 #inspect-data .cell-facts .entity-link:is(:hover,:focus-visible) {text-decoration:underline}
 #inspect-data .cell-ref-list {display:flex;flex-wrap:wrap;gap:4px 8px;min-width:0}
 
-#inspector[data-cell=true] .cell-resource-panel {border-top:2px solid #bfa883;padding:8px var(--panel-edge-gap)}
+#inspector[data-cell=true] .cell-resource-panel {border-top:2px solid var(--highlight-rule);padding:8px var(--panel-edge-gap)}
 #inspect-data .cell-resource-panel>header {
  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 6px;
 }
 #inspect-data .cell-resource-kicker {
- grid-column:1/-1;color:#e1caa5;font:10px var(--mono);text-transform:uppercase;letter-spacing:.12em;
+ grid-column:1/-1;color:var(--accent);font:10px var(--mono);text-transform:uppercase;letter-spacing:.12em;
 }
 #inspector[data-cell=true] .cell-resource-panel h3 {
  font:600 19px/1.16 Spectral,Georgia,serif;color:var(--text);margin:0;padding:0;
