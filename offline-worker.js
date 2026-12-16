@@ -2,7 +2,8 @@ import {OFFLINE_FILES,OPTIONAL_TERRAIN_FILES} from './offline-files.js?v=0.3.3';
 
 const scope=self.registration.scope;
 const PREFIX='worldbuilder-shell-'+encodeURIComponent(scope)+'-';
-const CACHE=PREFIX+'0.3.3';
+// UI revisions refresh the installed shell without changing the campaign release.
+const CACHE=PREFIX+'0.3.3'+'-age-charts';
 
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{

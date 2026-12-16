@@ -17,6 +17,18 @@ export async function checkCampaign(browser,url){
  const ready=()=>page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
  const text=id=>page.innerText('#'+id);
  const click=id=>page.click('#'+id);
+ const verifyAgeChart=async(selector,total)=>{
+  const chart=page.locator(selector+' .age-chart');
+  await chart.waitFor({state:'visible'});
+  assert.equal(Number(await chart.locator('.age-chart-population strong').textContent()),total);
+  const groups=await chart.locator('.age-chart-value strong').allTextContents();
+  assert.equal(groups.length,4);
+  assert.equal(groups.reduce((n,count)=>n+Number(count),0),total);
+  assert.equal(await chart.getByRole('slider',{name:/Explore residents by year of age/}).count(),1);
+  assert.equal(await chart.locator('.age-chart-minor-tick').first().isVisible(),
+   await chart.evaluate(el=>el.clientWidth-24>=400));
+  return chart;
+ };
  const verify=async date=>{
   await ready();
   assert.equal(await text('date'),date);
@@ -125,7 +137,27 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   assert.equal(await text('setup-title'),'Starting Civilization');
   assert.equal(await page.inputValue('#start-population'),'120');
+  await verifyAgeChart('#setup-civilization-preview',120);
   await page.fill('#start-population','130');
+  const setupChart=await verifyAgeChart('#setup-civilization-preview',130);
+  assert.match(await setupChart.locator('.age-chart-readout').innerText(),/^Median age /);
+  const scrubber=setupChart.getByRole('slider',{name:/Explore residents by year of age/});
+  await scrubber.press('Home');
+  await scrubber.press('ArrowRight');
+  assert.equal(await scrubber.getAttribute('aria-valuenow'),'1');
+  assert.match(await setupChart.locator('.age-chart-readout').innerText(),/^Age 1 · /);
+  assert.equal(await setupChart.locator('.age-chart-indicator').isVisible(),true);
+
+  await setupChart.getByText('Exact age counts',{exact:true}).click();
+  const exact=setupChart.getByRole('table',{name:'Exact age counts'});
+  await exact.waitFor({state:'visible'});
+  const exactCounts=await exact.locator('tbody td:nth-child(2)').allTextContents();
+  assert.equal(exactCounts.reduce((n,count)=>n+Number(count),0),130);
+  await setupChart.getByText('Exact age counts',{exact:true}).click();
+  await page.setViewportSize({width:375,height:760});
+  await verifyAgeChart('#setup-civilization-preview',130);
+  assert.ok(await setupChart.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:1140,height:760});
   await page.fill('#start-shelterPercent','75');
   await click('setup-back');
   assert.equal(await page.inputValue('#setup-rule-richness'),'60');
@@ -200,7 +232,7 @@ export async function checkCampaign(browser,url){
   await click('capital-focus');
   assert.match(await text('entity-content'),/Sola[\s\S]*120[\s\S]*Overcrowded/);
   await click('entity-population-tab');
-  assert.match(await text('entity-content'),/Age distribution/);
+  await verifyAgeChart('#entity-content',120);
   await click('entity-storage-tab');
   assert.match(await text('entity-content'),/Available[\s\S]*Reserved/);
   await click('entity-overview-tab');
@@ -212,6 +244,9 @@ export async function checkCampaign(browser,url){
   await click('entity-close');
   await page.click('[data-workspace=population]');
   assert.match(await page.locator('#workforce-stats').innerText(),/120[\s\S]*74/);
+  await page.getByRole('button',{name:'Demographics',exact:true}).click();
+  await verifyAgeChart('#demographics-page',120);
+  await page.getByRole('button',{name:'Workforce',exact:true}).click();
   await page.keyboard.press('Control+k');
   await page.fill('#global-search-query','Riva');
   await page.keyboard.press('Enter');
