@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.41 · World Catalogue
+
+- Browse nested, collapsible categories and alphabetical subgroups with entry counts. Search or filter to jump straight to matching entries.
+- Refresh item detail pages, preserve the browse position after following related entries, and show ration values and food groups.
+- This is a UI update; the campaign simulation and save format are unchanged.
+
 ## 0.3.4 · Feeding the First Settlement
 
 - Feed residents daily from unreserved edible stock in their settlement after deliveries. Track what they ate, reserve coverage, and consecutive shortages.

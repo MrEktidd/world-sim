@@ -1,0 +1,129 @@
+/* The Catalogue uses the shared atlas surfaces, with chapter and record styles scoped here. */
+#catalogue-page {container:catalogue / inline-size; min-width:0}
+#catalogue-page :is(button,input,select,[tabindex]):focus-visible,
+#catalogue-page summary:focus-visible {outline:2px solid var(--focus);outline-offset:-2px}
+#catalogue-page [hidden] {display:none}
+#catalogue-page .catalogue-intro {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:14px;
+ border:1px solid var(--line);border-top:2px solid #bfa883;padding:14px;
+ background:linear-gradient(115deg,#bb9d6c12,transparent 65%),var(--surface-inset);
+}
+#catalogue-page .catalogue-kicker {
+ display:block;color:#e1caa5;font-size:10px;font-weight:650;letter-spacing:.14em;
+ text-transform:uppercase;margin:0 0 5px;overflow-wrap:anywhere;
+}
+#management-content #catalogue-page .catalogue-intro h2 {
+ color:var(--text);font:600 clamp(19px,7cqi,27px)/1.12 "Spectral",Georgia,serif;
+ margin:0;padding:0;letter-spacing:-.015em;
+}
+#catalogue-page .catalogue-intro p {margin:6px 0 0;color:var(--secondary);max-width:37ch}
+#catalogue-page .catalogue-tally {
+ min-width:51px;padding-inline-start:12px;border-inline-start:1px solid var(--line);
+ text-align:end;align-self:center;
+}
+#catalogue-page .catalogue-tally :is(strong,span) {display:block}
+#catalogue-page .catalogue-tally strong {font:600 24px/1 var(--font);color:var(--text)}
+#catalogue-page .catalogue-tally span {margin-top:4px;color:var(--muted);font-size:10px}
+#catalogue-page .catalogue-controls {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0, .8fr);gap:6px;margin:10px 0 2px;
+}
+#management-content #catalogue-page .catalogue-controls :is(input,select) {
+ display:block;width:100%;min-width:0;height:36px;padding:6px 8px;margin:0;
+ background:var(--surface-inset);border:1px solid var(--edge);border-radius:0;color:var(--text);
+}
+#catalogue-page .catalogue-status {
+ min-height:30px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+ color:var(--muted);font-size:11px;
+}
+#management-content #catalogue-page .catalogue-clear {
+ width:auto;min-height:24px;margin:0;padding:2px 6px;background:none;border-color:transparent;box-shadow:none;
+ color:var(--secondary);font-size:11px;
+}
+#catalogue-page .catalogue-clear:hover {text-decoration:underline}
+#catalogue-page .catalogue-tree {display:grid;gap:5px}
+#catalogue-page .catalogue-category {
+ --chapter:#bfa883;border:1px solid var(--line);border-inline-start:2px solid var(--chapter);min-width:0;
+ background:var(--surface-inset);
+}
+#catalogue-page [data-section=geology] {--chapter:#b59c81}
+#catalogue-page [data-section=ecology] {--chapter:#92b399}
+#catalogue-page [data-section=construction] {--chapter:#a2aebc}
+#catalogue-page [data-section=infrastructure] {--chapter:#8aabae}
+#catalogue-page [data-section=knowledge] {--chapter:#b5a4c7}
+#catalogue-page [data-section=production] {--chapter:#c2a390}
+#catalogue-page [data-section=scenarios] {--chapter:#b6af94}
+#catalogue-page :is(.catalogue-category,.catalogue-group)>summary {
+ display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;column-gap:9px;
+ padding:8px 10px;list-style:none;cursor:pointer;min-height:37px;box-sizing:border-box;color:var(--text);
+}
+#catalogue-page :is(.catalogue-category,.catalogue-group)>summary::-webkit-details-marker {display:none}
+#catalogue-page :is(.catalogue-category,.catalogue-group)>summary::before {
+ content:"";display:block;width:6px;height:6px;box-sizing:border-box;border-right:1px solid currentColor;
+ border-bottom:1px solid currentColor;transform:rotate(-45deg);color:var(--chapter);
+}
+#catalogue-page :is(.catalogue-category,.catalogue-group)[open]>summary::before {transform:rotate(45deg)}
+#catalogue-page .catalogue-category>summary {
+ background:linear-gradient(to right,color-mix(in srgb,var(--chapter) 12%, transparent),transparent 84%);
+}
+#catalogue-page :is(.catalogue-category,.catalogue-group)>summary:hover {background:var(--hover)}
+#catalogue-page .catalogue-tree-label strong {display:block;font-size:12px;font-weight:650}
+#catalogue-page .catalogue-section-description {display:block;margin-top:1px;color:var(--muted);font-size:10px}
+#catalogue-page .catalogue-branch-count {
+ box-sizing:border-box;display:block;min-width:26px;padding:1px 4px;text-align:center;
+ color:var(--secondary);background:var(--surface-inset);border:1px solid var(--line);font-size:10px;
+}
+#catalogue-page .catalogue-groups {
+ margin:0 8px 6px 15px;padding-inline-start:7px;border-inline-start:1px solid var(--line);
+}
+#catalogue-page .catalogue-group + .catalogue-group {border-top:1px solid var(--line)}
+#catalogue-page .catalogue-group>summary {min-height:28px;padding:4px 5px}
+#catalogue-page .catalogue-group>summary .catalogue-tree-label strong {font-size:11px}
+#catalogue-page .catalogue-results {list-style:none;margin:0 0 6px;padding:0;min-width:0}
+#catalogue-page .catalogue-results li + li {border-top:1px solid var(--line)}
+#management-content #catalogue-page .catalogue-entry {
+ display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:7px;
+ width:100%;margin:0;padding:4px 5px;text-align:start;font-weight:500;background:transparent;
+ border:0;box-shadow:none;color:var(--text);min-height:30px;
+}
+#management-content #catalogue-page .catalogue-entry:is(:hover,[aria-current]) {background:var(--wash)}
+#catalogue-page .catalogue-entry-meta {white-space:nowrap;color:var(--muted);font-size:10px}
+#catalogue-page .catalogue-empty {
+ padding:13px;border:1px dashed var(--line);background:var(--surface-inset);color:var(--text);
+}
+#catalogue-page .catalogue-empty p {margin:4px 0 0}
+#management-content #catalogue-page :is(.catalogue-back,.catalogue-related button) {width:auto;margin:0;padding:5px 8px}
+#management-content #catalogue-page .catalogue-back {margin-bottom:9px}
+#catalogue-page .catalogue-record-heading {
+ padding:12px;border:1px solid var(--line);border-top:2px solid #bfa883;background:var(--surface-inset);
+}
+#management-content #catalogue-page .catalogue-record-heading h2 {
+ display:flex;align-items:center;gap:9px;margin:0;padding:0;color:var(--text);
+ font:600 22px/1.2 "Spectral",Georgia,serif;
+}
+#catalogue-page .catalogue-record-heading .content-icon {width:32px;height:32px}
+#catalogue-page .catalogue-record-heading .content-icon--item img {width:24px;height:24px}
+#catalogue-page .catalogue-record-description {margin:8px 0 0}
+#management-content #catalogue-page .catalogue-record-label {
+ margin:12px 0 5px;color:var(--secondary);font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:.1em;
+}
+#management-content #catalogue-page .catalogue-facts {
+ display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.35fr);gap:0;margin:0;
+ border:1px solid var(--line);background:var(--surface-inset);
+}
+#catalogue-page .catalogue-facts>* {margin:0;padding:6px 8px;text-align:start;min-width:0;overflow-wrap:anywhere}
+#catalogue-page .catalogue-facts>:nth-child(n+3) {border-top:1px solid var(--line)}
+#catalogue-page .catalogue-facts dt {color:var(--muted)}
+#catalogue-page .catalogue-facts dd {color:var(--text);font-weight:550}
+#catalogue-page .catalogue-related {display:flex;flex-wrap:wrap;gap:5px}
+#catalogue-page .catalogue-credits {margin:12px 0 3px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted)}
+#catalogue-page .catalogue-credits summary {cursor:pointer;padding:4px}
+@container catalogue (max-width:330px) {
+ #catalogue-page .catalogue-controls {grid-template-columns:minmax(0,1fr)}
+ #catalogue-page .catalogue-intro {padding:10px;gap:8px}
+ #catalogue-page .catalogue-tally {padding-inline-start:8px}
+ #catalogue-page .catalogue-group>summary {min-height:34px}
+}
+@container catalogue (max-width:260px) {
+ #management-content #catalogue-page .catalogue-entry {grid-template-columns:24px minmax(0,1fr)}
+ #catalogue-page .catalogue-entry-meta {grid-column:2;white-space:normal}
+}
