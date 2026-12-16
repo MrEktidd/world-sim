@@ -63,7 +63,7 @@ test('two routes cannot double-spend available stock or workforce',()=>{
 test('food departure leaves one day at origin and delivery participates in meals',()=>{
  let state=setup({[starterFood]:1.5});
  state=depart(command(state,{...config,resourceId:starterFood,targetLoad:2}));
- assert.equal(state.transportRoutes[0].status,'no-stock');
+ assert.equal(state.transportRoutes[0].status,'food-reserve');
  state={...state,inventories:{...state.inventories,[aid]:changeInventory(state.inventories[aid],'deposit',starterFood,2.2)}};
  state=depart(state);
  assert.equal(state.transportRoutes[0].trip.cargo,2);
@@ -227,4 +227,52 @@ test('dispatch distinguishes stock fully protected for construction from an empt
  assert.equal(state.transportRoutes[0].status,'construction-reserve');
  assert.ok(validTransport(state));
  assert.equal(dispatchTransport(command(setup({})),world,protection).transportRoutes[0].status,'no-stock');
+});
+
+test('a travelling crew stays assigned until cargo is delivered and workers return',()=>{
+ const id='oak-logs';
+ let state=depart(command(setup({[id]:1}),{...config,resourceId:id,targetLoad:1,workers:3}));
+ const reduce={type:'configure-route',id:'r1',workers:1};
+ assert.throws(()=>command(state,reduce),/until they return/);
+ assert.equal(transportWorkers(state,'a'),3);
+ state=tick(tick(state));
+ assert.equal(state.transportRoutes[0].trip.phase,'returning');
+ assert.throws(()=>command(state,reduce),/until they return/);
+ state=tick(tick(state));
+ assert.equal(command(state,reduce).transportRoutes[0].workers,1);
+});
+
+test('a destination just below its target reports the exact shortfall when minimum is higher',()=>{
+ let state=setup({wood:100});
+ state.inventories[bid]=changeInventory(state.inventories[bid],'deposit','wood',90);
+ state=depart(command(state,{...config,targetLoad:50,stockTarget:100,minLoad:25}));
+ let route=transportReport(state,'r1');
+ assert.equal(route.status,'target-below-minimum');
+ assert.equal(route.waitingQuantity,10);
+ assert.equal(route.trip,null);
+ state=JSON.parse(JSON.stringify(state));
+ assert.ok(validTransport(state));
+ route=depart(command(state,{type:'configure-route',id:'r1',minLoad:10})).transportRoutes[0];
+ assert.equal(route.trip.cargo,10);
+ assert.equal(route.waitingQuantity,undefined);
+});
+
+test('priority ships first but every route respects the highest enabled origin reserve',()=>{
+ let state=setup({wood:60});
+ state=command(state,{...config,targetLoad:50,originReserve:40,priority:'low'});
+ state=depart(command(state,{...config,targetLoad:50,originReserve:10,priority:'high'}));
+ assert.equal(state.inventories[aid].goods.wood,40);
+ assert.equal(state.transportRoutes[1].trip.cargo,20);
+ assert.equal(state.transportRoutes[0].status,'origin-reserve');
+ assert.ok(validTransport(JSON.parse(JSON.stringify(state))));
+ state=command(state,{type:'pause-route',id:'r1',paused:true});
+ state=tick(tick(tick(tick(state))));
+ state=depart(state);
+ assert.equal(state.inventories[aid].goods.wood,10);
+ assert.equal(state.transportRoutes[1].trip.cargo,30);
+});
+
+test('origin reserve and priority reject invalid values before dispatch',()=>{
+ assert.throws(()=>command(setup(),{...config,originReserve:-10}),/origin reserve/);
+ assert.throws(()=>command(setup(),{...config,priority:'urgent'}),/priority/);
 });

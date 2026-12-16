@@ -291,3 +291,45 @@ test('sustained severe hunger changes a saw batch from two to three days even wi
   }
  }
 });
+
+test('partly funded projects protect wood from hearths, which can still use any surplus',()=>{
+ const f=fixture(),hearth=f.queue('communal-hearth',150,2);
+ f.tick();
+ f.withdraw('stone',f.goods().stone);
+ f.withdraw('wood',36);
+ const first=f.queue('woodworking-shelter',180,3);
+ const second=f.queue('woodworking-shelter',210,3);
+ f.run('set-facility-recipe',{id:hearth,recipeId:'cook-trout'});
+ f.deposit('trout-catch',6);
+ f.tick();
+ assert.equal(f.goods().wood,20);
+ assert.equal(f.goods()['cooked-fish'],undefined);
+ assert.equal(facilityReport(f.state,f.site(hearth),f.world.radius).status,'Inputs held back for queued construction');
+ for(const id of [first,second])assert.deepEqual(f.site(id).construction.holds,[]);
+
+ f.deposit('wood',5);
+ f.tick();
+ assert.equal(f.goods().wood,24);
+ assert.equal(f.goods()['cooked-fish'],2);
+
+ f.deposit('stone',8);
+ f.tick();
+ assert.equal(f.goods().wood,undefined);
+ for(const id of [first,second])assert.equal(f.site(id).construction.phase,'operational');
+ assert.equal(facilityReport(f.state,f.site(hearth),f.world.radius).status,'Missing inputs');
+ f.roundTrip();
+});
+
+test('production outlook distinguishes the crew work rate from the recipe time floor',()=>{
+ const f=fixture(),shelter=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ f.run('set-facility-recipe',{id:shelter,recipeId:'saw-oak'});
+ for(const workers of [0,1,2]){
+  f.staff(shelter,workers);
+  const {crewHours,expectedDays,minimumDays,workersForFastestBatch}=facilityReport(f.state,f.site(shelter),f.world.radius);
+  assert.equal(crewHours,workers*8);
+  assert.equal(minimumDays,2);
+  assert.equal(workersForFastestBatch,1);
+  assert.equal(expectedDays,workers?2:null);
+ }
+});

@@ -148,7 +148,10 @@ export async function checkProduction(browser,url){
 
   current=await step(2);
   assert.equal(inventory(current)['oak-planks'],undefined,'Severe hunger delays the sawyer by a day.');
-  assert.match(await inspector.innerText(),/at least 3 days per batch/);
+  const productionText=await inspector.innerText();
+  assert.match(productionText,/at least 3 days per batch/);
+  assert.match(productionText,/one batch at a time/);
+  assert.match(productionText,/5[.,]2 effective work hours\/day/);
   current=await step(1);
   const plankDeposit=current.transactions.find(event=>event.operation==='deposit'&&event.resourceId==='oak-planks');
   assert.equal(plankDeposit?.amount,6,JSON.stringify({

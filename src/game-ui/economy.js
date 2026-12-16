@@ -98,15 +98,17 @@ function ledgerQuantity(id,value,field){
  return cell;
 }
 
-export function inventoryPanel(inventories,{capacity=false,name}={}){
+export function inventoryPanel(inventories,{capacity=false,name,transit}={}){
  const root=element('section',undefined,'economic-panel stock-ledger');
+ const national=transit!==undefined;
+ if(national)root.classList.add('national-stock-ledger');
  let rows=[];
  const expanded=new Map();
  const capacitySlot=element('div');
  if(capacity)root.append(capacitySlot);
  const ledger=element('section',undefined,'ledger-list');
  const heading=element('div',undefined,'ledger-header');
- const title=element('h3','Stock on hand','ledger-heading');
+ const title=element('h3',national?'Stock and cargo':'Stock on hand','ledger-heading');
  const count=element('span',undefined,'ledger-count');
  count.setAttribute('role','status');
  heading.append(title,count);
@@ -120,7 +122,8 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
  const table=element('table',undefined,'ui-table ledger-table');
  table.setAttribute('aria-label','Inventory quantities');
  const columns=element('colgroup');
- for(const field of ['goods','stored','available','reserved'])columns.append(element('col',undefined,'ledger-'+field+'-column'));
+ const fields=['stored','available','reserved',...(national?['transit']:[])];
+ for(const field of ['goods',...fields])columns.append(element('col',undefined,'ledger-'+field+'-column'));
  const empty=element('p',undefined,'ledger-empty');
  const pagination=element('div',undefined,'geographic-actions ledger-pagination');
  const previous=button('Previous',()=>{page--;render();}),next=button('Next',()=>{page++;render();});
@@ -136,7 +139,7 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
    a.resource.name.localeCompare(b.resource.name));
   page=Math.min(page,Math.max(0,Math.ceil(matched.length/40)-1));
   const start=page*40;
-  dataTable(table,['Goods','Stored','Available','Reserved'],matched.slice(start,start+40).map(row=>{
+  dataTable(table,['Goods','Stored','Available','Reserved',...(national?['In transit']:[])],matched.slice(start,start+40).map(row=>{
    const link=button(null,null,'ledger-item-link');
    bindCatalogueReference(link,row.id,'good');
    link.setAttribute('aria-label',row.resource.name);
@@ -144,22 +147,25 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
    text.append(element('small',row.resource.group,'inventory-category'),
     element('span',row.resource.name,'ledger-item-name catalogue-term'));
    link.append(contentIcon(row.resource),text);
-   return [link,...['stored','available','reserved'].map(key=>ledgerQuantity(row.id,row[key],key))];
+   return [link,...fields.map(key=>ledgerQuantity(row.id,row[key],key))];
   }));
   table.prepend(columns);
   table.hidden=!matched.length;
   empty.hidden=Boolean(matched.length);
-  empty.textContent=rows.length?'No goods match these filters.':'Nothing in storage yet.';
+  empty.textContent=rows.length?'No goods match these filters.':national?'Nothing stored or in transit yet.':'Nothing in storage yet.';
   count.textContent=matched.length>40?String(start+1)+'–'+Math.min(start+40,matched.length)+' of '+matched.length:
    matched.length+' '+(matched.length===1?'entry':'entries');
   previous.disabled=!page;next.disabled=start+40>=matched.length;
   pagination.hidden=matched.length<=40;
  }
  search.oninput=category.onchange=sort.onchange=()=>{page=0;render();};
- ledger.append(heading,controls,table,empty,pagination,element('p','Available stock excludes reserved goods.','ledger-note'));
+ ledger.append(heading,controls,table,empty,pagination,element('p',national?'Available stock excludes reserved goods. Cargo is counted separately until unloaded.':'Available stock excludes reserved goods.','ledger-note'));
  root.append(ledger);
- root.updateInventories=next=>{
-  rows=Object.entries(inventoryTotals(next)).filter(([id])=>isPlayerResource(id)).map(([id,values])=>({id,resource:registry.definitions.get(id),...values}));
+ root.updateInventories=(next,inTransit=transit)=>{
+  const totals=inventoryTotals(next);
+  rows=[...new Set([...Object.keys(totals),...(inTransit?.keys()??[])])].filter(isPlayerResource)
+   .map(id=>({id,resource:registry.definitions.get(id),stored:0,available:0,reserved:0,
+    ...totals[id],transit:inTransit?.get(id)??0}));
   const groups=[...new Set(rows.map(({resource})=>resource.group))].sort(),prior=category.value;
   if(category.options.length!==groups.length+1||groups.some((group,i)=>category.options[i+1].value!==group)){
    category.replaceChildren(new Option('All types',''),...groups.map(group=>new Option(group,group)));
@@ -309,9 +315,9 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
  return element('p',tab==='worksites'?'No associated worksites.':'No associated buildings.');
 }
 
-export function nationalPanels(state,{assign,select},changed,report=nationalEconomy(state)){
+export function nationalPanels(state,{assign,select},changed,report=nationalEconomy(state),transit=new Map()){
  const panels={};
- if(changed.inventory)panels.inventory=inventoryPanel(report.inventories);
+ if(changed.inventory)panels.inventory=inventoryPanel(report.inventories,{transit});
  if(changed.demographics){
   const demographics=element('div'),settlements=element('dl');
   stats(settlements,[['Population',report.population],['Shelter capacity',report.housing],['Residents without shelter',report.unhoused]]);
@@ -352,9 +358,10 @@ export function facilityProduction(state,site,radius,command){
  const {construction:job}=site,owned=site.ownerId===state.playerId;
  const building=job.phase!=='operational',recipes=siteRecipes.get(site.definitionId);
  const report=element('dl');
+ const statusLine=element('p',null,'supply-runway');
  let refreshForm;
  root.dataset.facilityProduction=site.id;
- root.append(element('h3',!building&&recipes?'Processing':'Construction'),report);
+ root.append(element('h3',!building&&recipes?'Processing':'Construction','ledger-heading'),statusLine,report);
  if(owned&&job.phase==='plan')root.append(button('Queue construction',()=>command({type:'queue-construction',id:site.id}),'entity-action'));
  if(owned&&!building&&recipes){
   const form=element('form',undefined,'staffing-form'),label=element('label','Assigned recipe'),select=element('select');
@@ -384,20 +391,25 @@ export function facilityProduction(state,site,radius,command){
   if(!live?.construction)return;
   const job=live.construction;
   refreshForm?.(live);
-  const {status,workers,recipe,missing,workLoss,minimumDays}=facilityReport(current,live,radius);
-  const rows=[['Stage',facilityPhase[job.phase]],['Limiting condition',status]];
+  const {status,workers,recipe,missing,workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch}=facilityReport(current,live,radius);
+  statusLine.textContent=status;
+  statusLine.classList.toggle('geographic-warning',Boolean(missing.length||status==='Output storage is full'));
+  const rows=[['Stage',facilityPhase[job.phase]]];
   if(building){
    rows.push(['Materials',catalogueMaterials(def.construction.materials)],
     ['Funding',job.phase==='building'?'Materials consumed':job.holds.length?'Materials reserved':'Awaiting reservation'],
     ['Builders',workers],['Progress',numeric(job.hours)+' / '+def.construction.hours+' worker-hours']);
   }else if(recipes){
-   rows.push(['Crew',workers]);
+   rows.push(['Crew',workers+(recipe?' · '+numeric(crewHours)+' effective work hours/day':'')]);
    if(workLoss)rows.push(['Hunger effect',numeric(workLoss*100)+'% fewer workshop hours'+(recipe&&minimumDays>recipe.days?' · at least '+minimumDays+' days per batch':'')]);
    if(recipe){
     const requirements=goods=>catalogueMaterials(Object.entries(goods).map(([id,amount])=>({goods:[id],amount})));
     rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',requirements(recipe.inputs)],
-     ['Outputs per batch',requirements(recipe.outputs)],['Progress',numeric(live.batch?.hours??0)+' / '+recipe.hours+' worker-hours · '+
-      Math.min(live.batch?current.day-live.batch.startedDay+1:0,minimumDays)+' / '+minimumDays+' days']);
+     ['Outputs per batch',requirements(recipe.outputs)],
+     ['Processing pace',expectedDays?('About '+expectedDays+(expectedDays===1?' day':' days')+' per batch · one batch at a time'):'One batch at a time · assign workers to begin'],
+     ['Work done',numeric(live.batch?.hours??0)+' / '+recipe.hours+' worker-hours'],
+     ['Elapsed time',Math.min(live.batch?current.day-live.batch.startedDay+1:0,minimumDays)+' / '+minimumDays+' days minimum']);
+    if(workers>workersForFastestBatch)rows.push(['Staffing tip',workersForFastestBatch+' '+(workersForFastestBatch===1?'worker reaches':'workers reach')+' the fastest batch time']);
     if(live.lastBatchDay!==undefined)rows.push(['Last batch','Campaign day '+(live.lastBatchDay+1)]);
    }
   }

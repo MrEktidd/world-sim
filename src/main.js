@@ -25,9 +25,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.52';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.52';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.52';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.53';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.53';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.53';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -38,21 +38,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {closestCameraRange,metresPerPixel,ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.3.52';
+import {ResourceView} from './resource-view.js?v=0.3.53';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.3.52';
-import {stateAt} from './politics-model.js?v=0.3.52';
-import {WorldInspector} from './world-inspector.js?v=0.3.52';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.3.53';
+import {stateAt} from './politics-model.js?v=0.3.53';
+import {WorldInspector} from './world-inspector.js?v=0.3.53';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.3.52';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.52';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.3.53';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.53';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(!document.getElementById('setup-civilization')){
+if(!document.getElementById('logistics-page')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.52'){
-  current.searchParams.set('release','0.3.52');
+ if(current.searchParams.get('release')!=='0.3.53'){
+  current.searchParams.set('release','0.3.53');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -109,7 +109,7 @@ const entityInspector = new WorldInspector({
   if(!entity.cohorts){
    const staffing=facilityWorkforce(game.state,entity,game.api.selectSettlement);
    if(entity.region){
-    const production=worksiteProduction(entity,()=>game.state,game.record.world.radius,
+    const production=worksiteProduction(entity,()=>game.state,game.record.world,
      ()=>game.economic({type:'haul-worksite-goods',id:entity.id}));
     if(staffing)production.append(staffing.querySelector('button'));
     const panel=document.createDocumentFragment();
@@ -141,13 +141,7 @@ const entityInspector = new WorldInspector({
     const destination=game.state.settlements.find(town=>town.id===destinationId);
     return origin&&destination?landTrail(game.record.world,origin.position,destination.position,{waypoint}):null;
    },
-   showTrail(trail){
-    activeSupplyTrail=trail;
-    dirty=true;
-    if(!trail)return;
-    const point=trail.points[Math.floor(trail.points.length/2)];
-    focusLocation(point,1+Math.max(1.8,trail.distanceM/550)/planet.radius);
-   }
+   showTrail:showSupplyTrail
   }):settlementPanel(game.state,record,tab,{
   assign:(holderId,workers)=>game.economic({type:'assign-workers',holderId,workers}),
   reassign:(fromHolderId,holderId,workers)=>game.economic({type:'reassign-workers',fromHolderId,holderId,workers}),
@@ -251,6 +245,14 @@ function inspectEntry(entry){
 
 let projectedSimulation,activeSupplyTrail;
 
+function showSupplyTrail(trail){
+ activeSupplyTrail=trail;
+ dirty=true;
+ if(!trail)return;
+ const point=trail.points[Math.floor(trail.points.length/2)];
+ focusLocation(point,1+Math.max(1.8,trail.distanceM/550)/planet.radius);
+}
+
 function supplyTrailAccent(){
  if(!activeSupplyTrail)return undefined;
  const tint=document.getElementById('ui-highlight');
@@ -291,7 +293,7 @@ function projectCampaign(record){
 }
 
 const game=new Campaign({
- layout,projects,toast,
+ layout,projects,toast,showSupplyTrail,
  selectSettlement(town,tab){
   const place=entityInspector.directory.get('burg:'+town.id);
   if(place)entityInspector.select(place,true,tab);
@@ -410,7 +412,7 @@ function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.3.52',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.3.53',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);

@@ -18,6 +18,8 @@ const descriptions={
  'no-capacity':'Load too heavy for this crew · assign more carriers',
  'minimum-over-capacity':'Minimum load exceeds the assigned crew’s capacity',
  'construction-reserve':'Stock held back for queued construction',
+ 'origin-reserve':'Origin stock reserve reached','food-reserve':'Stock held back for local meals',
+ 'target-below-minimum':'Destination needs less than the minimum load',
  outbound:'Cargo on the trail',blocked:'Waiting for space to unload',returning:'Carriers returning empty',
  'target-met':'Destination stock target covered','below-minimum':'Waiting for minimum load',
  recalling:'Cargo returning to origin','recall-blocked':'Origin is full · waiting to return cargo',
@@ -68,7 +70,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
  const runway=element('p',null,'supply-runway'),note=element('p',null,'supply-muted');
  const hunger=element('p',null,'geographic-warning');
  forecast.append(runway,note,hunger);
- const routeSection=section('Supply routes','Local jobs get first claim on stock. Food routes leave one day’s food at the origin.');
+ const routeSection=section('Supply routes','Routes carry surplus after local needs. Set a reserve to keep extra stock at home.');
  const routes=element('div',null,'supply-routes');
  const routeEditor=element('details',null,'supply-editor');
  const routeHeading=element('summary','Plan an outbound route'),routeForm=element('div');
@@ -105,7 +107,9 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   return block;
  }
 
+ let refreshEditor;
  function editRoute(route){
+  refreshEditor=null;
   routeHeading.textContent=route?'Edit outbound route':'Plan an outbound route';
   if(route)routeEditor.open=true;
   const targets=inhabited();
@@ -123,13 +127,18 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   const workers=field(form,'Carriers',number(route?.workers??1,route?.trip?1:0,Math.max(0,workforceSummary(state,town).unassigned+(route?.workers??0))));
   const rules=element('details',null,'supply-waypoint');
   rules.append(element('summary','Optional load rules'));
-  rules.open=Boolean(route?.minLoad||route?.stockTarget!=null);
+  rules.open=Boolean(route?.minLoad||route?.stockTarget!=null||route?.originReserve||route?.priority&&route.priority!=='normal');
   const minimum=field(rules,'Minimum load',number(route?.minLoad||'',0,1e8,1,false));
   const target=field(rules,'Destination stock target',number(route?.stockTarget??'',0,1e8,1,false));
+  const reserve=field(rules,'Origin reserve',number(route?.originReserve||'',0,1e8,1,false));
+  reserve.placeholder='Keep no extra stock';
+  const priority=field(rules,'Shipment priority',options([['high','High'],['normal','Normal'],['low','Low']]));
+  priority.value=route?.priority??'normal';
   minimum.placeholder='No minimum';target.placeholder='No target';
-  const help=element('p','Minimum: wait for this much cargo. Target: top up usable stock, counting shipments already on the way. Leave either blank to turn it off.','supply-muted');
+  const help=element('p','The destination target counts incoming shipments. The origin keeps the highest reserve of this good set by any unpaused route, in addition to protecting local needs. Higher priority ships first; equal routes share stock.','supply-muted');
   help.id='supply-load-rules-help';
   minimum.setAttribute('aria-describedby',help.id);target.setAttribute('aria-describedby',help.id);
+  reserve.setAttribute('aria-describedby',help.id);priority.setAttribute('aria-describedby',help.id);
   rules.append(help);
   const waypoint=element('details',null,'supply-waypoint');
   waypoint.append(element('summary','Optional waypoint'));
@@ -161,9 +170,10 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   if(route){destination.value=route.destinationId;resource.value=route.resourceId;waypoint.open=Boolean(route.waypoint);}
   const syncLoad=()=>{
    const {unit,precision}=measurement(resource.value),step=10**(-precision);
-   load.step=step;load.min=step;minimum.step=target.step=step;
+   load.step=step;load.min=step;minimum.step=target.step=reserve.step=step;
    minimum.closest('label').firstChild.textContent='Minimum load ('+unit+')';
    target.closest('label').firstChild.textContent='Destination stock target ('+unit+')';
+   reserve.closest('label').firstChild.textContent='Origin reserve ('+unit+')';
    load.closest('label').firstChild.textContent='Maximum load ('+unit+')';
    hint.textContent=formatScaledQuantity(resource.value,available(resource.value))+' currently available at the origin';
   };
@@ -171,8 +181,22 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   resource.onchange=()=>{syncLoad();capacityHint();};
   workers.oninput=minimum.oninput=load.oninput=capacityHint;
   capacityHint();
-  const busy=Boolean(route?.trip);
-  if(busy)destination.disabled=resource.disabled=load.disabled=lon.disabled=lat.disabled=true;
+  const crewNote=element('p','Carriers stay assigned until they return and unload.','supply-muted');
+  refreshEditor=()=>{
+   const live=route&&state.transportRoutes.find(other=>other.id===route.id);
+   const busy=Boolean(live?.trip);
+   if(busy&&!workers.disabled){
+    destination.value=live.destinationId;resource.value=live.resourceId;
+    load.value=live.targetLoad;workers.value=live.workers;
+    lon.value=live.waypoint?.[0]??'';lat.value=live.waypoint?.[1]??'';
+    syncLoad();capacityHint();
+   }
+   destination.disabled=resource.disabled=load.disabled=lon.disabled=lat.disabled=workers.disabled=busy;
+   crewNote.hidden=!busy;
+   workers.min=0;
+   workers.max=workforceSummary(state,town).unassigned+(live?.workers??0);
+  };
+  refreshEditor();
   actions.append(button('Preview trail',()=>{
    if(!form.reportValidity())return;
    try {
@@ -182,7 +206,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    }catch(error){hint.textContent=error.message;}
   }),submit(route?'Save route':'Create route'));
   if(route)actions.append(button('Cancel',()=>editRoute(null)));
-  form.append(rules,waypoint,capacityNote,hint,actions);
+  form.append(crewNote,rules,waypoint,capacityNote,hint,actions);
   form.onsubmit=event=>{
    event.preventDefault();
    try {
@@ -191,7 +215,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
     if(minLoad>load.valueAsNumber)throw Error('Minimum load can’t exceed the maximum load.');
     if(stockTarget!=null&&minLoad>stockTarget)throw Error('Minimum load can’t exceed the destination stock target.');
     const result=act({type:'configure-route',...(route?{id:route.id}:{}),originId:town.id,
-     destinationId:destination.value,resourceId:resource.value,targetLoad:load.valueAsNumber,workers:workers.valueAsNumber,minLoad,stockTarget,waypoint});
+     destinationId:destination.value,resourceId:resource.value,targetLoad:load.valueAsNumber,workers:workers.valueAsNumber,minLoad,stockTarget,originReserve:reserve.valueAsNumber||0,priority:priority.value,waypoint});
     if(result!==false){editRoute(null);routeEditor.open=false;}
    }catch(error){hint.textContent=error.message;}
   };
@@ -207,6 +231,10 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    ' · '+formatScaledQuantity(report.resourceId,report.targetLoad)+' per trip · '+report.workers+(report.workers===1?' carrier':' carriers'));
   const status=report.status==='minimum-over-capacity'&&Number.isFinite(report.capacity)?
    'Minimum load exceeds this crew’s '+formatScaledQuantity(report.resourceId,report.capacity)+' limit. Lower the minimum or add carriers.':
+   report.status==='target-below-minimum'&&report.waitingQuantity!=null?
+    'Destination needs '+formatScaledQuantity(report.resourceId,report.waitingQuantity)+' · minimum '+formatScaledQuantity(report.resourceId,report.minLoad):
+   report.status==='below-minimum'&&report.waitingQuantity!=null?
+    'Can ship '+formatScaledQuantity(report.resourceId,report.waitingQuantity)+' · minimum '+formatScaledQuantity(report.resourceId,report.minLoad):
    descriptions[report.status]??report.status;
   const leg=report.etaDays!=null?' · arrives in '+dayText(report.etaDays):
    report.recallDays!=null?' · back at origin in '+dayText(report.recallDays):
@@ -214,7 +242,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    ['blocked','recall-blocked'].includes(report.status)?'':' · '+dayText(report.oneWayDays)+' one way';
   const cargo=report.trip?.cargo?(' · '+formatScaledQuantity(report.resourceId,report.trip.cargo)+' in transit'):'';
   const line=element('p',status+leg+cargo+crossingText(report.trail),
-   ['blocked','recall-blocked','below-minimum','minimum-over-capacity','construction-reserve','no-stock','no-crew','no-capacity','no-route','disconnected'].includes(report.status)?'geographic-warning':'supply-muted');
+   ['blocked','recall-blocked','below-minimum','minimum-over-capacity','construction-reserve','origin-reserve','food-reserve','target-below-minimum','no-stock','no-crew','no-capacity','no-route','disconnected'].includes(report.status)?'geographic-warning':'supply-muted');
   const actions=element('div',null,'geographic-actions');
   actions.append(button('Show trail',()=>showTrail?.(report.trail)));
   if(!inbound){
@@ -231,6 +259,8 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   const rules=[];
   if(report.minLoad)rules.push('Minimum '+formatScaledQuantity(report.resourceId,report.minLoad));
   if(report.stockTarget!=null)rules.push('Stock target '+formatScaledQuantity(report.resourceId,report.stockTarget));
+  if(report.originReserve)rules.push('Origin reserve '+formatScaledQuantity(report.resourceId,report.originReserve));
+  if(report.priority&&report.priority!=='normal')rules.push((report.priority==='high'?'High':'Low')+' priority');
   article.append(title,goods,line);
   if(rules.length)article.append(element('p',rules.join(' · '),'supply-muted'));
   article.append(actions);
@@ -243,7 +273,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   town=settlement??current();
   const {days,workLoss}=settlementFood(state,town,world.radius);
   const reports=(state.transportRoutes??[]).filter(route=>route.originId===town.id||route.destinationId===town.id)
-   .map(route=>transportReport(state,route.id)??route);
+   .map(route=>transportReport(state,route)??route);
   const arrivals=reports.filter(route=>route.destinationId===town.id&&route.etaDays!=null&&registry.definitions.get(route.resourceId)?.components.food)
    .map(route=>route.etaDays);
   const soonest=arrivals.length?Math.min(...arrivals):null;
@@ -262,7 +292,8 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    routeSection.hidden=days==null;
    if(days!=null){editRoute(null);routeEditor.open=!reports.length&&inhabited().length>0;}
   }
-  const signature=JSON.stringify(reports.map(report=>[report.id,report.status,report.paused,report.targetLoad,report.workers,report.resourceId,report.destinationId,report.originId,report.trip,report.etaDays,report.oneWayDays,report.returnDays,report.recallDays,report.capacity,report.minLoad,report.stockTarget,crossingText(report.trail),report.travelHours,report.waypoint, name(state,report.originId),name(state,report.destinationId)]));
+  refreshEditor?.();
+  const signature=JSON.stringify(reports.map(report=>[report.id,report.status,report.paused,report.targetLoad,report.workers,report.resourceId,report.destinationId,report.originId,report.trip,report.etaDays,report.oneWayDays,report.returnDays,report.recallDays,report.capacity,report.minLoad,report.stockTarget,report.originReserve,report.priority,report.waitingQuantity,crossingText(report.trail),report.travelHours,report.waypoint, name(state,report.originId),name(state,report.destinationId)]));
   if(signature!==routeSignature){
    routeSignature=signature;
    const focused=document.activeElement;

@@ -1,7 +1,7 @@
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {deliveryStatus,productionStatus} from '../simulation/extraction.js';
-import {economicIndex,deliveryRoute} from '../simulation/economy.js';
+import {deliveryStatus,productionStatus,worksiteDeliveryPlan} from '../simulation/extraction.js';
+import {economicIndex} from '../simulation/economy.js';
 import {inventoryId} from '../simulation/inventory.js';
 import {formatScaledQuantity} from '../simulation/quantity.js';
 import {button,element,stats} from './ui.js';
@@ -21,7 +21,7 @@ function outputs(values,empty){
  return list.childElementCount?list:empty;
 }
 
-export function worksiteProduction(site,getState,radius,deliver){
+export function worksiteProduction(site,getState,world,deliver){
  const section=element('section',undefined,'entity-section worksite-production');
  section.dataset.production=site.id;
  const rows=element('dl'),rates=element('ul',undefined,'worksite-output');
@@ -51,12 +51,14 @@ export function worksiteProduction(site,getState,radius,deliver){
   const workers=state.assignments[site.id]?.workers??0;
   const town=economicIndex(state).holders.get(site.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
   const siteActivity=state.worksiteActivity[site.id];
-  const hasRoute=deliveryRoute(state,site,town,radius);
+  const plan=worksiteDeliveryPlan(state,world,site,town),hasRoute=plan.hours>0;
   const status=!workers?'idle':!recipes?'locked':!selected.length?'targets':selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge))?'knowledge':
    workers<definition.staffing.required?'staffing':siteActivity?.status;
   const metrics=[['Production',productionStatus[status]??'Ready for the next day'],
    ['Crew',workers+' assigned · '+definition.staffing.required+' needed'],
-   ['Delivery',!hasRoute?'No eligible delivery route':siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
+   ['Delivery',!hasRoute?deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected']:siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
+  if(hasRoute)metrics.push(['Hauling trip',number.format(plan.hours)+' hours round trip · '+
+   (plan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(plan.crossings?' · '+plan.crossings+' stream '+(plan.crossings===1?'crossing':'crossings'):''))]);
   if(!workers)metrics.push(['Current harvest','None']);
   if(siteActivity){
    metrics.push(['Last work day',number.format(siteActivity.day+1)],

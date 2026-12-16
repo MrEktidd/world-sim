@@ -11,7 +11,8 @@ export const departments = [
   {id:'demographics',label:'Demographics',component:'demographics-page',keywords:'age population cohorts census',available:founded}
  ]},
  {id:'economy', label:'Economy', icon:'resource', order:30, pages:[
-  {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded}
+  {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded},
+  {id:'logistics', width:470, label:'Logistics', component:'logistics-page', keywords:'supply routes carriers cargo deliveries stock transport', available:founded}
  ]},
  {id:'territory', label:'Territory', icon:'region', order:40, pages:[
   {id:'holdings', label:'Holdings', component:'holdings-page', keywords:'claimed land area borders settlements', available:founded},

@@ -219,10 +219,10 @@ function search(world,from,to,budget){
 }
 
 /** Independent of the clock; compute only at confirmation, preview or geometry change. */
-export function landTrail(world,from,to,{waypoint=null,maxNodes=12000}={}){
+export function landTrail(world,from,to,{waypoint=null,maxNodes=12000,maxSamples=180000}={}){
  if(!world?.cells?.data||!Number.isFinite(world.radius)||world.radius<=0||
     !validPosition(from)||!validPosition(to)||(waypoint!==null&&!validPosition(waypoint)))return null;
- const budget={nodes:bound(Math.floor(maxNodes)||0,0,25000),samples:180000};
+ const budget={nodes:bound(Math.floor(maxNodes)||0,0,25000),samples:bound(Math.floor(maxSamples)||0,0,180000)};
  if(!waypoint)return search(world,from,to,budget);
  const first=search(world,from,waypoint,budget);
  if(!first)return null;

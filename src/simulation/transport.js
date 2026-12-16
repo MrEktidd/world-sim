@@ -10,8 +10,15 @@ export const transportActions=new Set(['configure-route','pause-route','remove-r
 const HOURS_PER_DAY=8, PACE_M_PER_HOUR=3000, KG_PER_CARRIER=25, M3_PER_CARRIER=.12;
 const noRoutes=Object.freeze([]);
 const routes=state=>state.transportRoutes??noRoutes;
+const priorities=['high','normal','low'];
+const stockKey=(townId,resourceId)=>JSON.stringify([townId,resourceId]);
 const assignedRouteCrews=new WeakMap();
-const town=(state,id)=>state.settlements.find(t=>t.id===id);
+const settlementsById=new WeakMap();
+function town(state,id){
+ const settlements=state.settlements;
+ if(!settlementsById.has(settlements))settlementsById.set(settlements,new Map(settlements.map(t=>[t.id,t])));
+ return settlementsById.get(settlements).get(id);
+}
 const position=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Math.abs(p[0])<=180&&Number.isFinite(p[1])&&Math.abs(p[1])<=90;
 const validId=id=>typeof id==='string'&&id.length>0;
 const validPath=trail=>trail&&Array.isArray(trail.points)&&trail.points.length>=2&&trail.points.every(position)&&
@@ -73,7 +80,7 @@ export function transportCommand(state,input,world,identify,findTrail){
   if(!input.paused&&['recalling','recall-blocked'].includes(prior.trip?.phase))
    throw Error('Wait for the recalled cargo to unload before resuming.');
   const updated={...prior,paused:input.paused};
-  if(!prior.trip)updated.status=idleStatus(updated);
+  if(!prior.trip){updated.status=idleStatus(updated);delete updated.waitingQuantity;}
   return replace(updated);
  }
  if(input.type!=='configure-route')throw Error('Unknown supply route action.');
@@ -82,6 +89,8 @@ export function transportCommand(state,input,world,identify,findTrail){
  const sameGood=resourceId===prior?.resourceId;
  const stockTarget=input.stockTarget===undefined?(sameGood?prior.stockTarget??null:null):input.stockTarget;
  const minLoad=input.minLoad??(sameGood?prior.minLoad??0:0);
+ const originReserve=input.originReserve??(sameGood?prior.originReserve??0:0);
+ const priority=input.priority??prior?.priority??'normal';
  const waypoint=input.waypoint===undefined?prior?.waypoint??null:input.waypoint;
  const origin=town(state,originId),destination=town(state,destinationId);
  if(!origin||!destination||origin===destination||origin.ownerId!==state.playerId||destination.ownerId!==state.playerId||
@@ -91,15 +100,19 @@ export function transportCommand(state,input,world,identify,findTrail){
  if(!validInventoryQuantity(resourceId,minLoad)||minLoad>targetLoad)
   throw Error('Minimum departure load must be between zero and the maximum load.');
  if(stockTarget!==null&&minLoad>stockTarget)throw Error('Minimum departure load must not exceed the destination stock target.');
+ if(!validInventoryQuantity(resourceId,originReserve))throw Error('Enter a valid nonnegative origin reserve.');
+ if(!priorities.includes(priority))throw Error('Choose a shipment priority.');
  if(waypoint!==null&&!position(waypoint))throw Error('Choose a valid land waypoint.');
  if(!canStaff(state,origin,prior?.id,workers))throw Error('There are not enough unassigned eligible workers at the origin.');
  const pathChanged=!prior||prior.originId!==originId||prior.destinationId!==destinationId||!equals(prior.waypoint,waypoint);
- if(prior?.trip&&(pathChanged||prior.resourceId!==resourceId||prior.targetLoad!==targetLoad||!workers))
+ if(prior?.trip&&workers!==prior.workers)
+  throw Error('Carriers stay assigned until they return and unload.');
+ if(prior?.trip&&(pathChanged||prior.resourceId!==resourceId||prior.targetLoad!==targetLoad))
   throw Error('Wait for the carriers to return before changing the route or its cargo.');
  const trail=pathChanged?findTrail(world,origin.position,destination.position,{waypoint}):prior.trail;
  if(!validPath(trail))throw Error('No usable land trail between these settlements.');
  const [id,random]=prior?[prior.id,state.random]:identify(state.random);
- const route={id,originId,destinationId,resourceId,targetLoad,minLoad,stockTarget,workers,waypoint,trail,travelHours:travelHours(trail),
+ const route={id,originId,destinationId,resourceId,targetLoad,minLoad,stockTarget,originReserve,priority,workers,waypoint,trail,travelHours:travelHours(trail),
   paused:prior?.paused??false,lastDispatchDay:prior?.lastDispatchDay??null,trip:prior?.trip??null,lastDelivery:!pathChanged&&prior?.resourceId===resourceId?prior.lastDelivery:null};
  route.status=route.trip?.phase??idleStatus(route);
  return replace(route,random);
@@ -132,7 +145,7 @@ function cargoLimit({resourceId,workers,targetLoad}){
 }
 
 // Max-min share of one origin's available item. Fill smaller requests first,
- // then share any indivisible remainder with the routes that waited longest.
+// then share any indivisible remainder with the routes that waited longest.
 function shareCargo(group,stock){
  const total=group.reduce((sum,entry)=>sum+entry.capacity,0);
  if(stock>=total)return new Map(group.map(({route,capacity})=>[route.id,capacity]));
@@ -160,7 +173,7 @@ export function dispatchTransport(state,world,protectedStock){
  if(!routes(state).length)return state;
  let next=state;
  const groups=new Map(),changes=new Map(),incoming=new Map(),shelf=new Map();
- const stockKey=(townId,resourceId)=>JSON.stringify([townId,resourceId]);
+ const reserves=new Map();
  const inboundKey=route=>stockKey(route.destinationId,route.resourceId);
  const stocked=(townId,id,candidates)=>{
   const key=stockKey(townId,id);
@@ -173,6 +186,12 @@ export function dispatchTransport(state,world,protectedStock){
   incoming.set(key,(incoming.get(key)??0)+ticks);
  };
  for(const route of routes(state)){
+  // This is a floor for the origin and good, not an amount earmarked for one
+  // carrier. Respect the highest enabled reserve even between departures.
+  if(!route.paused&&route.originReserve>0){
+   const key=stockKey(route.originId,route.resourceId);
+   reserves.set(key,Math.max(reserves.get(key)??0,quantityTicks(route.resourceId,route.originReserve)));
+  }
   if(['outbound','blocked'].includes(route.trip?.phase))
    addIncoming(route,quantityTicks(route.resourceId,route.trip.cargo));
  }
@@ -182,21 +201,27 @@ export function dispatchTransport(state,world,protectedStock){
   const actual=stocked(route.destinationId,id);
   return Math.max(0,quantityTicks(id,route.stockTarget)-actual-(incoming.get(inboundKey(route))??0));
  };
- const status=(route,value)=>{
-  if(route.status!==value)changes.set(route.id,{...route,status:value});
+ const status=(route,value,waitingQuantity)=>{
+  if(route.status===value&&route.waitingQuantity===waitingQuantity)return;
+  const updated={...route,status:value};
+  if(waitingQuantity===undefined)delete updated.waitingQuantity;
+  else updated.waitingQuantity=waitingQuantity;
+  changes.set(route.id,updated);
  };
  for(const route of routes(state)){
   if(route.trip)continue;
   const capacity=cargoLimit(route),readiness=idleStatus(route,capacity);
   if(readiness!=='ready'){status(route,readiness);continue;}
   const key=stockKey(route.originId,route.resourceId);
-  if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push({route,capacity});
+  const priority=priorities.indexOf(route.priority??'normal');
+  const groupKey=priority+':'+key;
+  if(!groups.has(groupKey))groups.set(groupKey,{key,priority,group:[]});
+  groups.get(groupKey).group.push({route,capacity});
  }
  // Distinct foods can draw on the same calorie reserve. Process item groups
  // in longest-waiting order and recalculate that reserve from remaining stock.
- const ready=[...groups.entries()].map(([key,group])=>({key,group,oldest:group.reduce((oldest,{route})=>Math.min(oldest,route.lastDispatchDay??-1),Infinity)}));
- ready.sort((a,b)=>a.oldest-b.oldest||(a.key<b.key?-1:a.key>b.key?1:0));
+ const ready=[...groups.values()].map(entry=>({...entry,oldest:entry.group.reduce((oldest,{route})=>Math.min(oldest,route.lastDispatchDay??-1),Infinity)}));
+ ready.sort((a,b)=>a.priority-b.priority||a.oldest-b.oldest||(a.key<b.key?-1:a.key>b.key?1:0));
  for(const {key,group} of ready){
   const {originId,resourceId:resource}=group[0].route;
   const origin=town(next,originId);
@@ -204,8 +229,11 @@ export function dispatchTransport(state,world,protectedStock){
   const hunger=foodValue(resource);
   const protectedGoods=protectedStock?.get(originId);
   const unreserved=stocked(originId,resource,candidates);
-  let stock=Math.max(0,unreserved-(protectedGoods?.get(resource)??0));
-  const unavailable=unreserved>0&&stock===0?'construction-reserve':'no-stock';
+  const constructionFloor=protectedGoods?.get(resource)??0;
+  const reserve=reserves.get(key)??0;
+  let stock=Math.max(0,unreserved-Math.max(constructionFloor,reserve));
+  let unavailable=unreserved>0&&stock===0?
+   (reserve>constructionFloor?'origin-reserve':'construction-reserve'):'no-stock';
   if(hunger){
    const scale=10**measurement(resource).precision;
    const {demand,rations,meal}=settlementFood(next,origin,world.radius);
@@ -214,7 +242,9 @@ export function dispatchTransport(state,world,protectedStock){
     const value=foodValue(id);
     if(value&&ticks>0)protectedRations+=quantityFromTicks(id,Math.min(ticks,stocked(originId,id,candidates)))*value;
    }
-   stock=Math.min(stock,Math.max(0,Math.floor((rations-protectedRations-(meal?.credit??0)/1000-demand)*scale/hunger+1e-8)));
+   const foodSurplus=Math.max(0,Math.floor((rations-protectedRations-(meal?.credit??0)/1000-demand)*scale/hunger+1e-8));
+   if(stock&&!foodSurplus)unavailable='food-reserve';
+   stock=Math.min(stock,foodSurplus);
   }
   let index=0;
   const waiting=(a,b)=>(a.route.lastDispatchDay??-1)-(b.route.lastDispatchDay??-1)||
@@ -225,8 +255,9 @@ export function dispatchTransport(state,world,protectedStock){
    for(const entry of pending){
     const {route,min}=entry,need=room(route),capacity=Math.min(need,entry.capacity);
     if(!need){status(route,'target-met');continue;}
+    if(need<min){status(route,'target-below-minimum',quantityFromTicks(resource,need));continue;}
     if(!stock){status(route,unavailable);continue;}
-    if(Math.min(capacity,stock)<min){status(route,'below-minimum');continue;}
+    if(Math.min(capacity,stock)<min){status(route,'below-minimum',quantityFromTicks(resource,stock));continue;}
     candidatesForShare.push({...entry,capacity});
    }
    if(!candidatesForShare.length)break;
@@ -277,8 +308,10 @@ export function dispatchTransport(state,world,protectedStock){
      if(take===available)index++;
     }
     addIncoming(route,load);
-    changes.set(route.id,{...route,status:'outbound',lastDispatchDay:state.day,
-     trip:{phase:'outbound',remainingHours:route.travelHours,cargo:quantityFromTicks(resource,load)}});
+    const departing={...route,status:'outbound',lastDispatchDay:state.day,
+     trip:{phase:'outbound',remainingHours:route.travelHours,cargo:quantityFromTicks(resource,load)}};
+    delete departing.waitingQuantity;
+    changes.set(route.id,departing);
    }
   }
  }
@@ -329,12 +362,15 @@ export function validTransport(state){
    !equals(r.trail?.points?.[0],o.position)||!equals(r.trail?.points?.at(-1),d.position)||!canStaff(state,o,r.id,r.workers)||!validLoad(r.resourceId,r.targetLoad)||
    !(r.waypoint===null||position(r.waypoint))||!validPath(r.trail)||r.travelHours!==travelHours(r.trail)||typeof r.paused!=='boolean')return false;
   if((r.stockTarget!=null&&!validLoad(r.resourceId,r.stockTarget))||
+    !validInventoryQuantity(r.resourceId,r.originReserve??0)||!priorities.includes(r.priority??'normal')||
+    (r.waitingQuantity!==undefined&&(!['target-below-minimum','below-minimum'].includes(r.status)||
+     !validLoad(r.resourceId,r.waitingQuantity)||r.waitingQuantity>=(r.minLoad??0)))||
     !validInventoryQuantity(r.resourceId,r.minLoad??0)||(r.minLoad??0)>r.targetLoad||
     (r.stockTarget!=null&&(r.minLoad??0)>r.stockTarget))return false;
   if(r.lastDelivery!==null&&(!r.lastDelivery||!Number.isSafeInteger(r.lastDelivery.day)||r.lastDelivery.day<0||r.lastDelivery.day>state.day||
    !validLoad(r.resourceId,r.lastDelivery.amount)))return false;
   if(r.lastDispatchDay!=null&&(!Number.isSafeInteger(r.lastDispatchDay)||r.lastDispatchDay<0||r.lastDispatchDay>state.day))return false;
-  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','target-met','below-minimum'].includes(r.status);
+  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','origin-reserve','food-reserve','target-met','target-below-minimum','below-minimum'].includes(r.status);
   const t=r.trip;
   if(!t||!r.workers||r.status!==t.phase||!Number.isInteger(t.remainingHours)||t.remainingHours>r.travelHours)return false;
   if(t.phase==='returning')return t.cargo===0&&t.remainingHours>0;

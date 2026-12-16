@@ -1,3 +1,4 @@
+import {fromGeoJSON} from '../src/river-model.js';
 import {splitResourceRules} from '../src/resource-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,10 +12,10 @@ import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
 import {ResourceQuery} from '../src/resources/query.js';
-import {worksiteProductionReport} from '../src/simulation/extraction.js';
+import {worksiteDeliveryPlan,worksiteProductionReport} from '../src/simulation/extraction.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {buildCellData} from '../src/world/cell-data.js';
-import {destination} from '../src/world/operating-region.js';
+import {destination,distanceM} from '../src/world/operating-region.js';
 
 function fixture({densities={blueberries:30,apples:30},resolution=100,radius=1180}={}){
  const data=buildCellData({features:[0,1].map(id=>{
@@ -416,4 +417,37 @@ test('an unstaffed worksite reports zero current production and retains its hist
  assert.equal(worksiteProductionReport(idle,site.id).production,'idle');
  assert.equal(worksiteProductionReport(idle,site.id).extractionHours,0);
  assert.deepEqual(advanceCampaign(idle,2,world).worksiteActivity[site.id],history);
+});
+
+
+test('land delivery shares ford costs, caches geometry and stops goods at a wide river',()=>{
+ const {world,add,state,town}=fixture({densities:{blueberries:3000}});
+ const at=destination(town.position,1500,Math.PI/2,world.radius),width=360,height=180;
+ const ready=add(state,'food-gathering',['blueberries'],{at});
+ const site=ready.facilities.at(-1),data=new Uint8Array(width*height*4);
+ for(let i=0;i<data.length;i+=4)data.set([30,4,1,0],i);
+ const plain=worksiteDeliveryPlan(ready,world,site,town);
+ assert.ok(plain.hours>0);
+ assert.equal(plain.crossings,0);
+ assert.ok(Math.abs(plain.hours-hauling.loadingHours-
+  2*distanceM(town.position,site.position,world.radius)/1000/hauling.speedKmH)<1e-6);
+ const installRiver=worldbuilderWidth=>{
+  const lon=(town.position[0]+site.position[0])/2;
+  world.cells.placementSurface={width,height,data,planet:{radiusKm:world.radius},
+   riverModel:fromGeoJSON({features:[{geometry:{type:'LineString',coordinates:[[lon,-1],[lon,1]]},
+    properties:{discharge:10,worldbuilderWidth}}]})};
+ };
+ installRiver(1);
+ const ford=worksiteDeliveryPlan(ready,world,site,town);
+ assert.equal(ford.crossings,1);
+ assert.ok(ford.hours>plain.hours);
+ assert.equal(worksiteDeliveryPlan({...ready,day:1},world,{...site,position:[...site.position]},town),ford);
+ installRiver(4);
+ assert.equal(worksiteDeliveryPlan(ready,world,site,town).kind,'no-land-trail');
+ const isolated=advanceCampaign(ready,1,world);
+ assert.equal(isolated.worksiteActivity[site.id].delivery,'no-land-trail');
+ assert.ok(isolated.inventories[inventoryId(site.id)].goods['blueberries-crop']>0);
+ assert.deepEqual(isolated.worksiteActivity[site.id].delivered,{});
+ assert.throws(()=>command(isolated,{type:'haul-worksite-goods',id:site.id},world),/No usable land trail/);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(isolated)),world),isolated);
 });

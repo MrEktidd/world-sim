@@ -1,0 +1,32 @@
+.logistics-panel {display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.logistics-panel :is(h3,h4,p,dl,dd) {margin:0}
+.logistics-panel .logistics-overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:5px}
+.logistics-overview>div {background:var(--wash);border-inline-start:2px solid var(--highlight-rule,var(--accent));padding:7px 9px;min-width:0}
+.logistics-overview dt,.logistics-note {color:var(--muted);font-size:11px}
+.logistics-overview dd {color:var(--text);font:600 18px/1.25 Spectral,Georgia,serif}
+.logistics-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:6px}
+.logistics-filters :is(input,select) {width:100%;min-width:0}
+.logistics-cards {display:grid;gap:7px}
+.logistics-card,.logistics-empty {min-width:0;padding:9px var(--panel-edge-gap,8px);background:var(--surface-inset);border:1px solid var(--line)}
+.logistics-card {display:grid;gap:5px}
+.logistics-card-title {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
+.logistics-card h4 {color:var(--text);font-size:13px}
+.logistics-card h4 span {color:var(--accent)}
+.logistics-status {color:var(--muted);font:11px var(--mono)}
+.logistics-card[data-tone=moving] .logistics-status {color:var(--accent)}
+.logistics-card[data-tone=attention] .logistics-status {color:#f1bb82}
+.logistics-load {font-size:12px}
+.national-stock-ledger .ledger-table .ledger-goods-column {width:36%}
+.national-stock-ledger .ledger-table :is(.ledger-stored-column,.ledger-available-column,.ledger-reserved-column,.ledger-transit-column) {width:16%}
+.national-stock-ledger .ledger-table thead th {white-space:normal}
+.logistics-shortages {border-inline-start:2px solid #f1bb82;background:var(--wash);padding:7px 9px}
+.logistics-shortages>summary {cursor:pointer;color:#f1bb82;font-weight:600;font-size:12px}
+.logistics-shortages ul {display:grid;gap:4px;list-style:none;margin:6px 0 0;padding:0}
+.logistics-shortages li {display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--muted);font-size:11px}
+.logistics-panel .geographic-actions {gap:5px}
+.logistics-panel .geographic-actions>button,.logistics-shortages button {
+ width:auto;margin:0;min-height:30px;font-size:11px;
+}
+.logistics-panel .logistics-note {color:var(--muted);font-size:11px}
+.logistics-panel .logistics-overview dd {text-align:start}
+.logistics-filters>input {margin:0}
