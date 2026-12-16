@@ -4,15 +4,16 @@ import {ResourceQuery} from './resources/query.js';
 import {generateField,RESOURCES,W,H} from './resource-model.js?v=0.1.77-r4';
 import {importedResources,paintedResources,territoryWeights,generatedShare} from './nation-resource-report.js';
 
-let surface,coast;
+let surface,coast,query;
 const potential=new Map();
-const surveyQuantity=({id,name,unit,quantity,carryingCapacity,extractable,suitability})=>
- ({id,name,unit,quantity,carryingCapacity,extractable,suitability});
+const surveyQuantity=({id,name,unit,quantity,geologicalReserve,carryingCapacity,extractable,suitability})=>
+ ({id,name,unit,quantity,geologicalReserve,carryingCapacity,extractable,suitability});
 
 
 self.onmessage=({data})=>{
  if(data.surface){
   ({surface,coast}=data);
+  query=undefined;
   potential.clear();
   return;
  }
@@ -42,7 +43,9 @@ self.onmessage=({data})=>{
    }
   }
   generated.sort((a,b)=>b.share-a.share);
-  const query=new ResourceQuery(surface,generation,stocks,coast,resolutionM);
+  if(!query||query.resolutionM!==resolutionM&&resolutionM!==undefined)
+   query=new ResourceQuery(surface,generation,stocks,coast,resolutionM);
+  else query.setGeneration(generation);
   query.setStocks(stocks,renewal,day);
   const accessible=site?query.within(site,site.km,{aquatic:true}).map(surveyQuantity):[];
   const samples=[];

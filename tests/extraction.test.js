@@ -1,7 +1,7 @@
 import {splitResourceRules} from '../src/resource-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {extractionRecipes,recoveryDays} from '../src/definitions/extraction.js';
+import {extractionRecipes,recoveryDays,hauling,renewableProducts} from '../src/definitions/extraction.js';
 import {catalogueEntries,catalogueKey} from '../src/game-ui/catalogue.js';
 import {resolveItemIcon} from '../src/game-ui/content-icons.js';
 import {registry} from '../src/resources/registry.js';
@@ -10,6 +10,8 @@ import {economicSeries} from '../src/simulation/economic-history.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
+import {ResourceQuery} from '../src/resources/query.js';
+import {worksiteProductionReport} from '../src/simulation/extraction.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
@@ -63,9 +65,11 @@ test('harvesting consumes only deposited lots across overlapping crews and campa
   const reverse=advanceCampaign({...ready,facilities:ready.facilities.toReversed()},1,world);
   assert.deepEqual(forward.stocks,reverse.stocks);
   assert.deepEqual(forward.worksiteActivity,reverse.worksiteActivity);
+  const yieldKey=renewableProducts.get('blueberries');
   const removed=Object.entries(forward.stocks).reduce((sum,[id,values])=>{
    assert.equal(stockResolution(id),resolution);
-   return sum+stockTile(id,radius).areaKm2*30*(1-values.blueberries);
+   assert.equal(values.blueberries,undefined);
+   return sum+stockTile(id,radius).areaKm2*30*.3*(1-values[yieldKey]);
   },0);
   const goods=sumGoods(forward,'blueberries-crop');
   assert.ok(goods>0);
@@ -96,8 +100,9 @@ test('staffing, technology and absence block production and multiple targets div
  assert.equal(advanceCampaign(quarry,1,world).worksiteActivity[quarry.facilities[0].id].status,'locked');
  const absent=add(state,'food-gathering',['grapes']);
  assert.equal(advanceCampaign(absent,1,world).worksiteActivity[absent.facilities[0].id].status,'depleted');
- const single=advanceCampaign(add(state,'food-gathering',['apples'],{region:500}),1,world);
- const mixed=advanceCampaign(add(state,'food-gathering',['apples','blueberries'],{region:500}),1,world);
+ const isolated={...state,logistics:{...state.logistics,worksiteDeliveryM:100}};
+ const single=advanceCampaign(add(isolated,'food-gathering',['apples'],{region:500}),1,world);
+ const mixed=advanceCampaign(add(isolated,'food-gathering',['apples','blueberries'],{region:500}),1,world);
  assert.ok(sumGoods(mixed,'apples-crop')>0&&sumGoods(mixed,'blueberries-crop')>0);
  assert.ok(Math.abs(sumGoods(single,'apples-crop')-sumGoods(mixed,'apples-crop')-sumGoods(mixed,'blueberries-crop'))<=.00101);
 });
@@ -127,6 +132,9 @@ test('full storage stops extraction, deliveries respect reservations and manual 
  const blocked=advanceCampaign(filled,1,world);
  assert.equal(blocked.worksiteActivity[site.id].status,'storage');
  assert.deepEqual(blocked.stocks,{});
+ const calculation=worksiteProductionReport(blocked,site.id);
+ assert.equal(calculation.unusedHours,calculation.availableHours);
+ assert.equal(calculation.haulingHours+calculation.extractionHours,0);
  assert.equal(blocked.inventories[field].goods['limestone-raw'],.5);
  const moved=run(reserved,{type:'haul-worksite-goods',id:site.id});
  assert.equal(moved.inventories[field].goods['limestone-raw'],.499);
@@ -142,10 +150,11 @@ test('renewal is sparse, time-aware and specific to ecosystems',()=>{
  const {world,state,add}=fixture({densities:{blueberries:3000,limestone:60000}});
  const ready=add(add(state,'food-gathering',['blueberries'],{region:400}),'stone-gathering',['limestone'],{region:400});
  const next=advanceCampaign(ready,1,world);
- const plants=Object.entries(next.stocks).find(([,stock])=>stock.blueberries!==undefined);
+ const key=renewableProducts.get('blueberries');
+ const plants=Object.entries(next.stocks).find(([,stock])=>stock[key]!==undefined);
  const stone=Object.entries(next.stocks).find(([,stock])=>stock.limestone!==undefined);
  assert.ok(plants&&stone);
- assert.equal(next.stockRecovery[plants[0]].blueberries,1);
+ assert.equal(next.stockRecovery[plants[0]][key],1);
  assert.equal(next.stockRecovery[stone[0]]?.limestone,undefined);
  assert.equal(recoveredFraction('limestone',.2,1,500),.2);
  const rates=['blueberries','trout','deer','oak'].map(id=>recoveredFraction(id,.2,1,401));
@@ -171,7 +180,6 @@ test('Catalogue is registry-driven and supports missing icons and related defini
 
 test('tiny streams can sustain freshwater harvest without exposing land or marine resources',async()=>{
  const {world,state,add,town}=fixture();
- const {ResourceQuery}=await import('../src/resources/query.js');
  const {geoPoint,makeRiver}=await import('../src/river-model.js');
  const [lon,lat]=destination(town.position,300,Math.PI/2,world.radius);
  const river=makeRiver('creek',[geoPoint(lon,lat-.04),geoPoint(lon,lat+.04)],{discharge:40,widthScale:.17});
@@ -203,7 +211,8 @@ test('portable campaigns preserve production, renewal, reservations and pre-extr
  const surface={name:'Archive fixture',source:'FMG full JSON',width:4,height:1,cells:2,rivers:0,notes:[]};
  const file=new File(['{}'],'source.json');
  const foundation=sourceFoundation([file],surface),project=newProject({surface,foundation});
- for(const simulation of [populated,{...held,version:5,worksiteActivity:undefined,stockRecovery:undefined}]){
+ for(const simulation of [populated,{...populated,version:6,worksiteLabour:{day:populated.day,hours:populated.worksiteLabour.hours}},
+  {...held,version:5,worksiteActivity:undefined,stockRecovery:undefined}]){
   const archive=await exportArchive({project,foundation,edits:{...defaultEdits(),simulation}});
   const imported=await importArchive(archive);
   assert.equal(imported.project.simulationVersion,simulation.version);
@@ -230,4 +239,136 @@ test('reassigning a crew cannot spend the same settlement labour hours twice',()
  assert.throws(()=>run(reassigned,{type:'haul-worksite-goods',id:second.id}),/hauling hours/);
  assert.equal(reassigned.inventories[inventoryId(second.id)].goods['limestone-raw'],.5);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(reassigned)),world),reassigned);
+});
+
+test('surface reserve depletion agrees in extraction, point data and catchment estimates',()=>{
+ const {world,state,add,position}=fixture();
+ const surface={width:1,height:1,data:Uint8Array.of(25,6,1,0),planet:{radiusKm:world.radius,seed:'stone'}};
+ const query=new ResourceQuery(surface,{rules:splitResourceRules()});
+ query.byId.get('limestone').at=()=>({current:.8,potential:1,suitability:1,habitat:'land'});
+ world.geography={hasDeposit:id=>id==='limestone',resources:current=>{
+  query.setStocks(current.stocks,current.stockRecovery,current.day);
+  return query;
+ }};
+ const center={lon:position[0],lat:position[1]},ids=new Set(['limestone']);
+ const tile=query.stockAt(center);
+ const fresh=query.point(center,{ids})[0];
+ assert.equal(fresh.extractableDensity,fresh.geologicalDensity*.25);
+ const inside={lon:tile.lon,lat:tile.lat,areaKm2:tile.areaKm2};
+ query.setStocks({[tile.id]:{limestone:.75}});
+ const exhausted=query.point(inside,{ids})[0];
+ assert.equal(exhausted.extractableDensity,0);
+ assert.ok(exhausted.geologicalDensity>0);
+ assert.equal(query.availability(tile.id,'limestone'),0);
+ const local=query.within(inside,.02).find(row=>row.id==='limestone');
+ assert.equal(local.extractable,0);
+ assert.ok(local.geologicalReserve>0);
+ const surveyed=query.overArea([inside],{ids,contains:()=>true})[0];
+ assert.ok(surveyed.extractable<1e-8);
+ assert.ok(surveyed.geologicalReserve>0);
+
+ const site=add(state,'stone-gathering',['limestone'],{at:[tile.lon,tile.lat],region:30});
+ const depleted=advanceCampaign({...site,stocks:{[tile.id]:{limestone:.75}}},1,world);
+ assert.equal(sumGoods(depleted,'limestone-raw'),0);
+ assert.equal(depleted.worksiteActivity[site.facilities[0].id].status,'depleted');
+ assert.deepEqual(depleted.stocks,{[tile.id]:{limestone:.75}});
+});
+
+test('indivisible logs pay for a round trip across days and both commands use that budget',()=>{
+ const {world,state,run,town,add}=fixture({radius:6371});
+ const at=destination(town.position,10000,0,world.radius);
+ let ready=add(state,'wood-gathering',['oak'],{workers:1,at});
+ const site=ready.facilities[0],field=inventoryId(site.id),capital=inventoryId(town.id);
+ ready=run(ready,{type:'deposit-goods',inventoryId:field,resourceId:'oak-logs',amount:1});
+ const legacy={type:'deliver-worksite-goods',inventoryId:field,settlementId:town.id,resourceId:'oak-logs',amount:1};
+ assert.throws(()=>run(ready,legacy),/Insufficient hauling hours/);
+ const started=run(ready,{...legacy,allowPartial:true});
+ assert.equal(started.worksiteActivity[site.id].hoursUsed,hauling.hoursPerWorker);
+ assert.equal(started.inventories[field].goods['oak-logs'],1);
+ assert.throws(()=>run(started,{type:'haul-worksite-goods',id:site.id}),/hauling hours/);
+ const midway=advanceCampaign(started,1,world);
+ assert.equal(midway.inventories[field].goods['oak-logs'],1);
+ const reloaded=restore(JSON.parse(JSON.stringify(midway)),world);
+ const complete=advanceCampaign(reloaded,1,world);
+ assert.deepEqual(complete,advanceCampaign(midway,1,world));
+ assert.equal(complete.inventories[capital].goods['oak-logs'],1);
+ assert.equal(complete.worksiteActivity[site.id].trip,undefined);
+ const total=[started,midway,complete].reduce((hours,snapshot)=>hours+snapshot.worksiteActivity[site.id].hoursUsed,0);
+ assert.ok(Math.abs(total-3*(hauling.loadingHours+20/hauling.speedKmH))<1e-8);
+});
+
+test('dynamic allocation spends labour only on feasible work and responds to distance and storage',()=>{
+ const {world,state,add,town}=fixture({densities:{apples:30000}});
+ const near=add(state,'food-gathering',['apples'],{region:600});
+ const far=add(state,'food-gathering',['apples'],{region:600,at:destination(town.position,1600,0,world.radius)});
+ const nearReport=worksiteProductionReport(advanceCampaign(near,1,world),near.facilities[0].id);
+ const farReport=worksiteProductionReport(advanceCampaign(far,1,world),far.facilities[0].id);
+ for(const report of [nearReport,farReport]){
+  assert.ok(report.extractionHours>report.availableHours/2);
+  assert.ok(report.haulingHours>0);
+  assert.ok(Math.abs(report.extractionHours+report.haulingHours+report.unusedHours-report.availableHours)<1e-8);
+  assert.equal(report.targets.apples.baseRate,6);
+  assert.ok(report.targets.apples.expected['apples-crop']>=report.targets.apples.actual['apples-crop']);
+ }
+ assert.ok(farReport.modifiers.distance<nearReport.modifiers.distance);
+ assert.ok(farReport.tripHours>nearReport.tripHours);
+ const id=inventoryId(town.id);
+ const noStorage={...near,inventories:{...near.inventories,[id]:{...near.inventories[id],capacity:{massKg:1}}}};
+ const fieldOnly=worksiteProductionReport(advanceCampaign(noStorage,1,world),near.facilities[0].id);
+ assert.equal(fieldOnly.haulingHours,0);
+ assert.ok(fieldOnly.extractionHours>nearReport.extractionHours);
+});
+
+test('renewable product yields recover without changing the population that supplies them',()=>{
+ const {world,state,add}=fixture({densities:{bees:32000,oak:9000,deer:14}});
+ let ready=add(state,'hunting',['bees'],{region:800});
+ ready=add(ready,'wood-gathering',['oak'],{region:700});
+ ready=add(ready,'hunting',['deer'],{region:1000});
+ const after=advanceCampaign(ready,28,world),honey=sumGoods(after,'bees-honey'),wax=sumGoods(after,'bees-wax');
+ assert.ok(honey>0&&wax>0);
+ assert.equal(Math.round(honey*1000)/25,Math.round(wax*1000)/4);
+ const keys=Object.values(after.stocks).flatMap(Object.keys);
+ assert.ok(keys.includes('yield:bees')&&keys.includes('oak')&&keys.includes('deer'));
+ assert.ok(!keys.includes('bees'));
+ const query=new ResourceQuery({width:1,height:1,data:Uint8Array.of(25,6,1,0),
+  planet:{radiusKm:world.radius,seed:'bees'}},{rules:splitResourceRules()});
+ query.byId.get('bees').at=()=>({current:12000,potential:12000,reference:12000,suitability:1,habitat:'land'});
+ const point={lon:0,lat:.1},ids=new Set(['bees']),key=query.stockAt(point).id;
+ const fresh=query.point(point,{ids})[0];
+ query.setStocks({[key]:{'yield:bees':0}},{[key]:{'yield:bees':1}},1);
+ const spent=query.point(point,{ids})[0];
+ assert.equal(spent.current,fresh.current);
+ assert.equal(spent.extractableDensity,0);
+ query.setStocks(query.stocks,query.renewal,30);
+ assert.ok(query.point(point,{ids})[0].extractableDensity>0);
+});
+
+test('explicit reassignment carries spent hours even with additional eligible workers',()=>{
+ const {world,state,run,town,add}=fixture({radius:6371});
+ const at=destination(town.position,10000,0,world.radius);
+ let ready=add(add(state,'wood-gathering',['oak'],{workers:1,at}),
+  'wood-gathering',['oak'],{workers:0,at});
+ const [first,second]=ready.facilities;
+ for(const site of ready.facilities)
+  ready=run(ready,{type:'deposit-goods',inventoryId:inventoryId(site.id),resourceId:'oak-logs',amount:1});
+ const started=run(ready,{type:'haul-worksite-goods',id:first.id});
+ const reassigned=run(started,{type:'reassign-workers',fromHolderId:first.id,holderId:second.id,workers:1});
+ assert.throws(()=>run(reassigned,{type:'haul-worksite-goods',id:second.id}),/hauling hours/);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(reassigned)),world),reassigned);
+});
+
+test('removing goods from an unfinished haul frees the route for another good',()=>{
+ const {world,state,run,town,add}=fixture({radius:6371});
+ const at=destination(town.position,10000,0,world.radius);
+ const ready=add(state,'wood-gathering',['oak'],{workers:1,at});
+ const site=ready.facilities[0],field=inventoryId(site.id);
+ const stocked=run(ready,{type:'deposit-goods',inventoryId:field,resourceId:'oak-logs',amount:1});
+ const started=run(stocked,{type:'haul-worksite-goods',id:site.id});
+ const removed=run(started,{type:'withdraw-goods',inventoryId:field,resourceId:'oak-logs',amount:1});
+ const replaced=run(removed,{type:'deposit-goods',inventoryId:field,resourceId:'pine-logs',amount:1});
+ const next=advanceCampaign(replaced,1,world);
+ assert.equal(next.worksiteActivity[site.id].trip.good,'pine-logs');
+ assert.equal(next.inventories[field].goods['pine-logs'],1);
+ const finished=advanceCampaign(next,1,world);
+ assert.equal(finished.inventories[inventoryId(town.id)].goods['pine-logs'],1);
 });

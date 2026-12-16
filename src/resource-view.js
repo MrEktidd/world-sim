@@ -177,7 +177,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.3',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.35',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -290,7 +290,8 @@ export class ResourceView {
   const {tiles,bounds,index}=this.stockOverlay,ctx=this.ctx;
   for(const i of cellsInView(index,view,w/h,Infinity,bounds)){
    const {id:key,west,south,width,height,values}=tiles[i];
-   const fractions=Object.keys(values).filter(id=>this.selected.has(id)).map(id=>this.query.fraction(key,id));
+   const fractions=[...new Set(Object.keys(values).map(id=>id.startsWith('yield:')?id.slice(6):id))]
+    .filter(id=>this.selected.has(id)).map(id=>this.query.availability(key,id));
    if(!fractions.length)continue;
    const points=[[west,south],[west+width,south],[west+width,south+height],[west,south+height]].map(p=>project(...p));
    if(points.some(point=>!point))continue;

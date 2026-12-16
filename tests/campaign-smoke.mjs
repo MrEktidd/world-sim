@@ -1,4 +1,5 @@
 import {project,DEFAULT_VIEW} from '../src/geo.js';
+import {SIMULATION_VERSION} from '../src/simulation/engine.js';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {createRequire} from 'node:module';
@@ -202,8 +203,7 @@ export async function checkCampaign(browser,url){
   await page.fill('#capital','Riva');
   assert.equal(await page.isVisible('#planet-open'),false);
   await page.selectOption('#atlas-thematic-mode','5');
-  await page.waitForFunction(()=>document.querySelector('#thematic-status').textContent==='');
-  assert.match(await text('thematic-keys'),/Valley kin/);
+  await page.locator('#thematic-keys').getByText('Valley kin',{exact:true}).waitFor();
   await page.click('[data-mode="3"]');
   await page.waitForSelector('#resource-filters input',{state:'attached'});
   assert.match(await page.textContent('#resource-imported'),/Moonstone/);
@@ -458,7 +458,11 @@ export async function checkCampaign(browser,url){
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
   assert.equal(await page.isChecked('#geographic-worksites'),false);
-  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===6).length;}),2);
+  const archiveVersions=await page.evaluate(async()=>{
+   const store=await import('/src/projects/project-store.js');
+   return (await store.listProjects()).map(project=>project.simulationVersion);
+  });
+  assert.deepEqual(archiveVersions,[SIMULATION_VERSION,SIMULATION_VERSION]);
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);
   assert.equal(await page.isVisible('#pause'),true);

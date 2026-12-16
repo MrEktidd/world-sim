@@ -148,7 +148,7 @@ export function resourceSurvey(result,resources,importedGoods,onResource,state){
  const glossary=make('dl');
  glossary.append(
   metric('Estimated remaining','The modeled amount still in the environment, not what you have stored. Broad surveys use samples and can miss small pockets.'),
-  metric('Estimated extractable','The modeled recoverable share of what remains. Actual output depends on worksites, technology and labour.'),
+  metric('Estimated extractable','The estimated reserve accessible to current methods. Actual output depends on worksites, technology and labour.'),
   metric('Modeled capacity','The amount the resource model estimates under full local stock. It is not storage capacity.'),
   metric('Land coverage','The share of the nation’s mapped land where the resource map shows at least about 10 out of 100. It is not a stock percentage.'),
   metric('Average suitability','The average of the model’s suitability scores across the sampled area where it finds the resource. It is not land coverage.')

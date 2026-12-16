@@ -212,8 +212,11 @@ test('deliveries respect the designated town, ownership, available stock and ato
  assert.throws(()=>run(state,{...input,ownerId:'other-owner'}),/existing owner/);
  assert.throws(()=>run({...state,logistics:{...state.logistics,worksiteDeliveryM:500}},{...input,allowPartial:true}),/delivery range/);
  assert.throws(()=>run(state,movement('transfer-goods',source,'wood',1,{toInventoryId:target})),/storage network/);
+ assert.throws(()=>run(state,{...input,allowPartial:true}),/hauling hours/);
+ state=run(state,{type:'assign-workers',holderId:site.id,workers:1});
  const partial=run(state,{...input,allowPartial:true});
  assert.equal(state.inventories[source].goods.wood,40);
+ assert.ok(partial.worksiteActivity[site.id].hoursUsed>0);
  assert.equal(partial.inventories[source].goods.wood,28);
  assert.equal(partial.inventories[target].goods.wood,72);
  assert.equal(reservedTotals(partial.inventories[source]).wood,10);
