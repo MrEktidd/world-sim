@@ -23,6 +23,9 @@
  --focus:color-mix(in srgb,var(--highlight) 46%,white);
  --hover:color-mix(in srgb,var(--highlight) 16%,#343435);
  --selected:color-mix(in srgb,var(--highlight) 22%,#282829);
+ /* Decorative emphasis shares the player's colour; data and warning colours are separate. */
+ --highlight-rule:color-mix(in srgb,var(--focus) 65%,var(--edge));
+ --highlight-wash:color-mix(in srgb,var(--focus) 9%,transparent);
  --selected-edge:color-mix(in srgb,var(--highlight) 50%,#686869);
  --ui-transparency:.12;
  --perimeter-transparency:calc(var(--ui-transparency) / 10);

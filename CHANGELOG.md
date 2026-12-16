@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.44 · Native charts and player highlights
+
+- Introduce a reusable, theme-aware chart for distributions and trends. Use it for the age distribution in setup, national Demographics and settlement Population.
+- Use the player’s chosen highlight for Catalogue headers, category accents and the local survey banner without changing resource colours.
+
 ## 0.3.43 · Cell resource survey
 
 - Add collapsible geography and civilization facts, categorized resource rows, and clearly labeled point estimates. Keep imported map goods and painted marks separate from simulated reserves.

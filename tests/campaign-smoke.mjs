@@ -34,15 +34,20 @@ export async function checkCampaign(browser,url){
   }), 'Setup must fit horizontally and keep Continue in view');
  };
  const verifyAgeChart=async(selector,total)=>{
-  const chart=page.locator(selector+' .age-chart');
+  const chart=page.locator(selector+' .data-chart');
   await chart.waitFor({state:'visible'});
-  assert.equal(Number(await chart.locator('.age-chart-population strong').textContent()),total);
-  const groups=await chart.locator('.age-chart-value strong').allTextContents();
+  assert.equal(await chart.locator('figcaption').textContent(),'Age distribution');
+  const groups=await chart.locator('.data-chart-amount strong').allTextContents();
   assert.equal(groups.length,4);
   assert.equal(groups.reduce((n,count)=>n+Number(count),0),total);
   assert.equal(await chart.getByRole('slider',{name:/Explore residents by year of age/}).count(),1);
-  assert.equal(await chart.locator('.age-chart-minor-tick').first().isVisible(),
-   await chart.evaluate(el=>el.clientWidth-24>=400));
+  assert.ok(await chart.evaluate(el=>{
+   const bounds=el.getBoundingClientRect(), axis=el.querySelector('.data-chart-x');
+   return el.scrollWidth<=el.clientWidth+1&&[...axis.children].filter(tick=>tick.offsetWidth).every(tick=>{
+    const box=tick.getBoundingClientRect();
+    return box.left>=bounds.left-1&&box.right<=bounds.right+1&&getComputedStyle(tick).whiteSpace==='nowrap';
+   });
+  }), 'The chart fits its panel and keeps the tick labels in one piece');
   return chart;
  };
  const verify=async date=>{
@@ -207,13 +212,13 @@ export async function checkCampaign(browser,url){
   await verifyAgeChart('#setup-civilization-preview',120);
   await page.fill('#start-population','130');
   const setupChart=await verifyAgeChart('#setup-civilization-preview',130);
-  assert.match(await setupChart.locator('.age-chart-readout').innerText(),/^Median age /);
+  assert.match(await setupChart.locator('.data-chart-readout').innerText(),/^Median age /);
   const scrubber=setupChart.getByRole('slider',{name:/Explore residents by year of age/});
   await scrubber.press('Home');
   await scrubber.press('ArrowRight');
   assert.equal(await scrubber.getAttribute('aria-valuenow'),'1');
-  assert.match(await setupChart.locator('.age-chart-readout').innerText(),/^Age 1 · /);
-  assert.equal(await setupChart.locator('.age-chart-indicator').isVisible(),true);
+  assert.match(await setupChart.locator('.data-chart-readout').innerText(),/^Age 1 · /);
+  assert.equal(await setupChart.locator('.data-chart-cursor').isVisible(),true);
 
   await setupChart.getByText('Exact age counts',{exact:true}).click();
   const exact=setupChart.getByRole('table',{name:'Exact age counts'});
@@ -223,6 +228,7 @@ export async function checkCampaign(browser,url){
   await setupChart.getByText('Exact age counts',{exact:true}).click();
   await page.setViewportSize({width:375,height:760});
   await verifySetupStep('Civilization');
+  await verifyAgeChart('#setup-civilization-preview',130);
   const suppliesHelp=help('Food provisions');
   await suppliesHelp.click();
   await bubble().waitFor({state:'visible'});
@@ -321,6 +327,18 @@ export async function checkCampaign(browser,url){
   const firstCellResource=cell.locator('.cell-resource-row[data-source=generated]').first();
   await firstCellResource.locator('summary').click();
   assert.match(await firstCellResource.innerText(),/Est. remaining[\s\S]*Est. extractable[\s\S]*Modeled capacity/);
+  const surveyTheme=await cell.evaluate(el=>{
+   const header=el.querySelector('.cell-resource-panel'),kicker=header.querySelector('.cell-resource-kicker');
+   const resource=header.querySelector('[data-source=generated] summary > strong');
+   const sample=()=>[getComputedStyle(header).borderTopColor,getComputedStyle(kicker).color,getComputedStyle(resource).color];
+   const root=document.documentElement.style,original=root.getPropertyValue('--highlight'),before=sample();
+   root.setProperty('--highlight','#cf46a8');
+   const after=sample();
+   root.setProperty('--highlight',original);
+   return {before,after};
+  });
+  for(let i=0;i<2;i++)assert.notEqual(surveyTheme.before[i],surveyTheme.after[i]);
+  assert.equal(surveyTheme.before[2],surveyTheme.after[2],'Resource names keep their map colour');
   if(process.env.WORLD_SIM_CELL_SCREENSHOT)await page.locator('#world-inspector').screenshot({path:process.env.WORLD_SIM_CELL_SCREENSHOT});
   await firstCellResource.locator('summary').click();
 
@@ -436,6 +454,9 @@ export async function checkCampaign(browser,url){
   await page.keyboard.press('Enter');
   assert.equal(await text('entity-name'),'Riva');
   assert.equal(await page.locator('#population-page').isVisible(),true);
+  await click('entity-population-tab');
+  await verifyAgeChart('#entity-content',120);
+  await click('entity-overview-tab');
   await click('entity-pin');
   const viewport=await globe.boundingBox();
   const management=await page.locator('#map-chrome').boundingBox();
@@ -523,6 +544,27 @@ export async function checkCampaign(browser,url){
   const selectedBefore=await surface("[data-workspace=settings]");
   await page.fill('#ui-highlight','#bb7030');
   assert.notDeepEqual(await surface("[data-workspace=settings]"),selectedBefore);
+  const themed=await page.evaluate(async()=>{
+   const {dataChart}=await import('../src/game-ui/chart.js');
+   const host=document.createElement('div');
+   host.style.width='211px';
+   const plot=dataChart({title:'School enrolment',kind:'line',xLabel:'Month',
+    points:[{label:'January',value:7},{label:'February',value:null},{label:'March',value:9},{label:'April',value:12}]});
+   host.append(plot);
+   document.body.append(host);
+   const sample=()=>getComputedStyle(plot.querySelector('path')).stroke;
+   const before=sample();
+   const input=document.querySelector('#ui-highlight'),original=input.value;
+   input.value='#4276e4';input.dispatchEvent(new Event('input',{bubbles:true}));
+   const after=sample();
+   input.value=original;input.dispatchEvent(new Event('input',{bubbles:true}));
+   const path=plot.querySelector('path').getAttribute('d');
+   host.remove();
+   return {before,after,path};
+  });
+  assert.equal((themed.path.match(/M/g)??[]).length,2,'Missing data breaks rather than bridges a trend');
+  assert.notEqual(themed.before,themed.after,'Chart marks use the chosen highlight');
+
   for(const selector of managementSurfaces){
    const [background,blur]=await surface(selector);
    assert.equal(blur,'blur(8px)');
