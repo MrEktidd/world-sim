@@ -336,7 +336,7 @@ export async function checkOfflineWorldData(browser,baseUrl){
    if(keys.length!==1)return ['expected one active shell cache'];
    const cache=await caches.open(keys[0]);
    const required=['src/world/map-layers.js','src/studio/azgaar-overlay.js','src/world/cell-data.js','src/world/thematic-worker.js','src/world/political-worker.js','src/world/territory-editor.js',
-    'src/world/cell-inspector.js','src/studio/settlement-editor.js','src/studio/world-database.js','src/projects/archive-worker.js'];
+    'src/world/cell-inspector.js','src/game-ui/campaign.js','src/studio/world-database.js','src/projects/archive-worker.js'];
    const matches=await Promise.all(required.map(path=>cache.match(new URL(path,location.href).href)));
    return required.filter((_,index)=>!matches[index]);
   });

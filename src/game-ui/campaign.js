@@ -141,7 +141,8 @@ export class Campaign {
    this.api.projects.update({simulation:this.state});
    this.render();
    this.api.productionChanged?.();
-  }catch(error){this.api.toast(error.message);}
+   return true;
+  }catch(error){this.api.toast(error.message);return false;}
  }
  preferences(view){
   if(!this.state)return;

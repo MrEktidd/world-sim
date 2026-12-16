@@ -5,6 +5,18 @@ import {metresPerPixel} from '../scale-ruler.js';
 import {buildCellIndex,cellsInView} from '../world/cell-index.js';
 import {capBounds,distanceM,regionOutline,splitRegionArea} from '../world/operating-region.js';
 
+export const sameFacilityGeometry=(before,after)=>before===after||
+ Boolean(before&&before.length===after.length&&before.every((entity,i)=>{
+  const next=after[i];
+  return entity.id===next.id&&entity.position===next.position&&entity.region===next.region;
+ }));
+export const sameFacilityPresentation=(before,after)=>sameFacilityGeometry(before,after)&&before.every((entity,i)=>{
+ const next=after[i];
+ return entity.name===next.name&&entity.lifecycle===next.lifecycle&&entity.ownerId===next.ownerId&&
+  entity.extraterritorial===next.extraterritorial&&entity.definitionId===next.definitionId&&
+  entity.construction?.phase===next.construction?.phase;
+});
+
 const within=(p,w,h)=>p&&p.x>=-10&&p.y>=-10&&p.x<=w+10&&p.y<=h+10;
 
 export class GeographicOverlay {
@@ -16,7 +28,18 @@ export class GeographicOverlay {
 
  bind(facilities,radius,nations=[]){
   if(this.facilities===facilities&&this.radius===radius)return;
+  const reusable=this.radius===radius&&sameFacilityGeometry(this.facilities,facilities);
+  const redraw=!sameFacilityPresentation(this.facilities,facilities)||this.nations!==nations;
   this.facilities=facilities;
+  this.nations=nations;
+  if(reusable){
+   this.byId=new Map(facilities.map(entity=>[entity.id,entity]));
+   if(redraw){
+    this.colors=new Map(nations.map(nation=>[nation.id,nation.color]));
+    this.key=null;
+   }
+   return;
+  }
   this.colors=new Map(nations.map(nation=>[nation.id,nation.color]));
   this.radius=radius;
   this.byId=new Map();
@@ -36,13 +59,14 @@ export class GeographicOverlay {
   this.key=null;
  }
 
- draw(view,{selected,editor,buildings,worksites}){
+ draw(view,{selected,editor,buildings,worksites,trail,accent}){
   const {canvas,context}=this,{clientWidth:w,clientHeight:h}=canvas;
   if(!w||!h)return;
   const dpr=Math.min(devicePixelRatio||1,2);
-  const key=[w,h,dpr,view.yaw,view.pitch,view.distance,selected?.id,editor?.revision,buildings,worksites,this.hovered?.id,markerRevision()].join(',');
-  if(this.key===key)return;
+  const key=[w,h,dpr,view.yaw,view.pitch,view.distance,selected?.id,editor?.revision,buildings,worksites,this.hovered?.id,markerRevision(),accent].join(',');
+  if(this.key===key&&this.trail===trail)return;
   this.key=key;
+  this.trail=trail;
   if(canvas.width!==Math.round(w*dpr))canvas.width=Math.round(w*dpr);
   if(canvas.height!==Math.round(h*dpr))canvas.height=Math.round(h*dpr);
   context.setTransform(dpr,0,0,dpr,0,0);
@@ -92,6 +116,22 @@ export class GeographicOverlay {
    context.strokeStyle=color;
    if(stroke)context.stroke(shape);
    return closed?shape:null;
+  }
+  if(trail?.points?.length){
+   context.save();
+   context.lineJoin='round';context.lineCap='round';
+   context.beginPath();
+   let connected=false;
+   for(const point of trail.points){
+    const p=project(...point);
+    if(!p){connected=false;continue;}
+    if(connected)context.lineTo(p.x,p.y);
+    else context.moveTo(p.x,p.y);
+    connected=true;
+   }
+   context.strokeStyle='#121715';context.lineWidth=6;context.stroke();
+   context.strokeStyle=accent||'#a5e4c0';context.lineWidth=2.5;context.stroke();
+   context.restore();
   }
   const occupied=new Set();
   const box=(x,y)=>Math.floor(x/20)+','+Math.floor(y/20);
@@ -175,6 +215,7 @@ export class GeographicOverlay {
    const distance=Math.hypot(point.x-x,point.y-y);
    if(distance<limit){nearest=entity;limit=distance;}
   }
-  return nearest??hits.findLast(({shape})=>shape&&this.context.isPointInPath(shape,x*this.dpr,y*this.dpr))?.entity;
+  const entity=nearest??hits.findLast(({shape})=>shape&&this.context.isPointInPath(shape,x*this.dpr,y*this.dpr))?.entity;
+  return entity?this.byId.get(entity.id):undefined;
  }
 }

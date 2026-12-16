@@ -1,0 +1,62 @@
+import {cohortTotal,eligibleWorkers} from './demographics.js';
+import {localDepositPlan,localInventories,transaction,workforceSummary} from './economy.js';
+import {recordEconomicTransactions} from './economic-history.js';
+import {edibleStock,rationScale} from './food.js';
+import {changeInventory} from './inventory.js';
+import {quantityFromTicks} from './quantity.js';
+import {landTrail} from '../world/land-trail.js';
+
+function splitCohorts(cohorts,population,total){
+ // Largest remainder gives a deterministic, proportionate mix without creating ages.
+ const order=Object.entries(cohorts).map(([age,count])=>{
+  const share=count*population/total;
+  return {age,count,move:Math.floor(share),fraction:share%1};
+ }).sort((a,b)=>b.fraction-a.fraction||Number(a.age)-Number(b.age));
+ const remaining=population-order.reduce((sum,row)=>sum+row.move,0);
+ order.slice(0,remaining).forEach(row=>row.move++);
+ return [
+  Object.fromEntries(order.filter(row=>row.count>row.move).map(row=>[row.age,row.count-row.move])),
+  Object.fromEntries(order.filter(row=>row.move).map(row=>[row.age,row.move]))
+ ];
+}
+
+export function sendFounders(state,{originId,destinationId,population,foodDays=7},world){
+ const origin=state.settlements.find(town=>town.id===originId);
+ const destination=state.settlements.find(town=>town.id===destinationId);
+ if(!state.playerId||origin?.ownerId!==state.playerId||destination?.ownerId!==state.playerId||origin===destination||
+  origin.placementWarning||destination.placementWarning||cohortTotal(destination.cohorts))
+  throw Error('Choose an inhabited settlement and an empty owned outpost.');
+ const total=cohortTotal(origin.cohorts);
+ if(!Number.isSafeInteger(population)||population<1||population>=total||
+  !Number.isSafeInteger(foodDays)||foodDays<0||foodDays>7)
+  throw Error('Leave residents at the origin and choose 0–7 days of carried provisions.');
+ const [remaining,party]=splitCohorts(origin.cohorts,population,total);
+ if(eligibleWorkers(remaining,state.laborPolicy)<workforceSummary(state,origin).assigned)
+  throw Error('The party would leave too few workers for current jobs. Reduce the party size or free workers first.');
+ if(!eligibleWorkers(party,state.laborPolicy))throw Error('The founding party needs at least one eligible worker.');
+ if(!landTrail(world,origin.position,destination.position))throw Error('No verified land trail reaches this outpost.');
+
+ let needed=foodDays*population*rationScale;
+ const inventories={...state.inventories},events=[];
+ const targetIds=localInventories(state,destination.id,world.radius).map(inventory=>inventory.id);
+ for(const {inventory,id,hunger,ticks} of edibleStock(state,origin,world.radius)){
+  if(!needed)break;
+  const wanted=Math.min(ticks,Math.ceil(needed/hunger));
+  const {placements,outstanding}=localDepositPlan(targetIds.map(key=>inventories[key]),id,wanted);
+  if(wanted===outstanding)continue;
+  const moved=quantityFromTicks(id,wanted-outstanding);
+  inventories[inventory.id]=changeInventory(inventories[inventory.id],'withdraw',id,moved);
+  for(const {inventory:target,amount} of placements){
+   inventories[target.id]=changeInventory(inventories[target.id],'deposit',id,amount);
+   events.push(transaction(state,'transfer','distribution',id,amount,{from:inventory,to:target}));
+  }
+  needed=Math.max(0,needed-(wanted-outstanding)*hunger);
+ }
+ if(needed)throw Error('There is not enough unreserved food or destination storage for these provisions. Choose fewer days.');
+ const settlements=state.settlements.map(town=>town===origin?{...town,cohorts:remaining}:
+  town===destination?{...town,cohorts:party,housing:Math.max(town.housing,population)}:town);
+ return recordEconomicTransactions({...state,settlements,inventories,events:[...state.events,{
+  day:state.day,type:'send-founders',entityId:destination.id,ownerId:state.playerId,
+  text:population+' people settled '+destination.name+' from '+origin.name+'.'
+ }]},events);
+}
