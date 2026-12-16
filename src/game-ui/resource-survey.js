@@ -1,4 +1,5 @@
 import {contentIcon} from './content-icons.js';
+import {catalogueLink} from './catalogue.js';
 import {element as make} from './ui.js';
 
 const amount=new Intl.NumberFormat(undefined,{maximumSignificantDigits:3});
@@ -54,6 +55,7 @@ function surveyRow(row,state,onResource){
  const summary=make('summary');
  const title=make('span',undefined,'survey-resource-title');
  const nameLabel=make('strong',name);
+ if(source!=='imported')nameLabel.replaceChildren(catalogueLink(id,name,'natural'));
  if(/^#[0-9a-f]{6}$/i.test(row.color??''))nameLabel.style.setProperty('--survey-resource-color',row.color);
  title.append(nameLabel,make('small',group));
  const icon=contentIcon({id,group:row.iconGroup,icon:row.icon},{item:true});

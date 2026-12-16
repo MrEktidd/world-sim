@@ -5,6 +5,7 @@ import {isPlayerResource,registry} from '../resources/registry.js';
 import {storageProfiles} from '../simulation/inventory.js';
 import {button,element,stats} from './ui.js';
 import {contentIcon,mapIconManifest} from './content-icons.js';
+import {addHelpPreview} from './help-tooltip.js';
 
 const categories=['Items and goods','Geology and resources','Flora and fauna','Buildings and worksites',
  'Infrastructure','Technologies and knowledge','Production recipes','Starting scenarios'];
@@ -58,15 +59,88 @@ export function catalogueKey(id){
  return entries.has(key('good',id))?key('good',id):entries.has(key('natural',id))?key('natural',id):key('place',id);
 }
 
-let openEntry;
-export function catalogueLink(id,label,type){
- const ref=type?key(type,id):catalogueKey(id);
- return button(label,()=>openEntry?.(ref),'entity-action catalogue-link');
+const typeOrder=['good','natural','place','knowledge','recipe','scenario'];
+const naturalOutputs=new Map(),previewCache=new Map();
+for(const recipe of activeRecipes)for(const id of Object.keys(recipe.outputs)){
+ if(!naturalOutputs.has(id))naturalOutputs.set(id,new Set());
+ naturalOutputs.get(id).add(recipe.resourceId);
 }
+
+export function cataloguePreview(id,type){
+ const entry=type?entries.get(key(type,id)):typeOrder.map(kind=>entries.get(key(kind,id))).find(Boolean);
+ if(!entry)return null;
+ if(previewCache.has(entry.key))return previewCache.get(entry.key);
+ const {definition:def}=entry;
+ const title=def.name??pretty(def.id);
+ const sources=naturalOutputs.get(id);
+ const sourceId=entry.type==='good'?def.components.ancestor??
+  (sources?.size===1?[...sources][0]:id.replace(/-(ore|raw|refined)$/,'')):null;
+ const source=sourceId!==id?entries.get(key('natural',sourceId))?.definition:null;
+ const color=entry.type==='natural'?def.color:source?.color;
+ let copy=def.description;
+ if(!copy||copy.toLowerCase()===title.toLowerCase()){
+  if(entry.type==='natural'){
+   const habitat={sea:'coastal and marine waters',fresh:'freshwater',land:'suitable land habitats'}[def.components.habitat?.medium];
+   const sites=[...new Set(activeRecipes.filter(r=>r.resourceId===id).map(r=>geographicDefinitions.get(r.site)?.name).filter(Boolean))];
+   copy=habitat?'A wild resource found in '+habitat+'.':
+    'A natural '+(def.group==='Metals'?'metal deposit':def.group==='Gemstones'?'gemstone deposit':'geological deposit')+' mapped in the resource view.';
+   if(sites.length)copy+=' Gathered at: '+sites.join(', ')+'.';
+  }else if(entry.type==='good'){
+   const food=def.components.food;
+   if(food)copy='Food stored in the stockpile. Provides '+text(food.hunger)+' '+(food.hunger===1?'ration':'rations')+
+    ' per '+(def.unit==='rations'?'ration':def.unit)+(food.groups.length?' and counts toward '+food.groups.join(', ')+'.':'.');
+   else if(source&&id.endsWith('-ore'))copy='Unrefined ore from '+source.name.toLowerCase()+' deposits. The Catalogue lists its planned refining recipe.';
+   else if(source)copy='A stockpile good associated with '+source.name.toLowerCase()+', stored in '+def.unit+'.';
+   else copy='A stockpile good in '+entry.subgroup.toLowerCase()+', measured in '+def.unit+'.';
+  }else if(entry.type==='recipe'){
+   const products=Object.keys(def.outputs).map(id=>registry.definitions.get(id)?.name??pretty(id));
+   copy=entry.active?'A working harvest method that yields '+products.join(', ')+'.':
+    'A planned production recipe for '+products.join(', ')+'.';
+  }else if(entry.type==='place'){
+   copy=def.capabilities.length?'Used for '+def.capabilities.join(', ')+'.':'A '+def.category+' listed in the World Catalogue.';
+   if(def.upcoming)copy+=' Not available to place yet.';
+  }else if(entry.type==='knowledge')copy=entry.future?'A discovery planned for a later update.':'A skill the early tribe starts with.';
+  else copy='A starting scenario for a new campaign.';
+ }
+ const preview={ref:entry.key,title,text:copy,color,sourceId:source?.id};
+ previewCache.set(entry.key,preview);
+ return preview;
+}
+
+let openEntry;
+/** Style and connect a control with custom markup to an explicit Catalogue ID. */
+export function bindCatalogueReference(control,id,type,activate){
+ const preview=cataloguePreview(id,type);
+ if(!preview)return control;
+ control.classList.add('catalogue-reference');
+ control.dataset.catalogueRef=preview.ref;
+ if(preview.color)control.style.setProperty('--catalogue-resource-color',preview.color);
+ addHelpPreview(control,{...preview,hint:'Open in World Catalogue'});
+ control.addEventListener('click',event=>{
+  event.preventDefault();event.stopPropagation();
+  if(activate)activate(preview.ref);
+  else openEntry?.(preview.ref);
+ });
+ return control;
+}
+
+/** Inline reference: only known entries are interactive. Never match arbitrary prose. */
+export function catalogueLink(id,label,type){
+ const preview=cataloguePreview(id,type);
+ const name=label??preview?.title??pretty(id);
+ const term=element('span',name,'catalogue-term');
+ if(!preview)return term;
+ const control=element('button',undefined,'catalogue-inline');
+ control.type='button';
+ if(['About','Method'].includes(label))control.setAttribute('aria-label',label+': '+preview.title);
+ control.append(term);
+ return bindCatalogueReference(control,id,type);
+}
+
 export function illustratedLabel(id,label){
  const def=entries.get(catalogueKey(id))?.definition??{id};
  const title=element('span',undefined,'illustrated-label');
- title.append(contentIcon(def,{item:!def.category}),document.createTextNode(label??def.name??pretty(id)));
+ title.append(contentIcon(def,{item:!def.category}),element('span',label??def.name??pretty(id),'catalogue-term'));
  return title;
 }
 
@@ -141,6 +215,7 @@ export class Catalogue {
   creditsPanel(root);
   this.search.oninput=this.category.onchange=()=>this.filterChanged();
   openEntry=ref=>{
+   if(!entries.has(ref))return;
    this.open();
    if(this.detail.hidden)this.origin=null;
    this.show(ref,true);
@@ -233,11 +308,12 @@ export class Catalogue {
 
  row(entry){
   const item=element('li'),def=entry.definition;
-  const control=button(null,()=>{this.origin=entry.key;this.show(entry.key,true);},'catalogue-entry');
+  const control=element('button',undefined,'catalogue-entry');
+  control.type='button';
+  bindCatalogueReference(control,def.id,entry.type,()=>{this.origin=entry.key;this.show(entry.key,true);});
   control.dataset.entry=entry.key;
   if(entry.key===this.selected)control.setAttribute('aria-current','true');
-  const name=element('span',def.name??pretty(def.id),'catalogue-entry-name');
-  if(entry.type==='natural')name.style.color='color-mix(in srgb,'+def.color+' 56%, var(--text))';
+  const name=element('span',def.name??pretty(def.id),'catalogue-entry-name catalogue-term');
   const food=def.components?.food;
   const meta=food?text(food.hunger)+' rations / '+(def.unit==='rations'?'ration':def.unit):
    def.upcoming||entry.future?'Planned':entry.type==='recipe'&&!entry.active?'Planned':null;
@@ -256,11 +332,17 @@ export class Catalogue {
   this.detail.hidden=this.back.hidden=false;
   const head=element('h2');
   head.tabIndex=-1;
-  head.append(contentIcon(def),document.createTextNode(def.name??pretty(def.id)));
+  const title=element('span',def.name??pretty(def.id));
+  const color=cataloguePreview(def.id,type)?.color;
+  if(color)title.style.color='color-mix(in srgb,'+color+' 56%, var(--text))';
+  head.append(contentIcon(def),title);
   const list=element('dl',undefined,'catalogue-facts');
   const rows=[];
   const related=[];
-  const add=(id,label,kind)=>related.push(catalogueLink(id,label,kind));
+  const add=(id,label,kind)=>{
+   const link=catalogueLink(id,label,kind);
+   if(link.dataset.catalogueRef&&!related.some(item=>item.dataset.catalogueRef===link.dataset.catalogueRef))related.push(link);
+  };
   const {available,nation}=this.world();
   if(def.tags?.length)rows.push(['Tags',def.tags.join(', ')]);
   if(type==='natural'){
@@ -280,8 +362,10 @@ export class Catalogue {
     rows.unshift(['Food value',text(food.hunger)+(food.hunger===1?' ration per ':' rations per ')+(def.unit==='rations'?'ration':def.unit)],
      ['Food groups',food.groups.map(group=>group[0].toUpperCase()+group.slice(1)).join(', ')||'Unclassified']);
    }
-   if(def.components.ancestor)add(def.components.ancestor,registry.definitions.get(def.components.ancestor).name);
-   for(const recipe of activeRecipes.filter(row=>def.id in row.outputs))add(recipe.id,recipe.name,'recipe');
+   const source=cataloguePreview(def.id,type)?.sourceId;
+   if(source)add(source,null,'natural');
+   for(const recipe of activeRecipes.filter(row=>def.id in row.outputs))add(recipe.id,null,'recipe');
+   for(const recipe of registry.recipes.values())if(def.id in recipe.inputs||def.id in recipe.outputs)add(recipe.id,null,'recipe');
   }
   if(type==='place'){
    const recipes=extractionRecipes.get(def.id),knowledge=recipes?.values().next().value.knowledge;
@@ -289,7 +373,7 @@ export class Catalogue {
     def.category==='building'&&def.activation!=='immediate'?'Placement planning available':'Implemented']);
    if(def.capabilities.length)rows.push(['Capabilities',def.capabilities.join(', ')]);
    if(def.technology){
-    rows.push(['Requirements',def.technology.map(id=>futureTechnologies.get(id)?.name??pretty(id)).join(', ')]);
+    rows.push(['Requirements',this.references(def.technology.map(id=>[id,null,'knowledge']))]);
     for(const id of def.technology)add(id,futureTechnologies.get(id)?.name??pretty(id),'knowledge');
    }
    if(knowledge)add(knowledge,pretty(knowledge),'knowledge');
@@ -302,7 +386,7 @@ export class Catalogue {
   if(type==='knowledge'){
    rows.push(['Progression',entry.future?'Defined for a future update':
     nation?.knowledge.includes(def.id)?'Inherited by your nation':'Inherited in the early tribe scenario'],
-    ['Prerequisites',def.prerequisites.map(pretty).join(', ')||'None']);
+    ['Prerequisites',def.prerequisites.length?this.references(def.prerequisites.map(id=>[id,null,'knowledge'])):'None']);
    for(const id of def.prerequisites)add(id,futureTechnologies.get(id)?.name??inheritedKnowledge.get(id)?.name??pretty(id),'knowledge');
    for(const place of geographicDefinitions.values())if(place.technology?.includes(def.id))add(place.id,place.name,'place');
    for(const recipe of activeRecipes.filter(row=>row.knowledge===def.id))add(recipe.id,recipe.name,'recipe');
@@ -316,8 +400,8 @@ export class Catalogue {
    rows.push(['Functionality',entry.active?'Implemented for extraction':'Defined for future production']);
    if(entry.active){
     const resource=registry.definitions.get(def.resourceId);
-    rows.push(['Natural input per harvest',text(def.lot)+' '+def.unit+' · '+resource.name],
-     ['Base rate',text(def.rate)+' '+def.unit+' per worker day'],['Requirement',pretty(def.knowledge)]);
+    rows.push(['Natural input per harvest',this.references([[resource.id,resource.name,'natural',text(def.lot)+' '+def.unit+' · ']])],
+     ['Base rate',text(def.rate)+' '+def.unit+' per worker day'],['Requirement',catalogueLink(def.knowledge,null,'knowledge')]);
     add(resource.id,resource.name);
     add(def.site,geographicDefinitions.get(def.site).name);
     add(def.knowledge,pretty(def.knowledge),'knowledge');
@@ -339,9 +423,18 @@ export class Catalogue {
  }
 
  amounts(rows){
-  return Object.entries(rows).map(([id,amount])=>{
+  return this.references(Object.entries(rows).map(([id,amount])=>{
    const good=registry.definitions.get(id);
-   return text(amount)+' '+good.unit+' '+good.name;
-  }).join(' · ');
+   return [id,good.name,'good',text(amount)+' '+good.unit+' '];
+  }));
+ }
+ references(rows){
+  const inline=element('span');
+  rows.forEach(([id,name,type,before],index)=>{
+   if(index)inline.append(' · ');
+   if(before)inline.append(before);
+   inline.append(catalogueLink(id,name,type));
+  });
+  return inline;
  }
 }

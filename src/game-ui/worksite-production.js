@@ -1,19 +1,19 @@
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {registry} from '../resources/registry.js';
 import {deliveryStatus,productionStatus} from '../simulation/extraction.js';
 import {economicIndex,deliveryRoute} from '../simulation/economy.js';
 import {inventoryId} from '../simulation/inventory.js';
 import {formatScaledQuantity} from '../simulation/quantity.js';
 import {button,element,stats} from './ui.js';
-import {catalogueLink,illustratedLabel} from './catalogue.js';
+import {bindCatalogueReference,catalogueLink,illustratedLabel} from './catalogue.js';
 
 const number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:3});
 
 function outputs(values,empty){
  const list=element('ul',undefined,'worksite-output');
  for(const [id,amount] of Object.entries(values??{})){
-  const row=element('li'),link=catalogueLink(id,null);
+  const row=element('li'),link=button(null,null,'catalogue-inline');
+  bindCatalogueReference(link,id,'good');
   link.append(illustratedLabel(id));
   row.append(link,element('span',formatScaledQuantity(id,amount)));
   list.append(row);
@@ -35,9 +35,12 @@ export function worksiteProduction(site,getState,radius,deliver){
   details.append(element('summary','Base rates by resource'),rates);
   for(const recipe of selected){
    const row=element('li');
-   const title=catalogueLink(recipe.id,null,'recipe');
+   const title=button(null,null,'catalogue-inline');
    title.append(illustratedLabel(recipe.resourceId));
-   row.append(title,element('span',number.format(recipe.rate)+' '+recipe.unit+' / worker day'));
+   bindCatalogueReference(title,recipe.resourceId,'natural');
+   const metric=element('span',number.format(recipe.rate)+' '+recipe.unit+' / worker day');
+   metric.append(' · ',catalogueLink(recipe.id,'Method','recipe'));
+   row.append(title,metric);
    rates.append(row);
   }
   section.append(details);
@@ -61,8 +64,14 @@ export function worksiteProduction(site,getState,radius,deliver){
     ['Last work day harvest',outputs(siteActivity.output,'None')],
     ['Last work day deliveries',outputs(siteActivity.delivered,'None')]);
    const abundance=Object.entries(siteActivity.abundance);
-   if(abundance.length)metrics.push(['Last work day abundance',abundance.map(([id,value])=>
-    registry.definitions.get(id).name+' '+Math.round(value*100)+'%').join(' · ')]);
+   if(abundance.length){
+    const values=element('span');
+    abundance.forEach(([id,value],index)=>{
+     if(index)values.append(' · ');
+     values.append(catalogueLink(id,null,'natural'),' '+Math.round(value*100)+'%');
+    });
+    metrics.push(['Last work day abundance',values]);
+   }
   }
   stats(rows,metrics);
   const inventory=state.inventories[inventoryId(site.id)];

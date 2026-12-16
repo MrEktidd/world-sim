@@ -48,3 +48,14 @@ button.help-tip-trigger:is(:hover,:focus-visible,.help-tip-open) { color:var(--t
  }
  .help-disclosure>details>summary { padding-inline-end:36px; }
 }
+
+.help-tooltip-preview {
+ border-inline-start-color:var(--tip-reference-color,var(--accent));
+}
+.help-tooltip-preview .help-tooltip-title {
+ color:color-mix(in srgb,var(--tip-reference-color,var(--accent)) 56%,var(--text));
+}
+.help-tooltip-hint {
+ margin-block-start:7px;padding-block-start:6px;border-block-start:1px solid var(--line);
+ color:var(--muted);font-size:10px;
+}

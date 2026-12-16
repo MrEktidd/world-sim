@@ -1,4 +1,5 @@
 import {contentIcon} from './content-icons.js';
+import {catalogueLink} from './catalogue.js';
 import {element as make,button} from './ui.js';
 import {registry,isPlayerResource} from '../resources/registry.js';
 
@@ -45,6 +46,7 @@ function resourceCard(row,open,onResource){
  const title=card.firstElementChild,value=make('span',undefined,'cell-resource-value');
  card.dataset.resourceId=id;
  card.dataset.source=source;
+ if(source!=='imported')title.querySelector('strong').replaceChildren(catalogueLink(id,name,'natural'));
  if(/^#[0-9a-f]{6}$/i.test(row.color??''))card.style.setProperty('--cell-resource-color',row.color);
  title.insertBefore(contentIcon({id,group:row.iconGroup,icon:row.icon},{item:true}),title.children[1]);
  const headline=source==='generated'?density(detail.density,detail.unit):source==='painted'?percent.format(detail):'Map record';

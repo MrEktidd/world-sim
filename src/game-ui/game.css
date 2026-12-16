@@ -275,7 +275,6 @@
 #atlas-app .ledger-item-text { display:grid; min-width:0; gap:1px; overflow-wrap:anywhere; }
 #atlas-app .ledger-item-name { line-height:1.12; }
 #atlas-app .ledger-item-link:hover { background:none; color:var(--accent); }
-#atlas-app .ledger-item-link:hover .ledger-item-name { text-decoration:underline; text-underline-offset:2px; }
 #atlas-app .ledger-item-link:focus-visible { outline:1px solid var(--accent); outline-offset:1px; }
 #atlas-app .ledger-item-text .inventory-category { justify-self:end; text-align:end; font-size:9px; font-weight:400; line-height:1.1; }
 .ledger-quantity { color:var(--muted); overflow-wrap:anywhere; font:11px var(--mono); }

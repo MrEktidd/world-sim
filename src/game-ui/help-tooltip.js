@@ -1,17 +1,23 @@
-// Shared contextual help for form controls, commands and other UI. The trigger
-// stays distinct from the action so the explanation never runs that action.
-let serial=0,active=null,pending=0;
+// Shared contextual help for separate help buttons and inline previews.
+let serial=0,active=null,pending=0,watch=null;
 const EDGE=8,GAP=7;
 const stopTimer=()=>{clearTimeout(pending);pending=0;};
 
 export function dismissHelpTip(){
  stopTimer();
  if(!active)return;
- const {bubble,trigger,native}=active;
+ const {bubble,trigger,native,preview}=active;
  active=null;
  if(native)bubble.hidePopover();
  bubble.hidden=true;
  trigger.classList.remove('help-tip-open');
+ if(preview){
+  watch?.disconnect();
+  const ids=(trigger.getAttribute('aria-describedby')??'').split(/\s+/).filter(id=>id&&id!==bubble.id);
+  if(ids.length)trigger.setAttribute('aria-describedby',ids.join(' '));
+  else trigger.removeAttribute('aria-describedby');
+  bubble.remove();
+ }
 }
 
 function position(tip){
@@ -44,7 +50,16 @@ function show(tip,pinned=false){
  stopTimer();
  if(active===tip){tip.pinned||=pinned;return;}
  dismissHelpTip();
- if(!tip.trigger.getClientRects().length)return;
+ if(!tip.trigger.isConnected||!tip.trigger.getClientRects().length)return;
+ if(tip.preview){
+  const {trigger}=tip;
+  createBubble(tip,trigger.closest('dialog')??document.body);
+  describe(trigger,tip.bubble.id);
+  watch??=new MutationObserver(()=>{
+   if(active?.preview&&(!active.trigger.isConnected||!active.trigger.getClientRects().length))dismissHelpTip();
+  });
+  watch.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','open','inert']});
+ }
  active=tip;tip.pinned=pinned;
  tip.trigger.classList.add('help-tip-open');
  tip.bubble.hidden=false;
@@ -58,64 +73,91 @@ function deferClose(tip){
  pending=setTimeout(()=>{if(active===tip&&!tip.trigger.matches(':focus-visible'))dismissHelpTip();},220);
 }
 
-document.addEventListener('keydown',event=>{
- if(event.key!=='Escape'||!active)return;
- // Leave an enclosing modal (and its unsaved settings) open.
- event.preventDefault();event.stopImmediatePropagation();
- dismissHelpTip();
-},true);
-document.addEventListener('pointerdown',event=>{
- if(active&&!active.trigger.contains(event.target)&&!active.bubble.contains(event.target))dismissHelpTip();
- else if(!active)stopTimer();
-},true);
-window.addEventListener('scroll',event=>{
- if(!active?.bubble.contains(event.target instanceof Node?event.target:null))dismissHelpTip();
-},true);
-window.addEventListener('resize',dismissHelpTip);
-window.visualViewport?.addEventListener('resize',dismissHelpTip);
-window.visualViewport?.addEventListener('scroll',dismissHelpTip);
+let listening=false;
+function listen(){
+ if(listening)return;
+ listening=true;
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!active)return;
+  // Leave an enclosing modal (and its unsaved settings) open.
+  event.preventDefault();event.stopImmediatePropagation();
+  dismissHelpTip();
+ },true);
+ document.addEventListener('pointerdown',event=>{
+  if(active&&!active.trigger.contains(event.target)&&!active.bubble.contains(event.target))dismissHelpTip();
+  else if(!active)stopTimer();
+ },true);
+ window.addEventListener('scroll',event=>{
+  if(active&&!active.bubble.contains(event.target instanceof Node?event.target:null))dismissHelpTip();
+ },true);
+ window.addEventListener('resize',dismissHelpTip);
+ window.visualViewport?.addEventListener('resize',dismissHelpTip);
+ window.visualViewport?.addEventListener('scroll',dismissHelpTip);
+}
 
 function describe(element,id){
  if(!element)return;
  element.setAttribute('aria-describedby',[element.getAttribute('aria-describedby'),id].filter(Boolean).join(' '));
 }
 
-/**
- * Insert a help button in slot (beside, never inside, a label or action).
- * Optionally name a related control to expose the same description to AT.
- * Returns the trigger and an update method for labels/copy shared across views.
- */
-export function addHelpTip(slot,{title,text,control}){
- const host=slot.closest('dialog')??document.body;
- const trigger=document.createElement('button'),icon=document.createElement('span');
+function createBubble(tip,host){
  const bubble=document.createElement('div'),heading=document.createElement('strong'),copy=document.createElement('p');
  const native=typeof bubble.showPopover==='function';
- trigger.type='button';trigger.className='help-tip-trigger';
- icon.textContent='?';icon.setAttribute('aria-hidden','true');trigger.append(icon);
  bubble.id='help-tip-'+ ++serial;bubble.className='help-tooltip';bubble.hidden=true;
  bubble.setAttribute('role','tooltip');
  if(native)bubble.setAttribute('popover','manual');
  else if(host!==document.body)bubble.classList.add('help-tooltip-dialog-fallback');
- heading.className='help-tooltip-title';bubble.append(heading,copy);host.append(bubble);
- const tip={trigger,bubble,host,native,pinned:false};
- const update=(label,message)=>{
-  trigger.setAttribute('aria-label','Help: '+label);
-  heading.textContent=label;copy.textContent=message;
-  if(active===tip)position(tip);
- };
- update(title,text);describe(trigger,bubble.id);describe(control,bubble.id);
- slot.append(trigger);
+ if(tip.preview)bubble.classList.add('help-tooltip-preview');
+ heading.className='help-tooltip-title';heading.textContent=tip.title;
+ copy.textContent=tip.text;
+ bubble.append(heading,copy);
+ if(tip.hint)bubble.append(Object.assign(document.createElement('div'),{
+  className:'help-tooltip-hint',textContent:tip.hint,
+ }));
+ if(tip.color)bubble.style.setProperty('--tip-reference-color',tip.color);
+ host.append(bubble);
+ Object.assign(tip,{bubble,heading,copy,host,native});
+ bubble.addEventListener('pointerenter',stopTimer);
+ bubble.addEventListener('pointerleave',()=>deferClose(tip));
+}
+
+function bindTip(tip){
+ listen();
+ const {trigger}=tip;
  trigger.addEventListener('pointerenter',event=>{
   if(event.pointerType==='touch'||active===tip)return;
-  stopTimer();pending=setTimeout(()=>show(tip),260);
+  stopTimer();pending=setTimeout(()=>{if(trigger.matches(':hover'))show(tip);},260);
  });
  trigger.addEventListener('pointerleave',()=>{
   if(active===tip)deferClose(tip);else stopTimer();
  });
  trigger.addEventListener('focus',()=>{if(trigger.matches(':focus-visible'))show(tip);});
  trigger.addEventListener('blur',()=>{if(active===tip)dismissHelpTip();});
- trigger.addEventListener('click',()=>{if(active===tip&&tip.pinned)dismissHelpTip();else show(tip,true);});
- bubble.addEventListener('pointerenter',stopTimer);
- bubble.addEventListener('pointerleave',()=>deferClose(tip));
+ if(tip.preview){
+  // The reference owns activation. Touch taps follow it immediately.
+  trigger.addEventListener('click',dismissHelpTip);
+ }else trigger.addEventListener('click',()=>{if(active===tip&&tip.pinned)dismissHelpTip();else show(tip,true);});
+}
+
+/** Hover or keyboard-focus explanation for an existing action. Lazily mounted. */
+export function addHelpPreview(trigger,{title,text,hint,color}){
+ bindTip({trigger,title,text,hint,color,preview:true,pinned:false});
+}
+
+/** Insert a separate help button beside a setting/action, not inside it. */
+export function addHelpTip(slot,{title,text,control}){
+ const trigger=document.createElement('button'),icon=document.createElement('span');
+ trigger.type='button';trigger.className='help-tip-trigger';
+ icon.textContent='?';icon.setAttribute('aria-hidden','true');trigger.append(icon);
+ const tip={trigger,title,text,pinned:false};
+ createBubble(tip,slot.closest('dialog')??document.body);
+ const update=(label,message)=>{
+  trigger.setAttribute('aria-label','Help: '+label);
+  tip.heading.textContent=label;tip.copy.textContent=message;
+  if(active===tip)position(tip);
+ };
+ update(title,text);describe(trigger,tip.bubble.id);describe(control,tip.bubble.id);
+ slot.append(trigger);
+ bindTip(tip);
  return {trigger,update};
 }
