@@ -225,7 +225,7 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
  const table=element('table',undefined,'ui-table ledger-table');
  table.setAttribute('aria-label','Inventory quantities');
  const columns=element('colgroup');
- for(const [i] of ['Goods','Stored','Available','Reserved'].entries())columns.append(element('col',undefined,i===0?'ledger-goods-column':undefined));
+ for(const field of ['goods','stored','available','reserved'])columns.append(element('col',undefined,'ledger-'+field+'-column'));
  const empty=element('p',undefined,'ledger-empty');
  const pagination=element('div',undefined,'geographic-actions ledger-pagination');
  const previous=button('Previous',()=>{page--;render();}),next=button('Next',()=>{page++;render();});
