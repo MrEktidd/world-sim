@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.42 · Atlas and inventory polish
+
+- Give the right inspector a wider resize target and preserve mouse dragging across the map. Keep side-by-side panels available in compact desktop windows.
+- Use a shared edge gutter for stockpile tables and move smaller category labels to the upper-right of each item cell.
+
 ## 0.3.41 · World Catalogue
 
 - Browse nested, collapsible categories and alphabetical subgroups with entry counts. Search or filter to jump straight to matching entries.

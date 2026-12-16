@@ -41,7 +41,7 @@
 .studio-side-header h1 {flex:1;overflow-wrap:anywhere;min-width:0}
 #management-content {
  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
- padding:0 var(--inset) var(--inset);
+ padding:0 var(--panel-padding) var(--panel-padding);
 }
 /* Keep data and controls at the same density as the contextual inspector. */
 #management-content, #management-content .campaign-panel,
@@ -59,7 +59,7 @@
 #appearance-page,#storage-page,#environment-page {padding-top:var(--gap)}
 #inspector,#inspector[data-cell=true] {
  width:auto;max-height:none;flex:1;min-height:0;overflow:auto;
- overscroll-behavior:contain;padding:0 var(--inset) var(--inset);
+ overscroll-behavior:contain;padding:0 var(--panel-padding) var(--panel-padding);
 }
 #inspector h2 {margin:4px 0 var(--gap);font-size:18px}
 #close-inspector {padding:5px 8px;margin-bottom:var(--gap)}
@@ -127,7 +127,8 @@
    are the two docks and the remaining map, not a constraint on the toolbar. */
 #atlas-app {
  position:relative;
- --dock-strip-size:max(48px,calc(var(--mapbar-height,38px) + 8px));
+ --map-tools-strip:max(48px,calc(var(--mapbar-height,38px) + 8px));
+ --dock-strip-size:var(--map-tools-strip);
 }
 #atlas-app #world-name {
  flex:0 1 25ch;min-width:0;margin-inline-start:auto;overflow:hidden;text-overflow:ellipsis;
@@ -169,11 +170,14 @@
 #entity-toolbar :is(#entity-name,#inspect-title):focus-visible {outline:1px solid var(--accent);outline-offset:-1px}
 #atlas-app.docks-cover-map #map-chrome {visibility:hidden}
 #atlas-app.collapsed #sidebar {display:none}
-@media (min-width:961px){
+@media (min-width:761px){
  #atlas-app,#atlas-app.collapsed {
   --left-banner:clamp(245px,23vw,365px);
   --right-banner:clamp(256px,23vw,340px);
   grid-template-columns:var(--studio-rail-width) var(--left-dock,425px) minmax(0,1fr) var(--right-dock,0px);
+ }
+ #atlas-app,#atlas-app:has(#world-inspector:not([hidden])) {
+  grid-template-rows:var(--studio-top) minmax(0,1fr) var(--studio-footer);
  }
  #atlas-app::before {
   content:"";position:absolute;z-index:1;pointer-events:none;
@@ -185,7 +189,7 @@
   right:var(--right-banner);min-height:40px;
   box-shadow:none;
  }
- #atlas-app #sidebar {border-right:0;overflow:visible;background:none;backdrop-filter:none}
+ #atlas-app #sidebar {padding-top:0;border-right:0;overflow:visible;background:none;backdrop-filter:none}
  #atlas-app :is(#management-navigation,#management-content,.studio-side-header) {
   background:var(--dock-surface);backdrop-filter:var(--frost);
  }
@@ -198,7 +202,11 @@
  }
  #atlas-app #management-content {border-right:1px solid var(--line)}
  #studio-sidebar-resize {inset:var(--dock-strip-size) 0 0 auto;width:8px}
- #entity-resize {left:0}
+ #entity-resize {display:block;left:-7px;width:16px;z-index:6;pointer-events:auto}
+ #atlas-app.docks-cover-map #entity-resize {left:0;width:12px}
+ #entity-resize::after {left:7px}
+ #atlas-app.docks-cover-map #entity-resize::after {left:3px}
+ #atlas-app.resizing-dock,#atlas-app.resizing-dock * {cursor:ew-resize;user-select:none}
  #atlas-app :is(#studio-sidebar-resize,#entity-resize):is(:hover,:focus-visible) {background:var(--wash)}
  #studio-sidebar-resize::after {
   content:"";position:absolute;left:3px;top:calc(50% - 14px);width:2px;height:28px;background:var(--edge);
@@ -206,7 +214,8 @@
  #atlas-app :is(#studio-sidebar-resize,#entity-resize):is(:hover,:focus-visible)::after {background:var(--accent)}
 
  #atlas-app #world-inspector {
-  margin-top:var(--dock-strip-size);width:100%;max-width:none;
+  grid-column:4;grid-row:2;margin-top:var(--dock-strip-size);width:100%;max-width:none;height:auto;
+  border-left:1px solid var(--line);border-top:0;box-shadow:-10px 0 30px #0002;
  }
  #atlas-app #world-inspector[data-collapsed=true] {display:none}
  #atlas-app #entity-toolbar {
@@ -214,12 +223,16 @@
   width:var(--right-banner);height:var(--dock-strip-size);border-left:1px solid var(--line);
  }
 }
-@media(max-width:960px){
- #atlas-app #sidebar {padding-top:var(--dock-strip-size)}
- #atlas-app #entity-toolbar.is-collapsed {flex-direction:row}
+@media (min-width:761px) and (max-width:960px){
+ #atlas-app {--dock-strip-size:calc(var(--map-tools-strip) + 37px)}
+ #atlas-app #studio-mapbar {left:calc(var(--studio-rail-width) + 6px);right:6px}
+ #atlas-app .studio-side-header {top:var(--map-tools-strip);min-height:37px;height:37px}
+ #atlas-app #entity-toolbar {top:calc(var(--studio-top) + var(--map-tools-strip));height:37px}
+ #atlas-app #viewport .view-header {top:calc(var(--dock-strip-size) + 6px)}
 }
 @media(max-width:760px){
  #atlas-app {--studio-rail-width:54px}
+ #atlas-app #entity-toolbar.is-collapsed {flex-direction:row}
  #atlas-app #sidebar {
   padding-top:0;top:calc(var(--studio-top) + var(--dock-strip-size));
   bottom:calc(var(--studio-footer) + var(--bottom-inspector,0px));

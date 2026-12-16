@@ -14,7 +14,7 @@ export class WorkspaceLayout {
  constructor(onChange,inspector) {
   this.app=$('atlas-app');
   this.inspector=inspector;
-  this.desktopDocks=matchMedia('(min-width:961px)');
+  this.desktopDocks=matchMedia('(min-width:761px)');
   this.dockPriority='left';
   this.onChange=onChange;
   this.content=$('management-content');
@@ -279,21 +279,39 @@ export class WorkspaceLayout {
      this.updateDocks();
     }
    };
-   let drag;
    edge.onpointerdown=event=>{
-    if(event.button!==0)return;
-    drag={x:event.clientX,width:actual()};
-    edge.setPointerCapture(event.pointerId);
-   };
-   edge.onpointermove=event=>{
-    if(drag&&edge.hasPointerCapture(event.pointerId))
-     setWidth(drag.width+direction*(event.clientX-drag.x),false);
-   };
-   edge.onlostpointercapture=()=>{
-    if(!drag)return;
-    drag=null;
-    if(left)this.rememberWidth();
-    else this.inspector.remember();
+    if(event.button!==0||!event.isPrimary)return;
+    event.preventDefault();
+    edge.focus({preventScroll:true});
+    const {pointerId,clientX}=event;
+    const width=actual();
+    let moved=false;
+    const move=next=>{
+     if(next.pointerId!==pointerId)return;
+     const delta=next.clientX-clientX;
+     if(!moved&&!delta)return;
+     moved=true;
+     setWidth(width+direction*delta,false);
+    };
+    const finish=next=>{
+     if(next.pointerId!==undefined&&next.pointerId!==pointerId)return;
+     window.removeEventListener('pointermove',move,true);
+     window.removeEventListener('pointerup',finish,true);
+     window.removeEventListener('pointercancel',finish,true);
+     window.removeEventListener('blur',finish);
+     this.app.classList.remove('resizing-dock');
+     if(edge.hasPointerCapture(pointerId))edge.releasePointerCapture(pointerId);
+     if(moved){
+      if(left)this.rememberWidth();
+      else this.inspector.remember();
+     }
+    };
+    window.addEventListener('pointermove',move,true);
+    window.addEventListener('pointerup',finish,true);
+    window.addEventListener('pointercancel',finish,true);
+    window.addEventListener('blur',finish);
+    edge.setPointerCapture(pointerId);
+    this.app.classList.add('resizing-dock');
    };
    edge.onkeydown=event=>{
     const sizes={ArrowLeft:actual()-16*direction,ArrowRight:actual()+16*direction,

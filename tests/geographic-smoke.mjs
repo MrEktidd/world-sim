@@ -74,6 +74,50 @@ export async function checkGeographic(browser,url){
   assert.equal(await page.locator('#viewport #view-name').count(),0);
   const fixed=await toolbar.boundingBox(), fixedLeft=await leftTitle.boundingBox();
   const fixedRight=await rightTitle.boundingBox();
+  // Aim slightly outside the inspector's painted edge, where an ordinary user
+  // sees the panel boundary rather than the separator element.
+  const edgeDrag=async(delta)=>{
+   const before=await right.boundingBox();
+   const pt={x:before.x-3,y:before.y+before.height/2};
+   assert.equal(await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,pt),'entity-resize');
+   await page.mouse.move(pt.x,pt.y);
+   await page.mouse.down();
+   await page.mouse.move(pt.x-delta,pt.y,{steps:4});
+   await page.mouse.up();
+   const after=await right.boundingBox();
+   assert.ok(Math.abs(after.width-before.width-delta)<=1,JSON.stringify({viewport:page.viewportSize(),before:before.width,after:after.width,delta}));
+   assert.equal(await page.locator('#atlas-app').evaluate(el=>el.classList.contains('resizing-dock')),false);
+  };
+  await edgeDrag(28);
+  assert.deepEqual(await toolbar.boundingBox(),fixed);
+  await page.setViewportSize({width:900,height:900});
+  await rightGrip.waitFor();
+  await leftGrip.press('Home');
+  const compactToolbar=await toolbar.boundingBox();
+  await edgeDrag(20);
+  assert.deepEqual(await toolbar.boundingBox(),compactToolbar);
+  await page.setViewportSize({width:1600,height:900});
+  await leftGrip.dblclick();
+  await rightGrip.dblclick();
+  await page.getByRole('tab',{name:'Inventory & storage',exact:true}).click();
+  const stock=page.locator('#entity-content .stock-ledger');
+  const row=stock.getByRole('row').filter({has:page.getByRole('button',{name:'Stone',exact:true})});
+  const rowStyle=await row.evaluate(el=>{
+   const rect=selector=>el.querySelector(selector).getBoundingClientRect();
+   const link=el.querySelector('.ledger-item-link'), cat=el.querySelector('.inventory-category');
+   return {display:getComputedStyle(link).display,categorySize:getComputedStyle(cat).fontSize,
+    itemLeft:rect('.content-icon').left-el.cells[0].getBoundingClientRect().left,
+    valueRight:el.cells[3].getBoundingClientRect().right-rect('.ledger-quantity[data-field="reserved"] strong').right,
+    catAbove:rect('.inventory-category').top<rect('.ledger-item-name').top,
+    catRight:rect('.inventory-category').right>rect('.ledger-item-name').left,
+    height:el.getBoundingClientRect().height};
+  });
+  assert.equal(rowStyle.display,'grid');
+  assert.equal(rowStyle.categorySize,'9px');
+  assert.ok(rowStyle.catAbove&&rowStyle.catRight);
+  assert.ok(rowStyle.itemLeft>=10&&rowStyle.valueRight>=10&&rowStyle.height<50,JSON.stringify(rowStyle));
+  if(process.env.WORLDSIM_STOCK_VISUAL)await stock.screenshot({path:process.env.WORLDSIM_STOCK_VISUAL});
+  await page.getByRole('tab',{name:'Overview',exact:true}).click();
   await leftGrip.press('End');
   let dock=await bounds();
   assert.ok(Math.abs(dock.l.x+dock.l.width-dock.r.x)<1);
@@ -150,7 +194,7 @@ export async function checkGeographic(browser,url){
    await page.mouse.move(640,95);
    await page.locator('#management-content').evaluate(el=>el.scrollTo(0,0));
    await page.evaluate(()=>document.fonts.ready);
-   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.41-catalogue.png'});
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.42-catalogue.png'});
   }
   for(const name of ['Fish','Timber']){
    await catalogueSearch.fill(name);
@@ -177,7 +221,7 @@ export async function checkGeographic(browser,url){
    await catalogueSearch.fill('salmon catch');
    await catalogue.getByRole('button',{name:/^salmon catch 10 rations/i}).click();
    await page.mouse.move(640,95);
-   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.41-item-details.png'});
+   await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.42-item-details.png'});
   }
   await action('Back to results').click();
   await catalogueSearch.fill('apple');

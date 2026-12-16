@@ -248,8 +248,8 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
    link.className='ledger-item-link';
    link.setAttribute('aria-label',row.resource.name);
    const text=element('span',undefined,'ledger-item-text');
-   text.append(element('span',row.resource.name,'ledger-item-name'),
-    element('small',row.resource.group,'inventory-category'));
+   text.append(element('small',row.resource.group,'inventory-category'),
+    element('span',row.resource.name,'ledger-item-name'));
    link.append(contentIcon(row.resource),text);
    return [link,...['stored','available','reserved'].map(key=>ledgerQuantity(row.id,row[key],key))];
   }));

@@ -88,7 +88,7 @@ export class ThematicMap {
   this.image=null;
   $('thematic-status').textContent='Preparing map…';
   if(!this.worker){
-   this.worker=new Worker(new URL('./thematic-worker.js?v=0.3.41',import.meta.url),{type:'module'});
+   this.worker=new Worker(new URL('./thematic-worker.js?v=0.3.42',import.meta.url),{type:'module'});
    this.worker.postMessage({cells});
    this.worker.onmessage=({data})=>{
     if(data.request!==this.request)return;
