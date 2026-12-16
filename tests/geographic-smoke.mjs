@@ -370,6 +370,7 @@ export async function checkGeographic(browser,url){
   await $('development-entities').getByRole('button',{name:'Food gathering ground',exact:true}).click();
   await page.getByRole('heading',{name:'Production and delivery'}).waitFor();
   assert.match(await page.locator('.worksite-production').innerText(),/Insufficient workforce/);
+  assert.match(await page.locator('.worksite-production').innerText(),/hours round trip · Land trail/);
   await click('pause');
   await page.locator('.worksite-production').getByText('Last work day',{exact:true}).waitFor();
   await click('pause');

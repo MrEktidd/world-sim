@@ -1,0 +1,163 @@
+import {registry} from '../resources/registry.js';
+import {formatScaledQuantity,quantityTicks,measurement} from '../simulation/quantity.js';
+import {transportReport} from '../simulation/transport.js';
+import {catalogueLink} from './catalogue.js';
+import {button,element} from './ui.js';
+
+const labels={
+ ready:'Ready to dispatch',paused:'Paused',outbound:'On the trail',returning:'Returning empty',
+ recalling:'Returning with cargo',blocked:'Destination storage is full','recall-blocked':'Origin storage is full',
+ 'target-met':'Destination stock target covered','target-below-minimum':'Destination needs less than the minimum load',
+ 'no-stock':'Waiting for stock','no-crew':'No carriers assigned','no-capacity':'Crew cannot carry one unit',
+ 'minimum-over-capacity':'Minimum exceeds crew capacity','below-minimum':'Waiting for minimum load',
+ 'construction-reserve':'Materials held for construction','origin-reserve':'Stock held at origin',
+ 'food-reserve':'Food held for residents',
+ 'no-route':'No usable land trail',disconnected:'No usable land trail',
+};
+const travel=new Set(['outbound','returning','recalling']);
+const idle=new Set(['ready','paused','target-met']);
+const countFormat=new Intl.NumberFormat();
+const count=n=>countFormat.format(n);
+const days=n=>count(n)+(n===1?' day':' days');
+const pageSize=20;
+
+// Sum separately from stored and reserved stock. Cargo contains goods only
+// until unloading; a paused or blocked journey can still hold its cargo.
+export function cargoByGood(routes,towns){
+ const ticks=new Map();
+ for(const {originId,resourceId,trip} of routes){
+  if(trip?.cargo>0&&towns.has(originId))
+   ticks.set(resourceId,(ticks.get(resourceId)??0)+quantityTicks(resourceId,trip.cargo));
+ }
+ return new Map([...ticks].map(([id,total])=>[id,total/10**measurement(id).precision]));
+}
+
+export function logisticsPanel({openOrigin,openFood,showTrail}){
+ const root=element('div',null,'logistics-panel');
+ const overview=element('dl',null,'logistics-overview');
+ const routesTitle=element('h3','Supply network');
+ const shortages=element('details',null,'logistics-shortages');
+ const shortageTitle=element('summary');
+ const shortageList=element('ul');
+ shortages.append(shortageTitle,shortageList);
+ const filters=element('div',null,'logistics-filters');
+ const search=element('input');
+ search.type='search';search.placeholder='Find a settlement or good…';search.setAttribute('aria-label','Search supply routes');
+ const filter=element('select');
+ filter.setAttribute('aria-label','Filter supply routes');
+ filter.append(new Option('All routes',''),new Option('Needs attention','attention'),new Option('On the move','moving'),new Option('Idle or supplied','idle'));
+ filters.append(search,filter);
+ const progress=element('p',null,'logistics-note');
+ const cards=element('div',null,'logistics-cards');
+ const pages=element('div',null,'geographic-actions logistics-pagination');
+ const previous=button('Previous',()=>{page--;render();});
+ const next=button('Next',()=>{page++;render();});
+ pages.append(previous,next);
+ root.append(overview,shortages,routesTitle,filters,progress,cards,pages);
+ let page=0,state,models=[],previousRoutes,previousTowns,previousMeals,signature='',shortfalls=[];
+
+ function render(){
+  const query=search.value.trim().toLocaleLowerCase();
+  const matched=models.filter(model=>(!filter.value||filter.value===model.group)&&model.search.includes(query));
+  page=Math.min(page,Math.max(0,Math.ceil(matched.length/pageSize)-1));
+  const start=page*pageSize,visible=matched.slice(start,start+pageSize);
+  const metrics=[
+   ['Supply routes',models.length],
+   ['Carriers away',models.reduce((n,{route})=>n+(route.trip?route.workers:0),0)],
+   ['Carriers at origin',models.reduce((n,{route})=>n+(!route.trip?route.workers:0),0)],
+   ['Loaded shipments',models.filter(({route})=>route.trip?.cargo>0).length]
+  ];
+  const key=JSON.stringify([metrics,matched.length,start,...visible.map(({route,origin,destination})=>[
+   route.id,route.status,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
+   route.etaDays,route.recallDays,route.returnDays,route.oneWayDays,route.lastDelivery,origin.name,destination.name
+  ])]);
+  if(signature===key)return;
+  signature=key;
+  overview.replaceChildren(...metrics.map(([label,value])=>{
+   const tile=element('div');
+   tile.append(element('dt',label),element('dd',count(value)));
+   return tile;
+  }));
+  progress.textContent=matched.length?(matched.length>pageSize?count(start+1)+'–'+count(start+visible.length)+' of '+count(matched.length)+' routes':count(matched.length)+' '+(matched.length===1?'route':'routes')):'';
+  progress.hidden=!matched.length;
+  const active=document.activeElement;
+  const activeRoute=active?.closest('[data-logistics-route]')?.dataset.logisticsRoute;
+  const activeAction=active?.dataset.logisticsAction;
+  cards.replaceChildren(...(visible.length?visible.map(makeCard):[element('p',models.length?
+   'No routes match these filters.':'No supply routes yet. Open a settlement’s Supply routes tab to plan a route between two populated settlements.', 'logistics-empty')]));
+  if(activeRoute&&activeAction){
+   const restored=[...cards.children].find(node=>node.dataset.logisticsRoute===activeRoute);
+   [...(restored?.querySelectorAll('button')??[])].find(node=>node.dataset.logisticsAction===activeAction)?.focus({preventScroll:true});
+  }
+  previous.disabled=!page;next.disabled=start+pageSize>=matched.length;
+  pages.hidden=matched.length<=pageSize;
+ }
+ function makeCard({route,origin,destination,group}){
+  const card=element('article',null,'logistics-card');
+  card.dataset.logisticsRoute=route.id;
+  card.dataset.tone=group;
+  const heading=element('div',null,'logistics-card-title');
+  const title=element('h4');
+  title.append(origin.name,element('span',' → '),destination.name);
+  const stateText=route.status==='target-below-minimum'&&Number.isFinite(route.waitingQuantity)?
+   'Destination needs '+formatScaledQuantity(route.resourceId,route.waitingQuantity)+'; minimum '+formatScaledQuantity(route.resourceId,route.minLoad):
+   labels[route.status]??route.status;
+  heading.append(title,element('span',stateText,'logistics-status'));
+  const load=element('p',null,'logistics-load');
+  load.append(catalogueLink(route.resourceId,null,'good'),' · '+count(route.workers)+(route.workers===1?' carrier':' carriers'));
+  if(route.trip?.cargo>0)load.append(' · '+formatScaledQuantity(route.resourceId,route.trip.cargo)+' aboard');
+  if(route.priority==='high'||route.priority==='low')load.append(' · '+(route.priority==='high'?'High':'Low')+' priority');
+  const eta=route.etaDays!=null?'Arrival in '+days(route.etaDays):route.recallDays!=null?'Back at origin in '+days(route.recallDays):
+   route.returnDays!=null?'Crew home in '+days(route.returnDays):null;
+  const travelDetail=element('p',(eta??days(route.oneWayDays)+' one way')+(route.lastDelivery?
+   ' · Last delivered '+formatScaledQuantity(route.resourceId,route.lastDelivery.amount)+' on day '+count(route.lastDelivery.day+1):' · No deliveries yet'),'logistics-note');
+  const actions=element('div',null,'geographic-actions');
+  const trail=button('Show trail',()=>showTrail(models.find(model=>model.route.id===route.id)?.route.trail));
+  trail.dataset.logisticsAction='trail';
+  const manage=button('Manage at origin',()=>openOrigin(origin));
+  manage.dataset.logisticsAction='manage';
+  actions.append(trail,manage);
+  card.append(heading,load,travelDetail,actions);
+  return card;
+ }
+ function applyFilters(){page=0;render();}
+ search.oninput=applyFilters;filter.onchange=applyFilters;
+ root.resetLogistics=()=>{search.value=filter.value='';page=0;signature='';};
+ root.updateLogistics=current=>{
+  state=current;
+  if(previousRoutes===state.transportRoutes&&previousTowns===state.settlements&&previousMeals===state.meals)return;
+  if(previousRoutes!==state.transportRoutes||previousTowns!==state.settlements){
+   const towns=new Map(state.settlements.filter(town=>town.ownerId===state.playerId).map(town=>[town.id,town]));
+   models=(state.transportRoutes??[]).flatMap(raw=>{
+    const origin=towns.get(raw.originId),destination=towns.get(raw.destinationId);
+    if(!origin||!destination)return [];
+    const route=transportReport(state,raw);
+    const group=travel.has(route.status)?'moving':idle.has(route.status)?'idle':'attention';
+    const search=[origin.name,destination.name,registry.definitions.get(route.resourceId)?.name,route.resourceId].join(' ').toLocaleLowerCase();
+    return [{route,origin,destination,group,search}];
+   }).sort((a,b)=>Number(b.group==='attention')-Number(a.group==='attention')||
+    a.origin.name.localeCompare(b.origin.name)||a.destination.name.localeCompare(b.destination.name)||a.route.id.localeCompare(b.route.id));
+  }
+  if(previousTowns!==state.settlements||previousMeals!==state.meals){
+   const next=state.settlements.flatMap(town=>{
+    const missing=state.meals?.[town.id]?.shortfall??0;
+    return town.ownerId===state.playerId&&missing>0?[{town,missing}]:[];
+   }).sort((a,b)=>b.missing-a.missing||a.town.name.localeCompare(b.town.name));
+   if(next.length!==shortfalls.length||next.some(({town,missing},i)=>town.id!==shortfalls[i].town.id||
+     town.name!==shortfalls[i].town.name||missing!==shortfalls[i].missing)){
+    shortageTitle.textContent=count(next.length)+(next.length===1?' settlement':' settlements')+' short on food at the last meal';
+    shortageList.replaceChildren(...next.slice(0,10).map(({town,missing})=>{
+     const row=element('li');
+     row.append(button(town.name,()=>openFood(town)),element('span',count(missing)+' rations short'));
+     return row;
+    }));
+    if(next.length>10)shortageList.append(element('li','Showing the 10 largest shortfalls.','logistics-note'));
+    shortfalls=next;
+   }
+   shortages.hidden=!next.length;
+  }
+  previousRoutes=state.transportRoutes;previousTowns=state.settlements;previousMeals=state.meals;
+  render();
+ };
+ return root;
+}

@@ -1,5 +1,6 @@
 import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
+import {cargoByGood,logisticsPanel} from './logistics.js';
 import {stats as renderStats} from './ui.js';
 import {lakeAt} from '../world/hydrology.js';
 import {advanceCampaign,command,totals} from '../simulation/engine.js';
@@ -15,6 +16,21 @@ function date(day){
 export class Campaign {
  constructor(api){
   this.api=api;
+  const logisticsHost=$('national-logistics');
+  const openSettlement=(town,tab)=>{
+   if(api.layout.mobile())api.layout.collapse();
+   api.selectSettlement(town,tab);
+  };
+  this.logistics=logisticsPanel({
+   openOrigin:town=>openSettlement(town,'supply'),
+   openFood:town=>openSettlement(town,'storage'),
+   showTrail:trail=>{
+    if(api.layout.mobile())api.layout.collapse();
+    api.showSupplyTrail(trail);
+   },
+  });
+  logisticsHost.append(this.logistics);
+  new MutationObserver(()=>this.refreshLogistics()).observe($('logistics-page'),{attributes:true,attributeFilter:['hidden']});
   $('founding').onsubmit=e=>{e.preventDefault();this.found();};
   $('capital-focus').onclick=()=>api.focus(this.state);
   $('stockpile-capital').onclick=()=>api.focus(this.state);
@@ -35,6 +51,7 @@ export class Campaign {
  }
  mount(record){
   this.economicPaint=null;
+  this.logistics.resetLogistics();
   $('inventory').replaceChildren();
   this.record=record;
   this.state=record.edits.simulation;
@@ -65,7 +82,8 @@ export class Campaign {
   this.api.projects.update({simulation:this.state});
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);
-  if(previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.refreshEconomy();
+  if(previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements||
+    previous.transportRoutes!==this.state.transportRoutes)this.refreshEconomy();
   this.debug();
   if(previous.events!==this.state.events)$('chronicle').textContent=this.state.events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
   if(previous.facilities!==this.state.facilities||previous.worksiteActivity!==this.state.worksiteActivity||previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.api.productionChanged?.();
@@ -186,21 +204,34 @@ export class Campaign {
   const state=this.state;
   const prior=this.economicPaint;
   const demographics=!prior||prior.state.settlements!==state.settlements;
-  const workforce=demographics||prior.state.facilities!==state.facilities||prior.state.assignments!==state.assignments||
+  const routeChange=!prior||prior.state.transportRoutes!==state.transportRoutes||demographics;
+  // Trips tick independently of staffing. Redraw the workforce only when the
+  // crew roster changes, not when the same carriers move or unload.
+  const oldRoutes=prior?.state.transportRoutes??[],newRoutes=state.transportRoutes??[];
+  const newRoster=routeChange&&(oldRoutes.length!==newRoutes.length||
+   newRoutes.some((r,i)=>r.id!==oldRoutes[i].id||r.workers!==oldRoutes[i].workers||r.originId!==oldRoutes[i].originId));
+  const workforce=demographics||newRoster||prior.state.facilities!==state.facilities||prior.state.assignments!==state.assignments||
    prior.state.laborPolicy!==state.laborPolicy;
   const inventory=!prior||prior.state.inventories!==state.inventories;
+  const transit=routeChange?cargoByGood(state.transportRoutes??[],new Set(state.settlements
+   .filter(town=>town.ownerId===state.playerId).map(town=>town.id))):prior.transit;
+  const transitChange=!prior||prior.transit.size!==transit.size||[...transit].some(([id,value])=>prior.transit.get(id)!==value);
   const report=workforce||inventory?nationalEconomy(state):prior.report;
-  this.economicPaint={state,report};
-  if(demographics||workforce||inventory){
+  this.economicPaint={state,report,transit};
+  this.refreshLogistics();
+  if(demographics||workforce||inventory||transitChange){
    const panels=nationalPanels(state,{
     assign:(holderId,workers)=>this.economic({type:'assign-workers',holderId,workers}),
     select:this.api.selectSettlement
-   },{demographics,workforce,inventory:inventory&&!$('inventory').firstChild?.updateInventories},report);
+   },{demographics,workforce,inventory:inventory&&!$('inventory').firstChild?.updateInventories},report,transit);
    if(panels.workforce)$('workforce-stats').replaceChildren(panels.workforce);
    if(panels.demographics)$('national-demographics').replaceChildren(panels.demographics);
-   if(inventory&&$('inventory').firstChild?.updateInventories)$('inventory').firstChild.updateInventories(report.inventories);
+   if((inventory||transitChange)&&$('inventory').firstChild?.updateInventories)$('inventory').firstChild.updateInventories(report.inventories,transit);
    else if(panels.inventory)$('inventory').replaceChildren(panels.inventory);
   }
   return report;
+ }
+ refreshLogistics(){
+  if(this.state?.playerId&&!$('logistics-page').hidden)this.logistics.updateLogistics(this.state);
  }
 }

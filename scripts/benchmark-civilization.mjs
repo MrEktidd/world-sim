@@ -1,3 +1,4 @@
+import {worksiteDeliveryPlan} from '../src/simulation/extraction.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {extractionRecipes} from '../src/definitions/extraction.js';
 import {ResourceQuery} from '../src/resources/query.js';
@@ -196,7 +197,7 @@ const methods=[
  ['fishing',['trout','salmon','perch'],250]
 ];
 const source=message.result.surface;
-const riverStart=byOffset(1400,50),riverEnd=byOffset(1400,6000);
+const riverStart=byOffset(1400,-30000),riverEnd=byOffset(1400,100000);
 const river=makeRiver('economy-river',[geoPoint(...riverStart),geoPoint(...riverEnd)],{discharge:300});
 const activeSurface={...source,riverModel:[river],temperature:new Uint8Array(source.width*source.height).fill(92),
  planet:{radiusKm:geography.radius,seed:'active-economy-atlas'}};
@@ -225,7 +226,11 @@ for(const site of activeSites){
  const inventory=makeInventory(site,'field');
  harvestInventories[inventory.id]=inventory;
 }
-const activeEconomy={...economicState,facilities:activeSites,inventories:harvestInventories,
+// Give most land crews a town on their bank; leave some across the broad
+// river to measure blocked-haul behavior without filling every field store.
+const activeTowns=towns.map((town,i)=>i<crews&&i%5!==4&&Math.floor(i/5)%4!==0?
+ {...town,position:byOffset(1850,400)}:town);
+const activeEconomy={...economicState,settlements:activeTowns,facilities:activeSites,inventories:harvestInventories,
  assignments:Object.fromEntries(activeSites.map((site,i)=>[site.id,{settlementId:site.settlementId,workers:3+i%6}]))};
 const snapshotBytes=state=>Buffer.byteLength(JSON.stringify(state));
 globalThis.gc?.();
@@ -234,6 +239,10 @@ const initialBytes=snapshotBytes(activeEconomy),memoryBefore=memory();
 const productionStart=performance.now();
 const firstHarvest=advanceCampaign(activeEconomy,1,activeWorld);
 const firstDayMs=Math.round(performance.now()-productionStart);
+const worksiteHauling={land:0,aquatic:0,'no-land-trail':0,'out-of-range':0};
+activeSites.forEach((site,i)=>worksiteHauling[worksiteDeliveryPlan(activeEconomy,activeWorld,site,activeTowns[i]).kind]++);
+if(!worksiteHauling.land||!worksiteHauling.aquatic||!worksiteHauling['no-land-trail'])
+ throw Error('Worksite benchmark needs connected land, aquatic and river-blocked hauling. '+JSON.stringify(worksiteHauling));
 const coldBytes=snapshotBytes(firstHarvest),memoryCold=memory();
 const warmStart=performance.now();
 const warmed=advanceCampaign(firstHarvest,warmDays,activeWorld);
@@ -254,7 +263,7 @@ const producedMethods=Object.values(production).filter(goods=>Object.keys(goods)
 if(producedMethods!==methods.length||harvest.transactions.length>128)
  throw Error('Extraction benchmark failed to exercise all methods or retain bounded recent history. '+JSON.stringify(production));
 console.log({crews,days,targets:methods.reduce((sum,[,ids])=>sum+ids.length,0),
- firstDayMs,warmedMeanDayMs:Math.round(warmMs/warmDays),
+ worksiteHauling,firstDayMs,warmedMeanDayMs:Math.round(warmMs/warmDays),
  sustainedMeanDayMs:Math.round(sustainedMs/(days-1-warmDays)),sustainedMs:Math.round(sustainedMs),production,
  modifiedTiles:Object.keys(harvest.stocks).length,initialBytes,coldBytes,finalBytes,saveGrowthBytes:finalBytes-initialBytes,
  memoryBefore,memoryCold,memoryAfter,peakRssMiB:mib(process.resourceUsage().maxRSS*1024)});

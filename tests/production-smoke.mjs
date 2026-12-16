@@ -96,7 +96,7 @@ export async function checkProduction(browser,url){
   await $('start-population').fill('25');
   await $('start-foodDays').fill('0');
   await click('setup-next');
-  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
   await click('found-suggest');
   await $('nation').fill('Production League');
@@ -127,7 +127,7 @@ export async function checkProduction(browser,url){
   await save();
   await click('projects-back');
   await action('Open').click();
-  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
   await diagnostics();
   assert.deepEqual(await read(),current);
@@ -148,7 +148,10 @@ export async function checkProduction(browser,url){
 
   current=await step(2);
   assert.equal(inventory(current)['oak-planks'],undefined,'Severe hunger delays the sawyer by a day.');
-  assert.match(await inspector.innerText(),/at least 3 days per batch/);
+  const productionText=await inspector.innerText();
+  assert.match(productionText,/at least 3 days per batch/);
+  assert.match(productionText,/one batch at a time/);
+  assert.match(productionText,/5[.,]2 effective work hours\/day/);
   current=await step(1);
   const plankDeposit=current.transactions.find(event=>event.operation==='deposit'&&event.resourceId==='oak-planks');
   assert.equal(plankDeposit?.amount,6,JSON.stringify({

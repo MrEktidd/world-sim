@@ -6,6 +6,7 @@ import {registry} from '../resources/registry.js';
 import {stockKey,stockTile,stockFraction,accessibleFraction} from '../resources/stocks.js';
 import {productiveArea,productionSamples} from '../world/geographic-terrain.js';
 import {distanceM} from '../world/operating-region.js';
+import {landTrail} from '../world/land-trail.js';
 import {worksiteSpatial} from './geographic.js';
 import {deliveryRoute,economicIndex,supportedWorksite,workforceSummary,worksiteLedger} from './economy.js';
 import {availableQuantity,depositCapacityTicks,inventoryUsage} from './inventory.js';
@@ -299,9 +300,42 @@ function extract(site,ledger,stocks,plan,hours){
  return report;
 }
 
-function tripDuration(state,world,site,town){
- if(!deliveryRoute(state,site,town,world.radius))return 0;
- return hauling.loadingHours+2*distanceM(site.position,town.position,world.radius)/1000/hauling.speedKmH;
+// One route summary per worksite and world. Position, map surface, and
+// planet-scale changes replace the entry rather than creating daily paths.
+const fieldTrails=new WeakMap();
+const noDelivery=Object.freeze({hours:0,kind:'out-of-range'});
+export function worksiteDeliveryPlan(state,world,site,town){
+ if(!world||!deliveryRoute(state,site,town,world.radius))return noDelivery;
+ let cache=fieldTrails.get(world);
+ const {cells,radius}=world;
+ if(!cache||cache.cells!==cells||cache.surface!==cells?.placementSurface||
+    cache.hydrology!==cells?.hydrology||cache.radius!==radius){
+  cache={cells,surface:cells?.placementSurface,hydrology:cells?.hydrology,radius,entries:new Map()};
+  fieldTrails.set(world,cache);
+ }
+ const key=[town.id,...site.position,...town.position,site.definitionId,state.logistics.worksiteDeliveryM].join('/');
+ const found=cache.entries.get(site.id);
+ if(found?.key===key){
+  // Touch on use so an abandoned worksite is evicted before an active one.
+  cache.entries.delete(site.id);cache.entries.set(site.id,found);
+  return found.plan;
+ }
+ // Fishing begins at an aquatic operating point. Keep its existing abstract
+ // shoreline delivery until the game can model the water-to-land handoff.
+ const aquatic=site.definitionId==='fishing';
+ const trail=aquatic?null:landTrail(world,site.position,town.position,{maxNodes:192,maxSamples:12000,
+  maxDistanceM:state.logistics.worksiteDeliveryM});
+ const effortM=aquatic?distanceM(site.position,town.position,radius):trail?.effortM;
+ const plan=Object.freeze(effortM===undefined?{hours:0,kind:'no-land-trail'}:{
+  hours:hauling.loadingHours+2*effortM/1000/hauling.speedKmH,
+  kind:aquatic?'aquatic':'land',crossings:trail?.crossings??0
+ });
+ // Bound the cache even if many sites are deleted or moved over a long campaign.
+ const capacity=Math.max(2048,(state.facilities?.length??0)+1024);
+ if(!found&&cache.entries.size>=capacity)cache.entries.delete(cache.entries.keys().next().value);
+ else if(found)cache.entries.delete(site.id);
+ cache.entries.set(site.id,{key,plan});
+ return plan;
 }
 
 // A trip carries an integer number of inventory ticks. An oversized tick
@@ -321,11 +355,12 @@ function tripCost(id,ticks,tripHours){
  return Math.ceil(ticks/load.ticks)*load.crew*tripHours;
 }
 
-function haul(site,town,ledger,budget,tripHours,previous,request){
+function haul(site,town,ledger,budget,deliveryPlan,previous,request){
+ const tripHours=deliveryPlan.hours;
  const output={};
  let hours=0,trip=previous,status='blocked';
  const inventory=ledger.inventory(site);
- if(!tripHours)return {status:'disconnected',hours,output};
+ if(!tripHours)return {status:deliveryPlan.kind==='no-land-trail'?'no-land-trail':'disconnected',hours,output};
  if(!Object.keys(inventory.goods).length)return {status:'empty',hours,output};
  const route=JSON.stringify([town.id,site.position,town.position]);
  if(trip){
@@ -379,7 +414,8 @@ export const productionStatus={
  unsupported:'No usable supporting settlement',targets:'Select a resource with an implemented harvest',
  knowledge:'Missing required knowledge',locked:'Production is technology-locked',unavailable:'No generated resource data'
 };
-export const deliveryStatus={delivered:'Delivered',empty:'No goods awaiting delivery',disconnected:'No eligible delivery route',
+export const deliveryStatus={delivered:'Delivered',empty:'No goods awaiting delivery',disconnected:'No eligible route within delivery range',
+ 'no-land-trail':'No usable land trail to the supporting settlement',
  blocked:'Destination has insufficient compatible storage or goods are reserved',staffing:'No hauling hours available',
  capacity:'The available hauling hours cannot carry one unit', 'in-transit':'Labour committed toward the next delivery'};
 
@@ -460,13 +496,13 @@ export function extractDay(state,world){
   const site=sites[(start+i)%sites.length],town=index.holders.get(site.settlementId);
   if(!ledger.inventory(site))continue;
   const workers=state.assignments[site.id].workers,budget=budgetFor(state,labour,site,town,workers);
-  const tripHours=tripDuration(state,world,site,town),previous=state.worksiteActivity[site.id];
-  const earlier=haul(site,town,ledger,budget,tripHours,previous?.trip);
+  const deliveryPlan=worksiteDeliveryPlan(state,world,site,town),tripHours=deliveryPlan.hours,previous=state.worksiteActivity[site.id];
+  const earlier=haul(site,town,ledger,budget,deliveryPlan,previous?.trip);
   const available=budget-earlier.hours;
   const plan=productionPlan(state,world,site,town,workers,available,previous?.progress??{},ledger,stocks,resources);
   const allocated=extractionBudget(site,ledger,plan.candidates,available,tripHours);
   const {hours:extractionHours,targets,modifiers,...report}=extract(site,ledger,stocks,plan,allocated);
-  const later=haul(site,town,ledger,Math.max(0,available-extractionHours),tripHours,earlier.trip);
+  const later=haul(site,town,ledger,Math.max(0,available-extractionHours),deliveryPlan,earlier.trip);
   const delivered=mergeDelivered(earlier.output,later.output);
   const haulingHours=earlier.hours+later.hours,hoursUsed=extractionHours+haulingHours;
   const delivery=Object.keys(delivered).length?'delivered':later.trip&&(earlier.hours||later.hours)?'in-transit':later.status;
@@ -488,8 +524,8 @@ export function manualWorksiteDelivery(state,input,world){
  if(!state.nations.some(nation=>nation.id===owner))throw Error('Choose an existing owner.');
  if(!site||site.ownerId!==owner||legacy&&(inventory.profile!=='field'||town?.id!==input.settlementId))
   throw Error('Deliveries require an established worksite and its supporting settlement within delivery range.');
- const tripHours=tripDuration(state,world,site,town);
- if(!tripHours)throw Error('No eligible delivery route within delivery range.');
+ const deliveryPlan=worksiteDeliveryPlan(state,world,site,town),tripHours=deliveryPlan.hours;
+ if(!tripHours)throw Error(deliveryStatus[deliveryPlan.kind==='no-land-trail'?'no-land-trail':'disconnected']);
  const ledger=worksiteLedger(state,world.radius),previous=state.worksiteActivity[id];
  const sameDay=previous?.day===state.day,hoursUsed=sameDay?previous.hoursUsed:0;
  const labour=labourForDay(state),workers=state.assignments[id]?.workers??0;
@@ -507,7 +543,7 @@ export function manualWorksiteDelivery(state,input,world){
   request={id:good,ticks};
  }
  if(budget<=EPS)throw Error(deliveryStatus.staffing);
- const result=haul(site,town,ledger,budget,tripHours,previous?.trip,request);
+ const result=haul(site,town,ledger,budget,deliveryPlan,previous?.trip,request);
  if(!result.hours)throw Error(deliveryStatus[result.status]);
  if(request&&!input.allowPartial&&(result.output[request.id]??0)!==input.amount)
   throw Error('Insufficient hauling hours for the requested delivery.');

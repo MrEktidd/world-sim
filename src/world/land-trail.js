@@ -38,12 +38,12 @@ function join(a,b){
   crossings:a.crossings+b.crossings,crossingEffortM:a.crossingEffortM+b.crossingEffortM};
 }
 
-function search(world,from,to,budget){
+function search(world,from,to,budget,maxDistanceM=Infinity){
  const {cells,radius}=world,{data,placementSurface:surface}=cells;
  const nodes=new Map(),anchors=new Map(),edges=new Map();
  const dry=(point,row=cells.pick(...point))=>row>=0&&placementTerrain(cells,point,row).terrain==='land';
  const startRow=cells.pick(...from),endRow=cells.pick(...to);
- if(!dry(from,startRow)||!dry(to,endRow))return null;
+ if(distanceM(from,to,radius)>maxDistanceM||!dry(from,startRow)||!dry(to,endRow))return null;
  const terrain=(p,row)=>{
   const found=surface?sample(surface,...p):null;
   return {height:found?.height??cells.value(row,'elevation')??20,wet:(found?.biome??cells.value(row,'biome'))===12};
@@ -178,7 +178,7 @@ function search(world,from,to,budget){
 
  // Endpoints are distinct graph nodes even if they're within one cell.
  const START=-1,END=-2,queue=new Queue();
- nodes.set(START,{cost:0,path:null});queue.add({id:START,cost:0,score:distanceM(from,to,radius)});
+ nodes.set(START,{cost:0,distance:0,path:null});queue.add({id:START,cost:0,score:distanceM(from,to,radius)});
  const rowOf=id=>id===START?startRow:id===END?endRow:id;
  const pointOf=id=>id===START?from:id===END?to:anchor(id);
  while(queue.size&&budget.nodes>0&&budget.samples>0){
@@ -193,7 +193,7 @@ function search(world,from,to,budget){
     points.push(...(points.length?leg.points.slice(1):leg.points));
     distanceM+=leg.distanceM;effortM+=leg.effortM;crossings+=leg.crossings;crossingEffortM+=leg.crossingEffortM;
    }
-   return {points,distanceM,effortM,crossings,crossingEffortM};
+   return distanceM<=maxDistanceM+1e-7?{points,distanceM,effortM,crossings,crossingEffortM}:null;
   }
   const row=rowOf(id);
   const adjacent=Array.from(cells.neighbors(row)??[],other=>cells.row(other))
@@ -204,28 +204,31 @@ function search(world,from,to,budget){
    if(neighbor===id)continue;
    const point=pointOf(neighbor);
    if(!point)continue;
+   const remaining=distanceM(point,to,radius);
+   if(maxDistanceM!==Infinity&&distanceM(from,point,radius)+remaining>maxDistanceM+1e-7)continue;
    const key=[Math.min(id,neighbor),Math.max(id,neighbor)].join(':');
    if(!edges.has(key))edges.set(key,edge(pointOf(Math.min(id,neighbor)),pointOf(Math.max(id,neighbor)),rowOf(Math.min(id,neighbor)),rowOf(Math.max(id,neighbor))));
    const forward=edges.get(key);
    if(!forward)continue;
    const path=id<neighbor?forward:{...forward,points:[...forward.points].reverse()};
-   const total=cost+path.effortM;
+   const total=cost+path.effortM,distance=current.distance+path.distanceM;
+   if(distance+remaining>maxDistanceM+1e-7)continue;
    if(total>=(nodes.get(neighbor)?.cost??Infinity))continue;
-   nodes.set(neighbor,{previous:id,path,cost:total});
-   queue.add({id:neighbor,cost:total,score:total+distanceM(point,to,radius)});
+   nodes.set(neighbor,{previous:id,path,cost:total,distance});
+   queue.add({id:neighbor,cost:total,score:total+remaining});
   }
  }
  return null;
 }
 
 /** Independent of the clock; compute only at confirmation, preview or geometry change. */
-export function landTrail(world,from,to,{waypoint=null,maxNodes=12000}={}){
+export function landTrail(world,from,to,{waypoint=null,maxNodes=12000,maxSamples=180000,maxDistanceM=Infinity}={}){
  if(!world?.cells?.data||!Number.isFinite(world.radius)||world.radius<=0||
     !validPosition(from)||!validPosition(to)||(waypoint!==null&&!validPosition(waypoint)))return null;
- const budget={nodes:bound(Math.floor(maxNodes)||0,0,25000),samples:180000};
- if(!waypoint)return search(world,from,to,budget);
- const first=search(world,from,waypoint,budget);
+ const budget={nodes:bound(Math.floor(maxNodes)||0,0,25000),samples:bound(Math.floor(maxSamples)||0,0,180000)};
+ if(!waypoint)return search(world,from,to,budget,maxDistanceM);
+ const first=search(world,from,waypoint,budget,maxDistanceM);
  if(!first)return null;
- const second=search(world,waypoint,to,budget);
+ const second=search(world,waypoint,to,budget,maxDistanceM-first.distanceM);
  return second?join(first,second):null;
 }

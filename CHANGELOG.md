@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.53 · Economic & Logistics Refinement
+
+- Add Economy → Logistics for supply crews, cargo, arrival estimates, bottlenecks, food shortfalls and trail actions. National stockpile counts cargo in transit separately from stock on hand.
+- Lock carrier assignments while away and show when the destination needs less than the minimum load. Set origin reserves and dispatch priorities; equal-priority routes still share scarce stock.
+- Use cached terrain-aware trails for overland worksite hauling. Wide rivers remain barriers; fisheries retain their abstract shore transfer.
+- Protect partially collected construction stock from new workshop batches as well as exports. Processing inspectors distinguish crew hours, batch duration and processing capacity.
+- Benchmark a mixed economy with up to 250 settlements, 2,500 facilities and 1,000 repeat routes.
+
 ## 0.3.52 · Better Supply Lines
 
 - Allow land routes to ford narrow streams when both banks are passable. Each crossing adds travel time; wide rivers, lakes and seas still block trails.

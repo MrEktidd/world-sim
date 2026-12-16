@@ -13,6 +13,8 @@ export const OFFLINE_FILES = [
  "./src/world/land-trail.js",
  "./src/game-ui/supply.js",
  "./src/game-ui/supply.css",
+ "./src/game-ui/logistics.js",
+ "./src/game-ui/logistics.css",
  "./src/game-ui/content-icons.js",
  "./src/game-ui/catalogue.js",
  "./src/game-ui/catalogue.css",
