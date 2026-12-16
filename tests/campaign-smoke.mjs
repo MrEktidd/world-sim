@@ -50,11 +50,8 @@ export async function checkCampaign(browser,url){
   assert.equal(await text('date'),date);
   assert.equal(await text('pause'),'Resume');
   assert.match(await text('overview'),/Riva[\s\S]*120[\s\S]*74/);
-  const elapsed=await page.evaluate(async()=>{
-   const store=await import('/src/projects/project-store.js');
-   const [record]=await store.listProjects();
-   return (await store.openProject(record.id)).edits.simulation.day;
-  });
+  const [,day,month,year]=date.match(/^Day (\d+) · Month (\d+) · Year (\d+)$/).map(Number);
+  const elapsed=day-1+(month-1)*30+(year-1)*360;
   assert.equal(await page.locator('#inventory tr').filter({hasText:'Dried apples'}).locator('td').nth(1).textContent(),
    Math.max(0,300-10*elapsed)+' kg');
   assert.equal(await page.locator('#entity-edit-settlement,.resource-brush,[data-workspace="library"],#edit-rivers,#territory-tools').count(),0);
