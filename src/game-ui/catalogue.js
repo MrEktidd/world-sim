@@ -210,8 +210,7 @@ export class Catalogue {
   branch.append(summary);
   branch.open=filtered?Boolean(defaultOpen)!==this.matchesExpanded.has(id):this.expanded.has(id);
   const load=()=>{if(branch.open&&branch.childElementCount===1)branch.append(content());};
-  load();
-  branch.addEventListener('toggle',()=>{
+  const remember=()=>{
    if(!branch.isConnected)return;
    if(filtered){
     if(branch.open===Boolean(defaultOpen))this.matchesExpanded.delete(id);
@@ -219,7 +218,16 @@ export class Catalogue {
    }else if(branch.open)this.expanded.add(id);
    else this.expanded.delete(id);
    load();
+  };
+  // Save a user toggle immediately; the native toggle event is deferred and
+  // can arrive after a quick search has already replaced this branch.
+  summary.addEventListener('click',event=>{
+   event.preventDefault();
+   branch.open=!branch.open;
+   remember();
   });
+  branch.addEventListener('toggle',remember);
+  load();
   return branch;
  }
 
