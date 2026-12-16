@@ -18,6 +18,16 @@ export async function checkCampaign(browser,url){
  const ready=()=>page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
  const text=id=>page.innerText('#'+id);
  const click=id=>page.click('#'+id);
+ const verifySetupStep=async label=>{
+  const dialog=page.locator('#campaign-setup');
+  assert.equal(await dialog.locator('[aria-current=step] b').innerText(),label);
+  assert.ok(await dialog.evaluate(el=>{
+   const scroller=el.querySelector('.setup-body');
+   const next=el.querySelector('#setup-next').getBoundingClientRect();
+   const bounds=el.getBoundingClientRect();
+   return scroller.scrollWidth<=scroller.clientWidth+1&&next.bottom<=bounds.bottom+1;
+  }), 'Setup must fit horizontally and keep Continue in view');
+ };
  const verifyAgeChart=async(selector,total)=>{
   const chart=page.locator(selector+' .age-chart');
   await chart.waitFor({state:'visible'});
@@ -55,6 +65,15 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.locator('.project-card').count(),0);
   await page.setInputFiles('#create-world-files',{name:'dawn.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await page.waitForSelector('#campaign-setup[open]');
+  await verifySetupStep('World scale');
+  assert.equal(await page.locator('#setup-metrics dt').first().innerText(),'Land / planet surface');
+  const appearance=await page.locator('#campaign-setup').evaluate(el=>{
+   const style=getComputedStyle(el);
+   return [style.borderRadius,style.backgroundColor,style.backdropFilter];
+  });
+  assert.equal(appearance[0],'0px');
+  assert.match(appearance[1],/0\.88/);
+  assert.equal(appearance[2],'blur(6px)');
   assert.equal(await page.isVisible('#atlas-app'),false);
   await page.fill('#campaign-name','First dawn');
   await page.check('#keep-cultures');
@@ -72,7 +91,10 @@ export async function checkCampaign(browser,url){
   assert.notEqual(await page.locator('#setup-map').evaluate(c=>c.toDataURL()),originalPreview);
   await click('setup-fit');
   assert.equal(await page.inputValue('#setup-radius'),'10');
+  const fitDetails=page.locator('#setup-scale .setup-disclosure > summary');
+  await fitDetails.click();
   assert.match(await text('setup-polar-note'),/60° north\/south/);
+  await fitDetails.click();
   assert.ok(await page.locator('#setup-map').evaluate(canvas=>{
    const {width,height}=canvas;
    const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data;
@@ -89,6 +111,9 @@ export async function checkCampaign(browser,url){
   await page.fill('#setup-radius','40');
   await click('setup-next');
   await page.waitForFunction(()=>document.querySelector('#setup-preview-status').textContent.includes('area-weighted'));
+  await verifySetupStep('Geology');
+  assert.equal(await page.locator('#setup-scale-readout').isVisible(),false);
+  assert.equal(await text('setup-preview-resource'),await page.locator('#setup-resource option:checked').innerText());
   await page.locator('#setup-rule-frequency').evaluate(e=>{e.value=125;e.dispatchEvent(new Event('input'));});
   for(const id of ['setup-randomize','setup-randomize-individual']){
    assert.ok(await page.isVisible('#'+id));
@@ -122,6 +147,9 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await click('setup-next');
   await page.selectOption('#setup-resource','oak');
+  await verifySetupStep('Ecosystems');
+  assert.match(await text('setup-diversity-value'),/^\d+%$/);
+  assert.equal(await text('setup-preview-resource'),'Oak');
   assert.equal(await page.locator('#setup-world-roll').count(),0);
   assert.equal(await page.locator('#setup-randomize').innerText(),'Randomize ecosystems together');
   assert(!(await page.locator('#setup-local').isVisible()));
@@ -137,6 +165,8 @@ export async function checkCampaign(browser,url){
   await click('setup-local');
   await click('setup-next');
   assert.equal(await text('setup-title'),'Starting Civilization');
+  await verifySetupStep('Civilization');
+  assert.match(await page.locator('.setup-supplies').innerText(),/Food[\s\S]*3,600 rations/);
   assert.equal(await page.inputValue('#start-population'),'120');
   await verifyAgeChart('#setup-civilization-preview',120);
   await page.fill('#start-population','130');
@@ -156,6 +186,7 @@ export async function checkCampaign(browser,url){
   assert.equal(exactCounts.reduce((n,count)=>n+Number(count),0),130);
   await setupChart.getByText('Exact age counts',{exact:true}).click();
   await page.setViewportSize({width:375,height:760});
+  await verifySetupStep('Civilization');
   await verifyAgeChart('#setup-civilization-preview',130);
   assert.ok(await setupChart.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.setViewportSize({width:1140,height:760});
@@ -169,6 +200,7 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await ready();
   assert.equal(await page.isVisible('#founding-guide'),true);
+  assert.match(await text('founding-guide'),/Step 5 of 5[\s\S]*Found your nation/i);
   assert.equal(await page.isChecked('#cell-boundaries'),true);
   const globe=page.locator('#globe');
   const fullSize=await globe.evaluate(canvas=>canvas.clientWidth);
