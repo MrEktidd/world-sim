@@ -321,39 +321,50 @@ function tripCost(id,ticks,tripHours){
  return Math.ceil(ticks/load.ticks)*load.crew*tripHours;
 }
 
-function haul(site,ledger,budget,tripHours,previous,request){
+function haul(site,town,ledger,budget,tripHours,previous,request){
  const output={};
  let hours=0,trip=previous,status='blocked';
  const inventory=ledger.inventory(site);
  if(!tripHours)return {status:'disconnected',hours,output};
  if(!Object.keys(inventory.goods).length)return {status:'empty',hours,output};
- if(trip&&(trip.duration!==tripHours||!availableQuantity(inventory,trip.good)))trip=undefined;
+ const route=JSON.stringify([town.id,site.position,town.position]);
+ if(trip){
+  const available=quantityTicks(trip.good,availableQuantity(inventory,trip.good));
+  const ticks=trip.ticks??Math.min(available,loadSize(trip.good).ticks);
+  trip=trip.duration===tripHours&&(!trip.route||trip.route===route)&&ticks&&available>=ticks?
+   {...trip,ticks,route}:undefined;
+ }
  const goods=request?[request.id]:Object.keys(inventory.goods).sort();
  if(trip&&goods.includes(trip.good))goods.unshift(...goods.splice(goods.indexOf(trip.good),1));
  for(const id of goods){
   const amount=quantityTicks(id,availableQuantity(inventory,id));
-  const wanted=Math.min(amount,request?.ticks??amount);
-  const fitting=ledger.deliveryCapacity(site,id,wanted);
-  if(!fitting){
-   if(trip?.good===id)trip=undefined;
-   continue;
-  }
+  let wanted=Math.min(amount,request?.ticks??amount);
   const load=loadSize(id),duration=load.crew*tripHours;
-  const saved=trip?.good===id?trip.hours:0;
+  if(trip?.good===id){
+   if(wanted<trip.ticks||ledger.deliveryCapacity(site,id,trip.ticks)<trip.ticks)continue;
+   const needed=duration-trip.hours;
+   const spent=Math.min(needed,Math.max(0,budget-hours));
+   hours+=spent;
+   if(spent+EPS<needed){
+    trip={...trip,hours:trip.hours+spent};
+    if(spent>0)status='in-transit';
+    continue;
+   }
+   output[id]=ledger.deliver(site,id,trip.ticks);
+   wanted-=trip.ticks;
+   trip=undefined;
+  }
+  const fitting=ledger.deliveryCapacity(site,id,wanted);
+  if(!fitting)continue;
   const remaining=Math.max(0,budget-hours);
-  const trips=Math.floor((remaining+saved+EPS)/duration);
-  const ticks=Math.min(fitting,trips*load.ticks);
+  const ticks=Math.min(fitting,Math.floor((remaining+EPS)/duration)*load.ticks);
   if(ticks){
-   hours+=Math.max(0,Math.ceil(ticks/load.ticks)*duration-saved);
-   output[id]=ledger.deliver(site,id,ticks);
-   if(saved)trip=undefined;
+   hours+=Math.ceil(ticks/load.ticks)*duration;
+   output[id]=addQuantity(id,output[id]??0,ledger.deliver(site,id,ticks));
   }
   const unused=Math.max(0,budget-hours);
   if(fitting>ticks&&unused>EPS&&!trip){
-   trip={good:id,hours:unused,duration:tripHours};
-   hours+=unused;
-  }else if(fitting>ticks&&unused>EPS&&trip?.good===id){
-   trip={...trip,hours:trip.hours+unused};
+   trip={good:id,ticks:Math.min(fitting-ticks,load.ticks),hours:unused,duration:tripHours,route};
    hours+=unused;
   }
   status=hours>EPS?'in-transit':'staffing';
@@ -363,7 +374,7 @@ function haul(site,ledger,budget,tripHours,previous,request){
 }
 
 export const productionStatus={
- ready:'Ready for the next day',producing:'Producing',accumulating:'Accumulating progress toward the next harvest',staffing:'Insufficient workforce',
+ idle:'Idle · no workers assigned',ready:'Ready for the next day',producing:'Producing',accumulating:'Accumulating progress toward the next harvest',staffing:'Insufficient workforce',
  storage:'Field storage is full or cannot fit the harvest',depleted:'No accessible harvestable reserves',
  unsupported:'No usable supporting settlement',targets:'Select a resource with an implemented harvest',
  knowledge:'Missing required knowledge',locked:'Production is technology-locked',unavailable:'No generated resource data'
@@ -373,7 +384,10 @@ export const deliveryStatus={delivered:'Delivered',empty:'No goods awaiting deli
  capacity:'The available hauling hours cannot carry one unit', 'in-transit':'Labour committed toward the next delivery'};
 
 export function worksiteProductionReport(state,id){
- return state.worksiteActivity[id]?.calculation??null;
+ const lastWorkDay=state.worksiteActivity[id];
+ if(!state.assignments[id]?.workers)return {production:'idle',availableHours:0,extractionHours:0,haulingHours:0,
+  unusedHours:0,output:{},targets:{},lastWorkDay:lastWorkDay?.day??null};
+ return lastWorkDay?.calculation??null;
 }
 
 function mergeDelivered(into,result){
@@ -447,15 +461,15 @@ export function extractDay(state,world){
   if(!ledger.inventory(site))continue;
   const workers=state.assignments[site.id].workers,budget=budgetFor(state,labour,site,town,workers);
   const tripHours=tripDuration(state,world,site,town),previous=state.worksiteActivity[site.id];
-  const earlier=haul(site,ledger,budget,tripHours,previous?.trip);
+  const earlier=haul(site,town,ledger,budget,tripHours,previous?.trip);
   const available=budget-earlier.hours;
   const plan=productionPlan(state,world,site,town,workers,available,previous?.progress??{},ledger,stocks,resources);
   const allocated=extractionBudget(site,ledger,plan.candidates,available,tripHours);
   const {hours:extractionHours,targets,modifiers,...report}=extract(site,ledger,stocks,plan,allocated);
-  const later=haul(site,ledger,Math.max(0,available-extractionHours),tripHours,earlier.trip);
+  const later=haul(site,town,ledger,Math.max(0,available-extractionHours),tripHours,earlier.trip);
   const delivered=mergeDelivered(earlier.output,later.output);
   const haulingHours=earlier.hours+later.hours,hoursUsed=extractionHours+haulingHours;
-  const delivery=Object.keys(delivered).length?'delivered':later.trip?'in-transit':later.status;
+  const delivery=Object.keys(delivered).length?'delivered':later.trip&&(earlier.hours||later.hours)?'in-transit':later.status;
   const calculation={availableHours:budget,extractionHours,haulingHours,unusedHours:Math.max(0,budget-hoursUsed),
    tripHours,modifiers,targets,production:report.status,delivery};
   worksiteActivity[site.id]={day:state.day,...report,delivered,delivery,hoursUsed,calculation,
@@ -493,7 +507,7 @@ export function manualWorksiteDelivery(state,input,world){
   request={id:good,ticks};
  }
  if(budget<=EPS)throw Error(deliveryStatus.staffing);
- const result=haul(site,ledger,budget,tripHours,previous?.trip,request);
+ const result=haul(site,town,ledger,budget,tripHours,previous?.trip,request);
  if(!result.hours)throw Error(deliveryStatus[result.status]);
  if(request&&!input.allowPartial&&(result.output[request.id]??0)!==input.amount)
   throw Error('Insufficient hauling hours for the requested delivery.');
@@ -555,6 +569,9 @@ export function validWorksiteActivity(state){
    Number.isFinite(row.hoursUsed)&&row.hoursUsed>=0&&
    (row.trip===undefined||record(row.trip)&&validInventoryQuantity(row.trip.good,0)&&
     Number.isFinite(row.trip.duration)&&row.trip.duration>=hauling.loadingHours&&
+    (row.trip.ticks===undefined&&row.trip.route===undefined||
+     Number.isSafeInteger(row.trip.ticks)&&row.trip.ticks>0&&row.trip.ticks<=loadSize(row.trip.good).ticks&&
+     typeof row.trip.route==='string'&&row.trip.route.length<250)&&
     Number.isFinite(row.trip.hours)&&row.trip.hours>0&&row.trip.hours<loadSize(row.trip.good).crew*row.trip.duration)&&
    (row.calculation===undefined||validCalculation(row.calculation,site))&&
    amounts(row.output)&&amounts(row.delivered)&&fractions(row.progress,site,1)&&fractions(row.abundance,site,1);

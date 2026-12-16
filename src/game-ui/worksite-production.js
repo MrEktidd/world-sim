@@ -49,18 +49,19 @@ export function worksiteProduction(site,getState,radius,deliver){
   const town=economicIndex(state).holders.get(site.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
   const siteActivity=state.worksiteActivity[site.id];
   const hasRoute=deliveryRoute(state,site,town,radius);
-  const status=!recipes?'locked':!selected.length?'targets':selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge))?'knowledge':
+  const status=!workers?'idle':!recipes?'locked':!selected.length?'targets':selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge))?'knowledge':
    workers<definition.staffing.required?'staffing':siteActivity?.status;
   const metrics=[['Production',productionStatus[status]??'Ready for the next day'],
    ['Crew',workers+' assigned · '+definition.staffing.required+' needed'],
    ['Delivery',!hasRoute?'No eligible delivery route':siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
+  if(!workers)metrics.push(['Current harvest','None']);
   if(siteActivity){
    metrics.push(['Last work day',number.format(siteActivity.day+1)],
-    ['Operating efficiency',Math.round(siteActivity.efficiency*100)+'% before resource abundance'],
-    ['Harvested',outputs(siteActivity.output,'None')],
-    ['Delivered',outputs(siteActivity.delivered,'None')]);
+    ['Last work day efficiency',Math.round(siteActivity.efficiency*100)+'% before resource abundance'],
+    ['Last work day harvest',outputs(siteActivity.output,'None')],
+    ['Last work day deliveries',outputs(siteActivity.delivered,'None')]);
    const abundance=Object.entries(siteActivity.abundance);
-   if(abundance.length)metrics.push(['Productive abundance',abundance.map(([id,value])=>
+   if(abundance.length)metrics.push(['Last work day abundance',abundance.map(([id,value])=>
     registry.definitions.get(id).name+' '+Math.round(value*100)+'%').join(' · ')]);
   }
   stats(rows,metrics);

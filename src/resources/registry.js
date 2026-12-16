@@ -28,6 +28,12 @@ export function createRegistry(...packs){
     !/^#[0-9a-f]{6}$/i.test(r.color)||!Array.isArray(r.tags)||!record(r.components))throw Error('Invalid resource '+id);
    const precision=r.components.measurement?.precision;
    if(precision!==undefined&&(!Number.isInteger(precision)||precision<0||precision>6))throw Error('Invalid inventory precision '+id);
+   const food=r.components.food;
+   if(food!==undefined&&(!record(food)||!Number.isSafeInteger(food.hunger)||food.hunger<=0||
+    (precision??(r.unit==='t'?6:0))>3||
+    !Array.isArray(food.groups)||new Set(food.groups).size!==food.groups.length||
+    food.groups.some(group=>!['fruit','vegetables','grains','protein'].includes(group))))
+    throw Error('Invalid food definition '+id);
    const override=r.components.storage;
    if(override!==undefined&&(!record(override)||Object.entries(override).some(([key,value])=>
     !['massKg','volumeM3'].includes(key)||!Number.isFinite(value)||value<=0)))

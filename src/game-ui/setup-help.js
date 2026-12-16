@@ -24,7 +24,7 @@ const common={
  'setup-rule-richness':['Richness','Changes how concentrated the resource is where it occurs. At 0%, the affected resources will not generate.'],
  'start-population':['Starting population','How many people establish your capital. Changing this also changes the total food rations and shelter capacity.'],
  'start-shelterPercent':['Shelter capacity','At 100%, there’s room for everyone on day one. Lower values start crowded; higher values leave room for growth.'],
- 'start-foodDays':['Food provisions','The game multiplies this by the starting population. For example, 30 days for 120 people gives 3,600 rations.'],
+ 'start-foodDays':['Food provisions','Your settlement starts with dried apples. At 120 people, 30 days of food is 300 kg of dried apples, worth 3,600 rations.'],
  'start-wood':['Starting wood','Kilograms of wood in your capital’s inventory at founding. It shares limited storage with your other supplies.'],
  'start-stone':['Starting stone','Blocks of stone in your capital’s inventory when it is founded.'],
  'start-tools':['Primitive tools','Sets of tools the tribe brings to its first settlement, separate from the knowledge it starts with.'],

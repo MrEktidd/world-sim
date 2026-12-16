@@ -1,3 +1,5 @@
+import {registry} from '../resources/registry.js';
+import {starterFood} from '../resources/goods.js';
 import {distanceM} from '../world/operating-region.js';
 import {geographicDefinitions,geographicRules} from '../definitions/geographic.js';
 import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
@@ -19,7 +21,7 @@ const indexes=new WeakMap(),assignmentCounts=new WeakMap(),nationalDemographics=
 
 export const initialEconomy=(logistics=defaultLogistics)=>({
  scenario:scenarioSettings(),laborPolicy:{...defaultLaborPolicy},logistics:{...logistics},
- inventories:{},assignments:{},nextReservationId:1,transactions:[],economicHistory:emptyEconomicHistory()
+ inventories:{},assignments:{},nextReservationId:1,transactions:[],economicHistory:emptyEconomicHistory(),meals:{},foodDeliveries:{}
 });
 export function economicIndex(state){
  const key=state.facilities,cached=indexes.get(key);
@@ -44,7 +46,9 @@ export function workplace(entity){
 }
 
 export function startingSupplies(scenario){
- const goods={food:scenario.foodDays*scenario.population,wood:scenario.wood,stone:scenario.stone,tools:scenario.tools};
+ const hunger=registry.definitions.get(starterFood).components.food.hunger;
+ const ticks=Math.ceil(scenario.foodDays*scenario.population*10**measurement(starterFood).precision/hunger);
+ const goods={[starterFood]:quantityFromTicks(starterFood,ticks),wood:scenario.wood,stone:scenario.stone,tools:scenario.tools};
  return Object.fromEntries(Object.entries(goods).filter(([,amount])=>amount));
 }
 export function validateStartingSupplies(scenario){
@@ -223,7 +227,7 @@ function depositIntoNetwork(state,town,input,radius){
 
 // A simulation day stages all production and deliveries in one inventory draft.
 export function worksiteLedger(state,radius){
- const {holders}=economicIndex(state),networks=new Map(),events=[];
+ const {holders}=economicIndex(state),networks=new Map(),events=[],food=new Map();
  let inventories=state.inventories;
  const destinationPlan=(site,resourceId,ticks)=>{
   const town=holders.get(site.settlementId);
@@ -256,9 +260,17 @@ export function worksiteLedger(state,radius){
     write(to,'deposit',resourceId,amount);
     events.push(transaction(state,'delivery','distribution',resourceId,amount,{from,to}));
    }
+   if(registry.definitions.get(resourceId).components.food){
+    const delivered=food.get(site.settlementId)??{...state.foodDeliveries?.[site.settlementId]};
+    delivered[resourceId]=addQuantity(resourceId,delivered[resourceId]??0,plan.accepted);
+    food.set(site.settlementId,delivered);
+   }
    return plan.accepted;
   },
-  finish(next){return recordEconomicTransactions({...next,inventories},events);}
+  finish(next){
+   const foodDeliveries=food.size?{...next.foodDeliveries,...Object.fromEntries(food)}:next.foodDeliveries;
+   return recordEconomicTransactions({...next,inventories,foodDeliveries},events);
+  }
  };
 }
 

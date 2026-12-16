@@ -200,7 +200,7 @@ export async function checkGeographic(browser,url){
   await page.getByRole('heading',{name:'Production and delivery'}).waitFor();
   assert.match(await page.locator('.worksite-production').innerText(),/Insufficient workforce/);
   await click('pause');
-  await page.locator('.worksite-production').getByText('Last work day').waitFor();
+  await page.locator('.worksite-production').getByText('Last work day',{exact:true}).waitFor();
   await click('pause');
   if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/worksite.jpg'});
   assert.deepEqual(errors,[]);

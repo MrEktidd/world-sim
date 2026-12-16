@@ -5,6 +5,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/setup-help.js",
  "./src/definitions/extraction.js",
  "./src/simulation/extraction.js",
+ "./src/simulation/food.js",
  "./src/game-ui/content-icons.js",
  "./src/game-ui/catalogue.js",
  "./src/game-ui/worksite-production.js",

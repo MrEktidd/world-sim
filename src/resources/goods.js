@@ -9,6 +9,16 @@ goods.push({id:'wood',name:'Wood',kind:'harvest',group:'Materials',unit:'kg'},
  {id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
  {id:'stone',name:'Stone',kind:'harvest',group:'Materials',unit:'blocks'},
  {id:'tools',name:'Tools',kind:'manufactured',group:'Equipment',unit:'sets'});
+goods.push({id:'dried-apples',name:'Dried apples',kind:'processed',group:'Food',unit:'kg'});
+export const starterFood='dried-apples';
+const edible={
+ food:[1,[]], // Provisions from existing saves.
+ 'dried-apples':[12,['fruit']],bread:[8,['grains']],
+ 'tomatoes-crop':[2,['vegetables']], 'carrots-crop':[3,['vegetables']],
+ 'apples-crop':[3,['fruit']], 'blueberries-crop':[3,['fruit']], 'strawberries-crop':[3,['fruit']],
+ 'grapes-crop':[3,['fruit']], 'dates-crop':[8,['fruit']], 'olives-crop':[5,['fruit']],
+ 'bees-honey':[6,[]]
+};
 for(const {id,group} of species){
  if(group==='Trees'){
   add(id+'-logs','Timber','harvest','logs');
@@ -33,9 +43,13 @@ recipes.push({id:'mill',inputs:{'wheat-crop':10},outputs:{flour:8,bran:2}},
  {id:'bake',inputs:{flour:2,water:1},outputs:{bread:3}});
 
 for(const {id,group,components} of species){
- if(['Freshwater','Marine'].includes(group))add(id+'-catch','Seafood');
+ if(['Freshwater','Marine'].includes(group)){
+  add(id+'-catch','Seafood');
+  edible[id+'-catch']=[10,['protein']];
+ }
  if(group==='Wildlife'){
   add(id+(id==='bees'?'-honey':'-meat'),'Food');
+  if(id!=='bees')edible[id+'-meat']=[8,['protein']];
   if(!['wild-chickens','wild-ducks','bees'].includes(id)){
    add(id+'-hide','Hides','harvest','hides');
    const massKg=Math.round(components.physical.typicalMassKg*80)/1000;
@@ -79,6 +93,8 @@ for(const good of goods){
  if(['wheat-crop','barley-crop','rice-crop','maize-crop'].includes(good.id))tags.push('grain');
  if(good.unit==='head')tags.push('livestock');
  good.tags=tags;
+ const food=edible[good.id];
+ if(food)good.components={...good.components,food:{hunger:food[0],groups:food[1]}};
  const volumeM3=bulkByResource[good.id],individual=individualStorage[good.id];
  if(volumeM3!==undefined||individual||good.components?.storage)good.components={...good.components,storage:{
   ...(volumeM3===undefined?{}:{volumeM3}),...individual,...good.components?.storage

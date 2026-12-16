@@ -1,4 +1,4 @@
-# Dawn of Civilization · simulation version 7
+# Dawn of Civilization · simulation version 8
 
 ## Campaign and geography
 
@@ -30,13 +30,36 @@ Crews need minimum staffing to extract. Productive area, local abundance, and se
 
 Physical stock tiles share one canonical reserve estimate across crews. For deposits with an implemented surface method, the accessible portion is the excess above the inaccessible layer. Other deposits report geological reserves awaiting a compatible method. Hunting, fishing, timber cutting, and destructive foraging debit their underlying stocks. Fruit, berries, honey, and wax debit a separate yield within the tile, scaled to the natural stock that supplies it. Harvest-specific stock modes, recovery durations, rates, and output conversions live in the extraction definitions. The stock and recovery interfaces can also support future changes to population dynamics.
 
-Only changed tiles store fractions and update timestamps. Recovery is calculated from elapsed days on demand. The time constants are 45 days for bee products, 100 days for plants and fruit, 240 days for aquatic populations, 720 days for wildlife, and 2,400 days for forests. Monthly cleanup removes fully recovered entries. A stable rotation changes which crew draws from a shared tile first. National surveys refresh on month boundaries during production. Footprints and surveys approximate fine terrain edges and partial tiles.
+Only changed tiles store fractions and update timestamps. Recovery is calculated from elapsed days on demand. The time constants are 45 days for bee products, 100 days for plants and fruit, 40 days for aquatic populations, 720 days for wildlife, and 2,400 days for forests. Monthly cleanup removes fully recovered entries. A stable rotation changes which crew draws from a shared tile first. National surveys refresh on month boundaries during production. Footprints and surveys approximate fine terrain edges and partial tiles.
 
 Hauling uses abstract round trips at 3 km/h plus 24 minutes of handling. Each trip has 25 kg and 0.075 m³ of capacity per carrying share. An oversized indivisible item requires enough shares to carry the full unit. An oak log weighs 75 kg and requires three shares, so its round trip over 10 km costs 21.2 worker-hours. Fractional hours committed to an unfinished trip carry over for the same good and route duration. Goods remain in field storage until the trip can finish and the destination can accept them.
 
 Crews prioritize available unreserved field inventory, then estimate the labour needed to deliver projected extraction output. Destination capacity, route distance, and available labour determine the allocation. When production or delivery is blocked, the other activity can use the time. Automatic delivery and both worksite delivery commands share the same trip and inventory ledger. The legacy amount-based command supports an atomic quantity request or partial delivery with `allowPartial`. Explicit worker reassignments transfer the moving crew's share of spent hours. Worksite and settlement balances cap further work that day.
 
 `worksiteProductionReport(state, id)` returns the most recent calculation for a worksite. It includes available hours, extraction and hauling hours charged, unused time, route time, operating area and distance modifiers, and production and delivery statuses. Per resource it includes base rate and units, lot size, abundance, field and reserve lot limits, target hours, expected pre-rounding output, and actual completed quantities. Historical saves get calculation details when the worksite next runs.
+
+## Settlement food
+
+Each resident needs one ration per day. Automatic hauling runs before meals, and manual deliveries since the previous meal appear in the next meal’s delivery report. Meals and the stockpile forecast use the supporting settlement’s storage network and exclude reservations. The settlement storage tab reports physical item quantities for yesterday’s deliveries and meals. Ration coverage and demand are shown separately.
+
+The meal allocator visits inventories by ID and goods by item ID. Withdrawals follow the inventory unit’s precision. If the smallest possible serving provides more than the outstanding demand, the settlement carries the remaining prepared portion to its next meal. A settlement with no residents uses no stock. Food shortages count consecutive days, with no effect on demographics or labour in this release.
+
+| Food | Rations per kg | Food group |
+| --- | ---: | --- |
+| Dried apples | 12 | Fruit |
+| Species-specific fish and seafood | 10 | Protein |
+| Wild game meat | 8 | Protein |
+| Bread | 8 | Grains |
+| Dates | 8 | Fruit |
+| Olives | 5 | Fruit |
+| Apples, blueberries, strawberries and grapes | 3 | Fruit |
+| Carrots | 3 | Vegetables |
+| Tomatoes | 2 | Vegetables |
+| Honey | 6 | Unclassified |
+
+Existing generic provisions retain their saved identity and provide one ration per unit. The default start gives 300 kg of dried apples, or 3,600 rations for 120 people. Raw grains, flour, potatoes, and other ingredients without edible definitions await processing. Households handle basic preparation of fish and game. Fish gathering is balanced at 5 kg per worker-day before local modifiers, with a 40-day stock recovery time constant.
+
+Per-settlement eating records preserve the item identities needed for future diet calculations. Recipes, kitchen production, and rolling nutrition scores remain future work. The benchmark below records the extraction and hauling baseline from 0.3.35.
 
 ## Economic history
 
@@ -46,9 +69,9 @@ Production, consumption, initialization, and loss each record their own quantiti
 
 ## Time and persistence
 
-The engine accepts commands and produces validated snapshots. Calendar callbacks can run at daily, weekly, monthly, seasonal, or annual intervals. Simulation advances independently of rendering, and opening a campaign resumes from its saved day in a paused state. Daily extraction and hauling use manual workforce assignments. Aging, population consumption, construction progression and physical transport are future simulation systems.
+The engine accepts commands and produces validated snapshots. Calendar callbacks can run at daily, weekly, monthly, seasonal, or annual intervals. Simulation advances independently of rendering, and opening a campaign resumes from its saved day in a paused state. Daily extraction and hauling use manual workforce assignments. Aging, starvation effects, construction progression and physical transport are future simulation systems.
 
-IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5. Version 6 adds sparse recovery timestamps and per-worksite production, delivery, and fractional progress. Version 7 preserves those fields and adds renewable yield stocks, in-progress delivery hours, per-crew labour accounting, and the latest production calculations.
+IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5. Version 6 adds sparse recovery timestamps and per-worksite production, delivery, and fractional progress. Version 7 preserves those fields and adds renewable yield stocks, in-progress delivery hours, per-crew labour accounting, and the latest production calculations. Version 8 adds meals, serving remainders, and food delivery reporting. Existing goods and partial hauling progress are retained. Older fish stocks settle their accrued recovery at the old rate when loaded.
 
 ## Active economy benchmark
 
