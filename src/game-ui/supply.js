@@ -198,7 +198,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   if(!inbound){
    actions.append(button('Edit route',()=>editRoute(report)));
    if(!['recalling','recall-blocked'].includes(report.trip?.phase))
-    actions.append(button(report.paused?'Resume':'Pause',()=>act({type:'pause-route',id:report.id,paused:!report.paused})));
+    actions.append(button(report.paused?'Resume route':'Pause route',()=>act({type:'pause-route',id:report.id,paused:!report.paused})));
    if(['outbound','blocked'].includes(report.trip?.phase)){
     const recall=button('Recall cargo',()=>act({type:'recall-route',id:report.id}));
     recall.title='Turn the carriers back with their cargo and pause new departures.';

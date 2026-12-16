@@ -100,7 +100,7 @@ export async function checkSupply(browser,url){
   await capital();await click('entity-supply-tab');
   const routeId=delivered.transportRoutes[0].id;
   const route=state=>state.transportRoutes.find(r=>r.id===routeId);
-  await button('Pause').click();
+  await button('Pause route').click();
   let later=await step(1);
   assert.equal(route(later).status,'paused');
   const editRules=async(minimum,target)=>{
@@ -112,7 +112,7 @@ export async function checkSupply(browser,url){
    await button('Save route').click();
   };
   await editRules(0,2);
-  await button('Resume').click();
+  await button('Resume route').click();
   later=await step(1);
   assert.equal(route(later).status,'target-met');
   await page.getByText('Destination stock target covered',{exact:false}).waitFor();
