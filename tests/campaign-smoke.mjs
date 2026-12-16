@@ -57,8 +57,9 @@ export async function checkCampaign(browser,url){
   assert.match(await text('overview'),/Riva[\s\S]*120[\s\S]*74/);
   const [,day,month,year]=date.match(/^Day (\d+) · Month (\d+) · Year (\d+)$/).map(Number);
   const elapsed=day-1+(month-1)*30+(year-1)*360;
-  assert.equal(await page.locator('#inventory tr').filter({hasText:'Dried apples'}).locator('td').nth(1).textContent(),
-   Math.max(0,300-10*elapsed)+' kg');
+  const apples=page.locator('#inventory tr').filter({hasText:'Dried apples'});
+  if(elapsed<30)assert.equal(await apples.locator('td').nth(1).textContent(),300-10*elapsed+' kg');
+  else assert.equal(await apples.count(),0);
   assert.equal(await page.locator('#entity-edit-settlement,.resource-brush,[data-workspace="library"],#edit-rivers,#territory-tools').count(),0);
   assert.equal(await page.isVisible('#planet-open'),false);
   assert.equal(await page.isVisible('#resource-rules-open'),false);
