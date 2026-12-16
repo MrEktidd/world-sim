@@ -16,7 +16,9 @@ test('resource reports respect political ownership, including brush overlap acro
  const center=vector({lon:-.5,lat:.5});
  const strokes=[
   {resource:'copper',radius:.035,phase:0,centers:[center]},
-  {resource:'iron',radius:.001,phase:0,centers:[center]}
+  {resource:'iron',radius:.001,phase:0,centers:[center]},
+  {resource:'timber',radius:.035,phase:0,centers:[center]},
+  {resource:'fish',radius:.035,phase:0,centers:[center]}
  ];
  assert.deepEqual(paintedResources(surface,1,strokes),new Map([['copper',1]]));
  const territory=territoryWeights(surface,1,2,1);

@@ -168,6 +168,11 @@ test('renewal is sparse, time-aware and specific to ecosystems',()=>{
 
 test('Catalogue is registry-driven and supports missing icons and related definitions',()=>{
  const entries=catalogueEntries();
+ for(const id of ['timber','fish']){
+  assert(!entries.has('natural/'+id));
+  assert(!entries.has('good/'+id));
+ }
+ for(const id of ['oak','spruce','salmon','crab'])assert(entries.has('natural/'+id));
  assert.ok(entries.has(catalogueKey('blueberries-crop')));
  assert.ok(entries.has('knowledge/gathering'));
  assert.ok(entries.has('recipe/food-gathering-blueberries'));

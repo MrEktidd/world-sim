@@ -1,7 +1,7 @@
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {futureTechnologies,inheritedKnowledge,scenarios} from '../definitions/scenarios.js';
-import {registry} from '../resources/registry.js';
+import {isPlayerResource,registry} from '../resources/registry.js';
 import {storageProfiles} from '../simulation/inventory.js';
 import {button,element,stats} from './ui.js';
 import {contentIcon,mapIconManifest} from './content-icons.js';
@@ -17,7 +17,8 @@ function add(type,category,definition,extra={}){
  entries.set(entry.key,entry);
 }
 for(const def of registry.definitions.values()){
- const natural=['wild','deposit','legacy'].includes(def.kind);
+ if(!isPlayerResource(def.id))continue;
+ const natural=['wild','deposit'].includes(def.kind);
  add(natural?'natural':'good',natural?def.kind==='wild'?2:1:0,def);
 }
 for(const def of geographicDefinitions.values())add('place',def.category==='infrastructure'?4:3,def);

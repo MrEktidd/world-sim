@@ -2,7 +2,7 @@ import {catalogueLink} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {ageBands} from '../definitions/scenarios.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {registry} from '../resources/registry.js';
+import {isPlayerResource,registry} from '../resources/registry.js';
 import {cohortTotal,demographicBreakdown,MAX_AGE} from '../simulation/demographics.js';
 import {economicIndex,inventoryTotals,localInventories,nationalEconomy,workforceReport,workforceSummary,workplaceReport} from '../simulation/economy.js';
 import {inventoryId,inventoryUsage} from '../simulation/inventory.js';
@@ -265,7 +265,7 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
  ledger.append(heading,controls,table,empty,pagination,element('p','Available stock excludes reserved goods.','ledger-note'));
  root.append(ledger);
  root.updateInventories=next=>{
-  rows=Object.entries(inventoryTotals(next)).map(([id,values])=>({id,resource:registry.definitions.get(id),...values}));
+  rows=Object.entries(inventoryTotals(next)).filter(([id])=>isPlayerResource(id)).map(([id,values])=>({id,resource:registry.definitions.get(id),...values}));
   const groups=[...new Set(rows.map(({resource})=>resource.group))].sort(),prior=category.value;
   if(category.options.length!==groups.length+1||groups.some((group,i)=>category.options[i+1].value!==group)){
    category.replaceChildren(new Option('All types',''),...groups.map(group=>new Option(group,group)));

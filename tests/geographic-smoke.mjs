@@ -61,6 +61,14 @@ export async function checkGeographic(browser,url){
   const original=(await state()).settlements[0];
 
   await department('catalogue');
+  const catalogueSearch=page.getByRole('searchbox',{name:'Search the World Catalogue'});
+  const catalogue=page.locator('#catalogue-page');
+  for(const name of ['Fish','Timber']){
+   await catalogueSearch.fill(name);
+   assert.equal(await catalogue.getByText(name,{exact:true}).count(),0);
+  }
+  await catalogueSearch.fill('salmon');
+  assert.equal(await catalogue.getByText('Salmon',{exact:true}).count(),1);
   await page.route('**/assets/icons/01-materials/oak_logs.png',route=>route.abort());
   await page.getByRole('searchbox',{name:'Search the World Catalogue'}).fill('oak logs');
   await page.locator('#catalogue-page').getByRole('button',{name:/oak logs/i}).click();

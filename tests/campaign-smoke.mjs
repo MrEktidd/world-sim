@@ -176,6 +176,9 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await page.selectOption('#setup-resource','oak');
   await verifySetupStep('Ecosystems');
+  const ecologyChoices=await page.locator('#setup-resource option').evaluateAll(options=>options.map(option=>option.value));
+  for(const id of ['fish','timber'])assert(!ecologyChoices.includes(id));
+  for(const id of ['oak','spruce','salmon','crab'])assert(ecologyChoices.includes(id));
   assert.equal(await help('Customize this species').count(),1);
   assert.equal(await help('Customize this deposit').count(),0);
   assert.match(await text('setup-diversity-value'),/^\d+%$/);
@@ -284,6 +287,11 @@ export async function checkCampaign(browser,url){
   await page.click('[data-mode="3"]');
   await page.waitForSelector('#resource-filters input',{state:'attached'});
   assert.match(await page.textContent('#resource-imported'),/Moonstone/);
+  assert.equal(await page.locator('#resource-filters').getByText('Fish',{exact:true}).count(),0);
+  assert.equal(await page.locator('#resource-filters').getByText('Timber',{exact:true}).count(),0);
+  await page.fill('#resource-search','salmon');
+  assert.equal(await page.locator('#resource-filters').getByText('Salmon',{exact:true}).count(),1);
+  await page.fill('#resource-search','');
   if(!await page.isVisible('#resource-search'))await click('studio-resource-toggle');
   await page.fill('#resource-search','oak');
   assert.equal(await page.locator('#resource-filters label').count(),1);

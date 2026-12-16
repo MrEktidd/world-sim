@@ -1,30 +1,26 @@
 import {stockTile} from './resources/stocks.js';
 import {buildCellIndex,cellsInView} from './world/cell-index.js';
 import {metresPerPixel} from './scale-ruler.js';
-import {visibleResources} from './resources/registry.js';
+import {isPlayerResource,PLAYER_RESOURCES,visibleResources} from './resources/registry.js';
 import {freshwaterColor} from './resources/water-color.js';
 import {ResourceQuery} from './resources/query.js';
 import {waterways} from './resources/waterways.js';
 import {lakeAt} from './world/hydrology.js';
-import {RESOURCES,W,H,fieldAt,compositeFields} from './resource-model.js?v=0.1.77-r4';
-import {viewportProjector,sample} from './geo.js';
+import {W,H,compositeFields} from './resource-model.js?v=0.1.77-r4';
+import {viewportProjector} from './geo.js';
 import {ResourcePainter} from './resource-painter.js?v=0.1.78-r3';
-import {rulesFor,changedResourceFields,sameResourceRules} from './resource-rules.js?v=0.1.77-r2';
+import {changedResourceFields,sameResourceRules} from './resource-rules.js?v=0.1.77-r2';
 import {ResourceRulesDialog} from './resource-rules-dialog.js?v=0.1.77-r3';
 const $=id=>document.getElementById(id);
-const fishColor=RESOURCES.find(resource=>resource.id==='fish').color;
-const fishRGB=[1,3,5].map(offset=>parseInt(fishColor.slice(offset,offset+2),16)/255);
 export class ResourceView {
- constructor(gl,program,change,saveEdits,savePreferences=()=>{}){
+ constructor(gl,change,saveEdits,savePreferences=()=>{}){
   this.savePreferences=savePreferences;
   this.gl=gl;this.change=change;this.texture=gl.createTexture();this.fields=new Map();this.selected=new Set(['copper']);this.imported=new Set();
   this.pending=new Set();this.failed=new Set();
-  this.fishUniform=gl.getUniformLocation(program,'fishAtlas');
-  this.fishRichnessUniform=gl.getUniformLocation(program,'fishRichness');
   this.canvas=$('resource-overlay');this.ctx=this.canvas.getContext('2d');this.generated=$('resource-generated');
   this.painter=new ResourcePainter(gl,change,()=>{});
   this.saveEdits=saveEdits;
-  this.rules=new ResourceRulesDialog(RESOURCES,(generation,target,clearPaint)=>this.regenerate(generation,target,clearPaint));
+  this.rules=new ResourceRulesDialog(PLAYER_RESOURCES,(generation,target,clearPaint)=>this.regenerate(generation,target,clearPaint));
   $('resource-rules-open').onclick=()=>{
    if(this.surface&&!$('resource-rules-open').hidden)this.rules.open(this.generation,
     this.painter.resource?.id??this.selected.values().next().value,this.painter.strokes.length>0);
@@ -107,7 +103,7 @@ export class ResourceView {
   this.surface=surface;this.fields.clear();
   const preferences=edits.simulation?.mapView?.resources;
   this.generated.checked=preferences?.generated??true;
-  this.selected=new Set(preferences?.natural??['copper']);
+  this.selected=new Set((preferences?.natural??['copper']).filter(isPlayerResource));
   this.imported=new Set(preferences?.imported??[]);
   const deposits=surface.goods?.deposits??[],ids=new Set(deposits.map(d=>String(d.goodId)));
   this.goods=(surface.goods?.goods??[]).filter(g=>ids.has(String(g.i))).map(g=>({id:String(g.i),name:String(g.name??'Unknown good'),color:/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#ddd'}));
@@ -122,7 +118,6 @@ export class ResourceView {
   this.waterSelection=null;
   $('resource-search').value='';
   this.naturalFilters();
-  this.fishRichness=rulesFor(this.generation,'fish').richness/100;
   this.painter.setWorld(edits.paint);
   this.refresh();
  }
@@ -136,6 +131,7 @@ export class ResourceView {
    this.imported.add(id);
    this.filters($('resource-imported-filters'),this.goods,this.imported,()=>this.changeLayers());
   }else{
+   if(!isPlayerResource(id))return;
    this.selected.add(id);
    if(source==='generated')this.generated.checked=true;
    this.naturalFilters();
@@ -144,7 +140,7 @@ export class ResourceView {
  }
  regenerate(generation,target,clearPaint){
   if(!this.surface)return false;
-  const affected=changedResourceFields(RESOURCES,this.generation,generation);
+  const affected=changedResourceFields(PLAYER_RESOURCES,this.generation,generation);
   if(affected.some(({id})=>this.pending.has(id))){
    this.worker?.terminate();
    this.worker=null;
@@ -158,7 +154,6 @@ export class ResourceView {
    this.generation=generation;
    this.query.setGeneration(generation);
    this.waterSelection=null;
-   this.fishRichness=rulesFor(generation,'fish').richness/100;
    edits.generation=generation;
   }
   if(clearPaint){
@@ -166,7 +161,7 @@ export class ResourceView {
    edits.paint=[];
   }
   if(changed||clearPaint)this.saveEdits(edits);
-  const preview=target??affected[0]?.id??'copper';
+  const preview=(isPlayerResource(target)?target:affected[0]?.id)??'copper';
   if((!this.selected.size||affected.some(({id})=>id===target))&&!this.selected.has(preview)){
    this.selected.add(preview);
    this.naturalFilters();
@@ -205,17 +200,14 @@ export class ResourceView {
   for(const id of this.failed)if(!this.selected.has(id))this.failed.delete(id);
   for(const id of this.fields.keys())if(!this.selected.has(id))this.fields.delete(id);
   if(this.enabled&&this.surface){
-   const chosen=this.generated.checked?RESOURCES.filter(resource=>this.selected.has(resource.id)):[];
+   const chosen=this.generated.checked?visibleResources(this.generation).filter(resource=>this.selected.has(resource.id)):[];
    const land=[],water=[],fresh=[];
    for(const resource of chosen){
     if(this.fields.has(resource.id)){
      const layer={resource,field:this.fields.get(resource.id)};
      if(resource.province!=='water')land.push(layer);
      else if(resource.components.habitat?.medium==='fresh')fresh.push(layer);
-     else {
-      water.push(layer);
-      if(resource.kind==='legacy')fresh.push(layer);
-     }
+     else water.push(layer);
     }else if(!this.pending.has(resource.id)&&!this.failed.has(resource.id)){
      this.requestField(resource.id);
     }
@@ -243,9 +235,6 @@ export class ResourceView {
  }
  bind(){
   const gl=this.gl;
-  const fish=this.generated.checked&&this.selected.has('fish')&&this.fields.has('fish');
-  gl.uniform3fv(this.fishUniform,fish?fishRGB:[0,0,0]);
-  gl.uniform1f(this.fishRichnessUniform,this.fishRichness);
   gl.activeTexture(gl.TEXTURE0+16);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.activeTexture(gl.TEXTURE0);
  }
  setStocks(stocks,renewal,day){
@@ -265,17 +254,9 @@ export class ResourceView {
    (r.current!==r.procedural?' · initial '+r.procedural.toPrecision(2)+' '+r.abundanceUnit:''));
   if(!this.enabled)return native;
   const paint=this.painter.valuesAt(p,this.selected);
-  const details=RESOURCES.filter(r=>paint.get(r.id)>=.01)
+  const details=PLAYER_RESOURCES.filter(r=>paint.get(r.id)>=.01)
    .map(r=>r.name+' paint: '+Math.round(paint.get(r.id)*100)+' / 100');
-  if(!this.generated.checked)return native.concat(details);
-  const type=sample(this.surface,p.lon,p.lat).type;
-  return native.concat(details,RESOURCES.filter(r=>r.kind==="legacy"&&this.selected.has(r.id)&&this.fields.has(r.id)).map(resource=>{
-   const fish=resource.province==='water';
-   const matchesTerrain=fish?type!==1:type===1;
-   const field=matchesTerrain?fieldAt(this.fields.get(resource.id),p.lon,p.lat):0;
-   const minimum=fish&&matchesTerrain?Math.min(1,(type===2?.20:.075)*this.fishRichness):0;
-   return resource.name+' potential: '+Math.round(Math.max(minimum,field)*100)+' / 100 (synthetic)';
-  }));
+  return native.concat(details);
  }
  drawStockTiles(view,project,w,h){
   if(!this.query||!this.generated.checked||metresPerPixel(view,h,this.query.radius)>35)return;
@@ -317,7 +298,7 @@ export class ResourceView {
    ctx.beginPath();ctx.arc(p.x,p.y,3.5,0,Math.PI*2);ctx.fillStyle=this.byId.get(id)?.color??'#ddd';ctx.fill();ctx.lineWidth=1.3;ctx.strokeStyle='#fff';ctx.stroke();
   }
   if(this.generated.checked&&this.query){
-   const fresh=new Set(RESOURCES.filter(r=>r.components.habitat?.medium==='fresh'&&this.selected.has(r.id)).map(r=>r.id));
+   const fresh=new Set(PLAYER_RESOURCES.filter(r=>r.components.habitat?.medium==='fresh'&&this.selected.has(r.id)).map(r=>r.id));
    const key=[...fresh].join(',');
    if(key!==this.waterSelection){
     this.waterSelection=key;
