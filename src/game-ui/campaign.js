@@ -51,6 +51,7 @@ export class Campaign {
  }
  mount(record){
   this.economicPaint=null;
+  this.logistics.resetLogistics();
   $('inventory').replaceChildren();
   this.record=record;
   this.state=record.edits.simulation;

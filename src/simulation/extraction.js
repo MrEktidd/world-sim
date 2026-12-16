@@ -313,7 +313,7 @@ export function worksiteDeliveryPlan(state,world,site,town){
   cache={cells,surface:cells?.placementSurface,hydrology:cells?.hydrology,radius,entries:new Map()};
   fieldTrails.set(world,cache);
  }
- const key=[town.id,...site.position,...town.position,site.definitionId].join('/');
+ const key=[town.id,...site.position,...town.position,site.definitionId,state.logistics.worksiteDeliveryM].join('/');
  const found=cache.entries.get(site.id);
  if(found?.key===key){
   // Touch on use so an abandoned worksite is evicted before an active one.
@@ -323,7 +323,8 @@ export function worksiteDeliveryPlan(state,world,site,town){
  // Fishing begins at an aquatic operating point. Keep its existing abstract
  // shoreline delivery until the game can model the water-to-land handoff.
  const aquatic=site.definitionId==='fishing';
- const trail=aquatic?null:landTrail(world,site.position,town.position,{maxNodes:192,maxSamples:12000});
+ const trail=aquatic?null:landTrail(world,site.position,town.position,{maxNodes:192,maxSamples:12000,
+  maxDistanceM:state.logistics.worksiteDeliveryM});
  const effortM=aquatic?distanceM(site.position,town.position,radius):trail?.effortM;
  const plan=Object.freeze(effortM===undefined?{hours:0,kind:'no-land-trail'}:{
   hours:hauling.loadingHours+2*effortM/1000/hauling.speedKmH,

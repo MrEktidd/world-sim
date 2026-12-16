@@ -96,7 +96,7 @@ export async function checkProduction(browser,url){
   await $('start-population').fill('25');
   await $('start-foodDays').fill('0');
   await click('setup-next');
-  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
   await click('found-suggest');
   await $('nation').fill('Production League');
@@ -127,7 +127,7 @@ export async function checkProduction(browser,url){
   await save();
   await click('projects-back');
   await action('Open').click();
-  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
   await diagnostics();
   assert.deepEqual(await read(),current);

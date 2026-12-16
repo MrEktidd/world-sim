@@ -45,7 +45,7 @@ export function logisticsPanel({openOrigin,openFood,showTrail}){
  search.type='search';search.placeholder='Find a settlement or good…';search.setAttribute('aria-label','Search supply routes');
  const filter=element('select');
  filter.setAttribute('aria-label','Filter supply routes');
- filter.append(new Option('All routes',''),new Option('Needs attention','attention'),new Option('On the move','moving'),new Option('Paused or supplied','idle'));
+ filter.append(new Option('All routes',''),new Option('Needs attention','attention'),new Option('On the move','moving'),new Option('Idle or supplied','idle'));
  filters.append(search,filter);
  const progress=element('p',null,'logistics-note');
  const cards=element('div',null,'logistics-cards');
@@ -84,7 +84,7 @@ export function logisticsPanel({openOrigin,openFood,showTrail}){
   const activeRoute=active?.closest('[data-logistics-route]')?.dataset.logisticsRoute;
   const activeAction=active?.dataset.logisticsAction;
   cards.replaceChildren(...(visible.length?visible.map(makeCard):[element('p',models.length?
-   'No routes match these filters.':'No supply routes yet. Populate a second settlement, then use the origin settlement’s Supply routes tab to plan a route.', 'logistics-empty')]));
+   'No routes match these filters.':'No supply routes yet. Open a settlement’s Supply routes tab to plan a route between two populated settlements.', 'logistics-empty')]));
   if(activeRoute&&activeAction){
    const restored=[...cards.children].find(node=>node.dataset.logisticsRoute===activeRoute);
    [...(restored?.querySelectorAll('button')??[])].find(node=>node.dataset.logisticsAction===activeAction)?.focus({preventScroll:true});
@@ -122,6 +122,7 @@ export function logisticsPanel({openOrigin,openFood,showTrail}){
  }
  function applyFilters(){page=0;render();}
  search.oninput=applyFilters;filter.onchange=applyFilters;
+ root.resetLogistics=()=>{search.value=filter.value='';page=0;signature='';};
  root.updateLogistics=current=>{
   state=current;
   if(previousRoutes===state.transportRoutes&&previousTowns===state.settlements&&previousMeals===state.meals)return;

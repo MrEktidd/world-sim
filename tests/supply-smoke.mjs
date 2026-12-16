@@ -98,7 +98,7 @@ export async function checkSupply(browser,url){
   const routeSearch=dashboard.getByRole('searchbox',{name:'Search supply routes'});
   await routeSearch.fill('ridge');
   await activeRoute.getByRole('button',{name:'Show trail'}).click();
-  if(process.env.WORLDSIM_LOGISTICS_VISUAL)await page.screenshot({path:process.env.WORLDSIM_LOGISTICS_VISUAL});
+  if(process.env.WORLDSIM_LOGISTICS_VISUAL)await page.screenshot({path:process.env.WORLDSIM_LOGISTICS_VISUAL,timeout:15000});
   await activeRoute.getByRole('button',{name:'Manage at origin'}).click();
   await page.locator('.supply-panel').getByRole('heading',{name:'To Ridge Camp'}).waitFor();
   await button('Edit route').click();
