@@ -71,12 +71,12 @@ input[type=range],input[type=checkbox] {cursor:pointer}
 #atlas-app :is(#sidebar,#world-inspector) {
  background:var(--dock-surface);backdrop-filter:var(--frost);
 }
-#studio-mapbar,#viewport :is(.studio-popover,
+#studio-mapbar,.studio-popover,#viewport :is(
  .inspector,.planet-panel,.river-panel,.terrain-panel,#political-tooltip,#thematic-legend,
  #founding-guide,#toast,#terrain-loading,.view-tag),body :is(dialog,#project-dialog,.project-menu-items,#project-message) {
  background:var(--surface);backdrop-filter:var(--frost);
 }
-#studio-mapbar,#viewport :is(.studio-popover,.inspector,.planet-panel,#political-tooltip,
+#studio-mapbar,.studio-popover,#viewport :is(.inspector,.planet-panel,#political-tooltip,
  #thematic-legend,#founding-guide,#toast),body :is(dialog,#project-dialog,.project-menu-items) {
  box-shadow:var(--floating);border-color:var(--edge);
 }

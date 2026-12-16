@@ -330,7 +330,7 @@ body.launcher-open{overflow:auto}
 #world-inspector #label-placement{border-top:1px solid var(--line);margin:0;padding:5px 16px 8px}
 #world-inspector #label-placement p{margin:0}
 #world-inspector[data-collapsed="true"]{width:48px}
-#world-inspector[data-collapsed="true"] :is(.entity-header,#entity-tabs,#entity-content,#label-placement,#entity-resize,#entity-back){display:none}
+#world-inspector[data-collapsed="true"] :is(#entity-tabs,#entity-content,#label-placement,#entity-resize,#entity-back){display:none}
 #world-inspector[data-collapsed="true"] .entity-toolbar{flex-direction:column;align-items:center;padding:8px 4px}
 
 @media(max-width:960px){

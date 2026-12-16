@@ -15,6 +15,8 @@ export class WorldInspector {
   constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity, geographicDetails, settlementDetails}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
+    this.toolbar = $('entity-toolbar');
+    this.locationTitle = $('inspect-title');
     this.back = $('entity-back');
     this.focus = $('entity-focus');
     this.fold = $('entity-fold');
@@ -57,34 +59,17 @@ export class WorldInspector {
       };
     });
 
-    const resize = $('entity-resize');
-    let origin;
-    resize.onpointerdown = event => {
-      if (event.button !== 0) return;
-      origin = {x:event.clientX, width:this.panel.offsetWidth};
-      resize.setPointerCapture(event.pointerId);
-    };
-    resize.onpointermove = event => {
-      if (origin && resize.hasPointerCapture(event.pointerId)) {
-        this.setWidth(origin.width + origin.x - event.clientX);
-      }
-    };
-    resize.onlostpointercapture = () => { origin = null; this.remember(); };
-    resize.onkeydown = event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const width = this.panel.offsetWidth;
-      this.setWidth(event.key === 'Home' ? 270 : event.key === 'End' ? 540 : width + (event.key === 'ArrowLeft' ? 16 : -16));
-      this.remember();
-    };
-    if(Number.isFinite(this.preferences.width))this.setWidth(this.preferences.width);
+    this.width=Number.isFinite(this.preferences.width)?Math.max(270,this.preferences.width):null;
     this.setCollapsed(this.preferences.collapsed===true,false);
   }
 
-  setWidth(width) {
-    const next = this.width = Math.round(Math.max(270,Math.min(540,width)));
-    this.panel.style.setProperty('--entity-width', next + 'px');
-    $('entity-resize').setAttribute('aria-valuenow', String(next));
+  preferredWidth(){
+    return this.width??Math.max(290,Math.min(430,innerWidth*.25));
+  }
+
+  setWidth(width,remember=true){
+    this.width=width;
+    if(remember)this.remember();
   }
 
   setModel(model, geography) {
@@ -105,6 +90,7 @@ export class WorldInspector {
 
   setCollapsed(collapsed, remember=true) {
     this.panel.dataset.collapsed = String(collapsed);
+    this.toolbar.classList.toggle('is-collapsed',collapsed);
     this.fold.textContent = collapsed ? '+' : '−';
     this.fold.setAttribute('aria-label', collapsed ? 'Expand world inspector' : 'Collapse world inspector');
     this.fold.setAttribute('aria-expanded', String(!collapsed));
@@ -155,7 +141,9 @@ export class WorldInspector {
     if(!location&&!place)return;
     const first=this.panel.hidden;
     this.selection=place;
-    this.panel.hidden=false;
+    this.panel.hidden=this.toolbar.hidden=false;
+    this.locationTitle.hidden=!location;
+    this.toolbar.classList.toggle('is-location',Boolean(location));
     this.panel.classList.toggle('is-location',Boolean(location));
     this.locationPanel.hidden=!location;
     this.setCollapsed(first&&!focusTitle&&this.preferences.collapsed===true,false);
@@ -175,13 +163,16 @@ export class WorldInspector {
 
   close(returnFocus = false) {
     if (this.panel.hidden) return;
-    this.panel.hidden = true;
+    this.panel.hidden = this.toolbar.hidden = true;
     this.locationPanel.hidden=true;
     this.setPinned(false);
     this.history.length = 0;
     this.entry = this.selection = null;
     this.onSelect(null);
-    if (returnFocus) $('globe').focus({preventScroll:true});
+    if (returnFocus) {
+      const left=$('atlas-app').classList.contains('docks-cover-map')&&!$('atlas-app').classList.contains('collapsed');
+      $(left?'studio-fold':'globe').focus({preventScroll:true});
+    }
   }
 
   refreshSelection() {
@@ -217,7 +208,7 @@ export class WorldInspector {
     const {record} = place;
     const kind = place.kind&&['building','worksite'].includes(place.type)?place.kind:state ? record.source.form || record.source.formName || 'Nation' : record.type || (record.capital ? 'Capital' : 'Settlement');
     $('entity-kind').textContent = kind;
-    $('entity-name').textContent = this.directory.name(place);
+    $('entity-name').title = $('entity-name').textContent = this.directory.name(place);
     const color = record.source?.color ?? this.directory.states.get(record.ownerId??record.stateId)?.source.color;
     $('entity-color').style.backgroundColor = /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : '';
     $('entity-tabs').setAttribute('aria-label',state?'Nation information':kind+' information');

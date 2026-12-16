@@ -89,7 +89,7 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   await page.locator('#create-world-files').setInputFiles({name:'independent.json',mimeType:'application/json',
    buffer:Buffer.from(JSON.stringify(fixture))});
   await atlasReady(page);
-  assert.equal(await page.locator('#view-name').textContent(),'Independent world');
+  assert.equal(await page.locator('#world-name').textContent(),'Independent world');
   await page.locator('[data-mode="3"]').click();
   await page.locator('#resource-imported summary').click();
   const originalCopper=page.locator('#resource-imported-filters input');
@@ -182,7 +182,7 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   await (await sourceDownload).saveAs(sourcePath);
   await fresh.locator('#world-archive-file').setInputFiles(sourcePath);
   await atlasReady(fresh);
-  assert.equal(await fresh.locator('#view-name').textContent(),'Independent world');
+  assert.equal(await fresh.locator('#world-name').textContent(),'Independent world');
   assert.equal((await record(fresh,'Independent world')).edits.paint.length,1);
   if(await recovered.locator('details').getAttribute('open')===null)await recovered.locator('summary').click();
   const sourceChooser=page.waitForEvent('filechooser');

@@ -1,6 +1,7 @@
 import {icon} from './radial.js';
 import {clamp} from '../geo.js';
 import {$} from './dialog.js';
+import {dockWidths,leftMinimum,rightMinimum} from './dock-widths.js';
 
 import {availableDepartments, pageTree} from '../game-ui/departments.js';
 import {button, element, readPreference, savePreference} from '../game-ui/ui.js';
@@ -10,8 +11,11 @@ const preferenceKey='world-sim.management.v1';
 const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel'};
 
 export class WorkspaceLayout {
- constructor(onChange) {
+ constructor(onChange,inspector) {
   this.app=$('atlas-app');
+  this.inspector=inspector;
+  this.desktopDocks=matchMedia('(min-width:961px)');
+  this.dockPriority='left';
   this.onChange=onChange;
   this.content=$('management-content');
   this.preferences=readPreference(preferenceKey);
@@ -35,19 +39,28 @@ export class WorkspaceLayout {
   });
   const mapHeight=new ResizeObserver(entries=>{
    for(const {target} of entries){
-    if(target===$('map-chrome')){
+    if(target===$('map-chrome'))
      this.app.style.setProperty('--globe-height',target.offsetHeight+'px');
-     this.app.style.setProperty('--map-chrome-width',target.clientWidth+'px');
-    }else{
-     this.app.style.setProperty('--mapbar-height',target.offsetHeight+'px');
-    }
+    else this.app.style.setProperty('--mapbar-height',target.offsetHeight+'px');
    }
   });
   mapHeight.observe($('map-chrome'));
   mapHeight.observe($('studio-mapbar'));
+  if(inspector){
+   new MutationObserver(()=>this.updateDocks()).observe(inspector.panel,{
+    attributes:true,attributeFilter:['hidden','data-collapsed']
+   });
+   new ResizeObserver(()=>{
+    this.app.style.setProperty('--bottom-inspector',this.desktopDocks.matches?'0px':inspector.panel.offsetHeight+'px');
+   }).observe(inspector.panel);
+   this.desktopDocks.addEventListener('change',()=>this.updateDocks());
+   new ResizeObserver(()=>this.updateDocks()).observe(this.app);
+   this.updateDocks();
+  }
   $('studio-sidebar-resize').title='Drag to resize · Double-click to reset';
   $('studio-sidebar-resize').ondblclick=()=>{
    delete this.pageWidths[this.page];
+   this.dockPriority='left';
    this.resize(this.preferredWidth(),false);
    this.remember();
   };
@@ -147,6 +160,7 @@ export class WorkspaceLayout {
    this.content.scrollTop=this.scroll.get(this.page)??0;
   }
   if(remember)this.remember();
+  this.updateDocks();
   this.onChange();
  }
 
@@ -197,14 +211,50 @@ export class WorkspaceLayout {
  }
 
 
+ updateDocks(){
+  if(!this.inspector)return;
+  const {panel,toolbar}=this.inspector;
+  const desktop=this.desktopDocks.matches;
+  const host=desktop?this.app:panel;
+  if(toolbar.parentElement!==host){
+   const active=toolbar.contains(document.activeElement)?document.activeElement:null;
+   if(desktop)host.insertBefore(toolbar,host.querySelector('footer'));
+   else host.prepend(toolbar);
+   active?.focus({preventScroll:true});
+  }
+  const rightOpen=!panel.hidden&&panel.dataset.collapsed!=='true';
+  const leftOpen=!this.app.classList.contains('collapsed');
+  if(!desktop){
+   this.app.classList.remove('docks-cover-map');
+   return;
+  }
+  const rail=this.app.querySelector('.rail').offsetWidth||67;
+  const widths=dockWidths(this.app.clientWidth-rail,leftOpen?(this.width??defaultWidth):null,
+   rightOpen?this.inspector.preferredWidth():null,this.dockPriority);
+  this.visibleDocks=widths;
+  this.app.style.setProperty('--left-dock',widths.left+'px');
+  this.app.style.setProperty('--right-dock',widths.right+'px');
+  this.app.classList.toggle('docks-cover-map',widths.center===0);
+  for(const [side,id] of [['left','studio-sidebar-resize'],['right','entity-resize']]){
+   const edge=$(id);
+   edge.setAttribute('aria-valuemin',String(widths[side+'Min']));
+   edge.setAttribute('aria-valuemax',String(widths[side+'Max']));
+   edge.setAttribute('aria-valuenow',String(widths[side]));
+  }
+  this.onChange();
+ }
+
  resize(width,remember=true) {
-  const limit=innerWidth>960?maxWidth:Math.min(560,Math.max(minWidth,innerWidth-(this.mobile()?54:337)));
-  this.width=clamp(Math.round(width),minWidth,limit);
+  const limit=this.desktopDocks.matches&&this.inspector?
+   Math.max(leftMinimum,innerWidth-(this.app.querySelector('.rail').offsetWidth||67)):
+   Math.min(560,Math.max(minWidth,innerWidth-(this.mobile()?54:337)));
+  this.width=clamp(Math.round(width??defaultWidth),minWidth,limit);
   this.app.style.setProperty('--studio-sidebar-width',this.width+'px');
   $('studio-sidebar-resize').setAttribute('aria-valuemax',String(limit));
   $('studio-sidebar-resize').setAttribute('aria-valuenow',String(this.width));
   if(remember)this.rememberWidth();
-  this.onChange();
+  if(this.inspector)this.updateDocks();
+  else this.onChange();
  }
 
  rememberWidth(){
@@ -213,20 +263,55 @@ export class WorkspaceLayout {
  }
 
  setupResize() {
-  const edge=$('studio-sidebar-resize');
-  edge.onpointerdown=event=>{
-   if(event.button!==0)return;
-   const x=event.clientX;
-   const w=this.content.offsetWidth+$('management-navigation').offsetWidth;
-   edge.setPointerCapture(event.pointerId);
-   edge.onpointermove=move=>this.resize(w+move.clientX-x,false);
+  const setup=(id,side)=>{
+   const edge=$(id);
+   if(!edge)return;
+   const left=side==='left';
+   const direction=left?1:-1;
+   const actual=()=>this.desktopDocks.matches&&this.visibleDocks?
+    this.visibleDocks[side]:(left?$('sidebar').offsetWidth:this.inspector.panel.offsetWidth);
+   const setWidth=(width,remember)=>{
+    this.dockPriority=side;
+    if(left)this.resize(Math.min(width,this.desktopDocks.matches&&this.visibleDocks?.leftMax||innerWidth),remember);
+    else {
+     const limit=this.visibleDocks?.rightMax||innerWidth;
+     this.inspector.setWidth(clamp(Math.round(width),rightMinimum,limit),remember);
+     this.updateDocks();
+    }
+   };
+   let drag;
+   edge.onpointerdown=event=>{
+    if(event.button!==0)return;
+    drag={x:event.clientX,width:actual()};
+    edge.setPointerCapture(event.pointerId);
+   };
+   edge.onpointermove=event=>{
+    if(drag&&edge.hasPointerCapture(event.pointerId))
+     setWidth(drag.width+direction*(event.clientX-drag.x),false);
+   };
+   edge.onlostpointercapture=()=>{
+    if(!drag)return;
+    drag=null;
+    if(left)this.rememberWidth();
+    else this.inspector.remember();
+   };
+   edge.onkeydown=event=>{
+    const sizes={ArrowLeft:actual()-16*direction,ArrowRight:actual()+16*direction,
+     Home:left?leftMinimum:rightMinimum,End:this.app.clientWidth};
+    if(!Object.hasOwn(sizes,event.key))return;
+    event.preventDefault();
+    setWidth(sizes[event.key],true);
+   };
   };
-  edge.onlostpointercapture=()=>{edge.onpointermove=null;this.rememberWidth();};
-  edge.onkeydown=event=>{
-   const sizes={ArrowLeft:this.width-16,ArrowRight:this.width+16,Home:minWidth,End:maxWidth};
-   if(!Object.hasOwn(sizes,event.key))return;
-   event.preventDefault();
-   this.resize(sizes[event.key]);
-  };
+  setup('studio-sidebar-resize','left');
+  if(this.inspector){
+   setup('entity-resize','right');
+   $('entity-resize').title='Drag to resize · Double-click to reset';
+   $('entity-resize').ondblclick=()=>{
+    this.dockPriority='right';
+    this.inspector.setWidth(null);
+    this.updateDocks();
+   };
+  }
  }
 }
