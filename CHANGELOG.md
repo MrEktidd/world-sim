@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.45 · Catalogue references
+
+- Add reusable inline Catalogue references with concise previews and direct navigation. Keep the resource map colour on natural resources and their identifiable raw goods.
+- Wire references into surveys, map filters, inventory, production, placement and related Catalogue entries without changing simulation or saves.
+
 ## 0.3.44 · Native charts and player highlights
 
 - Introduce a reusable, theme-aware chart for distributions and trends. Use it for the age distribution in setup, national Demographics and settlement Population.

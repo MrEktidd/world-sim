@@ -1,3 +1,4 @@
+import {catalogueLink} from './game-ui/catalogue.js';
 import {stockTile} from './resources/stocks.js';
 import {buildCellIndex,cellsInView} from './world/cell-index.js';
 import {metresPerPixel} from './scale-ruler.js';
@@ -31,7 +32,8 @@ export class ResourceView {
  }
  filters(container,records,selection,change){
   container.replaceChildren(...records.map(r=>{
-   const label=document.createElement('label');label.className='resource-filter';
+   const label=document.createElement('label');
+   const row=document.createElement('div');row.className='resource-filter';
    const input=document.createElement('input');input.type='checkbox';input.checked=selection.has(r.id);
    input.onchange=()=>{
     if(input.checked)selection.add(r.id);
@@ -41,8 +43,15 @@ export class ResourceView {
     change();
    };
    const dot=document.createElement('span');dot.className='resource-dot';dot.style.backgroundColor=r.color;
-   const name=document.createElement('span');name.textContent=r.name;label.append(input,dot,name);
-   return label;
+   if(r.kind){
+    input.setAttribute('aria-label',r.name);
+    label.append(input,dot);
+    row.append(label,catalogueLink(r.id,r.name,'natural'));
+   }else{
+    const name=document.createElement('span');name.textContent=r.name;
+    label.append(input,dot,name);row.append(label);
+   }
+   return row;
   }));
  }
  naturalFilters(reveal){
@@ -174,7 +183,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.44',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js?v=0.3.45',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -253,14 +262,19 @@ export class ResourceView {
  }
  details(p){
   if(!this.surface||!p)return [];
-  const native=this.pointResources(p).map(r=>r.name+' · current '+r.current.toPrecision(2)+' · capacity '+
+  const reference=(id,name,description)=>{
+   const line=document.createElement('span');
+   line.append(catalogueLink(id,name,'natural'),description);
+   return line;
+  };
+  const native=this.pointResources(p).map(r=>reference(r.id,r.name,' · current '+r.current.toPrecision(2)+' · capacity '+
    r.potential.toPrecision(2)+' '+r.abundanceUnit+' · '+Math.round(r.suitability*100)+'% suitable · '+
    r.extractableDensity.toPrecision(2)+' '+r.unit+'/km² extractable'+
-   (r.current!==r.procedural?' · initial '+r.procedural.toPrecision(2)+' '+r.abundanceUnit:''));
+   (r.current!==r.procedural?' · initial '+r.procedural.toPrecision(2)+' '+r.abundanceUnit:'')));
   if(!this.enabled)return native;
   const paint=this.painter.valuesAt(p,this.selected);
   const details=PLAYER_RESOURCES.filter(r=>paint.get(r.id)>=.01)
-   .map(r=>r.name+' paint: '+Math.round(paint.get(r.id)*100)+' / 100');
+   .map(r=>reference(r.id,r.name,' paint: '+Math.round(paint.get(r.id)*100)+' / 100'));
   return native.concat(details);
  }
  drawStockTiles(view,project,w,h){

@@ -120,3 +120,28 @@
  #management-content #catalogue-page .catalogue-entry {grid-template-columns:24px minmax(0,1fr)}
  #catalogue-page .catalogue-entry-meta {grid-column:2;white-space:normal}
 }
+
+/* Inline references look like the surrounding copy, not small action buttons. */
+:is(#atlas-app,dialog) button.catalogue-inline {
+ display:inline;min-width:0;min-height:0;width:auto;max-width:100%;padding:0;margin:0;
+ border:0;border-radius:0;background:none;box-shadow:none;text-align:start;
+ color:inherit;font:inherit;line-height:inherit;overflow-wrap:anywhere;
+}
+.catalogue-reference .catalogue-term {
+ color:color-mix(in srgb,var(--catalogue-resource-color,currentColor) 56%,currentColor);
+ text-decoration-line:underline;text-decoration-style:dotted;text-decoration-thickness:1px;
+ text-underline-offset:.18em;text-decoration-color:color-mix(in srgb,currentColor 65%,transparent);
+}
+.catalogue-reference:is(:hover,:focus-visible,.help-tip-open) .catalogue-term {
+ text-decoration-color:currentColor;
+}
+/* Put focus on the word, not on the whole disclosure summary. */
+#atlas-app button.catalogue-inline:focus-visible {outline:1px solid var(--focus);outline-offset:2px}
+#catalogue-page .catalogue-related {gap:5px 13px}
+#management-content #catalogue-page .catalogue-related button.catalogue-inline {
+ padding:2px 0;min-height:0;border:0;background:none;box-shadow:none;
+}
+
+.resource-filter label {display:inline-flex;flex:none;align-items:center;gap:5px;cursor:pointer}
+.resource-filter .catalogue-term {overflow-wrap:anywhere}
+.geographic-resource-row>span {min-width:0;overflow-wrap:anywhere}

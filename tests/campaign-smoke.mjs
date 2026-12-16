@@ -349,6 +349,15 @@ export async function checkCampaign(browser,url){
    await filters.getByRole('checkbox',{name:resource,exact:true}).check();
   }
   assert.equal(await filters.getByRole('checkbox',{name:'Iron',exact:true}).isChecked(),true);
+  const ironRef=filters.getByRole('button',{name:'Iron',exact:true});
+  await ironRef.hover();
+  await bubble().waitFor();
+  assert.match(await bubble().innerText(),/Iron[\s\S]*metal deposit/);
+  if(process.env.WORLD_SIM_RESOURCE_REFERENCE_SCREENSHOT)await page.screenshot({path:process.env.WORLD_SIM_RESOURCE_REFERENCE_SCREENSHOT});
+  await ironRef.click();
+  await page.getByRole('heading',{name:'Iron',exact:true}).waitFor();
+  assert.equal(await filters.getByRole('checkbox',{name:'Iron',exact:true}).isChecked(),true);
+  await click('management-back');
   const sourceCard=cell.locator('.cell-resource-row[data-source=imported]');
   const sourceGroup=cell.locator('.cell-resource-category').filter({has:page.locator('.cell-resource-row[data-source=imported]')});
   if(!await sourceGroup.evaluate(el=>el.open))await sourceGroup.locator(':scope > summary').click();
@@ -379,6 +388,21 @@ export async function checkCampaign(browser,url){
   assert.equal(await ledger.getByRole('meter').count(),2);
   const foodLink=ledger.getByRole('button',{name:'Dried apples',exact:true});
   assert.equal(await foodLink.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+  await foodLink.hover();
+  await bubble().waitFor();
+  assert.match(await bubble().innerText(),/Dried apples[\s\S]*12 rations[\s\S]*Open in World Catalogue/);
+  assert.equal(await foodLink.locator('.catalogue-term').evaluate(el=>getComputedStyle(el).textDecorationStyle),'dotted');
+  assert.equal(await page.locator('#catalogue-page').isVisible(),false);
+  if(process.env.WORLD_SIM_REFERENCE_SCREENSHOT)await page.screenshot({path:process.env.WORLD_SIM_REFERENCE_SCREENSHOT});
+  await page.keyboard.press('Escape');
+  await bubble().waitFor({state:'hidden'});
+  await page.mouse.move(0,0);
+  // Keyboard access uses the same canonical entry as the pointer preview.
+  await foodLink.press('Space');
+  await page.getByRole('heading',{name:'Dried apples',exact:true}).waitFor();
+  await bubble().waitFor({state:'hidden'});
+  assert.equal(await page.locator('#entity-storage-tab').getAttribute('aria-selected'),'true');
+
   const inventorySearch=ledger.getByRole('searchbox',{name:'Search goods'});
   await inventorySearch.fill('stone');
   assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),1);

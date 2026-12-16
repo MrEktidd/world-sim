@@ -1,5 +1,5 @@
 import {settlementFood} from '../simulation/food.js';
-import {catalogueLink} from './catalogue.js';
+import {bindCatalogueReference,catalogueLink} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {dataChart} from './chart.js';
 import {ageBands} from '../definitions/scenarios.js';
@@ -135,12 +135,12 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
   page=Math.min(page,Math.max(0,Math.ceil(matched.length/40)-1));
   const start=page*40;
   dataTable(table,['Goods','Stored','Available','Reserved'],matched.slice(start,start+40).map(row=>{
-   const link=catalogueLink(row.id,null);
-   link.className='ledger-item-link';
+   const link=button(null,null,'ledger-item-link');
+   bindCatalogueReference(link,row.id,'good');
    link.setAttribute('aria-label',row.resource.name);
    const text=element('span',undefined,'ledger-item-text');
    text.append(element('small',row.resource.group,'inventory-category'),
-    element('span',row.resource.name,'ledger-item-name'));
+    element('span',row.resource.name,'ledger-item-name catalogue-term'));
    link.append(contentIcon(row.resource),text);
    return [link,...['stored','available','reserved'].map(key=>ledgerQuantity(row.id,row[key],key))];
   }));
@@ -273,8 +273,16 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
   panel.prepend(food);
   panel.updateFood=(current,settlement)=>{
    const {meal,days,rations,demand}=settlementFood(current,settlement,radius);
-   const portions=items=>Object.entries(items??{}).map(([id,amount])=>
-    registry.definitions.get(id).name+' · '+formatScaledQuantity(id,amount)).join(', ')||'None';
+   const portions=items=>{
+    const pairs=Object.entries(items??{});
+    if(!pairs.length)return 'None';
+    const value=element('span');
+    pairs.forEach(([id,amount],index)=>{
+     if(index)value.append(', ');
+     value.append(catalogueLink(id,null,'good'),' · '+formatScaledQuantity(id,amount));
+    });
+    return value;
+   };
    const status=meal?.shortfall?numeric(meal.shortfall)+' rations short · '+meal.shortageDays+
     (meal.shortageDays===1?' consecutive day':' consecutive days'):
     !meal?'Meals begin on the next day':meal.demand?'Everyone fed':'No residents';

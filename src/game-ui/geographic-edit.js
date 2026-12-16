@@ -1,6 +1,6 @@
 import {futureTechnologies} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
-import {catalogueLink,illustratedLabel} from './catalogue.js';
+import {catalogueLink,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {entityCategory,geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
@@ -127,7 +127,7 @@ export class GeographicEdit {
     action.append(illustratedLabel(definition.id,definition.name));
     action.disabled=Boolean(definition.upcoming);
     action.dataset.definition=definition.id;
-    row.append(action);
+    row.append(action,catalogueLink(definition.id,'About','place'));
     if(definition.technology?.length)row.append(element('small',
      (definition.upcoming?'Upcoming · ':'Future requirement · ')+definition.technology.map(id=>futureTechnologies.get(id)?.name??id).join(', ')));
     section.append(row);
@@ -414,18 +414,22 @@ export class GeographicEdit {
   root.replaceChildren();
   for(const row of rows){
    const entry=element('div',undefined,'geographic-resource-row');
-   const label=element('label');
+   const label=element('span');
    if(change){
     const input=element('input');
     input.type='checkbox';
     input.checked=selected.includes(row.id);
+    input.setAttribute('aria-label',row.name);
     input.onchange=()=>change(row.id);
     label.append(input);
    }
    const recipe=extractionRecipes.get(definitionId);
-   label.append(illustratedLabel(row.id,row.name),' · '+row.status+(row.quantity>0?' · '+format(row.quantity,3)+' '+row.unit:''));
+   const term=button(null,null,'catalogue-inline');
+   term.append(illustratedLabel(row.id,row.name));
+   bindCatalogueReference(term,row.id,'natural');
+   label.append(term,' · '+row.status+(row.quantity>0?' · '+format(row.quantity,3)+' '+row.unit:''));
    if(recipe&&!recipe.has(row.id))label.append(' · No harvest recipe');
-   entry.append(label,catalogueLink(row.id,'Catalogue'));
+   entry.append(label);
    if(row.status!=='Absent'&&row.status!=='Unsuitable')entry.append(button('Layer',()=>this.api.resource(row.id),'entity-action'));
    root.append(entry);
   }
@@ -472,7 +476,9 @@ export class GeographicEdit {
   }
   stats(section,rows);
   if(entity.placementWarning)section.append(element('p',entity.placementWarning,'geographic-warning'));
-  section.append(element('p',definition.capabilities.join(' · '),'muted'),catalogueLink(entity.definitionId,'View in World Catalogue','place'));
+  const type=element('p',undefined,'muted');
+  type.append(catalogueLink(entity.definitionId,null,'place'),' · '+definition.capabilities.join(' · '));
+  section.append(type);
   if(entity.ownerId===state.playerId){
    const actions=element('div',undefined,'geographic-actions');
    actions.append(entity.region?button('Edit operating region',()=>this.change(entity,'edit-worksite'),'entity-action'):
