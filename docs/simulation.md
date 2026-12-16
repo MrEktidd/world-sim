@@ -1,4 +1,4 @@
-# Dawn of Civilization · simulation version 8
+# Dawn of Civilization · simulation version 9
 
 ## Campaign and geography
 
@@ -24,7 +24,7 @@ A reservation records the inventory, resource, amount, purpose, and requesting e
 
 ## Extraction and delivery
 
-Early harvest profiles define the input stock, required inherited knowledge, base rate in natural resource units per eight-hour worker-day, and inventory output per lot. For example, logging consumes 0.12 m³ of standing timber per log, 50 bee-equivalents of yield produce 25 g of honey and 4 g of wax, and 0.001 t of accessible stone produces 0.001 t of raw stone. Output quantities use inventory ticks. Mass and volume constrain storage and load sizes independently.
+Early harvest profiles define the input stock, required inherited knowledge, base rate in natural resource units per eight-hour worker-day, and inventory output per lot. For example, logging consumes 0.12 m³ of standing timber for a log and 2 kg of fuel wood, 50 bee-equivalents of yield produce 25 g of honey and 4 g of wax, and 0.001 t of accessible stone produces 0.001 t of raw stone. Output quantities use inventory ticks. Mass and volume constrain storage and load sizes independently.
 
 Crews need minimum staffing to extract. Productive area, local abundance, and settlement distance modify the base rate. Selected targets share available hours. Whole lots can accrue fractional production progress, and the ledger checks field storage for every output in a lot before withdrawing the natural input. Work only charges hours for quantities completed or fractional progress retained.
 
@@ -49,6 +49,8 @@ The meal allocator visits inventories by ID and goods by item ID. Withdrawals fo
 | Dried apples | 12 | Fruit |
 | Species-specific fish and seafood | 10 | Protein |
 | Wild game meat | 8 | Protein |
+| Cooked fish | 11 | Protein |
+| Cooked game | 9 | Protein |
 | Bread | 8 | Grains |
 | Dates | 8 | Fruit |
 | Olives | 5 | Fruit |
@@ -59,7 +61,19 @@ The meal allocator visits inventories by ID and goods by item ID. Withdrawals fo
 
 Existing generic provisions retain their saved identity and provide one ration per unit. The default start gives 300 kg of dried apples, or 3,600 rations for 120 people. Raw grains, flour, potatoes, and other ingredients without edible definitions await processing. Households handle basic preparation of fish and game. Fish gathering is balanced at 5 kg per worker-day before local modifiers, with a 40-day stock recovery time constant.
 
-Per-settlement eating records preserve the item identities needed for future diet calculations. Recipes, kitchen production, and rolling nutrition scores remain future work. The benchmark below records the extraction and hauling baseline from 0.3.35.
+Per-settlement eating records preserve the item identities needed for future diet calculations.
+
+## Construction and processing
+
+Woodworking Shelters, Communal Hearths, and Plank Storehouses use the same settlement crews and local inventory network as the rest of the economy. Place them within local storage reach of both the town and its original anchor. The first two use directly obtainable wood and stone. The storehouse also requires six boards, which may come from multiple species. Stone from the appropriate surface gathering sites can replace starting stone blocks.
+
+Placement creates a plan. Queue it to wait for materials. The simulation reserves a complete funding package across local inventories. Reserved stock stays unavailable to other jobs, and cancelling an unfunded or reserved plan releases its holds. With builders available, the project consumes the holds once and progresses by available worker-hours. Once funded work begins, the building can pause without losing materials or progress. It becomes operational only at completion. Storehouse builders return to the workforce. Up to two builders at a shelter or hearth stay assigned as its crew.
+
+Each operational workshop runs one assigned recipe and holds at most one in-progress batch. The recipe specifies input and output quantities, inherited knowledge, elapsed days and labour. Starting a batch consumes its inputs after checking room for all outputs. A batch waiting for crew or output space keeps its accumulated labour and committed inputs. Recipe changes wait for the current batch to complete. The woodworking batch uses one log over at least two days and 12 worker-hours. A hearth batch uses 2 kg of fish or game and 1 kg of wood over at least one day and four worker-hours, producing 2 kg of cooked food.
+
+Each day runs extraction and hauling, then settlement meals, then workshop and construction jobs. Job priority rotates over stable facility IDs. New output takes up physical storage space immediately. Meals, recipes, and construction may use it starting the next day. Jobs quote only their settlement’s inventories and share the settlement and crew hour budgets. The job pass uses facility and inventory indexes without querying the map.
+
+The benchmark below records the extraction and hauling baseline from 0.3.35.
 
 ## Economic history
 
@@ -69,9 +83,9 @@ Production, consumption, initialization, and loss each record their own quantiti
 
 ## Time and persistence
 
-The engine accepts commands and produces validated snapshots. Calendar callbacks can run at daily, weekly, monthly, seasonal, or annual intervals. Simulation advances independently of rendering, and opening a campaign resumes from its saved day in a paused state. Daily extraction and hauling use manual workforce assignments. Aging, starvation effects, construction progression and physical transport are future simulation systems.
+The engine accepts commands and produces validated snapshots. Calendar callbacks can run at daily, weekly, monthly, seasonal, or annual intervals. Simulation advances independently of rendering, and opening a campaign resumes from its saved day in a paused state. Daily extraction and hauling use manual workforce assignments. Aging and starvation effects are future simulation systems.
 
-IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5. Version 6 adds sparse recovery timestamps and per-worksite production, delivery, and fractional progress. Version 7 preserves those fields and adds renewable yield stocks, in-progress delivery hours, per-crew labour accounting, and the latest production calculations. Version 8 adds meals, serving remainders, and food delivery reporting. Existing goods and partial hauling progress are retained. Older fish stocks settle their accrued recovery at the old rate when loaded.
+IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5. Version 6 adds sparse recovery timestamps and per-worksite production, delivery, and fractional progress. Version 7 preserves those fields and adds renewable yield stocks, in-progress delivery hours, per-crew labour accounting, and the latest production calculations. Version 8 adds meals, serving remainders, and food delivery reporting. Version 9 adds construction phases, reservation references, assigned recipes, and in-flight batches. Existing goods and partial hauling progress are retained. Older fish stocks settle their accrued recovery at the old rate when loaded.
 
 ## Active economy benchmark
 

@@ -396,20 +396,20 @@ function mergeDelivered(into,result){
  return into;
 }
 
-function labourForDay(state){
+export function labourForDay(state){
  if(state.worksiteLabour.day!==state.day)return {day:state.day,hours:{},crews:{},idle:{}};
  return {...state.worksiteLabour,hours:{...state.worksiteLabour.hours},
   crews:{...state.worksiteLabour.crews},idle:{...state.worksiteLabour.idle}};
 }
 
-function budgetFor(state,labour,site,town,workers){
+export function budgetFor(state,labour,site,town,workers){
  if(!town)return 0;
  return Math.max(0,Math.min(
   workforceSummary(state,town).eligible*hauling.hoursPerWorker-(labour.hours[town.id]??0),
   workers*hauling.hoursPerWorker-(labour.crews[site.id]??0)));
 }
 
-function spend(labour,site,town,hours){
+export function spend(labour,site,town,hours){
  if(hours<=EPS)return;
  labour.hours[town.id]=(labour.hours[town.id]??0)+hours;
  labour.crews[site.id]=(labour.crews[site.id]??0)+hours;

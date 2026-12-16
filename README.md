@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.45 — Catalogue references
+# World Sim — Alpha 0.3.5 — Production & Construction
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -25,6 +25,15 @@ The service worker installs the application shell on localhost or HTTPS. Reopen 
 Use **Construction & Development → Placement** to designate an early worksite. Draw an operating region with suitable terrain, choose its resource targets and assign workers from the supporting settlement. Resume the campaign to begin harvesting. The worksite inspector shows staffing, local abundance, daily output, field storage and delivery status. Crews automatically carry available field goods to the supporting settlement. **Deliver field goods** uses any hauling hours still available that day.
 
 Open **World Catalogue** from the main navigation to browse goods, species, geology, infrastructure, worksites, knowledge, recipes and scenarios. Entries show current generation eligibility, implemented functions and technology requirements. Geographic markers use attributed SVGs from [Game-icons.net](assets/icons/map-nodes/CREDITS.md).
+
+## Production and construction
+
+Place a **Woodworking Shelter** and a **Communal Hearth** within 1 km of a settlement. In each building inspector, select **Queue construction**, then open the supporting settlement’s workforce to assign builders. Both buildings can be funded with the starting wood and stone. Wood gathering delivers logs and fuel, and gathered raw stone can substitute for starting blocks.
+
+- At an operational **Woodworking Shelter**, select the recipe for a locally delivered log species and assign workers. One log produces six boards and sawdust. Queue a **Plank Storehouse** nearby and assign a building crew. It uses six boards of any species plus stone and adds 35 tonnes and 100 m³ of local capacity.
+- At an operational **Communal Hearth**, select a recipe for a locally delivered fish or game species and assign a worker. Each batch cooks 2 kg of raw food with 1 kg of wood. As usual, raw fish and game also feed residents directly. The hearth uses the surplus after meals and gives two extra rations per batch.
+
+The inspector shows missing stock, crew, progress and available recipes. After extraction and hauling, residents eat first. Facilities then work with the remaining stock. Finished goods appear in local storage immediately and are available to the next day’s meals, recipes, and construction.
 
 ## Development
 

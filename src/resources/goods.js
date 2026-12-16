@@ -10,8 +10,11 @@ goods.push({id:'wood',name:'Wood',kind:'harvest',group:'Materials',unit:'kg'},
  {id:'stone',name:'Stone',kind:'harvest',group:'Materials',unit:'blocks'},
  {id:'tools',name:'Tools',kind:'manufactured',group:'Equipment',unit:'sets'});
 goods.push({id:'dried-apples',name:'Dried apples',kind:'processed',group:'Food',unit:'kg'});
+add('cooked-fish','Food','processed');
+add('cooked-game','Food','processed');
 export const starterFood='dried-apples';
 const edible={
+ 'cooked-fish':[11,['protein']], 'cooked-game':[9,['protein']],
  food:[1,[]], // Provisions from existing saves.
  'dried-apples':[12,['fruit']],bread:[8,['grains']],
  'tomatoes-crop':[2,['vegetables']], 'carrots-crop':[3,['vegetables']],
@@ -84,7 +87,7 @@ const individualStorage={
  cattle:{massKg:420,volumeM3:2.8},sheep:{massKg:55,volumeM3:.65},goats:{massKg:42,volumeM3:.56},
  'oak-logs':{massKg:75,volumeM3:.13},'pine-logs':{massKg:48,volumeM3:.13},
  'birch-logs':{massKg:62,volumeM3:.13},'cedar-logs':{massKg:42,volumeM3:.13},
- 'oak-planks':{massKg:9,volumeM3:.016},'pine-planks':{massKg:6,volumeM3:.016},
+ 'oak-planks':{massKg:9,volumeM3:.016},'pine-planks':{massKg:6,volumeM3:.016},'cedar-planks':{massKg:6,volumeM3:.016},
  'cattle-milk':{massKg:1.03},'sheep-milk':{massKg:1.04},'goats-milk':{massKg:1.03}
 };
 for(const good of goods){

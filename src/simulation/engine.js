@@ -1,3 +1,4 @@
+import {facilityActions,facilityCommand,facilityDay,releaseBuildingMaterials,validFacilityJobs} from './production.js';
 import {feedSettlements,validFoodState} from './food.js';
 import {extractDay,manualWorksiteDelivery,reconcileLabour,reconcileWorksiteActivity,validWorksiteActivity} from './extraction.js';
 import {advance} from './clock.js';
@@ -50,12 +51,13 @@ export function command(state,input,world){
   return {...state,stocks,stockRecovery};
  }
  if(state&&['haul-worksite-goods','deliver-worksite-goods'].includes(input?.type))return manualWorksiteDelivery(state,input,world);
+ if(state&&facilityActions.has(input?.type))return facilityCommand(state,input);
  if(state&&economicActions.has(input?.type)){
   const next=economicCommand(state,input,world);
   return ['assign-workers','reassign-workers','update-demographics'].includes(input.type)?reconcileLabour(state,next,input):next;
  }
  if(state&&(input?.type==='remove-entity'||geographicActions.has(input?.type))){
-  const changed=input.type==='remove-entity'?removeEntity(state,input,world):applyGeographicCommand(state,input,world,identity);
+  const changed=input.type==='remove-entity'?removeEntity(releaseBuildingMaterials(state,input,world.radius),input,world):applyGeographicCommand(state,input,world,identity);
   return reconcileLabour(state,reconcileWorksiteActivity(state,reconcileEconomy(state,changed),input.id),input);
  }
  if(input?.type!=='found'||!state)throw Error('Unknown campaign command.');
@@ -77,15 +79,15 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement);
 }
 
-export const SIMULATION_VERSION=8;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,SIMULATION_VERSION];
+export const SIMULATION_VERSION=9;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<8)state={...state,meals:{},foodDeliveries:{}};
@@ -156,12 +158,19 @@ export function restore(saved,world){
  if(!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
- if(!validEconomy(state)||!validFoodState(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
+ if(!validEconomy(state)||!validFacilityJobs(state)||!validFoodState(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  return saved.version<8?upgradeAquaticRecovery(state):state;
 }
 
 export function advanceCampaign(state,days,world){
- return advance(state,days,{daily:next=>feedSettlements(extractDay(next,world),world.radius),monthly:next=>compactStockRecovery(next,world.radius)});
+ return advance(state,days,{
+  daily(next){
+   const delivered=extractDay(next,world);
+   const fed=feedSettlements(delivered,world.radius);
+   return facilityDay(fed,world.radius);
+  },
+  monthly:next=>compactStockRecovery(next,world.radius)
+ });
 }
 
 export function processCommands(state,inputs,world){

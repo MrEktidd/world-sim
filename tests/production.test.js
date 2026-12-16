@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {processingRecipes} from '../src/definitions/production.js';
+import {stockKey} from '../src/resources/stocks.js';
+import {catalogueEntries} from '../src/game-ui/catalogue.js';
+import {economicIndex} from '../src/simulation/economy.js';
+import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {foundation} from '../src/simulation/foundation.js';
+import {availableQuantity,inventoryId} from '../src/simulation/inventory.js';
+import {facilityReport} from '../src/simulation/production.js';
+import {buildCellData} from '../src/world/cell-data.js';
+import {destination} from '../src/world/operating-region.js';
+
+function fixture(){
+ const data=buildCellData({features:[0,1].map(id=>({
+  properties:{id,type:'land',neighbors:[1-id]},
+  geometry:{type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]}
+ }))});
+ const world=foundation(data,1180);
+ world.geography={resources:()=>({radius:world.radius,point({lon,lat},{ids}){
+  return ids.has('oak')?[{id:'oak',density:9000,habitat:'land',stockKey:stockKey(lon,lat,world.radius,100)}]:[];
+ }})};
+ let state=command(null,{type:'initialize',id:'production',seed:17},world);
+ const run=(type,payload={})=>state=command(state,{type,...payload},world);
+ run('found',{cell:0,nation:'Banks',capital:'Haven',color:'#79ac91'});
+ const town=state.settlements[0],store=inventoryId(town.id);
+ const site=id=>economicIndex(state).holders.get(id);
+ const goods=()=>state.inventories[store].goods;
+ const place=(definitionId,meters,extra={})=>{
+  run('place-entity',{definitionId,position:destination(town.position,meters,0,world.radius),...extra});
+  return state.facilities.at(-1).id;
+ };
+ const staff=(holderId,workers)=>run('assign-workers',{holderId,workers});
+ const queue=(definitionId,meters,workers=0)=>{
+  const id=place(definitionId,meters);
+  run('queue-construction',{id});
+  if(workers)staff(id,workers);
+  return id;
+ };
+ const tick=(days=1)=>state=advanceCampaign(state,days,world);
+ const setGoods=(type,resourceId,amount,inventoryId=store)=>run(type,{inventoryId,resourceId,amount});
+ return {world,town,store,run,goods,place,staff,queue,site,tick,get state(){return state;},
+  deposit:(...args)=>setGoods('deposit-goods',...args),withdraw:(...args)=>setGoods('withdraw-goods',...args),
+  roundTrip(){const saved=JSON.parse(JSON.stringify(state));state=restore(saved,world);assert.deepEqual(state,saved);}};
+}
+
+test('funded plans hold real stock, release it on cancellation and spend it once across save/reopen',()=>{
+ const f=fixture(),id=f.place('woodworking-shelter',150);
+ assert.equal(f.site(id).construction.phase,'plan');
+ assert.throws(()=>f.run('set-facility-recipe',{id,recipeId:'saw-oak'}),/current batch|available recipe/);
+ f.tick();
+ assert.equal(f.goods().wood,60);
+ f.run('queue-construction',{id});
+ f.tick();
+ assert.equal(f.site(id).construction.phase,'waiting');
+ assert.equal(f.site(id).construction.holds.length,2);
+ assert.equal(availableQuantity(f.state.inventories[f.store],'wood'),48);
+ assert.equal(f.goods().wood,60);
+ assert.throws(()=>f.withdraw('wood',49),/Insufficient available/);
+ const hold=f.site(id).construction.holds[0];
+ assert.throws(()=>f.run('cancel-reservation',{...hold,reservationId:hold.id,requester:{type:'project',id:'construction:'+id}}),/manages/);
+ f.roundTrip();
+ f.run('remove-entity',{id});
+ assert.equal(availableQuantity(f.state.inventories[f.store],'wood'),60);
+ const next=f.queue('woodworking-shelter',150,1);
+ f.tick();
+ assert.equal(f.site(next).construction.phase,'building');
+ assert.equal(f.site(next).construction.hours,8);
+ assert.equal(f.goods().wood,48);
+ assert.equal(f.goods().stone,36);
+ f.roundTrip();
+ f.staff(next,0);
+ f.tick();
+ assert.equal(f.site(next).construction.hours,8);
+ f.staff(next,1);
+ f.tick(2);
+ assert.equal(f.site(next).construction.phase,'operational');
+ assert.equal(f.goods().wood,48);
+ assert.equal(f.state.transactions.filter(row=>row.operation==='consume-reservation').length,2);
+});
+
+test('delivered logs fund a storehouse only from the day after the boards are produced',()=>{
+ const f=fixture(),wood=f.place('wood-gathering',210,{region:{type:'circle',radiusM:480},resourceTargets:['oak']});
+ const shelter=f.queue('woodworking-shelter',145,2);
+ const storage=f.queue('plank-storehouse',180,4);
+ f.staff(wood,6);
+ f.tick(2);
+ assert.ok(f.goods()['oak-logs']>=1);
+ assert.equal(f.site(shelter).lifecycle,'established');
+ assert.equal(f.site(storage).lifecycle,'planned');
+ assert.equal(f.state.inventories[inventoryId(storage)],undefined);
+ f.staff(wood,0);
+ f.run('set-facility-recipe',{id:shelter,recipeId:'saw-oak'});
+ const logs=f.goods()['oak-logs'];
+ f.tick();
+ assert.equal(f.goods()['oak-logs'],logs-1||undefined);
+ assert.equal(f.site(shelter).batch.hours,12);
+ assert.equal(f.goods()['oak-planks'],undefined);
+ f.roundTrip();
+ const before=f.state;
+ const produced=f.tick();
+ const reversed=advanceCampaign({...before,facilities:before.facilities.toReversed()},1,f.world);
+ assert.deepEqual(produced.inventories,reversed.inventories);
+ assert.deepEqual(produced.transactions,reversed.transactions);
+ assert.equal(f.goods()['oak-planks'],6);
+ assert.equal(f.goods().sawdust,2);
+ assert.equal(f.site(storage).lifecycle,'planned');
+ f.run('set-facility-recipe',{id:shelter,recipeId:null});
+ f.tick();
+ assert.equal(f.goods()['oak-planks'],undefined);
+ assert.equal(f.site(storage).lifecycle,'established');
+ assert.equal(f.state.inventories[inventoryId(storage)].profile,'warehouse');
+ assert.equal(f.state.assignments[storage],undefined);
+ assert.equal(f.state.worksiteLabour.idle[f.town.id],32);
+ f.roundTrip();
+});
+
+test('builders and processors share the local workforce, stock reservations and knowledge gates',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,1);
+ f.run('update-demographics',{settlementId:f.town.id,cohorts:{30:1}});
+ const other=f.queue('woodworking-shelter',200);
+ assert.throws(()=>f.staff(other,1),/too few/);
+ f.tick(3);
+ f.deposit('oak-logs',1);
+ f.run('reserve-goods',{inventoryId:f.store,resourceId:'oak-logs',amount:1,purpose:'Hold for later',requester:{type:'project',id:'test'}});
+ f.run('set-facility-recipe',{id,recipeId:'saw-oak'});
+ assert.throws(()=>f.run('set-facility-recipe',{id,recipeId:'cook-trout'}),/available recipe/);
+ f.tick();
+ assert.equal(f.site(id).batch,undefined);
+ assert.equal(f.goods()['oak-logs'],1);
+ assert.match(facilityReport(f.state,f.site(id),f.world.radius).status,/Missing inputs/);
+ assert.throws(()=>command({...f.state,nations:f.state.nations.map(nation=>({...nation,knowledge:[]}))},
+  {type:'place-entity',definitionId:'communal-hearth',position:destination(f.town.position,240,0,f.world.radius)},f.world),/knowledge/);
+});
+
+test('a finished batch waits for compatible output capacity and never spends its inputs twice',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,1);
+ f.tick(3);
+ f.deposit('oak-logs',1);
+ f.run('set-facility-recipe',{id,recipeId:'saw-oak'});
+ f.tick();
+ assert.equal(f.site(id).batch.hours,8);
+ assert.throws(()=>f.run('set-facility-recipe',{id,recipeId:null}),/current batch/);
+ // Maximize the mass used by a non-food good. Meals can free 10 kg a day,
+ // still leaving insufficient room for even the six boards until emptied.
+ f.deposit('wood',12000-Object.entries(f.goods()).reduce((sum,[good,amount])=>
+  sum+amount*({wood:1,stone:3,tools:1.5,'dried-apples':1}[good]),0));
+ f.tick();
+ assert.equal(f.site(id).batch.hours,12);
+ assert.equal(f.goods()['oak-planks'],undefined);
+ assert.equal(f.goods().sawdust,undefined);
+ assert.equal(facilityReport(f.state,f.site(id),f.world.radius).status,'Output storage is full');
+ f.roundTrip();
+ f.withdraw('wood',100);
+ f.tick();
+ assert.equal(f.site(id).batch,null);
+ assert.equal(f.goods()['oak-planks'],6);
+ assert.equal(f.goods().sawdust,2);
+ assert.equal(f.state.transactions.filter(row=>row.resourceId==='oak-logs'&&row.operation==='withdraw').length,1);
+});
+
+test('hearth uses surplus after meals and cooked food reaches residents the following day',()=>{
+ const f=fixture(),hearth=f.queue('communal-hearth',150,2);
+ f.tick();
+ f.run('set-facility-recipe',{id:hearth,recipeId:'cook-trout'});
+ f.run('update-demographics',{settlementId:f.town.id,cohorts:{30:10}});
+ f.withdraw('dried-apples',f.goods()['dried-apples']);
+ f.deposit('trout-catch',.75);
+ f.tick();
+ assert.deepEqual(f.state.meals[f.town.id].eaten,{'trout-catch':.75});
+ assert.equal(f.state.meals[f.town.id].shortfall,2.5);
+ assert.equal(f.goods().wood,56);
+ assert.equal(f.goods()['cooked-fish'],undefined);
+ f.deposit('trout-catch',3);
+ f.tick();
+ assert.deepEqual(f.state.meals[f.town.id].eaten,{'trout-catch':1});
+ assert.equal(f.goods()['cooked-fish'],2);
+ assert.equal(f.goods().wood,55);
+ assert.equal(f.goods()['trout-catch'],undefined);
+ const today=f.state.transactions.filter(row=>row.day===f.state.day);
+ assert.deepEqual(today.map(row=>[row.operation,row.resourceId,row.amount]),[
+  ['withdraw','trout-catch',1],['withdraw','trout-catch',2],['withdraw','wood',1],['deposit','cooked-fish',2]
+ ]);
+ f.tick();
+ assert.deepEqual(f.state.meals[f.town.id].eaten,{'cooked-fish':.91});
+ assert.equal(f.goods()['cooked-fish'],1.09);
+ f.roundTrip();
+ for(const recipe of processingRecipes.values()){
+  assert.ok(catalogueEntries().get('recipe/'+recipe.id).processing);
+  assert.ok(catalogueEntries().has('place/'+recipe.site));
+  for(const id of [...Object.keys(recipe.inputs),...Object.keys(recipe.outputs)])assert.ok(catalogueEntries().has('good/'+id));
+ }
+});
+
+test('funding stays local and can combine raw construction materials from connected storage',()=>{
+ const f=fixture();
+ f.withdraw('stone',40);
+ f.run('place-entity',{definitionId:'settlement',name:'Outpost',position:destination(f.town.position,2100,0,f.world.radius)});
+ const outpost=inventoryId(f.state.settlements.at(-1).id);
+ f.deposit('stone',40,outpost);
+ const id=f.queue('communal-hearth',150,1),pile=f.place('stockpile',185);
+ f.tick();
+ assert.equal(f.site(id).construction.phase,'waiting');
+ assert.equal(f.site(id).construction.holds.length,0);
+ assert.equal(f.goods().wood,60);
+ f.deposit('limestone-raw',.05);
+ f.deposit('obsidian-raw',.03,inventoryId(pile));
+ f.tick();
+ assert.equal(f.site(id).construction.phase,'building');
+ assert.equal(f.goods()['limestone-raw'],undefined);
+ assert.equal(f.state.inventories[inventoryId(pile)].goods['obsidian-raw'],undefined);
+ assert.equal(f.state.inventories[outpost].goods.stone,40);
+});

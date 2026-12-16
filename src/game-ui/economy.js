@@ -1,8 +1,10 @@
 import {settlementFood} from '../simulation/food.js';
-import {bindCatalogueReference,catalogueLink} from './catalogue.js';
+import {bindCatalogueReference,catalogueLink,catalogueMaterials} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {dataChart} from './chart.js';
 import {ageBands} from '../definitions/scenarios.js';
+import {siteRecipes} from '../definitions/production.js';
+import {facilityReport} from '../simulation/production.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {isPlayerResource,registry} from '../resources/registry.js';
 import {cohortTotal,demographicBreakdown,MAX_AGE} from '../simulation/demographics.js';
@@ -299,7 +301,7 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
  for(const site of linked){
   const item=element('li');
   item.append(button(site.name,()=>select(site),'entity-action'),
-   element('small',site.lifecycle==='planned'?'Planned':geographicDefinitions.get(site.definitionId).name));
+   element('small',site.construction?facilityPhase[site.construction.phase]:site.lifecycle==='planned'?'Planned':geographicDefinitions.get(site.definitionId).name));
   list.append(item);
  }
  if(linked.length)return list;
@@ -339,6 +341,56 @@ export function nationalPanels(state,{assign,select},changed,report=nationalEcon
  renderTowns();
  panels.workforce=workforce;
  return panels;
+}
+
+export const facilityPhase={plan:'Plan',waiting:'Waiting for materials',building:'Building',operational:'Operational'};
+
+export function facilityProduction(state,site,radius,command){
+ const root=element('section',undefined,'entity-section');
+ const def=geographicDefinitions.get(site.definitionId);
+ const {construction:job}=site,owned=site.ownerId===state.playerId;
+ const building=job.phase!=='operational',recipes=siteRecipes.get(site.definitionId);
+ const report=element('dl');
+ root.dataset.facilityProduction=site.id;
+ root.append(element('h3',!building&&recipes?'Processing':'Construction'),report);
+ if(owned&&job.phase==='plan')root.append(button('Queue construction',()=>command({type:'queue-construction',id:site.id}),'entity-action'));
+ if(owned&&!building&&recipes){
+  const form=element('form',undefined,'staffing-form'),label=element('label','Assigned recipe'),select=element('select');
+  const nation=state.nations.find(nation=>nation.id===site.ownerId);
+  select.append(new Option('No recipe',''),...recipes.filter(recipe=>nation.knowledge.includes(recipe.knowledge))
+   .map(recipe=>new Option(recipe.name,recipe.id)));
+  select.value=site.recipeId??'';
+  select.disabled=Boolean(site.batch);
+  const submit=element('button','Set recipe');
+  submit.type='submit';submit.disabled=select.disabled;
+  form.onsubmit=event=>{
+   event.preventDefault();
+   command({type:'set-facility-recipe',id:site.id,recipeId:select.value||null});
+  };
+  label.append(select);form.append(label,submit);root.append(form);
+ }
+ root.refresh=current=>{
+  const {status,workers,recipe,missing}=facilityReport(current,site,radius);
+  const rows=[['Stage',facilityPhase[job.phase]],['Limiting condition',status]];
+  if(building){
+   rows.push(['Materials',catalogueMaterials(def.construction.materials)],
+    ['Funding',job.phase==='building'?'Materials consumed':job.holds.length?'Materials reserved':'Awaiting reservation'],
+    ['Builders',workers],['Progress',numeric(job.hours)+' / '+def.construction.hours+' worker-hours']);
+  }else if(recipes){
+   rows.push(['Crew',workers]);
+   if(recipe){
+    const requirements=goods=>catalogueMaterials(Object.entries(goods).map(([id,amount])=>({goods:[id],amount})));
+    rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',requirements(recipe.inputs)],
+     ['Outputs per batch',requirements(recipe.outputs)],['Progress',numeric(site.batch?.hours??0)+' / '+recipe.hours+' worker-hours · '+
+      Math.min(site.batch?current.day-site.batch.startedDay+1:0,recipe.days)+' / '+recipe.days+' days']);
+    if(site.lastBatchDay!==undefined)rows.push(['Last batch','Campaign day '+(site.lastBatchDay+1)]);
+   }
+  }
+  if(missing.length)rows.push(['Needed',catalogueMaterials(missing)]);
+  stats(report,rows);
+ };
+ root.refresh(state);
+ return root;
 }
 
 export function facilityWorkforce(state,entity,select){

@@ -67,7 +67,8 @@ export class Campaign {
   $('date').textContent=date(this.state.day);
   if(previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.refreshEconomy();
   this.debug();
-  if(previous.worksiteActivity!==this.state.worksiteActivity||previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.api.productionChanged?.();
+  if(previous.events!==this.state.events)$('chronicle').textContent=this.state.events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
+  if(previous.facilities!==this.state.facilities||previous.worksiteActivity!==this.state.worksiteActivity||previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.api.productionChanged?.();
  }
  debug(){
   $('snapshot').hidden=!$('developer').checked;

@@ -1,0 +1,20 @@
+import {recipes} from '../resources/goods.js';
+import {species} from '../resources/species.js';
+
+// One batch at a time per facility. Elapsed days and worker-hours are independent:
+// extra workers can finish the labour sooner, but cannot skip the minimum time.
+const saw = recipes.filter(recipe=>recipe.id.startsWith('saw-')).map(recipe=>({
+ ...recipe,name:'Saw '+recipe.id.slice(4),site:'woodworking-shelter',knowledge:'woodworking',hours:12,days:2
+}));
+const cook = species.flatMap(({id,group})=>{
+ const fish=['Freshwater','Marine'].includes(group);
+ if(!fish&&(group!=='Wildlife'||id==='bees'))return [];
+ return [{
+  id:'cook-'+id,name:'Cook '+id.replace(/^wild-/,'').replaceAll('-',' '),site:'communal-hearth',
+  knowledge:'fire-making',hours:4,days:1,
+  inputs:{[id+(fish?'-catch':'-meat')]:2,wood:1},outputs:{[fish?'cooked-fish':'cooked-game']:2}
+ }];
+});
+export const processingRecipes=new Map([...saw,...cook].map(recipe=>[recipe.id,recipe]));
+export const siteRecipes=Map.groupBy(processingRecipes.values(),recipe=>recipe.site);
+export const plankGoods=saw.map(recipe=>Object.keys(recipe.outputs)[0]);

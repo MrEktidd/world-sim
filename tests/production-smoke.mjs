@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import {inspectorFixture} from './world-inspector-smoke.mjs';
+
+export async function checkProduction(browser,url){
+ const page=await browser.newPage({viewport:{width:1600,height:900},reducedMotion:'reduce',serviceWorkers:'block'});
+ page.setDefaultTimeout(20000);
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ const $=id=>page.locator('#'+id),click=id=>$(id).click();
+ const action=name=>page.getByRole('button',{name,exact:true});
+ const department=async id=>{
+  const control=page.locator('[data-workspace="'+id+'"]');
+  if(await control.getAttribute('aria-pressed')!=='true')await control.click();
+ };
+ const inspector=$('entity-content');
+ const read=async()=>JSON.parse(await $('snapshot').textContent());
+ const diagnostics=()=>$('developer').evaluate(box=>{box.checked=true;box.dispatchEvent(new Event('change'));});
+ const save=async()=>{
+  await click('project-save');
+  await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
+ };
+ const step=n=>page.evaluate(days=>new Promise((resolve,reject)=>{
+  const snapshot=document.getElementById('snapshot'),clock=document.getElementById('pause');
+  const expected=JSON.parse(snapshot.textContent).day+days;
+  const timeout=setTimeout(()=>{
+   observer.disconnect();
+   clock.click();
+   reject(Error('Campaign clock did not reach day '+expected));
+  },30000);
+  const observer=new MutationObserver(()=>{
+   if(JSON.parse(snapshot.textContent).day<expected)return;
+   observer.disconnect();
+   clearTimeout(timeout);
+   clock.click();
+   resolve(JSON.parse(snapshot.textContent));
+  });
+  observer.observe(snapshot,{childList:true});
+  clock.click();
+ }),n);
+ const staff=async(name,count)=>{
+  await staffView();
+  await click('entity-workforce-tab');
+  const input=page.getByRole('spinbutton',{name,exact:true});
+  await input.fill(String(count));
+  await input.locator('xpath=ancestor::form').getByRole('button',{name:'Assign',exact:true}).click();
+  assert.equal(await input.inputValue(),String(count));
+ };
+ const inspect=async name=>{
+  await department('development');
+  await $('development-search').fill(name);
+  const list=$('development-entities');
+  if(!await list.isVisible())await page.locator('#development-page details summary').click();
+  await list.getByRole('button',{name,exact:true}).click();
+ };
+ const place=async(name,dx,dy,target)=>{
+  // The normal map placement commands use the capital's camera as the starting point.
+  await staffView();
+  await department('development');
+  await $('development-search').fill(name);
+  await $('development-catalogue').getByRole('button',{name,exact:true}).click();
+  const {x,y,width,height}=await $('globe').boundingBox();
+  await page.mouse.click(x+width/2+dx,y+height/2+dy);
+  if(target){
+   await $('geographic-radius').fill('900');
+   await page.locator('#geographic-resources summary').click();
+   const option=page.getByRole('checkbox',{name:target,exact:true});
+   await option.check();
+   assert.match(await option.locator('xpath=ancestor::div[contains(@class,"geographic-resource-row")]').innerText(),/Abundant|Scarce/);
+  }
+  assert.equal(await $('geographic-validation').innerText(),'Placement valid');
+  await click('geographic-confirm');
+  assert.equal(await $('entity-name').innerText(),name);
+ };
+ const staffView=async()=>{
+  await department('atlas');
+  await action('Overview').click();
+  await click('capital-focus');
+ };
+ const chooseRecipe=async(name,value)=>{
+  await inspect(name);
+  await inspector.getByRole('combobox',{name:'Assigned recipe'}).selectOption(value);
+  await action('Set recipe').click();
+ };
+ try{
+  const fixture=structuredClone(inspectorFixture);
+  fixture.settings.distanceUnit='km';
+  fixture.settings.distanceScale=Math.PI/9;
+  fixture.pack.cells[0].c=[11];
+  fixture.pack.cells[1].c=[10];
+  fixture.pack.cells[1].biome=6;
+  await page.goto(url);
+  await page.locator('#project-library[aria-busy=false]').waitFor();
+  await $('create-world-files').setInputFiles({name:'Production.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
+  await page.locator('#campaign-setup[open]').waitFor();
+  await $('setup-lakes-enabled').uncheck();
+  for(let i=0;i<2;i++)await click('setup-next');
+  await $('setup-guarantee').check();
+  await click('setup-next');
+  await $('start-population').fill('25');
+  await $('start-foodDays').fill('0');
+  await click('setup-next');
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
+  await click('found-suggest');
+  await $('nation').fill('Production League');
+  await $('capital').fill('Millbank');
+  await click('found');
+  await diagnostics();
+  let current=await read();
+  const town=current.settlements[0].id,store='inventory:'+town;
+  const inventory=state=>state.inventories[store].goods;
+  const building=(state,id)=>state.facilities.find(site=>site.definitionId===id);
+  const wood='Woodworking Shelter',hearth='Communal Hearth',storage='Plank Storehouse',forest='Wood gathering area',hunt='Hunting ground';
+
+  await place(wood,53,0);
+  await action('Queue construction').click();
+  await place(hearth,-61,35);
+  await action('Queue construction').click();
+  await place(storage,43,69);
+  await action('Queue construction').click();
+  await place(forest,72,0,'Oak');
+  await staff(forest,5);
+  await staff(wood,1);
+  await staff(hearth,2);
+  await staff(storage,2);
+
+  current=await step(1);
+  assert.equal(building(current,'woodworking-shelter').construction.phase,'building');
+  assert.equal(building(current,'communal-hearth').lifecycle,'established');
+  await save();
+  await click('projects-back');
+  await action('Open').click();
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
+  await diagnostics();
+  assert.deepEqual(await read(),current);
+
+  current=await step(2);
+  assert.equal(building(current,'woodworking-shelter').lifecycle,'established');
+  for(let i=0;i<8&&!inventory(current)['oak-logs'];i++)current=await step(1);
+  assert.ok(inventory(current)['oak-logs']>0,'The worksite harvested and delivered oak logs.');
+  await staff(forest,0);
+  await chooseRecipe(wood,'saw-oak');
+  await inspect(wood);
+  const recipe=inspector.locator('[data-catalogue-ref="recipe/saw-oak"]');
+  await recipe.click();
+  const detail=page.locator('.catalogue-detail');
+  await detail.locator('[data-catalogue-ref="good/oak-planks"]').first().click();
+  await detail.locator('[data-catalogue-ref="place/plank-storehouse"]').click();
+  await detail.getByRole('heading',{name:storage,exact:true}).waitFor();
+
+  current=await step(2);
+  const plankDeposit=current.transactions.find(event=>event.operation==='deposit'&&event.resourceId==='oak-planks');
+  assert.equal(plankDeposit?.amount,6,JSON.stringify({
+   day:current.day,inventory:inventory(current),shelter:building(current,'woodworking-shelter')
+  }));
+  assert.equal(inventory(current)['oak-planks'],6);
+  assert.equal(building(current,'plank-storehouse').lifecycle,'planned');
+  await chooseRecipe(wood,'');
+  current=await step(2);
+  const storehouse=building(current,'plank-storehouse');
+  assert.equal(storehouse.lifecycle,'established');
+  assert.equal(current.inventories['inventory:'+storehouse.id].profile,'warehouse');
+  assert.equal(inventory(current)['oak-planks'],undefined);
+  await inspect(storage);
+  assert.match(await inspector.innerText(),/Operational/);
+
+  await place(hunt,78,35,'Deer');
+  await staff(hunt,8);
+  await chooseRecipe(hearth,'cook-deer');
+  let cooked;
+  for(let i=0;i<22;i++){
+   current=await step(1);
+   if(building(current,'communal-hearth').lastBatchDay===current.day){cooked=current;break;}
+  }
+  assert.ok(cooked,'Locally harvested and delivered game reached the hearth.');
+  assert.equal(inventory(cooked)['cooked-game'],2);
+  assert.equal(cooked.meals[town].eaten['cooked-game'],undefined);
+  assert.equal(cooked.meals[town].shortfall,0);
+  await staff(hunt,0);
+  current=await step(1);
+  assert.equal(current.meals[town].eaten['cooked-game'],2);
+  let shortage;
+  for(let i=0;i<16;i++){
+   const prior=current;
+   current=await step(1);
+   if(current.meals[town].shortfall){
+    assert.equal(inventory(current).wood,inventory(prior).wood);
+    assert.ok(building(current,'communal-hearth').lastBatchDay<current.day);
+    shortage=current;
+    break;
+   }
+  }
+  assert.ok(shortage,'The hearth did not take raw food or use fuel during the shortage.');
+  await inspect(hearth);
+  assert.match(await inspector.innerText(),/Missing inputs/);
+  assert.deepEqual(errors,[]);
+  console.log('Fresh production campaign passed: harvest and haul oak, build and reopen, saw boards, spend boards on storage, cook delivered game, feed residents first.');
+ }finally{await page.close();}
+}
