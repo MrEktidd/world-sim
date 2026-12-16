@@ -234,7 +234,9 @@ test('stocked holders cannot relocate, reassign or disappear, while network chan
  const correction={type:'correct-entity',id:storage.id,position:destination(storage.position,50,0,world.radius)};
  assert.throws(()=>run(state,correction),/Empty the inventory/);
  assert.throws(()=>run(state,{type:'associate-entity',id:storage.id,associationMode:'manual',settlementId:state.settlements[1].id}),/Empty the inventory/);
- assert.throws(()=>run(state,{type:'correct-entity',id:town.id,position:destination(town.position,50,0,world.radius)}),/Empty the inventory/);
+ const corrected=run(state,{type:'correct-entity',id:town.id,position:destination(town.position,50,0,world.radius)});
+ assert.deepEqual(corrected.inventories,state.inventories);
+ assert.throws(()=>run(corrected,{type:'correct-entity',id:town.id,position:destination(town.position,270,0,world.radius)}),/permanent correction limit/);
  const disconnected={...state,logistics:{...state.logistics,localStorageM:500}};
  assert.ok(!localInventories(disconnected,town.id,world.radius).some(inventory=>inventory.id===id));
  assert.equal(disconnected.inventories[id].goods.food,5);

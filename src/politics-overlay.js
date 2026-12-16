@@ -1,3 +1,4 @@
+import {drawMapMarker,markerRevision} from './game-ui/content-icons.js';
 import {nearLongitude,buildCellIndex,cellsInView} from './world/cell-index.js';
 import {project} from './geo.js';
 import {settlementId} from './world/settlements.js';
@@ -83,7 +84,9 @@ function drawBoundaries(context, edges, width, height, view, highlight) {
   context.stroke();
 }
 
-function drawMarker(context, record, {x, y}, selected) {
+function drawMarker(context, record, {x, y}, selected, color) {
+  if (!record.imported && drawMapMarker(context, record.capital?'capital':'settlement', {x,y},
+    selected?'#a8f4e1':color??'#fff3cf',{selected}))return;
   context.beginPath();
   if (record.capital) {
     context.moveTo(x, y - 5);
@@ -208,7 +211,7 @@ export class PoliticsOverlay {
     if (!width || !height) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const key = [width, height, dpr, view.yaw, view.pitch, view.distance, borders, labels,
-      this.selected?.type, this.selected?.record.id, selected, hovered, scale, settlements].join(',');
+      this.selected?.type, this.selected?.record.id, selected, hovered, scale, settlements,markerRevision()].join(',');
     if (this.key === key) return;
     this.key = key;
     this.hits = [];
@@ -232,9 +235,9 @@ export class PoliticsOverlay {
       const marker = type === 'burg' ? screen(record.position) : null;
       const independentMarker=marker&&(position||record.edit&&(!record.imported||Object.hasOwn(record.edit,'position')));
       if (independentMarker) {
-        drawMarker(context, record, marker, this.selected?.record === record);
+        drawMarker(context, record, marker, this.selected?.record === record,this.stateById.get(record.stateId)?.color);
         this.hits.push({...place, marker});
-        boxes.push({left: marker.x - 5, top: marker.y - 5, right: marker.x + 5, bottom: marker.y + 5});
+        boxes.push({left: marker.x - 9, top: marker.y - 9, right: marker.x + 9, bottom: marker.y + 9});
       }
       const point = screen(position ?? record.position);
       if (point) this.drawLabel(context, place, point, independentMarker ? null : marker, Boolean(position), boxes, width, height);
@@ -276,13 +279,13 @@ export class PoliticsOverlay {
       [[x + 9, y - 8], [x - textWidth - 9, y - 8], [x - textWidth / 2, y - 23]];
     for (const [left, top] of candidates) {
       const box = {left: left - 4, top: top - 2, right: left + textWidth + 4, bottom: top + 18};
-      const marker = markerPoint && {left: x - 5, top: y - 5, right: x + 5, bottom: y + 5};
+      const marker = markerPoint && {left: x - 9, top: y - 9, right: x + 9, bottom: y + 9};
       if (!positioned && (box.left < 3 || box.right > width - 3 || box.top < 3 || box.bottom > height - 3 ||
           boxes.some(other => overlaps(box, other) || (marker && overlaps(marker, other))))) continue;
       boxes.push(box);
       if (marker) {
         boxes.push(marker);
-        drawMarker(context, record, markerPoint, selected);
+        drawMarker(context, record, markerPoint, selected,this.stateById.get(record.stateId)?.color);
       }
       context.lineJoin = 'round';
       context.textAlign = 'left';

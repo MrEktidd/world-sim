@@ -18,13 +18,13 @@ export const geographicDefinitions=new Map([
  building('logging-camp','Logging camp','stockpile',['Employment','Storage','Worksite support'],{resource:'oak'}),
  building('worker-camp','Worker camp','workforce',['Accommodation','Worksite support']),
  building('stockpile','Basic stockpile','stockpile',['Storage','Worksite support'],{storageProfile:'stockpile',activation:'immediate'}),
- building('warehouse','Warehouse','stockpile',['Storage','Worksite support'],{technology:['Permanent storage'],significance:1,storageProfile:'warehouse'}),
+ building('warehouse','Warehouse','stockpile',['Storage','Worksite support'],{technology:['permanent-storage'],significance:1,storageProfile:'warehouse'}),
  building('food-storage','Primitive food storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
- worksite('farm','Farm','stockpile','land',2e6,8000,['Plants'],['Cultivation','Employment'],{technology:['Cultivation']}),
+ worksite('farm','Farm','stockpile','land',2e6,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation']}),
  worksite('quarry','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],
-  {requiresDeposit:true,technology:['Stone extraction']}),
+  {requiresDeposit:true,technology:['stone-extraction']}),
  {id:'road',name:'Road',category:'infrastructure',department:'holdings',upcoming:true,
-  technology:['Route surveying','Road construction'],capabilities:['Transport']}
+  technology:['route-surveying','road-construction'],capabilities:['Transport']}
 ].map(definition=>[definition.id,definition]));
 
 export const geographicRules=Object.freeze({automaticSearchM:12000,localStorageM:1000});

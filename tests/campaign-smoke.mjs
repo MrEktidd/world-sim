@@ -371,7 +371,7 @@ export async function checkCampaign(browser,url){
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
   assert.equal(await page.isChecked('#geographic-worksites'),false);
-  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===5).length;}),2);
+  assert.equal(await page.evaluate(async()=>{const store=await import('/src/projects/project-store.js');return (await store.listProjects()).filter(p=>p.simulationVersion===6).length;}),2);
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);
   assert.equal(await page.isVisible('#pause'),true);

@@ -1,4 +1,4 @@
-# Dawn of Civilization · simulation version 5
+# Dawn of Civilization · simulation version 6
 
 ## Campaign and geography
 
@@ -18,9 +18,19 @@ An inventory ID identifies its holder and owner. The holder supplies the physica
 
 A storage profile defines capacity and permitted tags. Settlement storage, open stockpiles, and primitive food storage can participate in a local network. The campaign policy sets the local handling distance to 1 km by default. Ordinary transfers require both holders to use the same network and be within that distance. Local deposits fill compatible inventories atomically. Capacity reductions retain goods and block further deposits while over capacity.
 
-The simulation delivery command takes available goods from an established worksite and deposits them into its supporting settlement’s network. The caller supplies the expected settlement ID. The command checks ownership, configured delivery range, and destination capacity. With partial delivery enabled, it transfers only the quantity available and accepted by the network. The default worksite delivery range is 24 km. Stocked holders must empty their inventory before changing position or support settlement. Loss of network access leaves goods in their physical inventory.
+Field goods can be delivered only to an established worksite’s supporting settlement and its compatible local inventories. The default delivery range is 24 km. A town’s position correction stays within its original anchor limit. Its current position may disconnect storage. Network reach must also pass the original anchor distance, so correction cannot extend local transfer or delivery reach. Stocked buildings and worksites cannot change position or supporting settlement until their goods and reservations are cleared. Loss of network access leaves goods at their physical holder.
 
 A reservation records the inventory, resource, amount, purpose, and requesting entity or project. Consumption and release act on the specified hold and requester. Available quantities exclude all outstanding holds.
+
+## Extraction and delivery
+
+Early harvest profiles define natural inputs, required inherited knowledge, natural resource units per worker-day, and fixed inventory output lots. Foraging yields wild crops, fishing yields species-specific catches, and woodworking yields whole logs. Wildlife converts into meat and applicable hides or feathers. Stone gathering reaches the surface fraction of generated deposits. Farming and quarrying have placement definitions and future technology requirements.
+
+Crews need the worksite’s minimum staffing before extracting. Operating area, local generated density and distance reduce the base rate. Simultaneous targets share the same labour budget. Whole lots carry fractional work progress between days. The ledger checks space for every output in a lot before depositing it and depletes only the amount harvested. Worksites accrue no quantity credit when the field inventory cannot accept a harvest.
+
+Worksite footprints use bounded spatial sampling and cached terrain intersections. All sites use the campaign’s physical stock tile resolution and the same estimate of each tile’s original reserve. Modifications store fractions of those reserves. A stable rotation of worksite order reduces permanent priority when crews overlap. Renewable tiles recover toward the original generated stock on demand. Time constants are 100 days for plants, 240 for aquatic populations, 720 for wildlife and 2,400 for forests. Monthly cleanup drops fully recovered sparse entries. National resource surveys refresh on month boundaries during production. Fine terrain edges and very small custom tile resolutions remain approximate.
+
+Automatic hauling uses the crew’s hours and estimates a round trip at 3 km/h, with 24 minutes of handling per trip. A load is constrained by 25 kg and 0.075 m³ per carrying share. Larger indivisible units can require multiple carrying shares. A crew with a valid route budgets half its worker-day for hauling when harvesting. Manual delivery uses remaining hours that day. Hauling uses direct-distance estimates and a single local destination network.
 
 ## Economic history
 
@@ -30,6 +40,6 @@ Production, consumption, initialization, and loss each record their own quantiti
 
 ## Time and persistence
 
-The engine accepts commands and produces validated snapshots. Calendar callbacks can run at daily, weekly, monthly, seasonal, or annual intervals. Simulation advances independently of rendering, and opening a campaign resumes from its saved day in a paused state. This release uses the calendar and manual assignments. Aging, consumption, extraction, construction progression, and logistics are future simulation systems.
+The engine accepts commands and produces validated snapshots. Calendar callbacks can run at daily, weekly, monthly, seasonal, or annual intervals. Simulation advances independently of rendering, and opening a campaign resumes from its saved day in a paused state. Daily extraction and hauling use manual workforce assignments. Aging, population consumption, construction progression and physical transport are future simulation systems.
 
-IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5.
+IndexedDB saves the simulation alongside planet settings. The simulation module in a portable world archive has a matching version in the manifest. Version 5 adds identified reservations, campaign logistics settings, and persistent economic aggregates. Version 4 saves retain their physical balances and convert existing holds to project reservations. Economic aggregates begin with activity recorded under version 5. Version 6 keeps these records and adds sparse renewal timestamps and recent per-worksite output, delivery and fractional progress.

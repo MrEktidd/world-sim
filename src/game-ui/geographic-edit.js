@@ -1,3 +1,6 @@
+import {futureTechnologies} from '../definitions/scenarios.js';
+import {extractionRecipes} from '../definitions/extraction.js';
+import {catalogueLink,illustratedLabel} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {entityCategory,geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
@@ -102,7 +105,7 @@ export class GeographicEdit {
  bind(state,world){
   const changed=this.world!==world||this.state?.settlements!==state.settlements||this.state?.facilities!==state.facilities;
   this.state=state;this.world=world;
-  this.overlay.bind(state.facilities,world.radius);
+  this.overlay.bind(state.facilities,world.radius,state.nations);
   if(changed)this.catalogue();
  }
 
@@ -111,7 +114,7 @@ export class GeographicEdit {
   const query=$('development-search').value.trim().toLowerCase(),category=$('development-category').value;
   const definitions=[...geographicDefinitions.values()].filter(def=>(
    (!def.upcoming||checked('development-upcoming'))&&(!category||def.category===category)&&
-   [def.name,categories[def.category],...def.capabilities,...def.technology??[]].join(' ').toLowerCase().includes(query)));
+   [def.name,categories[def.category],...def.capabilities,...(def.technology??[]).map(id=>futureTechnologies.get(id)?.name??id)].join(' ').toLowerCase().includes(query)));
   root.replaceChildren();
   for(const [id,label] of Object.entries(categories)){
    const matched=definitions.filter(def=>def.category===id);
@@ -120,12 +123,13 @@ export class GeographicEdit {
    section.append(element('h3',label));
    for(const definition of matched){
     const row=element('div',undefined,'development-row');
-    const action=button(definition.name,()=>this.start(definition.id),'entity-action');
+    const action=button(null,()=>this.start(definition.id),'entity-action');
+    action.append(illustratedLabel(definition.id,definition.name));
     action.disabled=Boolean(definition.upcoming);
     action.dataset.definition=definition.id;
     row.append(action);
     if(definition.technology?.length)row.append(element('small',
-     (definition.upcoming?'Upcoming · ':'Future requirement · ')+definition.technology.join(', ')));
+     (definition.upcoming?'Upcoming · ':'Future requirement · ')+definition.technology.map(id=>futureTechnologies.get(id)?.name??id).join(', ')));
     section.append(row);
    }
    root.append(section);
@@ -355,7 +359,7 @@ export class GeographicEdit {
      if(next.has(id))next.delete(id);else next.add(id);
      input.resourceTargets=[...next];
      if(definition.requiresDeposit)this.preview();
-    });
+    },definition.id);
    }else target.textContent='Complete a valid operating region to estimate availability.';
   }
   const result=this.result;
@@ -403,7 +407,7 @@ export class GeographicEdit {
   return input;
  }
 
- resourceList(root,rows,selected,change){
+ resourceList(root,rows,selected,change,definitionId){
   const key=JSON.stringify(rows);
   if(root.dataset.survey===key&&root.firstChild)return;
   root.dataset.survey=key;
@@ -418,8 +422,10 @@ export class GeographicEdit {
     input.onchange=()=>change(row.id);
     label.append(input);
    }
-   label.append(' '+row.name+' · '+row.status+(row.quantity>0?' · '+format(row.quantity,3)+' '+row.unit:''));
-   entry.append(label);
+   const recipe=extractionRecipes.get(definitionId);
+   label.append(illustratedLabel(row.id,row.name),' · '+row.status+(row.quantity>0?' · '+format(row.quantity,3)+' '+row.unit:''));
+   if(recipe&&!recipe.has(row.id))label.append(' · No harvest recipe');
+   entry.append(label,catalogueLink(row.id,'Catalogue'));
    if(row.status!=='Absent'&&row.status!=='Unsuitable')entry.append(button('Layer',()=>this.api.resource(row.id),'entity-action'));
    root.append(entry);
   }
@@ -466,7 +472,7 @@ export class GeographicEdit {
   }
   stats(section,rows);
   if(entity.placementWarning)section.append(element('p',entity.placementWarning,'geographic-warning'));
-  section.append(element('p',definition.capabilities.join(' · '),'muted'));
+  section.append(element('p',definition.capabilities.join(' · '),'muted'),catalogueLink(entity.definitionId,'View in World Catalogue','place'));
   if(entity.ownerId===state.playerId){
    const actions=element('div',undefined,'geographic-actions');
    actions.append(entity.region?button('Edit operating region',()=>this.change(entity,'edit-worksite'),'entity-action'):
@@ -481,7 +487,7 @@ export class GeographicEdit {
      const selected=entity.resourceTargets??[];
      if(selected.length)list.append(element('p','Selected targets: '+selected.map(id=>eligibleResources(definition).find(r=>r.id===id)?.name??id).join(', ')));
      const results=element('div');
-     this.resourceList(results,worksiteResources(state,this.world,definition,entity.position,entity.region),selected);
+     this.resourceList(results,worksiteResources(this.state,this.world,definition,entity.position,entity.region),selected,null,definition.id);
      list.append(results,button('Edit resource targets',()=>{
       this.change(entity,'edit-worksite');
       $('geographic-resources').open=true;

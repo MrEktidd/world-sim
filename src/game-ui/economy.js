@@ -1,3 +1,4 @@
+import {catalogueLink,illustratedLabel} from './catalogue.js';
 import {ageBands} from '../definitions/scenarios.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {registry} from '../resources/registry.js';
@@ -39,29 +40,39 @@ export function demographicChart(cohorts){
  return figure;
 }
 
-const categoryIcons={Food:'◉',Seafood:'≈',Materials:'◆',Equipment:'⚒',Timber:'♣',Livestock:'●'};
 function capacitySummary(inventories,name){
  const section=element('div',undefined,'inventory-capacity');
  for(const inventory of inventories){
   const {massKg,volumeM3,capacity,overcapacity}=inventoryUsage(inventory);
-  const limits=[];
-  if(capacity.massKg!==undefined)limits.push(numeric(massKg)+' / '+numeric(capacity.massKg)+' kg');
-  if(capacity.volumeM3!==undefined)limits.push(numeric(volumeM3)+' / '+numeric(capacity.volumeM3)+' m³');
-  section.append(element('p',(name?name(inventory.holderId)+' · ':'')+limits.join(' · ')+(overcapacity?' · Over capacity':'')+
-   (capacity.tags?' · Accepts '+capacity.tags.join(', '):''),overcapacity?'geographic-warning':undefined));
+  if(name)section.append(element('h4',name(inventory.holderId)));
+  for(const [label,used,limit,unit] of [['Mass',massKg,capacity.massKg,'kg'],['Volume',volumeM3,capacity.volumeM3,'m³']]){
+   const row=element('div',undefined,'storage-meter');
+   const title=label+' · '+numeric(used)+(limit===undefined?'':' / '+numeric(limit))+' '+unit;
+   row.append(element('span',title));
+   if(limit!==undefined&&limit>0){
+    const bar=element('meter');
+    bar.max=limit;bar.value=Math.min(used,limit);bar.high=limit*.9;
+    bar.setAttribute('aria-label',title);
+    row.append(bar);
+   }
+   section.append(row);
+  }
+  if(overcapacity)section.append(element('p','Storage is over capacity','geographic-warning'));
+  if(capacity.tags)section.append(element('p','Accepts '+capacity.tags.join(', '),'muted'));
  }
  return section;
 }
 
 export function inventoryPanel(inventories,{capacity=false,name}={}){
  const root=element('section',undefined,'economic-panel');
- const rows=Object.entries(inventoryTotals(inventories)).map(([id,values])=>({id,resource:registry.definitions.get(id),...values}));
- if(capacity)root.append(capacitySummary(inventories,name));
+ let rows=[];
+ const capacitySlot=element('div');
+ if(capacity)root.append(capacitySlot);
  const controls=element('div',undefined,'inventory-filters');
  const search=element('input'),category=element('select'),sort=element('select');
  search.type='search';search.placeholder='Search goods';search.setAttribute('aria-label','Search goods');
  category.setAttribute('aria-label','Resource category');
- category.append(new Option('All categories',''),...[...new Set(rows.map(({resource})=>resource.group))].sort().map(group=>new Option(group,group)));
+
  sort.setAttribute('aria-label','Sort inventory');
  sort.append(new Option('Name','name'),new Option('Category','category'),new Option('In stock first','available'),new Option('Stored mass','mass'));
  controls.append(search,category,sort);
@@ -79,9 +90,13 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
    sort.value==='available'?Number(b.available>0)-Number(a.available>0)||a.resource.name.localeCompare(b.resource.name):
    sort.value==='mass'?(b.resource.components.storage?.massKg??5)*b.stored-(a.resource.components.storage?.massKg??5)*a.stored:
    a.resource.name.localeCompare(b.resource.name));
+  page=Math.min(page,Math.max(0,Math.ceil(matched.length/40)-1));
   const start=page*40;
   dataTable(table,['Goods','Stored','Available','Reserved'],matched.slice(start,start+40).map(row=>{
-   const name=element('span', (categoryIcons[row.resource.group]??row.resource.icon??'◆')+' '+row.resource.name);
+   const name=element('span');
+   const link=catalogueLink(row.id,null);
+   link.append(illustratedLabel(row.id,row.resource.name));
+   name.append(link);
    name.append(element('small',row.resource.group,'inventory-category'));
    return [name,...['stored','available','reserved'].map(key=>formatScaledQuantity(row.id,row[key]))];
   }));
@@ -91,7 +106,17 @@ export function inventoryPanel(inventories,{capacity=false,name}={}){
  }
  search.oninput=category.onchange=sort.onchange=()=>{page=0;render();};
  root.append(controls,table,pagination);
- render();
+ root.updateInventories=next=>{
+  rows=Object.entries(inventoryTotals(next)).map(([id,values])=>({id,resource:registry.definitions.get(id),...values}));
+  const groups=[...new Set(rows.map(({resource})=>resource.group))].sort(),prior=category.value;
+  if(category.options.length!==groups.length+1||groups.some((group,i)=>category.options[i+1].value!==group)){
+   category.replaceChildren(new Option('All categories',''),...groups.map(group=>new Option(group,group)));
+   category.value=groups.includes(prior)?prior:'';
+  }
+  if(capacity)capacitySlot.replaceChildren(capacitySummary(next,name));
+  render();
+ };
+ root.updateInventories(inventories);
  return root;
 }
 
@@ -165,10 +190,12 @@ export function workforcePanel(report,assign,reassign){
    const {site,workers,required,maximum,status}=job;
    const form=element('form',undefined,'staffing-form'),label=element('label',site.name);
    const number=element('input');
-   number.type='number';number.min=0;number.max=maximum;number.step=1;number.value=workers;number.required=true;
+   number.type='number';number.min=0;number.max=Math.min(maximum,workers+report.unassigned);number.step=1;number.value=workers;number.required=true;
+   number.title='Enter 0–'+number.max+' workers using this settlement’s unassigned labour pool.';
    label.append(number);
    const save=element('button','Assign');save.type='submit';
-   form.append(label,save,element('small',status+' · '+required+' needed · '+maximum+' maximum'));
+   form.append(label,save,element('small',status+' · '+required+' needed · '+maximum+' maximum',
+    workers<required?'geographic-warning':undefined));
    form.onsubmit=event=>{event.preventDefault();assign(site.id,number.valueAsNumber);};
    if(reassign&&workers<maximum&&candidates.length>Number(workers>0))
     form.append(button('Move workers here',()=>chooseTarget(job)));
@@ -187,7 +214,11 @@ export function workforcePanel(report,assign,reassign){
 export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
  if(tab==='population')return demographicChart(town.cohorts);
  if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign);
- if(tab==='storage')return inventoryPanel(localInventories(state,town.id,radius),{capacity:true,name:id=>economicIndex(state).holders.get(id)?.name});
+ if(tab==='storage'){
+  const panel=inventoryPanel(localInventories(state,town.id,radius),{capacity:true,name:id=>economicIndex(state).holders.get(id)?.name});
+  panel.dataset.settlementInventory=town.id;
+  return panel;
+ }
  const list=element('ul',undefined,'economic-entities');
  const linked=(economicIndex(state).bySettlement.get(town.id)??[]).filter(site=>Boolean(site.region)===(tab==='worksites'));
  for(const site of linked){
@@ -247,9 +278,14 @@ export function facilityWorkforce(state,entity,select){
  return panel;
 }
 
-export function facilityInventory(state,entity){
+export function facilityInventory(state,entity,radius){
  const inventory=state.inventories[inventoryId(entity.id)];
- return inventory?inventoryPanel([inventory],{capacity:true}):null;
+ if(!inventory)return null;
+ const panel=inventoryPanel([inventory],{capacity:true});
+ panel.dataset.facilityInventory=entity.id;
+ if(inventory.profile!=='field'&&!localInventories(state,entity.settlementId,radius).includes(inventory))
+  panel.prepend(element('p','Disconnected from the supporting settlement’s storage network. Goods remain here.','geographic-warning'));
+ return panel;
 }
 
 export function startingDemographicsControls(container,change,{min=0,max=100}={}){

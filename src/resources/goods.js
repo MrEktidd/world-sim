@@ -32,11 +32,15 @@ add('water','Ingredients','harvest','L');
 recipes.push({id:'mill',inputs:{'wheat-crop':10},outputs:{flour:8,bran:2}},
  {id:'bake',inputs:{flour:2,water:1},outputs:{bread:3}});
 
-for(const {id,group} of species){
+for(const {id,group,components} of species){
  if(['Freshwater','Marine'].includes(group))add(id+'-catch','Seafood');
  if(group==='Wildlife'){
   add(id+(id==='bees'?'-honey':'-meat'),'Food');
-  if(!['wild-chickens','wild-ducks','bees'].includes(id))add(id+'-hide','Hides','harvest','hides');
+  if(!['wild-chickens','wild-ducks','bees'].includes(id)){
+   add(id+'-hide','Hides','harvest','hides');
+   const massKg=Math.round(components.physical.typicalMassKg*80)/1000;
+   goods.at(-1).components={storage:{massKg,volumeM3:massKg*.006}};
+  }
   if(['wild-chickens','wild-ducks'].includes(id))add(id+'-feathers','Byproducts');
   if(id==='bees')add('bees-wax','Byproducts');
  }

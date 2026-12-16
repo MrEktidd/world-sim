@@ -31,7 +31,11 @@ export class NationResources {
  setSimulation(simulation){
   const previous=this.simulation;
   this.simulation=simulation;
-  if(previous?.stocks!==simulation?.stocks){
+  // Broad, worker-backed reports are monthly snapshots during production.
+  // Between snapshots they still reflect manual edits to stocks and sites.
+  const dayChanged=previous?.day!==simulation?.day;
+  const monthChanged=Math.floor((previous?.day??0)/30)!==Math.floor((simulation?.day??0)/30);
+  if(!dayChanged&&previous?.stocks!==simulation?.stocks||monthChanged){
    this.clearReports();
    return true;
   }
@@ -55,7 +59,7 @@ export class NationResources {
   if(!slot||!model?.ownership.length)return Promise.resolve(null);
   if(this.requests.has(slot))return this.requests.get(slot).promise;
   if(!this.worker){
-   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.21',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.3',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;
@@ -75,7 +79,7 @@ export class NationResources {
   const id=++this.sequence;
   const site=this.site(stateId);
   this.requests.set(slot,{id,promise,resolve,stateId,siteKey:JSON.stringify(site)});
-  this.worker.postMessage({slot,id,site,stocks:this.simulation?.stocks,resolutionM:this.simulation?.stockResolutionM,paint:this.edits.paint,generation:this.edits.generation});
+  this.worker.postMessage({slot,id,site,stocks:this.simulation?.stocks,renewal:this.simulation?.stockRecovery,day:this.simulation?.day,resolutionM:this.simulation?.stockResolutionM,paint:this.edits.paint,generation:this.edits.generation});
   return promise;
  }
 }

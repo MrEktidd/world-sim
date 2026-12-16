@@ -1,3 +1,4 @@
+import {stockKey} from '../src/resources/stocks.js';
 import {seedCohorts} from '../src/simulation/demographics.js';
 import {inventoryTotals,nationalEconomy,workforceReport} from '../src/simulation/economy.js';
 import {makeInventory} from '../src/simulation/inventory.js';
@@ -5,7 +6,7 @@ import {GeographicOverlay} from '../src/game-ui/geographic-overlay.js';
 import {foundation} from "../src/simulation/foundation.js";
 import {inspectPlacement,worksiteSpatial} from '../src/simulation/geographic.js';
 import {destination} from '../src/world/operating-region.js';
-import {command} from "../src/simulation/engine.js";
+import {advanceCampaign,command} from "../src/simulation/engine.js";
 import {advance} from "../src/simulation/clock.js";
 // Deterministic 300k-cell Azgaar-shaped fixture. Run with npm run benchmark:world.
 import {performance} from 'node:perf_hooks';
@@ -181,3 +182,32 @@ if(report.assigned!==20000||moved.assignments[workplaces[1].id].workers!==3)
  throw Error('Workforce reporting or reassignment lost workers.');
 console.log({workplaces:report.workplaces.length,workforceReportMs:Math.round(workforceReady-workforceStart),
  workforceReassignmentMs:Math.round(performance.now()-workforceReady)});
+
+const crews=small?250:1000;
+const activeSites=Array.from({length:crews},(_,i)=>{
+ const town=towns[i];
+ return {id:'harvest-'+i,definitionId:'food-gathering',lifecycle:'established',ownerId:town.ownerId,settlementId:town.id,
+  position:byOffset(100+i%40*40,100+Math.floor(i/40)*40),region:{type:'circle',radiusM:125},resourceTargets:['blueberries']};
+});
+const harvestInventories={...inventories};
+for(const site of activeSites){
+ const inventory=makeInventory(site,'field');
+ harvestInventories[inventory.id]=inventory;
+}
+const renderFreeResources={radius:geography.radius,point({lon,lat}){
+ return [{id:'blueberries',density:3000,habitat:'land',stockKey:stockKey(lon,lat,geography.radius)}];
+}};
+geography.geography={resources:()=>renderFreeResources};
+const activeEconomy={...economicState,facilities:activeSites,inventories:harvestInventories,
+ assignments:Object.fromEntries(activeSites.map(site=>[site.id,{settlementId:site.settlementId,workers:4}]))};
+const productionStart=performance.now();
+const firstHarvest=advanceCampaign(activeEconomy,1,geography);
+const firstDayMs=Math.round(performance.now()-productionStart);
+const warmStart=performance.now();
+const harvest=advanceCampaign(firstHarvest,10,geography);
+const warmDaysMs=Math.round(performance.now()-warmStart);
+const production=inventoryTotals(Object.values(harvest.inventories))['blueberries-crop']?.stored;
+if(!production||harvest.transactions.length>128)throw Error('Extraction benchmark failed conservation or history limits.');
+console.log({crews,firstDayMs,warmedMeanDayMs:Math.round(warmDaysMs/10),
+ harvestedKg:production,modifiedTiles:Object.keys(harvest.stocks).length,
+ economicStateKiB:Math.round(Buffer.byteLength(JSON.stringify(harvest))/1024)});

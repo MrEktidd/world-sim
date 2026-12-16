@@ -94,8 +94,8 @@ export function worksiteResources(state,world,definition,position,region){
  const geometry=worksiteSpatial(world,state.stockResolutionM).query(position,region);
  const terrain=productiveArea(world.cells,position,geometry,world.radius);
  let cache=surveys.get(terrain);
- if(cache?.stocks!==state.stocks){
-  cache={stocks:state.stocks,reports:new Map()};
+ if(cache?.stocks!==state.stocks||cache?.day!==state.day&&Object.keys(state.stockRecovery??{}).length){
+  cache={stocks:state.stocks,day:state.day,reports:new Map()};
   surveys.set(terrain,cache);
  }
  if(cache.reports.has(definition.id))return cache.reports.get(definition.id);

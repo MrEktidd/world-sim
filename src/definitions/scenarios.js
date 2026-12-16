@@ -6,6 +6,7 @@ export const ageBands=Object.freeze([
 ]);
 export const earlyTribe=Object.freeze({
  id:'early-tribe',name:'Early tribe',
+ description:'A formerly nomadic tribe establishes its first permanent settlement with inherited skills and portable supplies.',
  knowledge:['fire-making','stone-tools','hunting','gathering','woodworking','primitive-shelter'],
  defaults:{population:120,foodDays:30,shelterPercent:100,wood:60,stone:40,tools:20,weights:[32,7,55,6],ageBias:[40,15,44,74]}
 });
@@ -13,6 +14,13 @@ export const scenarios=new Map([[earlyTribe.id,earlyTribe]]);
 export const inheritedKnowledge=new Map(earlyTribe.knowledge.map(id=>[id,{
  id,name:id.replaceAll('-',' '),prerequisites:[],unlocks:[{type:'capability',id}]
 }]));
+export const futureTechnologies=new Map([
+ {id:'permanent-storage',name:'Permanent storage',prerequisites:['primitive-shelter'],description:'Purpose-built storage for larger reserves.'},
+ {id:'cultivation',name:'Cultivation',prerequisites:['gathering'],description:'Growing food and fibre in designated fields.'},
+ {id:'stone-extraction',name:'Stone extraction',prerequisites:['stone-tools'],description:'Removing material from a deposit below the loose surface layer.'},
+ {id:'route-surveying',name:'Route surveying',prerequisites:[],description:'Planning dependable routes between locations.'},
+ {id:'road-construction',name:'Road construction',prerequisites:['route-surveying'],description:'Building maintained routes for movement and transport.'}
+].map(definition=>[definition.id,definition]));
 export const defaultLaborPolicy=Object.freeze({minimumAge:16,retirementAge:65,schoolLeavingAge:15,militaryMinimumAge:18,militaryMaximumAge:45});
 
 export function scenarioSettings(){
