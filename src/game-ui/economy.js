@@ -351,6 +351,7 @@ export function facilityProduction(state,site,radius,command){
  const {construction:job}=site,owned=site.ownerId===state.playerId;
  const building=job.phase!=='operational',recipes=siteRecipes.get(site.definitionId);
  const report=element('dl');
+ let refreshForm;
  root.dataset.facilityProduction=site.id;
  root.append(element('h3',!building&&recipes?'Processing':'Construction'),report);
  if(owned&&job.phase==='plan')root.append(button('Queue construction',()=>command({type:'queue-construction',id:site.id}),'entity-action'));
@@ -367,10 +368,22 @@ export function facilityProduction(state,site,radius,command){
    event.preventDefault();
    command({type:'set-facility-recipe',id:site.id,recipeId:select.value||null});
   };
+  let displayedRecipe=site.recipeId;
+  refreshForm=live=>{
+   if(displayedRecipe!==live.recipeId){
+    displayedRecipe=live.recipeId;
+    select.value=live.recipeId??'';
+   }
+   select.disabled=submit.disabled=Boolean(live.batch);
+  };
   label.append(select);form.append(label,submit);root.append(form);
  }
  root.refresh=current=>{
-  const {status,workers,recipe,missing}=facilityReport(current,site,radius);
+  const live=economicIndex(current).holders.get(site.id);
+  if(!live?.construction)return;
+  const job=live.construction;
+  refreshForm?.(live);
+  const {status,workers,recipe,missing}=facilityReport(current,live,radius);
   const rows=[['Stage',facilityPhase[job.phase]],['Limiting condition',status]];
   if(building){
    rows.push(['Materials',catalogueMaterials(def.construction.materials)],
@@ -381,9 +394,9 @@ export function facilityProduction(state,site,radius,command){
    if(recipe){
     const requirements=goods=>catalogueMaterials(Object.entries(goods).map(([id,amount])=>({goods:[id],amount})));
     rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',requirements(recipe.inputs)],
-     ['Outputs per batch',requirements(recipe.outputs)],['Progress',numeric(site.batch?.hours??0)+' / '+recipe.hours+' worker-hours · '+
-      Math.min(site.batch?current.day-site.batch.startedDay+1:0,recipe.days)+' / '+recipe.days+' days']);
-    if(site.lastBatchDay!==undefined)rows.push(['Last batch','Campaign day '+(site.lastBatchDay+1)]);
+     ['Outputs per batch',requirements(recipe.outputs)],['Progress',numeric(live.batch?.hours??0)+' / '+recipe.hours+' worker-hours · '+
+      Math.min(live.batch?current.day-live.batch.startedDay+1:0,recipe.days)+' / '+recipe.days+' days']);
+    if(live.lastBatchDay!==undefined)rows.push(['Last batch','Campaign day '+(live.lastBatchDay+1)]);
    }
   }
   if(missing.length)rows.push(['Needed',catalogueMaterials(missing)]);
