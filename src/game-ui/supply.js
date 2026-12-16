@@ -14,7 +14,8 @@ const dayText=n=>numeric(n)+(n===1?' day':' days');
 const name=(state,id)=>state.settlements.find(town=>town.id===id)?.name??'Unknown settlement';
 const descriptions={
  ready:'Ready for the next dispatch',paused:'Paused · no new departures',
- 'no-stock':'Waiting for stock above the origin’s reserve','no-crew':'Waiting for carriers',
+ 'no-stock':'Waiting for available stock','no-crew':'Waiting for carriers',
+ 'no-capacity':'Load too heavy for this crew · assign more carriers',
  outbound:'Cargo on the trail',blocked:'Waiting for space to unload',returning:'Carriers returning empty',
  'no-route':'No valid land route',disconnected:'No valid land route'
 };
@@ -167,7 +168,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    report.returnDays!=null?' · back in '+dayText(report.returnDays):' · '+dayText(report.oneWayDays)+' one way';
   const cargo=report.trip?.cargo?(' · '+formatScaledQuantity(report.resourceId,report.trip.cargo)+' in transit'):'';
   const line=element('p',status+leg+cargo,
-   ['blocked','no-stock','no-crew','no-route','disconnected'].includes(report.status)?'geographic-warning':'supply-muted');
+   ['blocked','no-stock','no-crew','no-capacity','no-route','disconnected'].includes(report.status)?'geographic-warning':'supply-muted');
   const actions=element('div',null,'geographic-actions');
   actions.append(button('Show trail',()=>showTrail?.(report.trail)));
   if(!inbound){

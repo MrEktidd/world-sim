@@ -97,6 +97,13 @@ export async function checkSupply(browser,url){
   assert.equal(delivered.transportRoutes[0].trip.phase,'returning');
   assert.equal(delivered.meals[outpost.id].delivered['dried-apples'],20);
   assert.equal(delivered.meals[outpost.id].shortfall,0);
+  await capital();await click('entity-supply-tab');
+  await page.locator('.supply-editor summary').click();
+  await page.getByRole('combobox',{name:'Goods',exact:true}).selectOption('oak-logs');
+  await page.getByRole('spinbutton',{name:/Target load/}).fill('1');
+  await button('Create route').click();
+  await page.getByText('Load too heavy for this crew · assign more carriers',{exact:false}).waitFor();
+  assert.equal((await read()).transportRoutes.find(r=>r.resourceId==='oak-logs').status,'no-capacity');
   assert.deepEqual(errors,[]);
   console.log('Supply campaign: 120-person founding, real stock shipment, land preview, save/reopen in transit, and same-day meals passed.');
  }finally{await page.close();}

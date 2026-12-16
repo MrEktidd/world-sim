@@ -54,7 +54,7 @@ test('two routes cannot double-spend available stock or workforce',()=>{
  let state=command(command(setup()));
  state=depart(state);
  assert.equal(transportWorkers(state,'a'),4);
- assert.deepEqual(state.transportRoutes.map(r=>r.trip.cargo),[10,2]);
+ assert.deepEqual(state.transportRoutes.map(r=>r.trip.cargo),[6,6]);
  assert.throws(()=>command(state,{...config,workers:17}),/unassigned/);
  assert.ok(validTransport(state));
 });
@@ -70,3 +70,40 @@ test('food departure leaves one day at origin and delivery participates in meals
  assert.equal(state.foodDeliveries.b[starterFood],2);
 });
 
+
+test('a stocked 75 kg oak log reports insufficient carriers rather than missing stock',()=>{
+ const id='oak-logs';
+ let state=command(setup({[id]:1}),{...config,resourceId:id,targetLoad:1,workers:1});
+ assert.equal(state.transportRoutes[0].status,'no-capacity');
+ state=depart(state);
+ assert.equal(state.inventories[aid].goods[id],1);
+ assert.ok(validTransport(state));
+ state=command(state,{type:'configure-route',id:'r1',workers:3});
+ assert.equal(depart(state).transportRoutes[0].trip.cargo,1);
+});
+
+test('50 kg of stock is split between two equal 50 kg requests',()=>{
+ let state=setup({wood:50});
+ const request={...config,targetLoad:50};
+ state=depart(command(command(state,request),request));
+ assert.deepEqual(state.transportRoutes.map(route=>route.trip.cargo),[25,25]);
+ assert.equal(state.inventories[aid].goods.wood,undefined);
+});
+
+test('scarce indivisible cargo goes to the longest-waiting route after reload',()=>{
+ const id='oak-logs',request={...config,resourceId:id,targetLoad:1,workers:3};
+ let state=depart(command(command(setup({[id]:1}),request),request));
+ assert.deepEqual(state.transportRoutes.map(route=>route.trip?.cargo??0),[1,0]);
+ for(let i=0;i<4;i++)state=tick(state);
+ state=JSON.parse(JSON.stringify(state));
+ assert.ok(validTransport(state));
+ state={...state,inventories:{...state.inventories,[aid]:changeInventory(state.inventories[aid],'deposit',id,1)}};
+ state=depart(state);
+ assert.deepEqual(state.transportRoutes.map(route=>route.trip?.cargo??0),[0,1]);
+});
+
+test('unused shares from smaller requests go to routes that can use them',()=>{
+ let state=setup({wood:25});
+ state=depart(command(command(state,{...config,targetLoad:5}),{...config,targetLoad:50}));
+ assert.deepEqual(state.transportRoutes.map(route=>route.trip.cargo),[5,20]);
+});

@@ -22,7 +22,7 @@ const storage=id=>registry.definitions.get(id)?.components.storage??(id==='timbe
 const foodValue=id=>registry.definitions.get(id)?.components.food?.hunger??0;
 const travelHours=trail=>Math.max(1,Math.ceil(trail.effortM/PACE_M_PER_HOUR));
 export const transportTrailDays=trail=>validPath(trail)?Math.ceil(travelHours(trail)/HOURS_PER_DAY):null;
-const idleStatus=r=>r.paused?'paused':r.workers?'ready':'no-crew';
+const idleStatus=r=>r.paused?'paused':!r.workers?'no-crew':cargoLimit(r)>0?'ready':'no-capacity';
 
 export function transportWorkers(state,townId,exceptId){
  const list=routes(state);
@@ -79,7 +79,7 @@ export function transportCommand(state,input,world,identify,findTrail){
  if(!validPath(trail))throw Error('No usable land trail between these settlements.');
  const [id,random]=prior?[prior.id,state.random]:identify(state.random);
  const route={id,originId,destinationId,resourceId,targetLoad,workers,waypoint,trail,travelHours:travelHours(trail),
-  paused:prior?.paused??false,trip:prior?.trip??null,lastDelivery:!pathChanged&&prior?.resourceId===resourceId?prior.lastDelivery:null};
+  paused:prior?.paused??false,lastDispatchDay:prior?.lastDispatchDay??null,trip:prior?.trip??null,lastDelivery:!pathChanged&&prior?.resourceId===resourceId?prior.lastDelivery:null};
  route.status=route.trip?.phase??idleStatus(route);
  return replace(route,random);
 }
@@ -99,34 +99,82 @@ function cargoLimit(route){
   volumeM3>0?workers*M3_PER_CARRIER/volumeM3*scale:Infinity));
 }
 
+// Max-min share of one origin's available item. Fill smaller requests first,
+ // then share any indivisible remainder with the routes that waited longest.
+function shareCargo(group,stock){
+ const total=group.reduce((sum,entry)=>sum+entry.capacity,0);
+ if(stock>=total)return new Map(group.map(({route,capacity})=>[route.id,capacity]));
+ let low=0,high=Math.min(stock,group.reduce((max,entry)=>Math.max(max,entry.capacity),0));
+ while(low<high){
+  const middle=low+Math.ceil((high-low)/2);
+  const sum=group.reduce((n,entry)=>n+Math.min(entry.capacity,middle),0);
+  if(sum<=stock)low=middle;
+  else high=middle-1;
+ }
+ const result=new Map(group.map(({route,capacity})=>[route.id,Math.min(capacity,low)]));
+ let leftovers=stock-[...result.values()].reduce((sum,amount)=>sum+amount,0);
+ const waiting=[...group].sort((a,b)=>
+  (a.route.lastDispatchDay??-1)-(b.route.lastDispatchDay??-1)||
+  (a.route.id<b.route.id?-1:a.route.id>b.route.id?1:0));
+ for(const {route,capacity} of waiting){
+  if(!leftovers)break;
+  const allocated=result.get(route.id);
+  if(allocated<capacity){result.set(route.id,allocated+1);leftovers--;}
+ }
+ return result;
+}
+
 export function dispatchTransport(state,world){
  if(!routes(state).length)return state;
  let next=state;
- const updated=routes(state).map(r=>{
-  if(r.trip)return r;
-  if(r.paused||!r.workers)return r.status===idleStatus(r)?r:{...r,status:idleStatus(r)};
-  const resource=r.resourceId,origin=town(next,r.originId);
-  const candidates=localInventories(next,origin.id,world.radius);
-  const scale=10**measurement(resource).precision,hunger=foodValue(resource);
-  let maximum=cargoLimit(r);
+ const groups=new Map(),changes=new Map();
+ const status=(route,value)=>{
+  if(route.status!==value)changes.set(route.id,{...route,status:value});
+ };
+ for(const route of routes(state)){
+  if(route.trip)continue;
+  if(route.paused||!route.workers){status(route,idleStatus(route));continue;}
+  const capacity=cargoLimit(route);
+  if(!capacity){status(route,'no-capacity');continue;}
+  const key=JSON.stringify([route.originId,route.resourceId]);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push({route,capacity});
+ }
+ // Distinct foods can draw on the same calorie reserve. Process item groups
+ // in longest-waiting order and recalculate that reserve from remaining stock.
+ const ready=[...groups.entries()].map(([key,group])=>({key,group,oldest:group.reduce((oldest,{route})=>Math.min(oldest,route.lastDispatchDay??-1),Infinity)}));
+ ready.sort((a,b)=>a.oldest-b.oldest||(a.key<b.key?-1:a.key>b.key?1:0));
+ for(const {group} of ready){
+  const {originId,resourceId:resource}=group[0].route;
+  const origin=town(next,originId);
+  const candidates=localInventories(next,originId,world.radius);
+  const hunger=foodValue(resource);
+  let stock=candidates.reduce((sum,inventory)=>sum+quantityTicks(resource,availableQuantity(inventory,resource)),0);
   if(hunger){
+   const scale=10**measurement(resource).precision;
    const {demand,rations,meal}=settlementFood(next,origin,world.radius);
-   maximum=Math.min(maximum,Math.floor((rations-(meal?.credit??0)/1000-demand)*scale/hunger+1e-8));
+   stock=Math.min(stock,Math.max(0,Math.floor((rations-(meal?.credit??0)/1000-demand)*scale/hunger+1e-8)));
   }
-  let remaining=maximum;
-  for(const inventory of candidates){
-   if(remaining<=0)break;
-   const take=Math.min(remaining,quantityTicks(resource,availableQuantity(inventory,resource)));
-   if(!take)continue;
+  const shares=shareCargo(group,stock);
+  let index=0;
+  for(const {route} of group){
+   const load=shares.get(route.id);
+   if(!load){status(route,'no-stock');continue;}
    if(next===state)next={...state,inventories:{...state.inventories}};
-   next.inventories[inventory.id]=changeInventory(inventory,'withdraw',resource,quantityFromTicks(resource,take));
-   remaining-=take;
+   let remaining=load;
+   while(remaining&&index<candidates.length){
+    const inventory=next.inventories[candidates[index].id];
+    const available=quantityTicks(resource,availableQuantity(inventory,resource));
+    const take=Math.min(remaining,available);
+    if(take)next.inventories[inventory.id]=changeInventory(inventory,'withdraw',resource,quantityFromTicks(resource,take));
+    remaining-=take;
+    if(take===available)index++;
+   }
+   changes.set(route.id,{...route,status:'outbound',lastDispatchDay:state.day,
+    trip:{phase:'outbound',remainingHours:route.travelHours,cargo:quantityFromTicks(resource,load)}});
   }
-  const loaded=maximum-remaining;
-  if(!loaded)return r.status==='no-stock'?r:{...r,status:'no-stock'};
-  return {...r,status:'outbound',trip:{phase:'outbound',remainingHours:r.travelHours,cargo:quantityFromTicks(resource,loaded)}};
- });
- return updated.every((r,i)=>r===routes(state)[i])?next:{...next,transportRoutes:updated};
+ }
+ return changes.size?{...next,transportRoutes:routes(state).map(route=>changes.get(route.id)??route)}:next;
 }
 
 export function advanceTransport(state,world){
@@ -171,7 +219,8 @@ export function validTransport(state){
    !(r.waypoint===null||position(r.waypoint))||!validPath(r.trail)||r.travelHours!==travelHours(r.trail)||typeof r.paused!=='boolean')return false;
   if(r.lastDelivery!==null&&(!r.lastDelivery||!Number.isSafeInteger(r.lastDelivery.day)||r.lastDelivery.day<0||r.lastDelivery.day>state.day||
    !validLoad(r.resourceId,r.lastDelivery.amount)))return false;
-  if(r.trip===null)return ['ready','paused','no-stock','no-crew'].includes(r.status);
+  if(r.lastDispatchDay!=null&&(!Number.isSafeInteger(r.lastDispatchDay)||r.lastDispatchDay<0||r.lastDispatchDay>state.day))return false;
+  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity'].includes(r.status);
   const t=r.trip;
   if(!t||!r.workers||r.status!==t.phase||!Number.isInteger(t.remainingHours)||t.remainingHours>r.travelHours)return false;
   if(t.phase==='returning')return t.cargo===0&&t.remainingHours>0;
