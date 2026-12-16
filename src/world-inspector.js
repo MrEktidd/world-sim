@@ -1,3 +1,4 @@
+import {resourceSurvey} from './game-ui/resource-survey.js';
 import {button, element as make, progress, readPreference, savePreference, status as statusMessage} from './game-ui/ui.js';
 import {WorldEntities} from './world-entities.js?v=0.2.0';
 import {BIOMES} from './geo.js';
@@ -377,57 +378,21 @@ export class WorldInspector {
 
   nationResources(record) {
     const panel = make('div');
-    const status = statusMessage('Checking resources in this territory…');
     const indicator=progress('Loading territory resources');
+    const status=statusMessage('Surveying resources…');
     panel.append(status,indicator);
+    if(this.resourceSurveyState?.id!==record.id)
+      this.resourceSurveyState={id:record.id,scope:'land',query:'',group:'',open:new Set()};
+    const state=this.resourceSurveyState;
     this.resourceReport(record.id).then(result=>{
-      if (!panel.isConnected) return;
-      indicator.remove();
-      if (!result) {
-        status.textContent = 'Resource data is unavailable for this territory.';
-        return;
+      if(!panel.isConnected)return;
+      if(result)panel.replaceChildren(resourceSurvey(result,resourceById,this.importedGoods(),this.onResource,state));
+      else{
+        indicator.remove();
+        status.textContent='Resource data is unavailable for this territory.';
       }
-      const counted=(counts,catalog,unit)=>[...counts].map(([id,count])=>{
-        const resource=catalog.get(id);
-        return {id,name:resource?.name??id,value:count.toLocaleString()+' '+unit+(count===1?'':'s')};
-      }).sort((a,b)=>a.name.localeCompare(b.name));
-      const quantities=(result.quantities??[]).map(({id,name,label})=>({id,name,value:label}));
-      const accessible=(result.accessible??[]).map(({id,name,label})=>({id,name,value:label}));
-      const generated=result.generated.map(({id,share})=>({id,name:resourceById.get(id).name,
-        value:share<.001?'<'+(.001).toLocaleString(undefined,{style:'percent',maximumFractionDigits:1}):
-          share.toLocaleString(undefined,{style:'percent',maximumFractionDigits:1})}));
-      panel.replaceChildren(
-        this.resourceSection('Original Azgaar deposits','imported',counted(result.imported,this.importedGoods(),'site')),
-        this.resourceSection('Painted resources','painted',counted(result.painted,resourceById,'stroke')),
-        this.resourceSection('Generated potential','generated',generated),
-        this.resourceSection('Estimated territorial quantities','generated',quantities),
-        this.resourceSection('Accessible waters near capital','generated',accessible),
-        make('p','Generated percentages show the share of mapped land with potential of about 10/100 or higher. Select a resource to view its layer.','quality-note')
-      );
     });
     return panel;
-  }
-
-  resourceSection(title,source,rows) {
-    const section=make('section',undefined,'entity-section entity-resource-section');
-    section.append(make('h3',title));
-    if (!rows.length) {
-      section.append(make('p','None in mapped territory.','muted'));
-      return section;
-    }
-    const list=make('ul',undefined,'entity-settlement-list');
-    for(const {id,name,value} of rows){
-      const row=make('li');
-      const button=make('button',undefined,'entity-settlement');
-      button.type='button';
-      button.setAttribute('aria-label',name+' · '+value+' · Show on map');
-      button.append(make('span',name),make('span',value,'entity-row-population'));
-      button.onclick=()=>this.onResource(id,source);
-      row.append(button);
-      list.append(row);
-    }
-    section.append(list);
-    return section;
   }
 
   entityReference(type,id) {

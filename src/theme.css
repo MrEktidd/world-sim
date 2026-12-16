@@ -362,7 +362,68 @@ body.launcher-open{overflow:auto}
 .entity-neighbours li{padding:6px 4px;border-bottom:1px solid var(--line)}
 #entity-tabs{gap:4px;flex-wrap:wrap}
 #entity-tabs button{flex:1 0 auto}
-.entity-resource-section:first-child{margin-top:0}
+/* Territory resource survey: the entry is readable without opening its detail. */
+.resource-survey{min-width:0;display:grid;gap:9px}
+.survey-heading{margin:0 0 1px;font:600 21px/1.15 Spectral,Georgia,serif}
+.survey-switcher{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:3px;gap:3px;
+ background:var(--field);border:1px solid var(--line);border-radius:0
+}
+.survey-switcher button{
+ min-width:0;min-height:33px;padding:4px 3px;font-size:11px;border:1px solid transparent;
+ color:var(--muted);border-radius:0;line-height:1.25
+}
+.survey-switcher button[aria-pressed="true"]{color:var(--text);background:var(--selected);border-color:var(--edge);font-weight:650}
+.survey-intro,.survey-note{font-size:11px;line-height:1.45;color:var(--muted)}
+.survey-filters{grid-template-columns:minmax(0,1fr) minmax(0,42%)}
+.survey-filters input,.survey-filters select{min-height:34px;border-radius:0}
+.survey-table-heading{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:6px;
+ padding:2px 27px 0 9px;color:var(--muted);font:10px var(--mono);text-transform:uppercase;letter-spacing:.04em
+}
+.survey-categories{display:grid;gap:6px;min-width:0}
+.survey-category{border:1px solid var(--line);border-radius:0;min-width:0;background:var(--panel)}
+.survey-category>summary{
+ display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:7px;
+ min-height:33px;padding:4px 8px;cursor:pointer;list-style:none
+}
+.survey-category>summary::-webkit-details-marker{display:none}
+.survey-category>summary:hover{background:var(--wash)}
+.survey-category>summary:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
+.survey-category>summary strong{font-size:11px;overflow-wrap:anywhere}
+.survey-category-chevron{color:var(--muted);font-size:16px;line-height:1;text-align:center}
+.survey-category[open]>summary .survey-category-chevron{transform:rotate(90deg);color:var(--accent)}
+.survey-category-count{font:10px var(--mono);color:var(--muted)}
+.survey-category>.survey-resources{padding:0 3px 3px}
+.survey-resources{margin:0;padding:0;list-style:none;display:grid;gap:4px;min-width:0}
+.survey-resource{border:1px solid var(--line);background:var(--field);border-radius:0}
+.survey-resource>summary{
+ display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,max-content) 12px;gap:7px;align-items:center;
+ cursor:pointer;min-height:42px;padding:5px 8px;list-style:none
+}
+.survey-resource>summary::-webkit-details-marker{display:none}
+.survey-resource>summary:hover{background:var(--wash)}
+.survey-resource>summary:focus-visible,.survey-method>summary:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
+.survey-resource-title{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.survey-resource-title strong{font-size:12px;font-weight:650;color:var(--survey-resource-color,var(--text))}
+.survey-resource-chevron{color:var(--muted);font-size:17px;line-height:1;text-align:center}
+.survey-resource[open] > summary .survey-resource-chevron{transform:rotate(90deg);color:var(--accent)}
+.survey-resource[open] > summary{background:var(--wash)}
+.survey-resource-detail{display:grid;gap:8px;border-top:1px solid var(--line);padding:9px 8px}
+.survey-metrics{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr));gap:8px}
+.survey-metrics>div{min-width:0;padding-inline-start:7px;border-inline-start:2px solid var(--edge)}
+.survey-metrics dt,.survey-method dt{color:var(--muted);font-size:10px}
+.survey-metrics dd{margin:3px 0 0;font:600 11px var(--mono);color:var(--text);overflow-wrap:anywhere}
+.survey-map-button{
+ justify-self:start;color:var(--accent);border:1px solid var(--edge);border-radius:0;
+ font-size:11px;min-height:30px;padding:4px 8px
+}
+.survey-empty{padding:12px 8px;color:var(--muted);background:var(--field);font-size:12px}
+.survey-method{border-top:1px solid var(--line);padding-top:7px;color:var(--muted);font-size:11px}
+.survey-method>summary{cursor:pointer;padding:3px 0}
+.survey-method dl{margin:6px 0 0;display:grid;gap:6px}
+.survey-method dt{color:var(--text);font-weight:650}
+.survey-method dd{margin:2px 0 0;line-height:1.45}
 
 #terrain-loading {
  position:absolute;z-index:5;top:50%;left:50%;transform:translate(-50%,-50%);
