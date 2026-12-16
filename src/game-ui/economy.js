@@ -1,3 +1,4 @@
+import {settlementFood} from '../simulation/food.js';
 import {catalogueLink} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {ageBands} from '../definitions/scenarios.js';
@@ -375,6 +376,23 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
  if(tab==='storage'){
   const panel=inventoryPanel(localInventories(state,town.id,radius),{capacity:true,name:id=>economicIndex(state).holders.get(id)?.name});
   panel.dataset.settlementInventory=town.id;
+  const food=element('section',undefined,'entity-section');
+  const rows=element('dl');
+  food.append(element('h3','Food supply'),rows);
+  panel.prepend(food);
+  panel.updateFood=(current,settlement)=>{
+   const {meal,days,rations,demand}=settlementFood(current,settlement,radius);
+   const portions=items=>Object.entries(items??{}).map(([id,amount])=>
+    registry.definitions.get(id).name+' · '+formatScaledQuantity(id,amount)).join(', ')||'None';
+   const status=meal?.shortfall?numeric(meal.shortfall)+' rations short · '+meal.shortageDays+
+    (meal.shortageDays===1?' consecutive day':' consecutive days'):
+    !meal?'Meals begin on the next day':meal.demand?'Everyone fed':'No residents';
+   stats(rows,[['Days of food',days===null?'No daily demand':numeric(days)+' days'],
+    ['Available food',numeric(rations)+' rations'],['Daily demand',demand+' rations'],
+    ['Yesterday’s deliveries',meal?portions(meal.delivered):'No meal recorded'],
+    ['Yesterday’s meals',meal?portions(meal.eaten):'No meal recorded'],['Food status',status]]);
+  };
+  panel.updateFood(state,town);
   return panel;
  }
  const list=element('ul',undefined,'economic-entities');

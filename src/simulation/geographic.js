@@ -296,7 +296,10 @@ export function removeEntity(state,input,world){
    ...(site.supportId===entity.id?{supportId:null}:{})};
  });
  const next=updateAssociations({...state,facilities},world,settlements,ownerId,site=>changed.has(site.id));
- return {...state,settlements,facilities:next,removedEntities:[...state.removedEntities,
+ const meals={...state.meals},foodDeliveries={...state.foodDeliveries};
+ delete meals[entity.id];
+ delete foodDeliveries[entity.id];
+ return {...state,settlements,meals,foodDeliveries,facilities:next,removedEntities:[...state.removedEntities,
   {id:entity.id,name:entity.name,definitionId:entity.definitionId,removedDay:state.day}],
   events:[...state.events,{type:'remove-entity',day:state.day,entityId:entity.id,ownerId,position:entity.position,
    text:entity.name+' · '+(entity.region?'removed.':'placement cancelled.')}]};

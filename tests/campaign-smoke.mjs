@@ -50,7 +50,13 @@ export async function checkCampaign(browser,url){
   assert.equal(await text('date'),date);
   assert.equal(await text('pause'),'Resume');
   assert.match(await text('overview'),/Riva[\s\S]*120[\s\S]*74/);
-  assert.equal(await page.locator('#inventory tr').filter({hasText:'Food'}).locator('td').nth(1).textContent(),'3,600 rations');
+  const elapsed=await page.evaluate(async()=>{
+   const store=await import('/src/projects/project-store.js');
+   const [record]=await store.listProjects();
+   return (await store.openProject(record.id)).edits.simulation.day;
+  });
+  assert.equal(await page.locator('#inventory tr').filter({hasText:'Dried apples'}).locator('td').nth(1).textContent(),
+   Math.max(0,300-10*elapsed)+' kg');
   assert.equal(await page.locator('#entity-edit-settlement,.resource-brush,[data-workspace="library"],#edit-rivers,#territory-tools').count(),0);
   assert.equal(await page.isVisible('#planet-open'),false);
   assert.equal(await page.isVisible('#resource-rules-open'),false);
@@ -321,9 +327,10 @@ export async function checkCampaign(browser,url){
   await click('entity-storage-tab');
   assert.match(await text('entity-content'),/Available[\s\S]*Reserved/);
   const ledger=page.locator('#entity-content .stock-ledger');
+  assert.match(await ledger.innerText(),/Days of food[\s\S]*30 days[\s\S]*Yesterday’s deliveries[\s\S]*Yesterday’s meals/);
   assert.match(await ledger.innerText(),/Storage capacity[\s\S]*Stock on hand/);
   assert.equal(await ledger.getByRole('meter').count(),2);
-  const foodLink=ledger.getByRole('button',{name:'Food',exact:true});
+  const foodLink=ledger.getByRole('button',{name:'Dried apples',exact:true});
   assert.equal(await foodLink.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
   const inventorySearch=ledger.getByRole('searchbox',{name:'Search goods'});
   await inventorySearch.fill('stone');

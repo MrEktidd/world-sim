@@ -1,3 +1,4 @@
+import {economicSeries} from '../src/simulation/economic-history.js';
 import {extractionRecipes} from '../src/definitions/extraction.js';
 import {ResourceQuery} from '../src/resources/query.js';
 import {splitResourceRules} from '../src/resource-rules.js';
@@ -242,11 +243,12 @@ const harvest=advanceCampaign(warmed,days-1-warmDays,activeWorld);
 const sustainedMs=performance.now()-sustainedStart;
 globalThis.gc?.();
 const memoryAfter=memory(),finalBytes=snapshotBytes(harvest);
-const harvested=inventoryTotals(Object.values(harvest.inventories));
+const harvested=new Map(economicSeries(harvest.economicHistory,'annual',{groupBy:'nation'})[0].rows
+ .filter(row=>row.category==='production').map(row=>[row.resourceId,row.amount]));
 const production=Object.fromEntries(methods.map(([method])=>{
  const rows=extractionRecipes.get(method);
  const ids=new Set([...rows.values()].flatMap(recipe=>Object.keys(recipe.outputs)));
- return [method,Object.fromEntries([...ids].filter(id=>harvested[id]).map(id=>[id,harvested[id].stored]))];
+ return [method,Object.fromEntries([...ids].filter(id=>harvested.has(id)).map(id=>[id,harvested.get(id)]))];
 }));
 const producedMethods=Object.values(production).filter(goods=>Object.keys(goods).length).length;
 if(producedMethods!==methods.length||harvest.transactions.length>128)

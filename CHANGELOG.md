@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.4 · Feeding the First Settlement
+
+- Feed residents daily from unreserved edible stock in their settlement after deliveries. Track what they ate, reserve coverage, and consecutive shortages.
+- Give new campaigns dried apples worth 30 days of food at the default starting population. Retain edible provisions from older saves.
+- Preserve progress for a load waiting on destination storage. Show unstaffed worksites as idle and label the last work day separately.
+- Save format 8 adds meal records, serving remainders, and the food deliveries awaiting the next meal.
+
 ## 0.3.35 · Extraction and Economic Refinements
 
 - Use a shared accessibility rule for geological reserves, worksite withdrawals, surveys, and map data. Surface deposits become unharvestable when their surface layer is gone.

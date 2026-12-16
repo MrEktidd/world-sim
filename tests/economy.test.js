@@ -37,7 +37,7 @@ test('starting scenario settings survive setup and seed population, housing and 
  const founded=run(configured,found),town=capital(founded);
  assert.equal(cohortTotal(town.cohorts),155);
  assert.equal(town.housing,78);
- assert.equal(founded.inventories[store(founded)].goods.food,2325);
+ assert.equal(founded.inventories[store(founded)].goods['dried-apples'],193.75);
  assert.ok(founded.nations[0].knowledge.includes('stone-tools'));
  assert.throws(()=>run(founded,found),/already/);
  assert.throws(()=>run(founded,{type:'configure-scenario',scenario}),/locked/);
@@ -92,41 +92,41 @@ test('settlement labour pools prevent double assignment across workplaces',()=>{
 test('reservations and local transfers are atomic and conserve physical inventory',()=>{
  let state=place(start(),'food-storage',200);
  const source=store(state),target=inventoryId(state.facilities[0].id);
- state=run(state,movement('reserve-goods',source,'food',150,{purpose:'Delivery supplies',requester:{type:'project',id:'delivery'}}));
- assert.equal(availableQuantity(state.inventories[source],'food'),3450);
- const relocate=amount=>movement('transfer-goods',source,'food',amount,{toInventoryId:target});
- assert.throws(()=>run(state,relocate(3600)),/Insufficient/);
- assert.equal(state.inventories[source].goods.food,3600);
- assert.equal(state.inventories[target].goods.food,undefined);
- state=run(state,movement('release-reservation',source,'food',90,{reservationId:'reservation:1',requester:{type:'project',id:'delivery'}}));
+ state=run(state,movement('reserve-goods',source,'dried-apples',150,{purpose:'Delivery supplies',requester:{type:'project',id:'delivery'}}));
+ assert.equal(availableQuantity(state.inventories[source],'dried-apples'),150);
+ const relocate=amount=>movement('transfer-goods',source,'dried-apples',amount,{toInventoryId:target});
+ assert.throws(()=>run(state,relocate(300)),/Insufficient/);
+ assert.equal(state.inventories[source].goods['dried-apples'],300);
+ assert.equal(state.inventories[target].goods['dried-apples'],undefined);
+ state=run(state,movement('release-reservation',source,'dried-apples',90,{reservationId:'reservation:1',requester:{type:'project',id:'delivery'}}));
  state=run(state,relocate(150));
  const totals=inventoryTotals(localInventories(state,capital(state).id,world.radius));
- assert.deepEqual(totals.food,{stored:3600,available:3540,reserved:60});
+ assert.deepEqual(totals['dried-apples'],{stored:300,available:240,reserved:60});
  assert.throws(()=>run(state,movement('transfer-goods',source,'stone',1,{toInventoryId:target})),/accommodate/);
  const remote=place(state,'food-gathering',220,25);
  assert.throws(()=>run(remote,{...relocate(1),toInventoryId:inventoryId(remote.facilities[1].id)}),/storage network/);
  const distant=place(state,'food-storage',2400);
  const distantId=inventoryId(distant.facilities.at(-1).id);
  assert.throws(()=>run(distant,{...relocate(1),toInventoryId:distantId}),/storage network/);
- assert.equal(economicActivity(state.transactions).get('distribution').get('food'),150);
+ assert.equal(economicActivity(state.transactions).get('distribution').get('dried-apples'),150);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(state)),world),state);
 });
 
 test('local deposits split across compatible storage and capacity loss retains existing goods',()=>{
  let state=place(start(),'food-storage',200);
  const id=store(state),food=inventoryId(state.facilities[0].id),town=capital(state);
- state={...state,inventories:{...state.inventories,[id]:{...state.inventories[id],capacity:{massKg:2600,volumeM3:null}}}};
+ state={...state,inventories:{...state.inventories,[id]:{...state.inventories[id],capacity:{massKg:900,volumeM3:null}}}};
  const deposit=(resourceId,amount)=>({type:'deposit-local-goods',settlementId:town.id,resourceId,amount,reason:'production'});
- const next=run(state,deposit('food',800));
- assert.ok(next.inventories[food].goods.food>0);
- assert.equal(inventoryTotals(localInventories(next,town.id,world.radius)).food.stored,4400);
+ const next=run(state,deposit('dried-apples',800));
+ assert.ok(next.inventories[food].goods['dried-apples']>0);
+ assert.equal(inventoryTotals(localInventories(next,town.id,world.radius))['dried-apples'].stored,1100);
  assert.throws(()=>run(next,deposit('stone',5000)),/insufficient compatible storage/);
  const reduced={...next.inventories[id],capacity:{massKg:1,volumeM3:null}};
  assert.ok(validInventory(reduced));
  assert.ok(inventoryUsage(reduced).overcapacity);
- assert.throws(()=>changeInventory(reduced,'deposit','food',1),/cannot accommodate/);
- const withdrawn=changeInventory(reduced,'withdraw','food',12);
- assert.equal(withdrawn.goods.food,reduced.goods.food-12);
+ assert.throws(()=>changeInventory(reduced,'deposit','dried-apples',1),/cannot accommodate/);
+ const withdrawn=changeInventory(reduced,'withdraw','dried-apples',12);
+ assert.equal(withdrawn.goods['dried-apples'],reduced.goods['dried-apples']-12);
 });
 
 test('economic reporting aggregates sparse inventories and cohorts for a large nation',()=>{

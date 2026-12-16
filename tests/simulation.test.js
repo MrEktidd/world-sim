@@ -137,7 +137,7 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  const operated=command(planned,{type:'place-entity',definitionId:'food-gathering',position,region,supportId:support.id,
   associationMode:'manual',settlementId:town.id,resourceTargets:['apples','blueberries']},record.world);
  const employed=command(operated,{type:'assign-workers',holderId:operated.facilities[1].id,workers:4},record.world);
- const reserved=command(employed,{type:'reserve-goods',inventoryId:inventoryId(town.id),resourceId:'food',amount:14,purpose:'Test project',requester:{type:'project',id:'test-project'}},record.world);
+ const reserved=command(employed,{type:'reserve-goods',inventoryId:inventoryId(town.id),resourceId:'dried-apples',amount:14,purpose:'Test project',requester:{type:'project',id:'test-project'}},record.world);
  const configured=command(reserved,{type:'set-map-view',view:{mode:2,layers:{'cell-boundaries':true,
   'geographic-worksites':false},overlayOpacity:65}},record.world);
  const saved=command(configured,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.62},record.world);
@@ -154,7 +154,7 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  assert.deepEqual(copy.edits.simulation.facilities[1].region,region);
  assert.equal(copy.edits.studio.territory.length,0);
  assert.equal(await result.files[0].text(),JSON.stringify(source));
- for(const corrupt of [s=>s.inventories[inventoryId(town.id)].goods.food=-1,s=>s.inventories[inventoryId(town.id)].goods.tools=1.2,s=>s.inventories[inventoryId(town.id)].goods.flour=.0001,s=>s.day=-1,s=>s.events.push(s.events[0]),
+ for(const corrupt of [s=>s.inventories[inventoryId(town.id)].goods['dried-apples']=-1,s=>s.inventories[inventoryId(town.id)].goods.tools=1.2,s=>s.inventories[inventoryId(town.id)].goods.flour=.0001,s=>s.day=-1,s=>s.events.push(s.events[0]),
   s=>s.version=9,s=>s.random=-1,s=>s.facilities[1].supportId='missing',s=>s.playerId='other',s=>delete s.owners[s.settlements[0].cell],s=>s.assignments[s.facilities[1].id].workers=100000])
  {
   const broken=structuredClone(saved);

@@ -5,7 +5,7 @@ import {registry} from '../resources/registry.js';
 const families=[
  {site:'food-gathering',groups:['Plants'],knowledge:'gathering',rate:6,recoveryDays:100},
  {site:'hunting',groups:['Wildlife'],knowledge:'hunting',rate:.16,recoveryDays:720},
- {site:'fishing',groups:['Freshwater','Marine'],knowledge:'gathering',rate:4,recoveryDays:240},
+ {site:'fishing',groups:['Freshwater','Marine'],knowledge:'gathering',rate:5,recoveryDays:40},
  {site:'wood-gathering',groups:['Trees'],knowledge:'woodworking',rate:.36,recoveryDays:2400},
  {site:'stone-gathering',groups:['Stone and soil'],knowledge:'stone-tools',rate:.028,recoveryDays:0}
 ];

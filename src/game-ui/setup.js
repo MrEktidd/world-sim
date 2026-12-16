@@ -1,3 +1,4 @@
+import {starterFood} from '../resources/goods.js';
 import {installCampaignHelp} from './setup-help.js';
 import {dismissHelpTip} from './help-tooltip.js';
 import {scenarioSettings,validScenario,earlyTribe} from '../definitions/scenarios.js';
@@ -240,8 +241,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   supplies.className='setup-group setup-supplies';
   heading.textContent='Starting stock';
   const goods=startingSupplies(settings);
-  for(const [id,label] of [['food','Food'],['wood','Wood'],['stone','Stone'],['tools','Primitive tools']])
+  for(const [id,label] of [[starterFood,'Dried apples'],['wood','Wood'],['stone','Stone'],['tools','Primitive tools']])
    addReadout(list,label,formatScaledQuantity(id,goods[id]??0));
+  addReadout(list,'Food provisions',(settings.population*settings.foodDays).toLocaleString()+' rations');
   supplies.append(heading,list);
   summary.append(supplies);
   try{validateStartingSupplies(settings);}
@@ -355,7 +357,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  request(sequence){
   if(sequence!==this.sequence||!this.record||this.step===1||this.step===4)return;
   if(!this.worker){
-   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.35',import.meta.url),{type:'module'});
+   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.4',import.meta.url),{type:'module'});
    worker.onmessage=({data})=>{
     if(worker!==this.worker||data.sequence!==this.sequence||this.step===1||this.step===4)return;
     if(data.error){$('setup-preview-status').textContent=data.error;return;}

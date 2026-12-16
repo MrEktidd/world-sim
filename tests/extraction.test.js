@@ -71,12 +71,13 @@ test('harvesting consumes only deposited lots across overlapping crews and campa
    assert.equal(values.blueberries,undefined);
    return sum+stockTile(id,radius).areaKm2*30*.3*(1-values[yieldKey]);
   },0);
-  const goods=sumGoods(forward,'blueberries-crop');
+  const eaten=totals(forward,'blueberries-crop','consumption');
+  const goods=sumGoods(forward,'blueberries-crop')+eaten;
   assert.ok(goods>0);
   assert.ok(Math.abs(removed-goods)<1e-8);
   assert.ok(goods<=Math.PI*.13**2*30*1.5,'overlapping footprint shares available stock');
   assert.equal(totals(forward,'blueberries-crop','production'),goods);
-  assert.equal(totals(forward,'blueberries-crop','consumption'),0);
+  assert.equal(eaten,forward.meals[state.settlements[0].id].eaten['blueberries-crop']);
   assert.equal(totals(forward,'blueberries-crop','distributed-in'),goods);
   assert.deepEqual(restore(JSON.parse(JSON.stringify(forward)),world),forward);
   const paused=restore(JSON.parse(JSON.stringify(forward)),world);
@@ -117,7 +118,7 @@ test('indivisible timber and wildlife accumulate progress and conserve byproduct
  const later=advanceCampaign(first,28,world);
  assert.ok(sumGoods(later,'oak-logs')>0);
  assert.ok(sumGoods(later,'deer-hide')>0);
- assert.equal(sumGoods(later,'deer-hide')*40.5,sumGoods(later,'deer-meat'));
+ assert.equal(sumGoods(later,'deer-hide')*40.5,totals(later,'deer-meat','production'));
 });
 
 test('full storage stops extraction, deliveries respect reservations and manual hauling shares a daily budget',()=>{
@@ -157,7 +158,7 @@ test('renewal is sparse, time-aware and specific to ecosystems',()=>{
  assert.equal(next.stockRecovery[plants[0]][key],1);
  assert.equal(next.stockRecovery[stone[0]]?.limestone,undefined);
  assert.equal(recoveredFraction('limestone',.2,1,500),.2);
- const rates=['blueberries','trout','deer','oak'].map(id=>recoveredFraction(id,.2,1,401));
+ const rates=['trout','blueberries','deer','oak'].map(id=>recoveredFraction(id,.2,1,401));
  assert.ok(rates.every((rate,i)=>!i||rate<rates[i-1]));
  assert.ok(recoveryDays.get('oak')>recoveryDays.get('blueberries'));
  const idle=advanceCampaign({...next,assignments:{}},120,world);
@@ -208,7 +209,7 @@ test('portable campaigns preserve production, renewal, reservations and pre-extr
  const {exportArchive,importArchive}=await import('../src/projects/project-archive.js');
  const {world,state,add,town,run}=fixture({densities:{blueberries:8000,deer:14}});
  const staffed=add(add(state,'food-gathering',['blueberries'],{region:420}),'hunting',['deer'],{workers:3,region:800});
- const held=run(staffed,{type:'reserve-goods',inventoryId:inventoryId(town.id),resourceId:'food',amount:45,
+ const held=run(staffed,{type:'reserve-goods',inventoryId:inventoryId(town.id),resourceId:'dried-apples',amount:45,
   purpose:'Winter provisions',requester:{type:'project',id:'winter'}});
  const populated=advanceCampaign(held,3,world);
  assert.ok(Object.keys(populated.stockRecovery).length>0);
@@ -329,7 +330,7 @@ test('renewable product yields recover without changing the population that supp
  let ready=add(state,'hunting',['bees'],{region:800});
  ready=add(ready,'wood-gathering',['oak'],{region:700});
  ready=add(ready,'hunting',['deer'],{region:1000});
- const after=advanceCampaign(ready,28,world),honey=sumGoods(after,'bees-honey'),wax=sumGoods(after,'bees-wax');
+ const after=advanceCampaign(ready,28,world),honey=totals(after,'bees-honey','production'),wax=sumGoods(after,'bees-wax');
  assert.ok(honey>0&&wax>0);
  assert.equal(Math.round(honey*1000)/25,Math.round(wax*1000)/4);
  const keys=Object.values(after.stocks).flatMap(Object.keys);
@@ -376,4 +377,43 @@ test('removing goods from an unfinished haul frees the route for another good',(
  assert.equal(next.inventories[field].goods['pine-logs'],1);
  const finished=advanceCampaign(next,1,world);
  assert.equal(finished.inventories[inventoryId(town.id)].goods['pine-logs'],1);
+});
+
+test('a storage blockage preserves the same unfinished load without charging hours',()=>{
+ const {world,state,run,town,add}=fixture({radius:6371});
+ const at=destination(town.position,10000,0,world.radius);
+ const staffed=add(state,'wood-gathering',['oak'],{workers:1,at});
+ const site=staffed.facilities[0],field=inventoryId(site.id),capital=inventoryId(town.id);
+ const stocked=run(staffed,{type:'deposit-goods',inventoryId:field,resourceId:'oak-logs',amount:1});
+ const begun=run(stocked,{type:'haul-worksite-goods',id:site.id});
+ const previous=begun.worksiteActivity[site.id].trip;
+ const original=begun.inventories[capital].capacity;
+ const capacity=(current,value)=>({...current,inventories:{...current.inventories,
+  [capital]:{...current.inventories[capital],capacity:value}}});
+ const blocked=advanceCampaign(capacity(begun,{massKg:1}),2,world);
+ assert.deepEqual(blocked.worksiteActivity[site.id].trip,previous);
+ assert.equal(blocked.worksiteActivity[site.id].hoursUsed,0);
+ assert.equal(blocked.worksiteActivity[site.id].delivery,'blocked');
+ assert.equal(blocked.inventories[field].goods['oak-logs'],1);
+
+ const reopened=capacity(restore(JSON.parse(JSON.stringify(blocked)),world),original);
+ const resumed=advanceCampaign(reopened,2,world);
+ assert.equal(resumed.inventories[capital].goods['oak-logs'],1);
+ assert.equal(resumed.inventories[field].goods['oak-logs'],undefined);
+ const invalid={...blocked,logistics:{...blocked.logistics,worksiteDeliveryM:500}};
+ assert.equal(advanceCampaign(invalid,1,world).worksiteActivity[site.id].trip,undefined);
+});
+
+test('an unstaffed worksite reports zero current production and retains its history',()=>{
+ const {world,state,run,add}=fixture({densities:{apples:30000}});
+ const active=add(state,'food-gathering',['apples'],{region:600});
+ const site=active.facilities[0];
+ const worked=advanceCampaign(active,1,world);
+ const history=worked.worksiteActivity[site.id];
+ assert.ok(history.output['apples-crop']>0);
+ const idle=run(worked,{type:'assign-workers',holderId:site.id,workers:0});
+ assert.deepEqual(worksiteProductionReport(idle,site.id).output,{});
+ assert.equal(worksiteProductionReport(idle,site.id).production,'idle');
+ assert.equal(worksiteProductionReport(idle,site.id).extractionHours,0);
+ assert.deepEqual(advanceCampaign(idle,2,world).worksiteActivity[site.id],history);
 });
