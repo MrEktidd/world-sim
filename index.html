@@ -29,41 +29,56 @@
 </main>
 <dialog id="campaign-setup" aria-labelledby="setup-title" class="setup-dialog">
  <form id="setup-form">
-  <header class="setup-header"><div><p id="setup-step" class="setup-kicker"></p><h2 id="setup-title">Create your world</h2></div><button id="setup-cancel" type="button" aria-label="Cancel setup">×</button></header>
+  <header class="setup-header"><div><p id="setup-step" class="setup-kicker"></p><h2 id="setup-title" tabindex="-1">Create your world</h2></div><button id="setup-cancel" type="button" aria-label="Cancel setup">×</button></header>
+  <ol class="setup-progress" aria-label="Campaign setup progress">
+   <li><span aria-hidden="true">01</span><b>World scale</b></li>
+   <li><span aria-hidden="true">02</span><b>Geology</b></li>
+   <li><span aria-hidden="true">03</span><b>Ecosystems</b></li>
+   <li><span aria-hidden="true">04</span><b>Civilization</b></li>
+   <li><span aria-hidden="true">05</span><b>Founding</b></li>
+  </ol>
   <div class="setup-body">
    <div class="setup-controls">
     <section id="setup-scale">
-     <h3>Planetary scale</h3>
+     <div class="setup-group">
+     <h3>Campaign &amp; scale</h3>
      <label>Campaign name <input id="campaign-name" maxlength="100" required></label>
      <label>Planet radius (km) <input id="setup-radius" type="number" min="10" max="10000000" step="any" required></label>
      <div class="setup-presets"><button id="setup-imported-radius" type="button">Imported scale</button><button id="setup-earth" type="button">Earth-sized</button><button id="setup-fit" type="button" class="primary">Fit landmass to planet</button></div>
      <label class="setup-check"><input id="setup-fixed-land" type="checkbox" checked> Keep imported land scale fixed as planet size changes</label>
-     <p id="setup-fit-note" class="setup-note"></p>
+     <details class="setup-disclosure">
+      <summary>How land fitting works</summary>
+      <div class="setup-detail-body">
+       <p class="setup-note">With fixed land scale, a larger planet leaves more ocean around the imported map. Uncheck it to resize the geography together with the planet.</p>
+       <p id="setup-fit-note" class="setup-note"></p>
      <p id="setup-polar-note" class="setup-note">Polar protection: land and lakes stay within 60° north/south, imported ocean cells within 75°. Both poles remain open ocean.</p>
      <p id="setup-radius-source" class="setup-note"></p>
-     <dl id="setup-metrics"></dl>
-     <p class="setup-note">With fixed land scale, a larger planet leaves more ocean around the imported map. Uncheck it to resize the geography together with the planet.</p>
+      </div>
+     </details>
      <label class="setup-check"><input id="keep-cultures" type="checkbox"> Show imported cultures and religions</label>
+     </div>
      <fieldset>
       <legend>Generated lakes</legend>
       <label class="setup-check"><input id="setup-lakes-enabled" type="checkbox" checked> Generate inland lakes</label>
       <label>Abundance (%) <input id="setup-lakes-abundance" type="number" min="0" max="200" step="1" value="100" required></label>
       <label>Size distribution <select id="setup-lakes-size"><option value="ponds">Mostly ponds</option><option value="balanced" selected>Mixed sizes</option><option value="large">More large lakes</option></select></label>
       <label>Lake seed <input id="setup-lakes-seed" maxlength="64" placeholder="Use the imported world seed"></label>
-      <p class="setup-note">The preview shows imported geography. Generated lakes appear on the globe after setup.</p>
      </fieldset>
     </section>
     <section id="setup-resources" hidden>
-     <div id="setup-ecosystem" hidden>
-      <label>Species diversity <input type="range" id="setup-diversity" min="0" max="150"></label>
-      <label>Regional isolation <input type="range" id="setup-isolation" min="0" max="100"></label>
+     <div id="setup-ecosystem" class="setup-group" hidden>
+      <h3>Habitat &amp; diversity</h3>
+      <label>Species diversity <output id="setup-diversity-value" for="setup-diversity"></output><input type="range" id="setup-diversity" min="0" max="150"></label>
+      <label>Regional isolation <output id="setup-isolation-value" for="setup-isolation"></output><input type="range" id="setup-isolation" min="0" max="100"></label>
       <label class="setup-check"><input type="checkbox" id="setup-guarantee"> Guarantee all enabled species in suitable habitat</label>
       <p class="setup-note">Wild sources only. Freshwater species inhabit rivers and lakes. </p>
      </div>
-     <p class="setup-note">Each stage has independent defaults. Richness sets abundance. Set it to zero to disable a resource.</p>
-     <label>Global abundance <output id="global-value"></output><input type="range" min="0" max="300" id="setup-global"></label>
-     <label><span id="category-label"></span><input type="range" min="0" max="300" id="setup-category"></label>
-     <label>Preview resource <select id="setup-resource"></select></label>
+     <div class="setup-group">
+     <h3>Abundance &amp; rules</h3>
+     <p class="setup-note">Geology and ecosystems have separate settings. Set a resource’s custom richness to zero to disable it.</p>
+     <label>Global abundance <output id="global-value" for="setup-global"></output><input type="range" min="0" max="300" id="setup-global"></label>
+     <label><span id="category-label"></span><output id="setup-category-value" for="setup-category"></output><input type="range" min="0" max="300" id="setup-category"></label>
+     <label><span id="setup-resource-label">Preview resource</span> <select id="setup-resource"></select></label>
      <label class="setup-check"><input id="setup-override" type="checkbox"> Customize this resource instead of world defaults</label>
      <fieldset id="setup-sliders"><legend id="setup-scope">World defaults</legend></fieldset>
      <div class="setup-presets">
@@ -71,19 +86,19 @@
       <button id="setup-randomize-individual" type="button"></button>
       <button id="setup-reroll" type="button"></button>
      </div>
-     <details id="setup-resource-advanced">
+     </div>
+     <details id="setup-resource-advanced" class="setup-disclosure setup-group">
       <summary>Advanced resource controls</summary>
-      <div class="setup-presets">
+      <div class="setup-presets setup-detail-body">
        <button id="setup-category-roll" type="button">Randomize selected category</button>
        <button id="setup-local" type="button">Reroll selected resource</button>
        <button id="setup-defaults" type="button">Reset stage settings</button>
       </div>
+      <p id="setup-layout" class="setup-note"></p>
      </details>
-     <p id="setup-layout" class="setup-note"></p>
-     <p class="setup-note">Original Azgaar goods and painted resources are preserved separately. Preview shows generated potential, not mineable quantities.</p>
     </section>
     <section id="setup-civilization" hidden>
-     <p>A formerly nomadic tribe is preparing to establish its first permanent settlement.</p>
+     <p class="setup-note setup-intro">Choose the people and supplies that will found your first settlement.</p>
      <fieldset>
       <legend>People and shelter</legend>
       <label>Starting population <input id="start-population" type="number" min="25" max="500" step="1"></label>
@@ -97,16 +112,29 @@
       <label>Primitive tools (sets) <input id="start-tools" type="number" min="0" max="5000" step="1"></label>
      </fieldset>
      <fieldset id="setup-age-weights"><legend>Age distribution weights</legend></fieldset>
-     <details class="setup-age-options"><summary>Adjust ages within each group</summary>
+     <details class="setup-age-options setup-disclosure setup-group"><summary>Adjust ages within each group</summary>
       <p class="setup-note">Positive values favour younger ages. Negative values favour older ages.</p>
       <fieldset id="setup-age-bias"><legend>Age bias by group</legend></fieldset>
      </details>
-     <div id="setup-civilization-preview"></div>
-     <p class="setup-note">Inherited knowledge includes fire making, stone tools, hunting, gathering, woodworking, and primitive shelter construction.</p>
+
     </section>
    </div>
-   <aside class="setup-preview" id="setup-map-sidebar"><h3 id="setup-preview-title">Imported geography</h3><canvas id="setup-map" width="640" height="320" aria-label="Map preview"></canvas>
-    <p id="setup-preview-status" role="status" class="setup-note"></p><p id="setup-legend" class="setup-note"></p></aside>
+   <aside class="setup-preview setup-group" id="setup-map-sidebar" aria-labelledby="setup-preview-title">
+    <header class="setup-preview-header">
+     <div><p class="setup-kicker">Live preview</p><h3 id="setup-preview-title">Imported geography</h3></div>
+     <span id="setup-preview-resource" class="setup-preview-resource" hidden></span>
+    </header>
+    <canvas id="setup-map" width="640" height="320" aria-label="Map preview"></canvas>
+    <p id="setup-preview-status" role="status" class="setup-note"></p><p id="setup-legend" class="setup-note"></p>
+    <div id="setup-scale-readout">
+     <h4>Planet at a glance</h4>
+     <dl id="setup-metrics" class="setup-metrics"></dl>
+    </div>
+   </aside>
+   <aside class="setup-preview setup-review" id="setup-review" aria-label="Starting civilization preview" hidden>
+    <div id="setup-civilization-preview"></div>
+    <p class="setup-note setup-knowledge">Inherited knowledge: fire making, stone tools, hunting, gathering, woodworking and primitive shelter construction.</p>
+   </aside>
   </div>
   <footer class="setup-footer"><button id="setup-back" type="button" hidden>Back</button><span id="setup-error" role="alert"></span><button id="setup-next" type="submit" class="primary">Continue to resources</button></footer>
  </form>
@@ -186,7 +214,7 @@
  <div id="management-content">
  <section id="nation-page" class="management-page">
   <form id="founding" class="campaign-panel">
-   <h2>Dawn of Civilization</h2>
+   <p class="setup-kicker">Step 5 of 5 · Campaign setup</p><h2>Found your nation</h2>
    <label>Nation <input id="nation" maxlength="60" required placeholder="Nation name"></label>
    <label>National color <input id="color" type="color" value="#e1a44b"></label>
    <label>Capital <input id="capital" maxlength="60" required placeholder="Settlement name"></label>
@@ -296,7 +324,7 @@
    <button type="button" class="primary" id="geographic-confirm" disabled>Confirm</button>
   </div>
  </div>
-</aside><div id="map-chrome"><div id="founding-guide" hidden><div><strong>Step 5 of 5 · Found your nation</strong><span id="founding-guide-status">Select land on the globe.</span></div><button id="founding-open" type="button" class="primary">Nation setup</button></div><div id="studio-mapbar" aria-label="Map controls"><div class="map-modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="0" aria-pressed="true">Satellite</button><button type="button" data-mode="1" aria-pressed="false">Elevation</button><button type="button" data-mode="2" aria-pressed="false">Biomes</button><button type="button" data-mode="3" aria-pressed="false">Resources</button><select id="atlas-thematic-mode" aria-label="Thematic map view">
+</aside><div id="map-chrome"><div id="founding-guide" hidden><div><p class="setup-kicker">Step 5 of 5</p><strong>Found your nation</strong><span id="founding-guide-status">Select land on the globe.</span></div><button id="founding-open" type="button" class="primary">Nation setup</button></div><div id="studio-mapbar" aria-label="Map controls"><div class="map-modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="0" aria-pressed="true">Satellite</button><button type="button" data-mode="1" aria-pressed="false">Elevation</button><button type="button" data-mode="2" aria-pressed="false">Biomes</button><button type="button" data-mode="3" aria-pressed="false">Resources</button><select id="atlas-thematic-mode" aria-label="Thematic map view">
  <option value="">Themes</option><option value="4">Political</option><option value="5">Cultures</option><option value="6">Religions</option><option value="7">Population density</option><option value="8">Provinces</option></select></div>
  <div class="map-tool-group">
   <button type="button" id="show-layers" aria-controls="studio-layers" aria-expanded="false">Layers</button>

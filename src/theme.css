@@ -363,7 +363,7 @@ body.launcher-open{overflow:auto}
 #entity-tabs{gap:4px;flex-wrap:wrap}
 #entity-tabs button{flex:1 0 auto}
 .resource-survey,.stock-ledger{
- --ledger-inset:color-mix(in srgb,var(--field) 88%,transparent);--ledger-rule:var(--line);--ledger-corner:0px;
+ --ledger-inset:var(--surface-inset);--ledger-rule:var(--line);--ledger-corner:var(--radius);
 }
 /* Territory resource survey: the entry is readable without opening its detail. */
 .resource-survey{min-width:0;display:grid;gap:9px}

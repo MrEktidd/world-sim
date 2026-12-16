@@ -7,8 +7,8 @@
  --bg:#161617;
  --field:#19191a;
  --panel:#242425;
- --panel-2:#303031;
- --line:#383839;
+ --panel-2:#2e2e2f;
+ --line:#3e3e40;
  --edge:#505052;
  --wash:#ffffff0e;
  --text:#f4f4f2;
@@ -34,11 +34,12 @@
  --surface:rgb(from var(--panel) r g b / var(--panel-alpha));
  --dock-surface:rgb(from var(--panel) r g b / var(--dock-alpha));
  --perimeter:rgb(from var(--field) r g b / var(--bar-alpha));
- --radius:8px;
- --control-radius:5px;
+ --radius:0px;
+ --control-radius:0px;
+ --surface-inset:color-mix(in srgb,var(--field) 86%,transparent);
  --gap:8px;
  --inset:16px;
- --lift:inset 0 1px #ffffff0d,0 1px 2px #0003;
+ --lift:inset 0 1px #ffffff09;
  --floating:0 12px 32px #0004,0 2px 6px #0002;
  --scrim:#080808a8;
  --action:#e7e7e4;
@@ -91,11 +92,6 @@ body :is(dialog,#project-dialog)::backdrop {background:var(--scrim)}
 .project-card {border-radius:var(--radius);background:var(--panel)}
 .project-art {border-radius:var(--radius) var(--radius) 0 0}
 #world-list-empty {padding-block:24px;border-top:1px solid var(--line)}
-.setup-presets {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
-.setup-presets button {padding:10px 4px;font-size:12px;line-height:1.4}
-.setup-controls fieldset {border:0;border-top:1px solid var(--edge);padding:0}
-.setup-controls legend {padding:0 var(--gap) 0 0;color:var(--muted)}
-.setup-footer {background:transparent;letter-spacing:normal;font:13px var(--font)}
 .appearance {display:grid;gap:var(--gap);padding-bottom:var(--inset);margin-bottom:var(--inset);border-bottom:1px solid var(--line)}
 .appearance label {display:flex;align-items:center;justify-content:space-between;font-size:13px}
 .appearance output {color:var(--secondary)}
