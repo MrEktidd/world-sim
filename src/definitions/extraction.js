@@ -45,5 +45,6 @@ export const extractionRecipes=new Map(families.map(family=>[family.site,
    rate:family.rate,...details}];
  }))
 ]));
+export const extractionByResource=new Map([...extractionRecipes.values()].flatMap(recipes=>[...recipes]));
 export const productionBalance=Object.freeze({distanceKm:6,areaShare:.35,abundanceShare:.3});
 export const hauling=Object.freeze({speedKmH:3,kgPerTrip:25,m3PerTrip:.075,hoursPerWorker:8,loadingHours:.4});

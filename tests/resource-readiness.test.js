@@ -139,5 +139,5 @@ test('localized mineral surveys can find deposits between overlay texels',()=>{
   }
  }
  assert(site,'a deposit is present inside an empty overlay texel');
- assert(query.within(site,.01).some(r=>r.id==='copper'&&r.extractable>0));
+ assert(query.within(site,.01).some(r=>r.id==='copper'&&r.geologicalReserve>0&&r.extractable===0));
 });

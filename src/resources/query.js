@@ -42,7 +42,8 @@ export class ResourceQuery {
   if(!resource)return 1;
   const product=renewableProducts.get(id);
   const full=accessibleFraction(resource,1);
-  return full?accessibleFraction(resource,this.fraction(key,id),product?this.fraction(key,product):1)/full:0;
+  const natural=this.fraction(key,id);
+  return full?accessibleFraction(resource,natural,product?this.fraction(key,product):1)/full:natural;
  }
  setGeneration(generation){
   const previous=new Map(this.entries.map(entry=>[entry.resource.id,entry]));

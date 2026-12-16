@@ -1,6 +1,6 @@
 import {wrap} from '../geo.js';
 import {registry} from './registry.js';
-import {recoveryDays,renewableProducts} from '../definitions/extraction.js';
+import {extractionByResource,recoveryDays,renewableProducts} from '../definitions/extraction.js';
 
 const rad=Math.PI/180;
 function grid(radius,tileKm){
@@ -39,9 +39,11 @@ export function stockResolution(key){
 }
 // All fractions are relative to the generated stock in a physical tile.
 export function accessibleFraction(resource,natural,product=1){
+ const method=extractionByResource.get(resource.id);
+ if(!method)return 0;
  const fraction=resource.components.quantity.fraction;
- if(resource.kind==='deposit')return Math.max(0,natural-(1-fraction));
- if(renewableProducts.has(resource.id))return natural*fraction*product;
+ if(method.stock==='deposit')return Math.max(0,natural-(1-fraction));
+ if(method.stock==='product')return natural*fraction*product;
  return natural;
 }
 
