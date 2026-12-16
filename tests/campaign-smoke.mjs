@@ -235,8 +235,25 @@ export async function checkCampaign(browser,url){
   await verifyAgeChart('#entity-content',120);
   await click('entity-storage-tab');
   assert.match(await text('entity-content'),/Available[\s\S]*Reserved/);
+  const ledger=page.locator('#entity-content .stock-ledger');
+  assert.match(await ledger.innerText(),/Storage capacity[\s\S]*Stock on hand/);
+  assert.equal(await ledger.getByRole('meter').count(),2);
+  const foodLink=ledger.getByRole('button',{name:'Food',exact:true});
+  assert.equal(await foodLink.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+  const inventorySearch=ledger.getByRole('searchbox',{name:'Search goods'});
+  await inventorySearch.fill('stone');
+  assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),1);
+  assert.match(await ledger.getByRole('table').innerText(),/Stone/);
+  await inventorySearch.fill('nothing-matches');
+  assert.match(await ledger.innerText(),/No goods match these filters/);
+  await inventorySearch.clear();
+  assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),4);
   const inventoryFrame=page.locator('#entity-content .content-icon--item').first();
   await inventoryFrame.waitFor();
+  assert.ok(await inventoryFrame.evaluate(icon=>{
+   const frame=icon.getBoundingClientRect(),cell=icon.closest('td').getBoundingClientRect();
+   return Math.abs(frame.top+frame.height/2-cell.top-cell.height/2)<1;
+  }));
   assert.match(await inventoryFrame.evaluate(el=>getComputedStyle(el).backgroundImage),/item-frame\.png/);
   assert.ok(await inventoryFrame.evaluate(async el=>{
    const url=getComputedStyle(el).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
