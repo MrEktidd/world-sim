@@ -10,33 +10,92 @@ import {button,dataTable,element,stats} from './ui.js';
 
 const numeric=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
 
+const ageChartColors=['sage','blue','gold','rose'];
+const percent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
+const axisNumber=new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1});
+
+function cohortTickStep(peak){
+ const target=Math.max(1,peak/4), magnitude=10**Math.floor(Math.log10(target));
+ return [1,2,5,10].map(n=>n*magnitude).find(n=>n>=target);
+}
+
 export function demographicChart(cohorts){
  const figure=element('figure',undefined,'age-chart');
- figure.append(element('figcaption','Age distribution'));
- const counts=Array.from({length:MAX_AGE+1},(_,age)=>cohorts[age]??0);
- const peak=Math.max(1,...counts),annual=element('div',undefined,'age-year-chart');
- annual.setAttribute('role','img');annual.setAttribute('aria-label','Residents by individual year of age. Peak cohort '+numeric(peak)+'.');
- const detail=element('details'),years=element('table',undefined,'ui-table');
- detail.append(element('summary','Exact age counts'),years);
- dataTable(years,['Age','Residents'],counts.flatMap((count,age)=>count?[[age,count]]:[]));
+ const total=cohortTotal(cohorts);
+ const caption=element('figcaption');
+ const heading=element('div',undefined,'age-chart-heading');
+ heading.append(element('strong','Age distribution'),element('span','Share by life stage','age-chart-kicker'));
+ const population=element('div',undefined,'age-chart-population');
+ population.append(element('strong',numeric(total)),element('span','Residents'));
+ caption.append(heading,population);
+ figure.append(caption);
+
+ const bands=element('ul',undefined,'age-chart-bands');
+ for(const [{name,range,count},color] of demographicBreakdown(cohorts).map((band,i)=>[band,ageChartColors[i]])){
+  const row=element('li',undefined,'age-chart-band');
+  row.dataset.tone=color;
+  const label=element('strong',name);
+  const value=element('div',undefined,'age-chart-value');
+  const share=total?count/total:0;
+  value.append(element('strong',numeric(count)),element('span',percent.format(share)));
+  const track=element('div',undefined,'age-chart-track'),fill=element('span');
+  track.setAttribute('aria-hidden','true');
+  fill.style.width=(share*100)+'%';
+  track.append(fill);
+  row.append(label,element('small','Ages '+range),track,value);
+  bands.append(row);
+ }
+ figure.append(bands);
+
+ if(!total){
+  figure.append(element('p','No residents to chart.','age-chart-empty'));
+  return figure;
+ }
+ const oldest=Math.max(...Object.keys(cohorts).map(Number));
+ const lastAge=Math.min(MAX_AGE,Math.max(20,20*Math.ceil((oldest+1)/20)));
+ const counts=Array.from({length:lastAge+1},(_,age)=>cohorts[age]??0);
+ const peak=Math.max(...counts),step=cohortTickStep(peak),top=step*Math.ceil(peak/step);
+ const chart=element('div',undefined,'age-chart-plot');
+ chart.setAttribute('role','img');
+ chart.setAttribute('aria-label','Residents by year of age. Ages 0 to '+lastAge+', '+numeric(peak)+' residents in the largest age cohort. See exact age counts below.');
+ chart.append(element('span','Residents per age','age-chart-axis-title'));
+ const plot=element('div',undefined,'age-chart-grid');
+ const bars=element('div',undefined,'age-chart-bars');
+ bars.style.setProperty('--age-columns',counts.length);
  for(const [age,count] of counts.entries()){
   const bar=element('span');
-  bar.style.setProperty('--cohort-height',100*count/peak+'%');
-  bar.title='Age '+age+' · '+numeric(count)+' residents';
-  bar.setAttribute('aria-hidden','true');
-  annual.append(bar);
+  const band=ageBands.findIndex(({max})=>age<=max);
+  bar.dataset.tone=ageChartColors[band<0?ageBands.length-1:band];
+  bar.style.setProperty('--cohort-height',100*count/top+'%');
+  if(count)bar.title='Age '+age+' · '+numeric(count)+' residents';
+  bars.append(bar);
  }
- const axis=element('div',undefined,'age-year-axis');
- axis.append(...[0,20,40,60,80,100,120].map(age=>element('span',String(age))));
- figure.append(annual,axis,detail);
- const total=cohortTotal(cohorts);
- for(const {name,range,count} of demographicBreakdown(cohorts)){
-  const line=element('div',undefined,'age-band'),bar=element('meter');
-  bar.min=0;bar.max=Math.max(1,total);bar.value=count;
-  bar.setAttribute('aria-label',name+' ages '+range);
-  line.append(element('span',name+' · '+range),bar,element('strong',numeric(count)));
-  figure.append(line);
+ for(let n=0;n<=top;n+=step){
+  const tick=element('div',undefined,'age-chart-gridline');
+  tick.style.bottom=100*n/top+'%';
+  tick.append(element('span',axisNumber.format(n)));
+  plot.append(tick);
  }
+ plot.append(bars);
+ const axis=element('div',undefined,'age-chart-age-axis');
+ for(let age=0;age<=lastAge;age+=10){
+  const tick=element('span',String(age),age%20?'age-chart-minor-tick':'');
+  tick.style.left=100*(age+.5)/counts.length+'%';
+  axis.append(tick);
+ }
+ plot.append(axis);
+ chart.append(plot,element('span','Age (years)','age-chart-axis-foot'));
+ figure.append(chart);
+ const detail=element('details',undefined,'age-chart-detail');
+ detail.append(element('summary','Exact age counts'));
+ detail.addEventListener('toggle',()=>{
+  if(!detail.open||detail.querySelector('table'))return;
+  const years=element('table',undefined,'ui-table');
+  years.setAttribute('aria-label','Exact age counts');
+  dataTable(years,['Age','Residents'],counts.flatMap((count,age)=>count?[[age,numeric(count)]]:[]));
+  detail.append(years);
+ });
+ figure.append(detail);
  return figure;
 }
 
