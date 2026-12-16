@@ -100,8 +100,9 @@ body :is(dialog,#project-dialog)::backdrop {background:var(--scrim)}
 .appearance button,#hud button {padding:7px 10px}
 #atlas-app .rail-btn small {font-size:10px}
 #atlas-app .nav-controls button,#atlas-app .top-right button,#hud button,
-.appearance button,.campaign-panel button,.setup-presets button,.setup-footer button,
-.project-start button,.project-card-actions button,.project-menu summary,#project-dialog button {
+.appearance button,.campaign-panel button:not(.help-tip-trigger),
+.setup-presets button:not(.help-tip-trigger),.setup-footer button:not(.help-tip-trigger),
+.project-start button:not(.help-tip-trigger),.project-card-actions button,.project-menu summary,#project-dialog button {
  background:var(--panel-2);border:1px solid var(--edge);border-radius:var(--control-radius);
  color:var(--text);box-shadow:var(--lift);
 }

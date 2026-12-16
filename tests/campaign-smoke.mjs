@@ -18,6 +18,11 @@ export async function checkCampaign(browser,url){
  const ready=()=>page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
  const text=id=>page.innerText('#'+id);
  const click=id=>page.click('#'+id);
+ const help=name=>page.getByRole('button',{name:'Help: '+name,exact:true});
+ const bubble=()=>page.locator('.help-tooltip:visible');
+ const uncovered=selector=>page.locator(selector).evaluateAll(controls=>controls.filter(control=>
+  !(control.getAttribute('aria-describedby')??'').split(/\s+/).some(id=>document.getElementById(id)?.getAttribute('role')==='tooltip')
+ ).map(control=>control.id||control.outerHTML));
  const verifySetupStep=async label=>{
   const dialog=page.locator('#campaign-setup');
   assert.equal(await dialog.locator('[aria-current=step] b').innerText(),label);
@@ -25,7 +30,7 @@ export async function checkCampaign(browser,url){
    const scroller=el.querySelector('.setup-body');
    const next=el.querySelector('#setup-next').getBoundingClientRect();
    const bounds=el.getBoundingClientRect();
-   return scroller.scrollWidth<=scroller.clientWidth+1&&next.bottom<=bounds.bottom+1;
+   return scroller.scrollWidth<=scroller.clientWidth+1&&next.width>0&&next.bottom<=bounds.bottom+1;
   }), 'Setup must fit horizontally and keep Continue in view');
  };
  const verifyAgeChart=async(selector,total)=>{
@@ -66,6 +71,27 @@ export async function checkCampaign(browser,url){
   await page.setInputFiles('#create-world-files',{name:'dawn.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await page.waitForSelector('#campaign-setup[open]');
   await verifySetupStep('World scale');
+  assert.deepEqual(await uncovered('#setup-form :is(input,select,button):not(.help-tip-trigger)'),[]);
+  await page.setViewportSize({width:320,height:650});
+  await verifySetupStep('World scale');
+  await page.setViewportSize({width:1140,height:760});
+  await help('Planet radius').hover();
+  await bubble().waitFor({state:'visible'});
+  assert.match(await bubble().innerText(),/adds ocean/);
+  await bubble().hover();
+  assert.equal(await bubble().count(),1);
+  await page.keyboard.press('Escape');
+  assert.equal(await bubble().count(),0);
+  assert.equal(await page.locator('#campaign-setup').getAttribute('open'),'');
+  await page.locator('#setup-radius').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await help('Planet radius').evaluate(el=>el===document.activeElement),true);
+  await bubble().waitFor({state:'visible'});
+  await page.keyboard.press('Enter');
+  assert.equal(await bubble().count(),1);
+  await page.locator('#campaign-name').click();
+  assert.equal(await bubble().count(),0);
+
   assert.equal(await page.locator('#setup-metrics dt').first().innerText(),'Land / planet surface');
   const appearance=await page.locator('#campaign-setup').evaluate(el=>{
    const style=getComputedStyle(el);
@@ -112,6 +138,8 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await page.waitForFunction(()=>document.querySelector('#setup-preview-status').textContent.includes('area-weighted'));
   await verifySetupStep('Geology');
+  assert.equal(await help('Customize this deposit').count(),1);
+  assert.equal(await help('Customize this species').count(),0);
   assert.equal(await page.locator('#setup-scale-readout').isVisible(),false);
   assert.equal(await text('setup-preview-resource'),await page.locator('#setup-resource option:checked').innerText());
   await page.locator('#setup-rule-frequency').evaluate(e=>{e.value=125;e.dispatchEvent(new Event('input'));});
@@ -148,6 +176,8 @@ export async function checkCampaign(browser,url){
   await click('setup-next');
   await page.selectOption('#setup-resource','oak');
   await verifySetupStep('Ecosystems');
+  assert.equal(await help('Customize this species').count(),1);
+  assert.equal(await help('Customize this deposit').count(),0);
   assert.match(await text('setup-diversity-value'),/^\d+%$/);
   assert.equal(await text('setup-preview-resource'),'Oak');
   assert.equal(await page.locator('#setup-world-roll').count(),0);
@@ -187,6 +217,16 @@ export async function checkCampaign(browser,url){
   await setupChart.getByText('Exact age counts',{exact:true}).click();
   await page.setViewportSize({width:375,height:760});
   await verifySetupStep('Civilization');
+  const suppliesHelp=help('Food provisions');
+  await suppliesHelp.click();
+  await bubble().waitFor({state:'visible'});
+  assert.match(await bubble().innerText(),/3,600 rations/);
+  assert.ok(await bubble().evaluate(el=>{
+   const r=el.getBoundingClientRect();
+   return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;
+  }));
+  await page.keyboard.press('Escape');
+  assert.equal(await bubble().count(),0);
   await verifyAgeChart('#setup-civilization-preview',130);
   assert.ok(await setupChart.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await page.setViewportSize({width:1140,height:760});
@@ -201,6 +241,11 @@ export async function checkCampaign(browser,url){
   await ready();
   assert.equal(await page.isVisible('#founding-guide'),true);
   assert.match(await text('founding-guide'),/Step 5 of 5[\s\S]*Found your nation/i);
+  assert.deepEqual(await uncovered(':is(#founding,#founding-guide) :is(input,button):not(.help-tip-trigger)'),[]);
+  await help('Find a suitable starting cell').click();
+  assert.match(await bubble().innerText(),/can choose a different site/);
+  assert.equal(await page.isDisabled('#found'),true);
+  await page.keyboard.press('Escape');
   assert.equal(await page.isChecked('#cell-boundaries'),true);
   const globe=page.locator('#globe');
   const fullSize=await globe.evaluate(canvas=>canvas.clientWidth);

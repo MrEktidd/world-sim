@@ -1,0 +1,50 @@
+/* Contextual help sits above both the atlas and modal setup's scroll region. */
+button.help-tip-trigger {
+ display:inline-grid; place-items:center; flex:none; width:28px; height:28px;
+ min-width:28px; min-height:28px; padding:0; margin:0; border:1px solid transparent;
+ border-radius:var(--control-radius); color:var(--muted); background:transparent; box-shadow:none;
+}
+.help-tip-trigger>span {
+ display:grid; place-items:center; width:16px; height:16px; border:1px solid var(--edge);
+ border-radius:var(--control-radius); font:650 10px/1 var(--mono);
+}
+button.help-tip-trigger:is(:hover,:focus-visible,.help-tip-open) { color:var(--text); }
+.help-tip-trigger:is(:hover,:focus-visible,.help-tip-open)>span { border-color:var(--accent); }
+.help-tooltip {
+ position:fixed; inset:auto; z-index:100; margin:0; padding:10px 12px 11px;
+ width:285px; box-sizing:border-box; overflow:auto;
+ border:1px solid var(--selected-edge); border-inline-start:3px solid var(--accent);
+ border-radius:var(--radius); background:var(--panel); color:var(--secondary);
+ box-shadow:var(--floating); font:12px/1.5 var(--font); overflow-wrap:anywhere;
+}
+.help-tooltip-dialog-fallback { position:absolute; }
+.help-tooltip-title { display:block; margin-block-end:4px; color:var(--text); font-size:12px; }
+.help-tooltip p { margin:0; line-height:1.5; }
+.help-field,.help-action {
+ display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px; min-width:0;
+}
+.help-field { align-self:end; }
+.help-field>label { min-width:0; }
+.help-action:has(>[hidden]) { display:none!important; }
+.help-action>button:not(.help-tip-trigger) { min-width:0; }
+.help-disclosure { position:relative; min-width:0; }
+.help-disclosure>details>summary { padding-inline-end:32px; }
+.help-disclosure>button.help-tip-trigger { position:absolute; inset-inline-end:3px; inset-block-start:2px; }
+.help-disclosure:has(>.setup-group)>button.help-tip-trigger { inset-block-start:6px; }
+.setup-presets>.help-action:has(>.primary,#setup-randomize) { grid-column:1/-1; }
+.setup-footer>.help-action:has(>#setup-back) { margin-inline-end:auto; }
+#founding .help-action button.help-tip-trigger,#founding-guide button.help-tip-trigger {
+ display:inline-grid; width:28px; min-height:28px; padding:0; margin:0; border:1px solid transparent;
+ background:transparent; box-shadow:none; color:var(--muted);
+}
+#founding .help-field button.help-tip-trigger { width:28px; min-height:28px; margin:0; }
+#founding-guide .help-tip-trigger>span { display:grid; margin:0; font:650 10px/1 var(--mono); }
+#setup-title:focus { outline:none; } /* A programmatic step heading, not a tab stop. */
+.setup-chart-help { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+.setup-chart-help>.setup-kicker { margin:0; }
+@media (pointer:coarse) {
+ button.help-tip-trigger,#founding button.help-tip-trigger,#founding-guide button.help-tip-trigger {
+  width:32px; height:32px; min-width:32px; min-height:32px;
+ }
+ .help-disclosure>details>summary { padding-inline-end:36px; }
+}

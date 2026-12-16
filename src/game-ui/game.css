@@ -41,7 +41,7 @@
 .setup-header,.setup-footer { display:flex; align-items:center; gap:12px; padding:14px 22px; }
 .setup-header { justify-content:space-between; border-bottom:1px solid var(--line); }
 .setup-header h2 { font:600 clamp(23px,3vw,32px)/1.12 Spectral,Georgia,serif; margin:3px 0 0; }
-.setup-header button { font-size:22px; min-width:36px; min-height:36px; border:1px solid var(--line); }
+.setup-header button:not(.help-tip-trigger) { font-size:22px; min-width:36px; min-height:36px; border:1px solid var(--line); }
 .setup-progress {
  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); list-style:none; padding:0; margin:0;
  border-bottom:1px solid var(--line); background:var(--surface-inset);
@@ -79,9 +79,9 @@
 .setup-controls input[type=range] { padding:0; border:0; background:none; accent-color:var(--accent); min-height:20px; }
 .setup-controls output { float:right; color:var(--accent); font:600 11px var(--mono); }
 .setup-presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-block:8px; }
-.setup-presets button,.setup-footer button { min-height:34px; padding:7px 9px; line-height:1.35; overflow-wrap:anywhere; }
-.setup-presets button { font-size:11px; }
-.setup-presets .primary,#setup-randomize { grid-column:1/-1; }
+.setup-presets button:not(.help-tip-trigger),.setup-footer button:not(.help-tip-trigger) { min-height:34px; padding:7px 9px; line-height:1.35; overflow-wrap:anywhere; }
+.setup-presets button:not(.help-tip-trigger) { font-size:11px; }
+.setup-presets>.primary,.setup-presets>#setup-randomize { grid-column:1/-1; }
 #setup-randomize { border-color:var(--selected-edge); }
 .setup-controls #setup-sliders { background:none; margin-block:10px 0; padding-block:4px 0; }
 .setup-disclosure { color:var(--secondary); border-top:1px solid var(--line); }
