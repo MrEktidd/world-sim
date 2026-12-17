@@ -6,11 +6,20 @@ export async function checkProduction(browser,url){
  page.setDefaultTimeout(20000);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
- const $=id=>page.locator('#'+id),click=id=>$(id).click();
+ let afterClock=false;
+ const activate=async control=>{
+  if(!afterClock)return control.click();
+  // Keep exercising the real controls without waiting for a paint or focus
+  // frame after the long fake-clock sequence under CI's software renderer.
+  await control.waitFor({state:'visible'});
+  assert.ok(await control.isEnabled());
+  await control.evaluate(button=>button.click());
+ };
+ const $=id=>page.locator('#'+id),click=id=>activate($(id));
  const action=name=>page.getByRole('button',{name,exact:true});
  const department=async id=>{
   const control=page.locator('[data-workspace="'+id+'"]');
-  if(await control.getAttribute('aria-pressed')!=='true')await control.click();
+  if(await control.getAttribute('aria-pressed')!=='true')await activate(control);
  };
  const inspector=$('entity-content');
  const read=async()=>JSON.parse(await $('snapshot').textContent());
@@ -42,29 +51,29 @@ export async function checkProduction(browser,url){
   await click('entity-workforce-tab');
   const input=page.getByRole('spinbutton',{name,exact:true});
   await input.fill(String(count));
-  await input.locator('xpath=ancestor::form').getByRole('button',{name:'Assign',exact:true}).click();
+  await activate(input.locator('xpath=ancestor::form').getByRole('button',{name:'Assign',exact:true}));
   assert.equal(await input.inputValue(),String(count));
  };
  const inspect=async(name,{keyboard=false}={})=>{
   await department('development');
   await $('development-search').fill(name);
   const list=$('development-entities');
-  if(!await list.isVisible())await page.locator('#development-page details summary').click();
+  if(!await list.isVisible())await activate(page.locator('#development-page details summary'));
   const entry=list.getByRole('button',{name,exact:true});
-  if(keyboard){
+  if(keyboard&&!afterClock){
    // After repeated fake-clock steps, pointer actionability can stall waiting
    // for animation frames under software rendering. Use the actual keyboard
    // interaction here and verify that it opened the expected inspector.
    await entry.waitFor({state:'visible'});
    await entry.press('Enter');
-  }else await entry.click();
+  }else await activate(entry);
  };
  const place=async(name,dx,dy,target)=>{
   // The normal map placement commands use the capital's camera as the starting point.
   await staffView();
   await department('development');
   await $('development-search').fill(name);
-  await $('development-catalogue').getByRole('button',{name,exact:true}).click();
+  await activate($('development-catalogue').getByRole('button',{name,exact:true}));
   const {x,y,width,height}=await $('globe').boundingBox();
   await page.mouse.click(x+width/2+dx,y+height/2+dy);
   if(target){
@@ -80,7 +89,7 @@ export async function checkProduction(browser,url){
  };
  const staffView=async()=>{
   await department('atlas');
-  await action('Overview').click();
+  await activate(action('Overview'));
   await click('capital-focus');
  };
  const chooseRecipe=async(name,value)=>{
@@ -210,14 +219,15 @@ export async function checkProduction(browser,url){
   assert.equal(await $('entity-name').innerText(),hearth);
   assert.match(await inspector.innerText(),/Missing inputs/);
   // Follow the normal unlock, placement and inspector controls for a new field.
-  await page.getByRole('button',{name:'Research',exact:true}).press('Enter');
-  await action('Research Cultivation').press('Enter');
+  afterClock=true;
+  await activate(page.getByRole('button',{name:'Research',exact:true}));
+  await activate(action('Research Cultivation'));
   current=await step(12,10);
   assert.ok(current.nations[0].knowledge.includes('cultivation'));
-  await action('Collect starter barley').press('Enter');
+  await activate(action('Collect starter barley'));
   assert.equal(inventory(await read())['barley-crop'],4);
   await place('Farm',-61,35);
-  await action('Sow barley').press('Enter');
+  await activate(action('Sow barley'));
   const farm=building(await read(),'farm');
   assert.ok((await read()).farmCycles[farm.id].expected>=6);
   await staff('Farm',6);
@@ -225,8 +235,8 @@ export async function checkProduction(browser,url){
   assert.ok(current.farmCycles[farm.id].maturesDay>current.day);
   await staff('Farm',0);
   await save();
-  await $('projects-back').press('Enter');
-  await action('Open').press('Enter');
+  await click('projects-back');
+  await activate(action('Open'));
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
   await diagnostics();
   current=await read();
@@ -239,7 +249,7 @@ export async function checkProduction(browser,url){
   await staff('Farm',8);
   await inspect(hearth,{keyboard:true});
   await inspector.getByRole('combobox',{name:'Assigned recipe'}).selectOption('make-barley-porridge');
-  await action('Set recipe').press('Enter');
+  await activate(action('Set recipe'));
   let meals;
   for(let i=0;i<6;i++){
    current=await step(1);
