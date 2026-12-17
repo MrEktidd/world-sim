@@ -409,3 +409,22 @@
 .crop-seed-list {list-style:none;padding:0;margin:5px 0;display:grid;gap:3px}
 .crop-seed-list li {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:3px}
 .crop-seed-amount {font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Living Settlement: compact summary; exact records stay behind disclosures. */
+.population-insight {display:grid;min-width:0;gap:8px}
+.population-card,.population-history,.settlement-outlook-population {
+ min-width:0;padding:9px 10px;border:1px solid var(--line);background:var(--surface-inset)
+}
+.population-card h3,.population-card dl,.population-card p {margin:0}
+.population-card h3 {font-size:13px}
+.population-card p,.population-staffing li {font-size:12px}
+.population-card .population-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:4px 10px;margin:7px 0}
+.population-metrics > div {min-width:0;padding:5px 0;border-top:1px solid var(--line)}
+.population-metrics dt {color:var(--muted);font-size:11px}
+.population-metrics dd {margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.population-staffing {margin-top:6px}
+.population-staffing ul {margin:5px 0;padding-inline-start:18px}
+.population-history > summary,.population-staffing > summary {cursor:pointer;font-weight:600}
+.population-history[open] > summary,.population-staffing[open] > summary {margin-bottom:7px}
+.settlement-outlook-population h4 {margin-bottom:5px}
+.settlement-outlook-population button {margin-top:6px}

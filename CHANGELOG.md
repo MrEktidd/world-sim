@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.7 · The Living Settlement
+
+- Track births, natural deaths, and birthdays in staggered age cohorts. Existing campaigns retain their exact residents and age counts; newly calculated history starts with the next monthly census.
+- Sustained food shortfalls suppress fertility before severe, prolonged deprivation can increase mortality. Improving food supply reduces the accumulated pressure. Food variety, buildable housing, autonomous migration, and new research remain out of scope.
+- Newly ineligible workers no longer occupy jobs they cannot staff. Release orders protect food work where possible and let surviving route crews physically return. Population and Outlook display actual changes and explain staffing cuts.
+
 ## 0.3.69 · The First Year
 
 - Put worksite size and limits above the survey. Circles start at 1.5 km or the greatest legal radius if smaller; farms retain their own plot scale. An oversized circle shows a green inner area and red ring with a one-click fit to its limit.

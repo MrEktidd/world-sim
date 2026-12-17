@@ -1,9 +1,14 @@
 import {compactEconomicHistory} from './economic-history.js';
 
-export const calendar=day=>({
- year:1+Math.floor(day/360),month:1+Math.floor(day%360/30),day:1+day%30
-});
 const periods={daily:1,weekly:7,monthly:30,seasonal:90,annual:360};
+export const daysPerMonth=periods.monthly;
+export const monthsPerYear=periods.annual/daysPerMonth;
+export const isMonthBoundary=day=>day%daysPerMonth===0;
+export const calendar=day=>({
+ year:1+Math.floor(day/periods.annual),
+ month:1+Math.floor(day%periods.annual/daysPerMonth),
+ day:1+day%daysPerMonth
+});
 export function advance(state,days,systems={}){
  if(!state.playerId||!Number.isSafeInteger(days)||days<0||!Number.isSafeInteger(state.day+days))
   throw Error('Invalid campaign advancement.');
@@ -11,11 +16,11 @@ export function advance(state,days,systems={}){
  let next=state;
  for(let i=0;i<days;i++){
   next={...next,day:next.day+1};
-  if(schedule.length&&next.economicHistory&&next.day%30===0)
+  if(schedule.length&&next.economicHistory&&isMonthBoundary(next.day))
    next.economicHistory=compactEconomicHistory(next.economicHistory,next.day);
   for(const [name,interval] of schedule)if(next.day%interval===0)next=systems[name](next);
  }
- if(next.economicHistory&&Math.floor(next.day/30)!==Math.floor(state.day/30)){
+ if(next.economicHistory&&Math.floor(next.day/daysPerMonth)!==Math.floor(state.day/daysPerMonth)){
   const history=compactEconomicHistory(next.economicHistory,next.day);
   if(history!==next.economicHistory)next={...next,economicHistory:history};
  }

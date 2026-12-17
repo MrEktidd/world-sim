@@ -79,7 +79,8 @@ export class ThematicMap {
   const selected=field&&this.select.value!==''?readGeographicId(this.select.value):null;
   const colors=Object.fromEntries([...directory.entries.values()].filter(entry=>entry.type===kind)
    .map(entry=>[entry.record.id??entry.record.i,entry.record.source?.color??entry.record.color]));
-  const key=[kind,kind==='population'?directory.burgs.size:'',selected,directory.cells.layerRevision(kind),JSON.stringify(colors),kind==='population'?radius:''].join('/');
+  const census=kind==='population'&&directory.cells.mask.has(kind)?directory.censusRevision:'';
+  const key=[kind,census,selected,directory.cells.layerRevision(kind),JSON.stringify(colors),kind==='population'?radius:''].join('/');
   $('thematic-open').hidden=!field||!selected||!directory.entry(kind+':'+selected);
   this.renderLegend(kind,selected,colors,field);
   if(rasterPolitics)$('thematic-note').textContent='Imported territory · atlas raster';
@@ -88,7 +89,7 @@ export class ThematicMap {
   this.image=null;
   $('thematic-status').textContent='Preparing map…';
   if(!this.worker){
-   this.worker=new Worker(new URL('./thematic-worker.js?v=0.3.69',import.meta.url),{type:'module'});
+   this.worker=new Worker(new URL('./thematic-worker.js?v=0.3.7',import.meta.url),{type:'module'});
    this.worker.postMessage({cells});
    this.worker.onmessage=({data})=>{
     if(data.request!==this.request)return;
@@ -101,9 +102,15 @@ export class ThematicMap {
   }
   const patches=directory.cells.rowPatches().flatMap(([row,patch])=>Object.hasOwn(patch,kind)?[[row,patch[kind]]]:[]);
   if(kind==='population'&&directory.cells.mask.has(kind)){
+   const censusByCell=new Map();
    for(const town of directory.burgs.values()){
+    if(!town.position)continue;
     const row=directory.cells.pick(...town.position);
-    if(row>=0)patches.push([row,town.population/(landArea(cells,row)*radius**2)]);
+    if(row>=0)censusByCell.set(row,(censusByCell.get(row)??0)+(town.population??0));
+   }
+   for(const [row,population] of censusByCell){
+    const area=landArea(cells,row)*radius**2;
+    if(area>0)patches.push([row,population/area]);
    }
   }
   this.worker.postMessage({request:++this.request,settings:{kind,radius,selected,colors,patches,

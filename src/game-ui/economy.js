@@ -2,6 +2,7 @@ import {settlementFood} from '../simulation/food.js';
 import {bindCatalogueReference,catalogueLink,catalogueMaterials} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {dataChart} from './chart.js';
+import {populationPanel} from './population-panel.js';
 import {ageBands} from '../definitions/scenarios.js';
 import {siteRecipes} from '../definitions/production.js';
 import {facilityReport} from '../simulation/production.js';
@@ -271,7 +272,7 @@ export function workforcePanel(report,assign,reassign){
 }
 
 export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
- if(tab==='population')return demographicChart(town.cohorts);
+ if(tab==='population')return populationPanel(state,town,demographicChart);
  if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign);
  if(tab==='storage'){
   const panel=inventoryPanel(localInventories(state,town.id,radius),{capacity:true,name:id=>economicIndex(state).holders.get(id)?.name});
@@ -321,8 +322,14 @@ export function nationalPanels(state,{assign,select},changed,report=nationalEcon
  if(changed.inventory)panels.inventory=inventoryPanel(report.inventories,{transit});
  if(changed.demographics){
   const demographics=element('div'),settlements=element('dl');
-  stats(settlements,[['Population',report.population],['Shelter capacity',report.housing],['Residents without shelter',report.unhoused]]);
-  demographics.append(settlements,demographicChart(report.cohorts));
+  const updateShelter=next=>stats(settlements,[['Shelter capacity',next.housing],['Residents without shelter',next.unhoused]]);
+  updateShelter(report);
+  const population=populationPanel(state,null,demographicChart,report.cohorts);
+  demographics.append(settlements,population);
+  demographics.updateDemographics=(current,next,cohortsChanged)=>{
+   population.updatePopulation(current,null,cohortsChanged?next.cohorts:null);
+   if(cohortsChanged)updateShelter(next);
+  };
   panels.demographics=demographics;
  }
  if(!changed.workforce)return panels;

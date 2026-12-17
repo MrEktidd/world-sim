@@ -1,3 +1,4 @@
+import {cohortTotal} from './simulation/demographics.js';
 import {geographicDefinitions} from './definitions/geographic.js';
 import {LAYER_TYPES} from './world/map-layers.js';
 import {labelKey} from './politics-model.js';
@@ -27,6 +28,7 @@ export class WorldEntities {
 
  update(surface,data,goods,layers={},generation) {
   this.data=data;
+  this.censusRevision=(this.censusRevision??0)+1;
   this.overrides=new Map((data.overrides??[]).map(record=>[record.id,record]));
   this.civilizations=new Map((data.civilizations??EMPTY).map(record=>[record.id,record]));
   this.burgs=new Map();
@@ -139,6 +141,24 @@ export class WorldEntities {
    const entry=add('good',good.id,good.name,good,{position:firstDeposit.get(good.id)??null});
    entry.search+=' deposit';
   }
+ }
+
+ // A monthly census changes attributes, not cell ownership or marker geometry.
+ updateCampaignCensus(towns){
+  let changed=false;
+  for(const town of towns){
+   const record=this.burgs.get(town.id);
+   if(!record||record.cohorts===town.cohorts&&record.housing===town.housing)continue;
+   const population=cohortTotal(town.cohorts);
+   changed ||= population!==record.population;
+   Object.assign(record,{population,cohorts:town.cohorts,housing:town.housing});
+   record.edit={...record.edit,population,cohorts:town.cohorts,housing:town.housing};
+  }
+  if(changed){
+   this.censusRevision++;
+   for(const list of this.settlements.values())list.sort((a,b)=>(b.population??-1)-(a.population??-1)||a.name.localeCompare(b.name));
+  }
+  return changed;
  }
 
  override(key){return this.overrides.get(key)??this.legacy(key);}

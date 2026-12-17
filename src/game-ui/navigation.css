@@ -93,7 +93,7 @@
 #atlas-app .studio-side-header {
  margin:0;padding:6px var(--gap);min-height:42px;flex:none;
 }
-.studio-side-header h1 {flex:1;overflow-wrap:anywhere;min-width:0}
+.studio-side-header h1 {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #management-content {
  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
  padding:0 var(--panel-padding) var(--panel-padding);

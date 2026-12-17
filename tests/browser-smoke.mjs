@@ -2,6 +2,7 @@ import {createRequire} from 'node:module';
 import {checkGeographic} from './geographic-smoke.mjs';
 import {checkWorksiteRecovery} from './worksite-recovery-smoke.mjs';
 import {checkProduction} from './production-smoke.mjs';
+import {checkPopulation} from './population-smoke.mjs';
 import {checkSupply} from './supply-smoke.mjs';
 import {checkCampaign} from './campaign-smoke.mjs';
 import {checkMapRendering} from './map-rendering-smoke.mjs';
@@ -38,6 +39,7 @@ const suites=new Map([
   await checkWorksiteRecovery(browser,url);
  }],
  ['production',checkProduction],
+ ['population',checkPopulation],
  ['logistics',checkSupply],
  ['cultivation',(browser,url)=>checkProduction(browser,url,{cultivation:true})]
 ]);

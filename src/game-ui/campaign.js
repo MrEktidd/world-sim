@@ -5,11 +5,12 @@ import {cargoByGood,logisticsPanel} from './logistics.js';
 import {stats as renderStats} from './ui.js';
 import {lakeAt} from '../world/hydrology.js';
 import {advanceCampaign,command,totals} from '../simulation/engine.js';
-import {Clock,calendar} from '../simulation/clock.js';
+import {Clock,calendar,daysPerMonth} from '../simulation/clock.js';
 import {claim,settlementPosition} from '../simulation/foundation.js';
 
 const $=id=>document.getElementById(id);
 const format=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
+const populationMonth=day=>Math.floor(day/daysPerMonth);
 function date(day){
  const d=calendar(day);
  return 'Day '+d.day+' · Month '+d.month+' · Year '+d.year;
@@ -26,8 +27,8 @@ export class Campaign {
    if(action.type==='site'){
     const site=this.state.facilities.find(site=>site.id===action.id);
     if(site){if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);}
-   }else if(action.type==='inventory'||action.type==='workforce'){
-    openSettlement(town,action.type==='inventory'?'storage':'workforce');
+   }else if(action.type==='inventory'||action.type==='workforce'||action.type==='population'){
+    openSettlement(town,action.type==='inventory'?'storage':action.type);
    }else api.layout.openPage(action.type==='build'?'development':action.type);
   });
   $('capital-outlook').append(this.outlook.root);
@@ -95,8 +96,13 @@ export class Campaign {
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);
   this.refreshOutlook();
-  if(previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements||
-    previous.transportRoutes!==this.state.transportRoutes)this.refreshEconomy();
+  const demographicsChanged=previous.settlements!==this.state.settlements;
+  const monthChanged=populationMonth(previous.day)!==populationMonth(this.state.day);
+  if(previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||demographicsChanged||
+    previous.transportRoutes!==this.state.transportRoutes||monthChanged){
+   const report=this.refreshEconomy();
+   if(demographicsChanged)this.refreshPeopleSummary(this.state,report);
+  }
   this.debug();
   if(previous.events!==this.state.events)$('chronicle').textContent=this.state.events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
   if(previous.facilities!==this.state.facilities||previous.worksiteActivity!==this.state.worksiteActivity||previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.api.productionChanged?.();
@@ -203,13 +209,17 @@ export class Campaign {
   if(!active)return;
   const nation=state.nations[0],capital=state.settlements[0];
   const report=this.refreshEconomy();
-  const stats=totals(state,this.record.world,state.playerId,report);
   $('date').textContent=date(state.day);
-  $('nation-summary').textContent=nation.name+' · '+format(stats.population)+' people · '+format(stats.available)+' workers';
   $('nation-title').style.borderLeft='6px solid '+nation.color;
   $('nation-title').textContent=nation.name;
   $('capital-focus').textContent='Capital · '+capital.name;
   this.refreshOutlook();
+  this.refreshPeopleSummary(state,report);
+ }
+ refreshPeopleSummary(state,report){
+  const nation=state.nations.find(n=>n.id===state.playerId);
+  const stats=totals(state,this.record.world,state.playerId,report);
+  $('nation-summary').textContent=nation.name+' · '+format(stats.population)+' people · '+format(stats.available)+' workers';
   renderStats($('statistics'),[['Population',stats.population],['Workforce',stats.available],
    ['Territory (km²)',stats.area],['Settlements',stats.count]]);
   renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
@@ -238,13 +248,18 @@ export class Campaign {
    .filter(town=>town.ownerId===state.playerId).map(town=>town.id))):prior.transit;
   const transitChange=!prior||prior.transit.size!==transit.size||[...transit].some(([id,value])=>prior.transit.get(id)!==value);
   const report=workforce||inventory?nationalEconomy(state):prior.report;
+  const demographicsHost=$('national-demographics');
+  const demographicsPanel=demographicsHost.firstElementChild;
+  const keepDemographics=Boolean(prior&&demographicsPanel?.updateDemographics);
+  const monthChanged=populationMonth(prior?.state.day??-1)!==populationMonth(state.day);
+  if(keepDemographics&&(demographics||monthChanged||newRoster))demographicsPanel.updateDemographics(state,report,demographics);
   this.economicPaint={state,report,transit};
   this.refreshLogistics();
   if(demographics||workforce||inventory||transitChange){
    const panels=nationalPanels(state,{
     assign:(holderId,workers)=>this.economic({type:'assign-workers',holderId,workers}),
     select:this.api.selectSettlement
-   },{demographics,workforce,inventory:inventory&&!$('inventory').firstChild?.updateInventories},report,transit);
+   },{demographics:demographics&&!keepDemographics,workforce,inventory:inventory&&!$('inventory').firstChild?.updateInventories},report,transit);
    if(panels.workforce)$('workforce-stats').replaceChildren(panels.workforce);
    if(panels.demographics)$('national-demographics').replaceChildren(panels.demographics);
    if((inventory||transitChange)&&$('inventory').firstChild?.updateInventories)$('inventory').firstChild.updateInventories(report.inventories,transit);
