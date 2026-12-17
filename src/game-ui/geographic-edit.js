@@ -133,6 +133,27 @@ export class GeographicEdit {
   if(changed||changedKnowledge)this.catalogue();
  }
 
+ refreshResearch(){
+  const {nation,project,rewards}=researchView(this.state);
+  for(const {def,note,meter,start,pause,claim,build} of this.researchCards.values()){
+   const known=nation?.knowledge.includes(def.id),active=project?.id===def.id;
+   const reward=rewards.includes(def.id);
+   const copy=known?(reward?'Researched · 4 kg of starter barley available for the capital.':'Researched · Farm unlocked'):
+    active?(project.paused?'Paused · ':'In progress · ')+(def.researchDays-project.days)+' days remaining':
+    def.researchDays+' days · available to start after founding.';
+   if(note.textContent!==copy)note.textContent=copy;
+   meter.hidden=!active;
+   meter.value=active?project.days:0;
+   start.hidden=Boolean(known||active);
+   start.disabled=Boolean(project||!nation||!def.prerequisites.every(id=>nation.knowledge.includes(id)));
+   pause.hidden=!active;
+   const label=project?.paused?'Resume research':'Pause research';
+   if(pause.textContent!==label)pause.textContent=label;
+   claim.hidden=!reward;
+   build.hidden=!known||reward;
+  }
+ }
+
  catalogue(){
   const root=$('development-catalogue'),list=$('development-entities');
   const query=$('development-search').value.trim().toLowerCase(),category=$('development-category').value;
