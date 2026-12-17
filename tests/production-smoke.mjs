@@ -159,6 +159,53 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await place('Farm',45,0);
    const farm=building(await read(),'farm');
    assert.match(await inspector.innerText(),/Town seed reserve/);
+   await activate(inspector.locator('.crop-picker-trigger'));
+   const barleyOption=inspector.locator('[data-crop=barley]'),carrotOption=inspector.locator('[data-crop=carrots]');
+   await page.waitForFunction(()=>document.querySelector('[data-crop=barley]')?.getAttribute('aria-disabled')==='false');
+   assert.equal(await carrotOption.getAttribute('aria-disabled'),'true');
+   assert.equal(await barleyOption.locator('.crop-picker-badge').textContent(),'4');
+   await carrotOption.evaluate(button=>button.click());
+   assert.equal(building(await read(),'farm').farming.cropId,'barley');
+   await activate(inspector.getByRole('button',{name:'Seed locations for Barley'}));
+   const seedTip=page.locator('.help-tooltip:visible');
+   assert.match(await seedTip.innerText(),/4 kg stored nationwide[\s\S]*Millbank[\s\S]*4 kg · \d+ m/);
+   await activate(inspector.locator('.crop-picker-trigger'));
+   if(process.env.WORLDSIM_CROP_SCREENSHOT){
+    // Screenshot-only sample stock, deposited through the actual economy
+    // commands into the fresh campaign so the real inventory UI renders it.
+    await place('Food gathering ground',59,-37);
+    await place('Basic stockpile',-60,-50);
+    await save();
+    await click('projects-back');
+    await page.locator('#project-library[aria-busy=false]').waitFor();
+    await page.evaluate(async()=>{
+     const [{listProjects,openProject,saveEdits},{command}]=await Promise.all([
+      import('/src/projects/project-store.js'),import('/src/simulation/engine.js')
+     ]);
+     const [project]=await listProjects();
+     let {edits:{simulation:state}}=await openProject(project.id);
+     const holders=[state.settlements[0],...state.facilities.filter(site=>['food-gathering','stockpile'].includes(site.definitionId))];
+     for(const [i,holder] of holders.entries()){
+      const inventoryId='inventory:'+holder.id;
+      if(!state.inventories[inventoryId])continue;
+      state=command(state,{type:'deposit-goods',inventoryId,resourceId:'barley-crop',amount:[1280,82.4,450][i]});
+      if(!i)for(const [resourceId,amount] of [['carrots-seed',87],['wheat-crop',32],['apples-seed',6]])
+       state=command(state,{type:'deposit-goods',inventoryId,resourceId,amount});
+     }
+     await saveEdits(project.id,project.revision,{simulation:state});
+    });
+    await activate(action('Open'));
+    await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+    await diagnostics();
+    await inspect('Farm',{keyboard:true});
+    await activate(inspector.locator('.crop-picker-trigger'));
+    await page.waitForFunction(()=>document.querySelector('[data-crop=carrots]')?.getAttribute('aria-disabled')==='false');
+    await activate(inspector.getByRole('button',{name:'Seed locations for Barley'}));
+    await page.locator('.crop-seed-list li').first().waitFor();
+    assert.ok(await page.locator('.crop-seed-list li').count()>=2);
+    await page.screenshot({path:process.env.WORLDSIM_CROP_SCREENSHOT,animations:'disabled',timeout:30000});
+    return;
+   }
    page.once('dialog',dialog=>dialog.accept());
    await activate(action('Release seed reserve'));
    assert.equal(building(await read(),'farm').farming.protectSeed,false);

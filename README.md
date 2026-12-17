@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.62 — Keeping Seed
+# World Sim — Alpha 0.3.63 — Seeds of the World
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 

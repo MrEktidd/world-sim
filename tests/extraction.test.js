@@ -482,8 +482,9 @@ test('land delivery shares ford costs, caches geometry and stops goods at a wide
  assert.equal(removed.worksiteActivity[site.id],undefined);
  assert.deepEqual(removed.inventories[inventoryId(town.id)],isolated.inventories[inventoryId(town.id)]);
  assert.equal(removed.events.at(-1).type,'abandon-worksite');
- assert.equal(removed.transactions.at(-1).amount,amount);
+ assert.equal(removed.transactions.findLast(row=>row.resourceId===good).amount,amount);
  assert.equal(removed.transactions.at(-1).reason,'loss');
+ assert.equal(totals(removed,'blueberries-seed','loss'),isolated.inventories[field].goods['blueberries-seed']);
  assert.equal(totals(removed,good,'loss'),amount);
  assert.equal(isolated.inventories[field].goods[good],amount);
  assert.throws(()=>command(removed,abandon,world),/owned worksite/);

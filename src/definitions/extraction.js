@@ -1,3 +1,4 @@
+import {cropContent} from './crop-content.js';
 import {registry} from '../resources/registry.js';
 
 // Work rates use natural resource units per worker day. Yields use the
@@ -17,7 +18,11 @@ export const recoveryDays=new Map();
 export const renewableProducts=new Map();
 function conversion(family,resource){
  const {id,group,components}=resource;
- if(group==='Plants')return {lot:.001,outputs:{[id+'-crop']:.001}};
+ if(group==='Plants'){
+  const crop=cropContent.get(id);
+  return crop.seedName?{lot:.001,outputs:{[crop.harvestGood]:.001,[crop.seedGood]:.0001}}:
+   {lot:.001,outputs:{[crop.harvestGood]:.001}};
+ }
  if(group==='Trees')return {lot:.12,outputs:{[id+'-logs']:1,wood:2}};
  if(group==='Stone and soil')return {lot:.001,outputs:{[id+'-raw']:.001}};
  if(family.site==='fishing')return {lot:.001,outputs:{[id+'-catch']:.001}};
@@ -30,8 +35,8 @@ function conversion(family,resource){
 }
 
 export const extractionRecipes=new Map(families.map(family=>[family.site,
- new Map(registry.natural.filter(resource=>family.groups.includes(resource.group)&&
-  (family.site!=='food-gathering'||registry.definitions.get(resource.id+'-crop')?.group==='Food')).map(resource=>{
+ new Map(registry.natural.filter(resource=>family.groups.includes(resource.group)
+ ).map(resource=>{
   const details=conversion(family,resource);
   recoveryDays.set(resource.id,family.recoveryDays);
   const productRecovery=productRecoveryDays.get(resource.id);

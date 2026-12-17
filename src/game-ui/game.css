@@ -340,3 +340,26 @@
 .farm-policy[hidden],.farm-policy label[hidden]{display:none}
 .farm-policy label {display:flex;align-items:center;gap:8px}
 .farm-policy p {flex-basis:100%;margin:2px 0 0}
+
+.crop-picker {flex:1 0 100%;min-width:0;background:var(--surface-inset);border:1px solid var(--line)}
+.crop-picker-trigger,.crop-picker-choice {display:grid;align-items:center;gap:8px;text-align:start}
+.crop-picker-trigger {grid-template-columns:auto minmax(0,1fr) auto auto;cursor:pointer;list-style:none;padding:8px}
+.crop-picker-trigger::-webkit-details-marker {display:none}
+.crop-picker-trigger::after {content:'▾';color:var(--secondary)}
+.crop-picker[open] .crop-picker-trigger::after {content:'▴'}
+.crop-picker-label {color:var(--secondary);font-size:.82em}
+.crop-picker-name {min-width:0;color:var(--crop-color,var(--text));overflow-wrap:anywhere;font-weight:600}
+.crop-picker-badge {font-variant-numeric:tabular-nums;color:var(--text);background:var(--field);min-width:3.4ch;padding:2px 5px;text-align:end}
+.crop-picker-menu {border-top:1px solid var(--line)}
+.crop-picker-note {padding:5px 8px;font-size:.85em}
+.crop-picker-scroll {max-height:235px;overflow:auto;overscroll-behavior:contain}
+.crop-picker-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--line);padding-inline-end:8px}
+.crop-picker-choice {grid-template-columns:minmax(0,1fr) auto;border:none;background:none;padding:7px 8px;color:inherit;cursor:pointer}
+.crop-picker-choice:hover,.crop-picker-choice[aria-current=true] {background:var(--field)}
+.crop-picker-choice[aria-disabled=true] {cursor:not-allowed}
+.crop-picker-choice[aria-disabled=true] .crop-picker-badge {color:var(--secondary)}
+.crop-picker-info {margin:0}
+.crop-seed-details {min-width:min(270px,68vw)}
+.crop-seed-list {list-style:none;padding:0;margin:5px 0;display:grid;gap:3px}
+.crop-seed-list li {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:3px}
+.crop-seed-amount {font-variant-numeric:tabular-nums;white-space:nowrap}

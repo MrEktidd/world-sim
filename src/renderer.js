@@ -2,7 +2,7 @@ import {POOL_UNIT,emptyPoolAtlas} from './drainage-pools.js?v=0.1.69';
 import {OrbitBackground,ORBIT_BACKGROUND_UNIT} from './orbit-background.js';
 import {buildNoiseVolume} from './render-fields.js';
 import {renderDimensions} from './render-quality.js';
-import {vertex,fragment} from './shader.js?v=0.3.62';
+import {vertex,fragment} from './shader.js?v=0.3.63';
 import {RELIEF_UNIT,ReliefDetail} from './relief-detail.js';
 import {WEATHER_UNIT,WeatherMap} from './weather-map.js';
 import {bindEnvironment,environmentUniforms,worldSun,TEMPERATURE_UNIT} from './environment.js';

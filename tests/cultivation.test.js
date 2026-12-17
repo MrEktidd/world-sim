@@ -203,8 +203,8 @@ test('a second crop definition controls sowing, yield, elapsed days, harvest goo
   const f=fixture();
   f.unlock();
   const id=f.place(220);
-  f.run('configure-farm',{id,cropId:crop.id});
   f.run('deposit-goods',{inventoryId:f.storage,resourceId:crop.seedGood,amount:2});
+  f.run('configure-farm',{id,cropId:crop.id});
   f.run('sow-farm',{id});
   assert.equal(f.count(),4,'The barley grant was not consumed.');
   assert.equal(f.count(f.storage,crop.seedGood),0);
@@ -293,4 +293,24 @@ test('v11 crops migrate with their progress intact; corrupt farming policies are
  const corrupt=structuredClone(f.state);
  corrupt.facilities[0].farming.seed=999;
  assert.throws(()=>restore(corrupt,f.world),/Invalid campaign/);
+});
+
+test('carrots require planting stock, then harvest both roots and enough seed to sow again',()=>{
+ const f=fixture();
+ f.unlock();
+ const id=f.place(220),crop=crops.get('carrots');
+ assert.throws(()=>f.run('configure-farm',{id,cropId:crop.id}),/No unreserved planting stock/);
+ f.run('deposit-goods',{inventoryId:f.storage,resourceId:crop.seedGood,amount:2});
+ f.run('configure-farm',{id,cropId:crop.id});
+ f.run('sow-farm',{id});f.assign(id,8);
+ const expected=f.state.farmCycles[id].expected;
+ assert.equal(f.count(f.storage,crop.seedGood),0);
+ f.tick(crop.days+3);
+ const produce=f.state.transactions.filter(row=>row.resourceId===crop.harvestGood&&row.reason==='production');
+ assert.equal(produce.reduce((n,row)=>n+row.amount,0),expected);
+ assert.equal(f.total(crop.seedGood),Math.floor(expected*.12*1000+1e-8)/1000);
+ assert.equal(f.count(),4);
+ f.roundTrip();
+ f.run('sow-farm',{id});
+ assert.equal(f.state.farmCycles[id].cropId,crop.id);
 });

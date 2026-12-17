@@ -1,3 +1,4 @@
+import {cropContent} from '../definitions/crop-content.js';
 import {geology} from './geology.js';
 import {species} from './species.js';
 export const goods=[], recipes=[];
@@ -73,6 +74,13 @@ for(const {id,group,kind} of geology){
  }
 }
 
+
+// Append these after existing goods to preserve marker and item palette ids.
+for(const crop of cropContent.values())if(crop.seedName)goods.push({
+ id:crop.seedGood,name:crop.seedName,group:'Seeds and planting stock',kind:'harvest',unit:'kg',
+ description:'Planting stock for '+crop.id+'. Collect it from wild stands or recover more at harvest.',
+ tags:['seed'],components:{source:crop.id,measurement:{precision:4},storage:{massKg:1,volumeM3:.002}}
+});
 
 // Volumes are packed or loose bulk estimates. Livestock volumes represent
 // standing space with clearance. Metal estimates include room between ingots.
