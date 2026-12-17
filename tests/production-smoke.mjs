@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
-export async function checkProduction(browser,url){
+export async function checkProduction(browser,url,{cultivation=false}={}){
  const page=await browser.newPage({viewport:{width:1600,height:900},reducedMotion:'reduce',serviceWorkers:'block'});
  page.setDefaultTimeout(20000);
  const errors=[];
@@ -141,6 +141,56 @@ export async function checkProduction(browser,url){
   const building=(state,id)=>state.facilities.find(site=>site.definitionId===id);
   const wood='Woodworking Shelter',hearth='Communal Hearth',storage='Plank Storehouse',forest='Wood gathering area',hunt='Hunting ground';
 
+  if(cultivation){
+   // The research and cultivation tests run in a fresh campaign, independently
+   // of the worksite, construction and food shortage walkthrough.
+   await place(hearth,-61,35);
+   await action('Queue construction').click();
+   await staff(hearth,2);
+   await placementPage();
+   await activate(page.getByRole('button',{name:'Research',exact:true}));
+   await page.locator('#research-page:not([hidden])').waitFor();
+   await activate(action('Research Cultivation'));
+   afterClock=true;
+   current=await step(12,10);
+   assert.ok(current.nations[0].knowledge.includes('cultivation'));
+   await activate(action('Collect starter barley'));
+   assert.equal(inventory(await read())['barley-crop'],4);
+   await place('Farm',45,0);
+   await activate(action('Sow barley'));
+   const farm=building(await read(),'farm');
+   assert.ok((await read()).farmCycles[farm.id].expected>=6);
+   await staff('Farm',6);
+   current=await step(1);
+   assert.ok(current.farmCycles[farm.id].maturesDay>current.day);
+   await staff('Farm',0);
+   await save();
+   await click('projects-back');
+   await activate(action('Open'));
+   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+   await diagnostics();
+   current=await read();
+   assert.equal(current.assignments[farm.id],undefined);
+   const planted=current.farmCycles[farm.id];
+   current=await step(planted.maturesDay-current.day,10);
+   assert.equal(current.farmCycles[farm.id].remaining,planted.expected);
+   await inspect('Farm',{keyboard:true});
+   assert.match(await inspector.innerText(),/Ready to harvest/);
+   await staff('Farm',8);
+   await inspect(hearth,{keyboard:true});
+   await inspector.getByRole('combobox',{name:'Assigned recipe'}).selectOption('make-barley-porridge');
+   await activate(action('Set recipe'));
+   let meals;
+   for(let i=0;i<6;i++){
+    current=await step(1);
+    if(current.meals[town]?.eaten['barley-porridge']){meals=current.meals[town].eaten;break;}
+   }
+   assert.ok(meals,'A fresh farm supplied barley that the Hearth cooked and residents ate.');
+   console.log('Fresh cultivation campaign passed: learn, place, sow, save growing crop, harvest, haul and eat porridge.');
+   assert.deepEqual(errors,[]);
+   return;
+  }
+
   await place(wood,53,0);
   await action('Queue construction').click();
   await place(hearth,-61,35);
@@ -230,45 +280,6 @@ export async function checkProduction(browser,url){
   await inspect(hearth,{keyboard:true});
   assert.equal(await $('entity-name').innerText(),hearth);
   assert.match(await inspector.innerText(),/Missing inputs/);
-  // Follow the normal unlock, placement and inspector controls for a new field.
-  afterClock=true;
-  await activate(page.getByRole('button',{name:'Research',exact:true}));
-  await activate(action('Research Cultivation'));
-  current=await step(12,10);
-  assert.ok(current.nations[0].knowledge.includes('cultivation'));
-  await activate(action('Collect starter barley'));
-  assert.equal(inventory(await read())['barley-crop'],4);
-  await place('Farm',-61,35);
-  await activate(action('Sow barley'));
-  const farm=building(await read(),'farm');
-  assert.ok((await read()).farmCycles[farm.id].expected>=6);
-  await staff('Farm',6);
-  current=await step(1);
-  assert.ok(current.farmCycles[farm.id].maturesDay>current.day);
-  await staff('Farm',0);
-  await save();
-  await click('projects-back');
-  await activate(action('Open'));
-  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
-  await diagnostics();
-  current=await read();
-  assert.equal(current.assignments[farm.id],undefined);
-  const planted=current.farmCycles[farm.id];
-  current=await step(planted.maturesDay-current.day,10);
-  assert.equal(current.farmCycles[farm.id].remaining,planted.expected);
-  await inspect('Farm',{keyboard:true});
-  assert.match(await inspector.innerText(),/Ready to harvest/);
-  await staff('Farm',8);
-  await inspect(hearth,{keyboard:true});
-  await inspector.getByRole('combobox',{name:'Assigned recipe'}).selectOption('make-barley-porridge');
-  await activate(action('Set recipe'));
-  let meals;
-  for(let i=0;i<6;i++){
-   current=await step(1);
-   if(current.meals[town]?.eaten['barley-porridge']){meals=current.meals[town].eaten;break;}
-  }
-  assert.ok(meals,'A fresh farm supplied barley that the Hearth cooked and residents ate.');
-  console.log('Fresh cultivation campaign passed: learn, place, sow, save growing crop, harvest, haul and eat porridge.');
   assert.deepEqual(errors,[]);
   console.log('Fresh production campaign passed: harvest and haul oak, build and reopen, saw boards, spend boards on storage, cook delivered game, feed residents first.');
  }finally{await page.close();}
