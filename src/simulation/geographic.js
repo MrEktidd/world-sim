@@ -8,6 +8,8 @@ import {placementTerrain,productiveArea} from '../world/geographic-terrain.js';
 import {distanceM,farthestDistance,validPosition,regionGeometry,regionContains} from '../world/operating-region.js';
 import {buildCellIndex,cellsInBounds} from '../world/cell-index.js';
 import {capBounds} from '../world/operating-region.js';
+import {cellRings} from '../world/cell-data.js';
+import {angle,cross,dot,vector} from '../planet-model.js';
 import {WorksiteSpatial} from '../world/worksite-spatial.js';
 
 export const geographicActions=new Set(['place-entity','correct-entity','edit-worksite','associate-entity']);
@@ -37,6 +39,42 @@ export function worksiteSpatial(world,resolutionM=world.geography?.resolutionM){
  return spatial;
 }
 
+export const borderReportingRangeM=125000;
+
+// Straight-line distance from an outside marker to its nearest owned cell
+// edge. Measure only on demand, not during the simulation or while hovering.
+export function distanceOutsideTerritory(state,world,ownerId,position){
+ const {cells,radius}=world,{data}=cells;
+ const row=cells.pick(...position);
+ if(state.owners[data.ids[row]]===ownerId)return 0;
+ const asVector=(lon,lat)=>vector({lon,lat});
+ const centre=asVector(...position),bounds=capBounds(position,borderReportingRangeM,radius);
+ let nearest=Infinity;
+ for(const row of cellsInBounds(data.index,data.bounds,bounds)){
+  if(state.owners[data.ids[row]]!==ownerId)continue;
+  for(const ring of cellRings(data,row)){
+   let a=asVector(ring.at(-2),ring.at(-1));
+   for(let i=0;i<ring.length;i+=2){
+    const b=asVector(ring[i],ring[i+1]),normal=cross(a,b),size=Math.hypot(...normal);
+    nearest=Math.min(nearest,angle(centre,b));
+    if(size>1e-12){
+     const unit=normal.map(v=>v/size),tangent=cross(unit,a);
+     const x=dot(centre,a),y=dot(centre,tangent),along=Math.atan2(y,x);
+     if(along>0&&along<Math.atan2(size,dot(a,b)))
+      nearest=Math.min(nearest,Math.atan2(Math.abs(dot(centre,unit)),Math.hypot(x,y)));
+    }
+    a=b;
+   }
+  }
+ }
+ const metres=nearest*radius*1000;
+ return metres<=borderReportingRangeM?metres:null;
+}
+
+export function operatingLimits(world,definition,ownerId,existing){
+ return {...definition.limits,...world.geography?.limits?.(definition,ownerId,existing)};
+}
+
 function association(state,world,draft,existing,definition){
  const {position,ownerId}=draft;
  if(definition.category==='settlement')return {};
@@ -50,7 +88,7 @@ function association(state,world,draft,existing,definition){
  const activeSupport=support?.lifecycle==='established'?support:null;
  const region=draft.region??existing?.region;
  const rank=town=>world.geography?.accessCost?.(position,town.position)??distanceM(position,town.position,world.radius);
- const limits={...definition.limits,...world.geography?.limits?.(definition,ownerId,existing)};
+ const limits=operatingLimits(world,definition,ownerId,existing);
  const distance=town=>farthestDistance((activeSupport??town).position,position,region,world.radius);
  const suitable=town=>!region||!limits.maxDistanceM||distance(town)<=limits.maxDistanceM+.001;
  const nearest=list=>list.reduce((best,town)=>!best||rank(town)<rank(best)?town:best,null);
@@ -229,7 +267,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
   updateAssociations({...state,facilities},world,state.settlements,ownerId,site=>site.supportId===existing.id);
  }catch(error){errors.push(error.message);}
  if(category!=='worksite')return result;
- const limits={...definition.limits,...world.geography?.limits?.(definition,ownerId,existing)};
+ const limits=operatingLimits(world,definition,ownerId,existing);
  result.permittedM2=limits.maxAreaM2;
  result.maxDistanceM=limits.maxDistanceM;
  if(!region){errors.push('Set an operating region.');return result;}

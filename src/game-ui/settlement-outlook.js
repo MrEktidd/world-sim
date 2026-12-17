@@ -1,4 +1,5 @@
-import {crops} from '../definitions/cultivation.js';
+import {learnedKnowledge} from '../definitions/scenarios.js';
+import {crops,farmCrop} from '../definitions/cultivation.js';
 import {processingRecipes} from '../definitions/production.js';
 import {localCropStock,seedReserveTargets} from '../simulation/seed-reserves.js';
 import {formatQuantity,quantityFromTicks} from '../simulation/quantity.js';
@@ -45,22 +46,25 @@ export function settlementOutlook(state,world,town){
   const stock=localCropStock(state,town,world.radius,id);
   return stock?[{id,stock,held:Math.min(stock,quantityFromTicks(id,seeds?.get(id)??0))}]:[];
  });
- const foodSites=sites.filter(site=>{
+ const foodCandidates=sites.filter(site=>site.region&&
+  Array.from(extractionRecipes.get(site.definitionId)?.values()??[]).some(foodOutput));
+ const foodSites=foodCandidates.filter(site=>{
   const recipes=extractionRecipes.get(site.definitionId);
-  return site.region&&site.resourceTargets?.some(id=>recipes?.get(id)&&foodOutput(recipes.get(id)));
+  return site.resourceTargets?.some(id=>recipes.has(id)&&foodOutput(recipes.get(id)));
  });
+ const firstFoodSite=foodSites[0]??foodCandidates[0];
  const issues=[];
  const add=(rank,key,title,detail,action)=>issues.push({rank,key,title,detail,action});
  const low=food.days!==null&&food.days<=shortageDays;
  if(food.meal?.shortfall) add(0,'shortfall','People went hungry',
   fmt(food.meal.shortfall)+' rations short at the last meal. Only edible goods already in local storage can feed this town.',{type:'inventory',label:'Open food stores'});
  if(low&&!food.meal?.shortfall)add(1,'low-food','Food reserves are low',
-  'You have '+days(food.days)+' of food at current demand, without new deliveries.',{type:'build',label:'Find food worksites'});
+  'You have '+days(food.days)+' of food at current demand, without new deliveries.',  {type:'build-worksites',label:'Find food worksites'});
  const drawdown=food.net<0?food.rations/-food.net:Infinity;
  if(!low&&drawdown<=14)add(1,'falling-food','Food stores are trending down',
   'At the recent rate, your stores would last about '+days(Math.ceil(drawdown))+'. A delivery or demand change can move that estimate.',
   {type:'inventory',label:'Open food stores'});
- if(low&&growing[0]?.remaining>food.days)add(2,'too-late','The crop won’t arrive in time',
+ if(low&&growing[0]?.remaining>food.days)add(2,'too-late','Food may run out before the crop matures',
   'The first crop matures in '+days(growing[0].remaining)+', before harvest, hauling or cooking. Keep gathering or bring in food now.',
   {type:'site',id:growing[0].site.id,label:'Inspect farm'});
  const foodAndFarm=new Map([...foodSites,...farmSites].map(site=>[site.id,site]));
@@ -105,14 +109,43 @@ export function settlementOutlook(state,world,town){
    }
   }else if(options.some(({recipe})=>recipe.inputs[id]<=stock-held))add(4,'uncooked:'+id,goodName(id)+' isn’t ready to eat',
    'Choose a food recipe to process the surplus. Seed held for sowing stays in storage.',
-   buildings[0]?{type:'site',id:buildings[0].id,label:'Open facility'}:{type:'build',label:'Find a processing site'});
+   buildings[0]?{type:'site',id:buildings[0].id,label:'Open facility'}:{type:'build-workshops',label:'Find a processing site'});
  }
  const nation=state.nations.find(n=>n.id===town.ownerId);
- const project=state.research?.[nation?.id]?.project;
+ const research=state.research?.[nation?.id],project=research?.project;
+ const season=farms.find(row=>row.stage==='planting')??ready??growing[0];
+ const firstFarm=farmSites[0],idleFarm=farmSites.find(site=>!farmsById.has(site.id));
+ let cultivationNext=null;
+ const researchAction={type:'research',label:'Open Research'};
+ if(!canCultivate(nation)&&project?.id==='cultivation'){
+  const remaining=learnedKnowledge.get('cultivation').researchDays-project.days;
+  cultivationNext={title:project.paused?'Resume Cultivation research':'Cultivation is underway',
+   detail:days(remaining)+' of research left. Keep gathering food while research runs.',action:researchAction};
+ }else if(research?.rewards.includes('cultivation')){
+  cultivationNext={title:'Collect the starter seed',
+   detail:'Cultivation is ready. Claim the one-time starter seed at the capital in Research.',action:researchAction};
+ }else if(canCultivate(nation)&&!firstFarm){
+  cultivationNext={title:'Survey a farm plot',detail:'Compare fertile sites with a delivery trail to town.',
+   action:{type:'build-worksites',label:'Find farms in Build'}};
+ }else if(season){
+  const {site,stage,remaining}=season;
+  const working=state.assignments[site.id]?.workers??0;
+  if(stage!=='growing'||!working) cultivationNext={title:stage==='planting'?(working?'Plant the crop':'Staff the farm to finish planting'):
+    stage==='harvest'?(working?'Bring in the harvest':'Assign a harvest crew'):'Keep food coming while the crop grows',
+   detail:stage==='growing'?'Matures in '+days(remaining)+'. Growing doesn’t need workers, but harvesting and hauling do.':
+    'The crop isn’t yet in the settlement’s food stores.',action:{type:'site',id:site.id,label:'Inspect farm'}};
+ }else if(idleFarm){
+  const crop=farmCrop(idleFarm);
+  cultivationNext={title:'Choose what to sow',detail:'The farm shows the seed needed and whether '+crop.name.toLowerCase()+' can be sown from local stock.',
+   action:{type:'site',id:idleFarm.id,label:'Open farm'}};
+ }
  const guide=[
   {done:food.everDelivered,title:'Find a reliable food source',
-   detail:'Set up a gathering, fishing or hunting site and assign a crew. This step completes when edible goods actually reach town.',
-   action:{type:foodSites.length?'workforce':'build',label:foodSites.length?'Open Workforce':'Open construction'}},
+   detail:firstFoodSite?(!foodSites.length?'Open '+firstFoodSite.name+' and choose an edible harvest target.':
+    !(state.assignments[firstFoodSite.id]?.workers>0)?'Assign a crew to '+firstFoodSite.name+' so it can harvest and deliver food.':
+    'Inspect production and delivery at '+firstFoodSite.name+'. This step completes when edible goods reach town.'):
+    'Set up a gathering, fishing or hunting site. This step completes when edible goods actually reach town.',
+   action:{type:firstFoodSite?'site':'build-worksites',id:firstFoodSite?.id,label:firstFoodSite?'Inspect food worksite':'Open construction'}},
   {done:food.everDelivered&&food.days!==null&&food.days>=shortageDays,title:'Build a food buffer',
    detail:'Aim for at least seven days of edible food. Field stock and unprocessed harvests don’t count.',
    action:{type:'inventory',label:'Open food stores'}},
@@ -121,7 +154,7 @@ export function settlementOutlook(state,world,town){
    action:{type:'research',label:'Open Research'}}
  ];
  return {food,workforce,growing:growing[0]??null,ready:ready??null,stored,inCargo,eta:eta.length?Math.min(...eta):null,
-  issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide};
+  issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide,cultivationNext};
 }
 
 function metric(label,value){
@@ -166,7 +199,7 @@ export function settlementOutlookPanel(open){
   const key=JSON.stringify(stable);
   if(lastKey===key)return;
   lastKey=key;
-  const {food,workforce,growing,ready,stored,inCargo,eta,issues,guide:steps}=report;
+  const {food,workforce,growing,ready,stored,inCargo,eta,issues,guide:steps,cultivationNext}=report;
   runway.textContent=food.days===null?'No residents':days(food.days)+' of food on hand';
   trend.textContent=food.net===null?'No new deliveries assumed. A stock trend appears after four daily readings.':
    'Observed over '+days(food.intervals)+': '+(Math.abs(food.net)<.05?'stock steady':
@@ -187,12 +220,13 @@ export function settlementOutlookPanel(open){
     row.append(element('strong',issue.title),element('p',issue.detail),actionLink(issue.action));return row;
    }),...(issues.length>4?[element('p',fmt(issues.length-4)+' more in settlement and worksite inspectors.','muted')]:[]));
   }
-  const guideState=JSON.stringify(steps);
+  const guideState=JSON.stringify([steps,cultivationNext]);
   if(lastGuide===guideState)return;
   lastGuide=guideState;
   const completed=steps.filter(step=>step.done).length;
   guideTitle.textContent='First Settlement guide · '+completed+'/'+steps.length;
-  const next=steps.find(step=>!step.done);
+  const firstIncomplete=steps.findIndex(step=>!step.done);
+  const next=firstIncomplete===0?steps[0]:cultivationNext??steps[firstIncomplete];
   guideBody.replaceChildren();
   if(next)guideBody.append(element('strong',next.title),element('p',next.detail),actionLink(next.action));
   else guideBody.append(element('p','You’ve set up a food source and started planning ahead. Keep an eye on your reserves as the settlement grows.'));

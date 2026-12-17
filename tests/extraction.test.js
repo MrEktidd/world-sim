@@ -212,6 +212,55 @@ test('tiny streams can sustain freshwater harvest without exposing land or marin
  assert.ok(Object.values(after.stocks).every(tile=>Object.keys(tile).every(id=>id==='trout')));
 });
 
+test('a fresh coastal settlement can put fish on the table throughout its first year',()=>{
+ const radius=1180;
+ const data=buildCellData({features:['land','ocean'].map((type,id)=>({
+  properties:{id,type,neighbors:[1-id]},geometry:{type:'Polygon',
+   coordinates:[[[id*.2,0],[id*.2+.2,0],[id*.2+.2,.2],[id*.2,.2],[id*.2,0]]]}
+ }))});
+ const world=foundation(data,radius);
+ const resources={radius,point({lon,lat},{ids}){
+  return lon>=.2&&ids.has('cod')?[{id:'cod',density:450,habitat:'coast',stockKey:stockKey(lon,lat,radius,200)}]:[];
+ }};
+ world.geography={resources:()=>resources};
+ const run=(state,input)=>command(state,input,world);
+ let current=run(null,{type:'initialize',id:'first-coastal-year',seed:53,stockResolutionM:200});
+ current=run(current,{type:'found',cell:0,nation:'Shoals',capital:'Dockside',color:'#79ac91'});
+ const town=current.settlements[0];
+ current=run(current,{type:'place-entity',definitionId:'fishing',position:[.235,.1],
+  resourceTargets:['cod'],region:{type:'circle',radiusM:1250}});
+ const site=current.facilities[0];
+ assert.ok(worksiteDeliveryPlan(current,world,site,town).hours>0);
+ current=run(current,{type:'assign-workers',holderId:site.id,workers:12});
+ let deliveries=0,fishMeals=0;
+ for(let day=1;day<=365;day++){
+  current=advanceCampaign(current,1,world);
+  deliveries+=current.meals[town.id]?.delivered?.['cod-catch']??0;
+  fishMeals+=Number((current.meals[town.id]?.eaten?.['cod-catch']??0)>0);
+ }
+ assert.equal(current.day,365);
+ assert.ok(deliveries>0&&fishMeals>180,'fish physically reach local meals beyond the first harvest');
+ assert.ok(current.foodOutlook[town.id].everDelivered);
+});
+
+test('a 100 km hunting expedition returns deer through multi-day, terrain-aware hauling',()=>{
+ const {world,state,town,add}=fixture({radius:60000,resolution:200,densities:{deer:180}});
+ const at=destination(town.position,98000,Math.PI/2,world.radius);
+ const hunting=add(state,'hunting',['deer'],{at,region:1500,workers:6}),site=hunting.facilities.at(-1);
+ const plan=worksiteDeliveryPlan(hunting,world,site,town);
+ assert.equal(plan.kind,'land');
+ assert.ok(plan.hours>6*hauling.hoursPerWorker,'the entire crew cannot finish the trip in one day');
+ let current=advanceCampaign(hunting,1,world);
+ assert.equal(current.worksiteActivity[site.id].delivered['deer-meat'],undefined);
+ let delivered=0;
+ for(let day=0;day<40&&!delivered;day++){
+  current=advanceCampaign(current,1,world);
+  delivered=current.worksiteActivity[site.id].delivered['deer-meat']??0;
+ }
+ assert.ok(delivered>0,'the deer eventually arrive at the settlement');
+ assert.ok(current.meals[town.id].delivered['deer-meat']>0,'actual deliveries become meal inputs');
+});
+
 test('portable campaigns preserve production, renewal, reservations and pre-extraction history',async()=>{
  const {defaultEdits,newProject,sourceFoundation}=await import('../src/projects/project-schema.js');
  const {exportArchive,importArchive}=await import('../src/projects/project-archive.js');

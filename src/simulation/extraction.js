@@ -194,7 +194,8 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
  if(!resources)return finish('unavailable');
  const {productiveKm2,targets:footprints}=footprint(state,world,site,resources);
  const distanceKm=distanceM(site.position,town.position,world.radius)/1000;
- const distance=1/(1+distanceKm/productionBalance.distanceKm);
+ // Long expeditions already pay for every kilometre in hauling time.
+ const distance=1/(1+Math.min(distanceKm,def.maxProductionDistancePenaltyKm??Infinity)/productionBalance.distanceKm);
  const area=Math.min(1,Math.sqrt(productiveKm2/(def.limits.maxAreaM2/1e6*productionBalance.areaShare)));
  report.modifiers={productiveKm2,distanceKm,area,distance};
  report.efficiency=distance*area;

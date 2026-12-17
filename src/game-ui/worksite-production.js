@@ -1,5 +1,7 @@
 import {farmCropPicker} from './crop-picker.js';
 import {cropUnlocked,farmCrop} from '../definitions/cultivation.js';
+import {seedStocks} from '../simulation/seed-sources.js';
+import {processingRecipes} from '../definitions/production.js';
 import {farmSeedStatus} from '../simulation/seed-reserves.js';
 import {farmPlot,farmStage} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
@@ -13,6 +15,9 @@ import {button,element,stats} from './ui.js';
 import {bindCatalogueReference,catalogueLink,illustratedLabel} from './catalogue.js';
 
 const number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:3});
+const edible=id=>registry.definitions.get(id)?.components.food;
+const foodRecipesByInput=Map.groupBy([...processingRecipes.values()].flatMap(recipe=>
+ Object.keys(recipe.outputs).some(edible)?Object.keys(recipe.inputs).map(id=>({id,recipe})):[]),row=>row.id);
 
 function outputs(values,empty){
  const list=element('ul',undefined,'worksite-output');
@@ -36,6 +41,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
  section.append(element('h3',definition.cultivation?'Cultivation':'Production and delivery'),rows);
  const farmActions=element('div',undefined,'geographic-actions farm-actions');
+ const sowNote=element('p',undefined,'farm-sow-note muted');
  const sow=button('Sow crop',()=>economic?.({type:'sow-farm',id:site.id}),'entity-action');
  const clear=button('Clear standing crop',()=>{
   if(window.confirm('Clear this crop? Uncollected harvest and seed already sown will be lost. Repeat sowing will turn off. Field storage will not change.'))
@@ -55,7 +61,8 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  repeat.title='Start another crop automatically when the field is fallow, staffed, connected and has local seed.';
  if(picker)section.insertBefore(picker.root,rows);
  policy.append(protect,repeat,policyNote);
- if(definition.cultivation){farmActions.append(sow,clear);section.append(farmActions,policy);}
+ if(definition.cultivation){sow.setAttribute('aria-describedby','farm-sow-note');sowNote.id='farm-sow-note';
+  farmActions.append(sow,clear);section.append(sowNote,farmActions,policy);}
  if(selected.length){
   const details=element('details');
   details.append(element('summary','Base rates by resource'),rates);
@@ -94,7 +101,17 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    workers<definition.staffing.required?'staffing':siteActivity?.status;
   const metrics=[['Production',(status==='planned'?'Planned only · no production yet':productionStatus[status])??'Ready for the next day'],
    ['Crew',definition.planningOnly?(workers?workers+' assigned · can be released':'Staffing unavailable'):workers+' assigned · '+definition.staffing.required+' needed'],
-   ['Delivery',!hasRoute?deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected']:siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
+   ['Delivers to',town?.name??'No supporting settlement'],
+   ['Delivery',!hasRoute?deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected']:
+    siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
+  if(!definition.cultivation&&!definition.planningOnly){
+   const targets=element('span');
+   selected.forEach((recipe,i)=>{
+    if(i)targets.append(' · ');
+    targets.append(catalogueLink(recipe.resourceId,null,'natural'));
+   });
+   metrics.splice(1,0,['Harvest targets',selected.length?targets:'None selected · open Edit operating region to choose targets']);
+  }
   if(definition.cultivation){
    metrics.shift();
    const cycle=state.farmCycles[site.id],stage=farmStage(cycle,state.day),live=liveFarm()??site;
@@ -105,7 +122,13 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    const phase=stage==='fallow'?'Fallow':stage==='planting'?'Planting':stage==='growing'?'Growing':'Ready to harvest';
    metrics.unshift(['Crop',catalogueLink('grow-'+crop.id,crop.name,'recipe')],['Stage',!learned?'Locked · missing crop knowledge':phase],
     ['Expected harvest',harvest(cycle?.expected??plot?.yield??0)]);
-   if(stage==='fallow')metrics.push(['Seed',plot?amount(plot.seed)+' needed · '+amount(seed.stock)+' available locally':'Choose a viable dry plot']);
+   const foodMethod=(foodRecipesByInput.get(crop.harvestGood)??[])[0]?.recipe;
+   const use=element('span');
+   if(edible(crop.harvestGood))use.append('Feeds residents once delivered to local storage.');
+   else if(foodMethod)use.append('Not edible as harvested. ',catalogueLink(foodMethod.id,foodMethod.name,'recipe'),
+    ' at '+geographicDefinitions.get(foodMethod.site).name+'.');
+   else use.append('Not edible as harvested. No playable meal recipe for this crop yet.');
+   metrics.push(['Use after harvest',use]);
    metrics.push(['Town seed reserve',amount(seed.protected)+' held back · '+amount(seed.target)+' target']);
    if(stage==='planting')metrics.push(['Next',workers?number.format(cycle.plantHours-cycle.work)+' worker-hours to finish planting':'Assign a crew to plant']);
    if(stage==='growing')metrics.push(['Matures in',(cycle.maturesDay-state.day)+' days · no workers needed to grow']);
@@ -116,7 +139,19 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    sow.textContent='Sow '+crop.name.toLowerCase();
    sow.hidden=Boolean(cycle)||site.ownerId!==state.playerId;
    sow.disabled=!learned||!plot?.valid||seed.stock<plot.seed;
-   sow.title=sow.disabled?'Choose suitable land and keep enough unreserved seed in the supporting settlement.':'Use local seed now. Assign workers to start planting.';
+   sowNote.hidden=sow.hidden;
+   let note=!learned?'Research this crop before sowing.':!plot?.valid?'Choose a suitable plot before sowing.':
+    amount(plot.seed)+' needed · '+amount(seed.stock)+' available in '+(town?.name??'local storage')+'.';
+   if(learned&&plot?.valid&&seed.stock<plot.seed){
+    const stock=seedStocks(state,site.ownerId).get(crop.seedGood);
+    if(!stock?.stored)note+=' None in national storage. Check the crop picker for seed sources.';
+    else if(stock.available<plot.seed)note+=' National stock is too low or partly reserved. Check Seed locations.';
+    else note+=' More is stored elsewhere. Use Seed locations to find it, then send it to this settlement.';
+   }
+   if(learned&&plot?.valid&&!hasRoute)note+=' No delivery route: a harvest would stay in the field.';
+   else if(!sow.disabled&&!workers)note+=' Assign workers after sowing to start planting.';
+   if(sowNote.textContent!==note)sowNote.textContent=note;
+   sow.title=note;
    clear.hidden=!cycle||site.ownerId!==state.playerId;
    policy.hidden=site.ownerId!==state.playerId||!learned;
    picker.root.hidden=policy.hidden;

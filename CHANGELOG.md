@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.69 · The First Year
+
+- Put worksite size and limits above the survey. Circles start at 1.5 km or the greatest legal radius if smaller; farms retain their own plot scale. An oversized circle shows a green inner area and red ring with a one-click fit to its limit.
+- Expand primitive worksite reach. Hunting grounds can extend up to 100 km from support, and hunting expeditions use terrain-aware routes and existing multi-day hauling. Outside-border distance is shown separately; wide rivers still block land trails.
+- Point the first settlement to its food, seed or crop next step. Show local seed beside Sow, whether a harvest needs processing, and each worksite’s harvest targets and delivery destination.
+
 ## 0.3.68 · Hover Survey
 
 - Circle worksites preview resources after hovering over a spot for half a second. The outline follows the pointer without redrawing the globe; clicking still selects the spot and runs the full placement check.

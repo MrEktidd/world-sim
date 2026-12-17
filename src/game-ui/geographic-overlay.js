@@ -101,7 +101,7 @@ export class GeographicOverlay {
     context.fillText(label,x+10,y-7,190);
    }
   }
-  function path(points,closed,color,stroke=true){
+  function path(points,closed,color,stroke=true,fill=true){
    if(points.length<2)return null;
    const projected=points.map(p=>project(...p,closed));
    if(projected.some(p=>!p))return null;
@@ -110,7 +110,7 @@ export class GeographicOverlay {
    if(closed){
     shape.closePath();
     context.fillStyle=color+'28';
-    context.fill(shape);
+    if(fill)context.fill(shape);
    }
    context.lineWidth=1.6;
    context.strokeStyle=color;
@@ -173,12 +173,21 @@ export class GeographicOverlay {
   }
   if(selected&&this.byId.has(selected.id))drawEntity(selected,true);
   if(!editor)return;
-  const {position,anchor,original,region,closed,cursor,category,result,activeVertex,surveyCursor}=editor;
+  const {position,anchor,original,region,closed,cursor,category,result,activeVertex,surveyCursor,maxRadiusM}=editor;
+  const overCircle=region?.type==='circle'&&region.radiusM>maxRadiusM;
+  const drawAreaLimit=center=>{
+   const outer=path(regionOutline(center,region,this.radius),true,'#ff8f87',true,false);
+   const inner=path(regionOutline(center,{type:'circle',radiusM:maxRadiusM},this.radius),true,'#8fe3ab');
+   if(!outer||!inner)return;
+   const ring=new Path2D(outer);ring.addPath(inner);
+   context.fillStyle='#ff8f8740';context.fill(ring,'evenodd');
+  };
   if(surveyCursor&&region?.type==='circle'){
    const color='#d8e7eb';
    context.save();
    context.setLineDash([5,4]);
-   path(regionOutline(surveyCursor,region,this.radius),true,color);
+   if(overCircle)drawAreaLimit(surveyCursor);
+   else path(regionOutline(surveyCursor,region,this.radius),true,color);
    context.restore();
    marker(project(...surveyCursor),color,category,true);
   }
@@ -192,7 +201,8 @@ export class GeographicOverlay {
   if(position)marker(project(...position),color,category,false,original?'Proposed':null);
   if(!region)return;
   const outline=region.type==='polygon'?region.vertices:position?regionOutline(position,region,this.radius):[];
-  if(result.excessM2>0&&result.geometry){
+  if(overCircle&&position)drawAreaLimit(position);
+  else if(result.excessM2>0&&result.geometry){
    const split=splitRegionArea(result.geometry,result.permittedM2);
    for(const part of split.valid)path(part,true,'#8fe3ab',false);
    for(const part of split.excess)path(part,true,'#ff8f87',false);

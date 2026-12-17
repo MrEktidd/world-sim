@@ -305,6 +305,14 @@ export async function checkGeographic(browser,url){
 
   await department('economy');
   await action('Designate gathering ground').click();
+  assert.match(await $('geographic-area-limit').innerText(),/Max radius:.*m · Max area: 2 km²/);
+  const startRadius=Number(await $('geographic-radius').inputValue());
+  assert.ok(startRadius>790&&startRadius<800,'Default radius is capped by the worksite type');
+  const firstControls=await $('geographic-editor').evaluate(el=>
+   el.querySelector('#geographic-area-size').getBoundingClientRect().top<el.querySelector('#geographic-survey').getBoundingClientRect().top);
+  assert.ok(firstControls,'Worksite size is above the survey');
+  // Fix the survey radius for the two existing fixture comparison points.
+  await $('geographic-radius').fill('300');
   const hoverSurvey=$('geographic-hover-survey'), hoverTitle=$('geographic-survey-title');
   const surveyed=()=>page.waitForFunction(()=>document.querySelector('#geographic-hover-survey li'));
   await page.mouse.move(...await mapPoint(72,0));
@@ -322,6 +330,10 @@ export async function checkGeographic(browser,url){
   await $('geographic-radius').fill('6000');
   assert.ok(await $('geographic-confirm').isDisabled());
   assert.match(await $('geographic-details').innerText(),/Excess area/);
+  await $('geographic-area-over').waitFor();
+  await $('geographic-fit-radius').click();
+  await assertValid();
+  assert.equal(Number(await $('geographic-radius').inputValue()),startRadius);
   await $('geographic-radius').fill('150');
   await assertValid();
   await page.waitForFunction(()=>!document.querySelector('#geographic-survey-results').textContent.includes('Updating'));
@@ -349,6 +361,7 @@ export async function checkGeographic(browser,url){
   await page.getByText(/Blueberries ·/).locator('input').check();
   await page.getByText(/Apples ·/).locator('input').check();
   await click('geographic-confirm');
+  assert.match(await $('entity-content').innerText(),/Harvest targets[\s\S]*Blueberries[\s\S]*Apples[\s\S]*Delivers to[\s\S]*Harbour/);
   assert.match(await $('entity-content').innerText(),/Productive area estimate/);
   await action('Edit operating region').click();
   await click('geographic-focus');
@@ -400,6 +413,8 @@ export async function checkGeographic(browser,url){
   await department('development');
   await buildMenu.getByRole('button',{name:'Worksites',exact:true}).click();
   await action('Fishing ground').click();
+  assert.ok(Number(await $('geographic-radius').inputValue())>1200);
+  await $('geographic-radius').fill('300');
   await page.mouse.move(...await mapPoint(0,0));
   await hoverSurvey.getByText(/accessible water/).waitFor();
   assert.ok(await $('geographic-confirm').isDisabled());
@@ -410,6 +425,8 @@ export async function checkGeographic(browser,url){
   await buildMenu.getByRole('button',{name:'All options',exact:true}).click();
   await $('development-search').fill('hunting');
   await action('Hunting ground').click();
+  assert.equal(await $('geographic-radius').inputValue(),'1500');
+  assert.match(await $('geographic-area-limit').innerText(),/Reach: 100 km/);
   await mapClick(105,58);
   await assertValid();
   await click('geographic-confirm');

@@ -52,7 +52,7 @@ test('reserved provisions, uncooked grain and inbound cargo never count as food 
  assert.equal(report.inCargo,72);
  assert.equal(report.eta,2);
  assert.equal(report.issues[0].key,'low-food');
- assert.ok(report.issues.some(issue=>issue.key==='uncooked:barley-crop'&&issue.action.type==='build'));
+ assert.ok(report.issues.some(issue=>issue.key==='uncooked:barley-crop'&&issue.action.type==='build-workshops'));
 });
 
 test('food delivery is an enduring milestone and starvation points to town storage',()=>{
@@ -68,4 +68,24 @@ test('food delivery is an enduring milestone and starvation points to town stora
  assert.equal(foodOutlook(measured,f.town,f.world.radius).everDelivered,true);
  const later=advanceCampaign(measured,8,f.world);
  assert.equal(foodOutlook(later,f.town,f.world.radius).everDelivered,true);
+});
+
+
+test('the Cultivation follow-up advances from research to seed collection, farm placement and sowing',()=>{
+ const f=fixture();
+ assert.equal(f.report().cultivationNext,null);
+ f.run('start-research',{id:'cultivation'});
+ assert.equal(f.report().cultivationNext.title,'Cultivation is underway');
+ f.run('pause-research',{paused:true});
+ assert.equal(f.report().cultivationNext.title,'Resume Cultivation research');
+ f.run('pause-research',{paused:false});
+ f.step(12);
+ assert.equal(f.report().cultivationNext.title,'Collect the starter seed');
+ f.run('claim-research-supplies',{id:'cultivation'});
+ assert.equal(f.report().cultivationNext.action.type,'build-worksites');
+ f.run('place-entity',{definitionId:'farm',position:f.at(200),region:{type:'circle',radiusM:50}});
+ const site=f.state.facilities.at(-1);
+ assert.equal(f.report().cultivationNext.action.id,site.id);
+ f.run('sow-farm',{id:site.id});
+ assert.equal(f.report().cultivationNext.title,'Staff the farm to finish planting');
 });

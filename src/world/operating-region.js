@@ -105,6 +105,11 @@ export function subtractConvex(polygon,clip){
  return parts;
 }
 
+// Inverse of the spherical-cap area used for circle validation.
+export function circleRadiusForArea(areaM2,radius){
+ return radius*2000*Math.asin(Math.min(1,Math.sqrt(areaM2/Math.PI)/(radius*2000)));
+}
+
 export function regionOutline(position,region,radius){
  if(region.type==='polygon')return region.vertices;
  if(!(region.radiusM>0))return [];

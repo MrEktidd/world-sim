@@ -170,6 +170,12 @@
  min-width:0;display:grid;gap:7px;padding:9px 10px;background:var(--wash);border:1px solid var(--line);
 }
 .geographic-summary h3 {margin:0;font-size:13px}
+.geographic-size-line {display:flex;align-items:end;flex-wrap:wrap;gap:6px 10px}
+.geographic-size-line label {flex:1 1 80px}
+.geographic-size-line button {flex:none}
+#geographic-area-limit,#geographic-area-over {font-size:11px}
+.geographic-target-note {font-size:11px}
+.farm-sow-note {font-size:12px;margin:4px 0}
 .geographic-summary .entity-stats {margin:0}
 .geographic-summary .entity-stats div {gap:8px;align-items:baseline}
 .geographic-summary dd {min-width:0;text-align:right;overflow-wrap:anywhere}
