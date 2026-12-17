@@ -382,6 +382,7 @@ const geography=new GeographicEdit({
  focus:(position,close)=>focusLocation(position,close?Math.min(view.distance,1+1.4/planet.radius):view.distance),
  commit:input=>game.geographic(input),
  economic:input=>game.economic(input),
+ openPage:id=>layout.openPage(id),
  resource:id=>showResourceOnMap(id,'generated',false)
 });
 const politicalLayer=new PoliticalLayer(installResolvedPolitics,toast,()=>{

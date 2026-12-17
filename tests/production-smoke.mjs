@@ -19,15 +19,19 @@ export async function checkProduction(browser,url){
   await click('project-save');
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
  };
- const step=async days=>{
+ const step=async (days,speed=1)=>{
   const start=(await read()).day;
   // Keep the app's real timer and pause control, and advance them by exact
   // intervals so software rendering stalls cannot skip an observed day.
   await page.clock.pauseAt(await page.evaluate(()=>Date.now()+10000));
   try{
+   await $('speed').evaluate((el,next)=>{el.value=String(next);el.dispatchEvent(new Event('change'));},speed);
    await $('pause').evaluate(button=>button.click());
-   for(let day=0;day<days;day++)await page.clock.fastForward(1000);
+   for(let simulated=0;simulated<days;simulated+=speed){
+    await page.clock.fastForward(1000*Math.min(speed,days-simulated)/speed);
+   }
    await $('pause').evaluate(button=>button.click());
+   await $('speed').evaluate(el=>{el.value='1';el.dispatchEvent(new Event('change'));});
    const current=await read();
    assert.equal(current.day,start+days);
    return current;
@@ -206,7 +210,11 @@ export async function checkProduction(browser,url){
   assert.equal(await $('entity-name').innerText(),hearth);
   assert.match(await inspector.innerText(),/Missing inputs/);
   // Follow the normal unlock, placement and inspector controls for a new field.
-  await action('Learn Cultivation').press('Enter');
+  await page.getByRole('button',{name:'Research',exact:true}).press('Enter');
+  await action('Research Cultivation').press('Enter');
+  current=await step(12,10);
+  assert.ok(current.nations[0].knowledge.includes('cultivation'));
+  await action('Collect starter barley').press('Enter');
   assert.equal(inventory(await read())['barley-crop'],4);
   await place('Farm',-61,35);
   await action('Sow barley').press('Enter');
@@ -224,7 +232,7 @@ export async function checkProduction(browser,url){
   current=await read();
   assert.equal(current.assignments[farm.id],undefined);
   const planted=current.farmCycles[farm.id];
-  current=await step(planted.maturesDay-current.day);
+  current=await step(planted.maturesDay-current.day,10);
   assert.equal(current.farmCycles[farm.id].remaining,planted.expected);
   await inspect('Farm',{keyboard:true});
   assert.match(await inspector.innerText(),/Ready to harvest/);

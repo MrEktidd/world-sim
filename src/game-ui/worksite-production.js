@@ -84,7 +84,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    const live=economicIndex(state).holders.get(site.id)??site;
    const plot=farmPlot(state,world,live),stock=localBarley(state,town,world.radius);
    const phase=stage==='fallow'?'Fallow':stage==='planting'?'Planting':stage==='growing'?'Growing':'Ready to harvest';
-   metrics.unshift(['Stage',!learned?'Locked · learn Cultivation':phase],
+   metrics.unshift(['Stage',!learned?'Locked · research Cultivation':phase],
     ['Expected grain',(cycle?.expected??plot?.yield??0)+' kg']);
    if(stage==='fallow')metrics.splice(2,0,['Seed',plot?plot.seed+' kg needed · '+number.format(stock)+' kg local and unreserved':'Choose a viable dry plot']);
    if(stage==='planting')metrics.splice(2,0,['Next',workers?number.format(cycle.plantHours-cycle.work)+' worker-hours to finish planting':'Assign a crew to plant']);
@@ -93,7 +93,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
     ['Next',!workers?'Assign a harvest crew':siteActivity?.status==='storage'?'Make room in field storage':'Harvest and deliver']);
    sow.hidden=Boolean(cycle)||site.ownerId!==state.playerId;
    sow.disabled=!learned||!plot?.valid||stock<plot.seed;
-   sow.title=sow.disabled?'Learn Cultivation, choose suitable land, and keep enough unreserved barley at the settlement.':'Use local barley as seed. Assign workers to start planting.';
+   sow.title=sow.disabled?'Research Cultivation, choose suitable land, and keep enough unreserved barley at the settlement.':'Use local barley as seed. Assign workers to start planting.';
    clear.hidden=!cycle||site.ownerId!==state.playerId;
   }
   if(hasRoute)metrics.push(['Hauling trip',number.format(plan.hours)+' hours round trip · '+

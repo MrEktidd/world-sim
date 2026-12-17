@@ -19,7 +19,8 @@ export const departments = [
   {id:'source', label:'World data', component:'source-page', keywords:'geography import cells rivers source'}
  ]},
  {id:'development',label:'Construction & Development',icon:'plus',order:45,pages:[
-  {id:'development',label:'Placement',component:'development-page',keywords:'build plan worksites gathering quarry farm settlement',available:founded}
+  {id:'development',label:'Placement',component:'development-page',keywords:'build plan worksites gathering quarry farm settlement',available:founded},
+  {id:'research',width:460,label:'Research',component:'research-page',keywords:'technology knowledge cultivation barley unlock',available:founded}
  ]},
  {id:'catalogue',label:'World Catalogue',icon:'inspect',order:47,pages:[
   {id:'catalogue',label:'World Catalogue',component:'catalogue-page',width:490,keywords:'items recipes resources species knowledge scenarios reference'}

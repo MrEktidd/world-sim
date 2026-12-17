@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {barley} from '../src/definitions/cultivation.js';
+import {barley,cultivationKnowledge} from '../src/definitions/cultivation.js';
 import {catalogueEntries} from '../src/game-ui/catalogue.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {inspectPlacement} from '../src/simulation/geographic.js';
@@ -23,21 +23,33 @@ function fixture(){
  const point=(distance,bearing=0)=>destination(town.position,distance,bearing,world.radius);
  const plot=meters=>({type:'place-entity',definitionId:'farm',position:point(meters),region:{type:'circle',radiusM:55}});
  const place=meters=>{state=command(state,plot(meters),world);return state.facilities.at(-1).id;};
+ const unlock=()=>{
+  run('start-research',{id:'cultivation'});
+  tick(cultivationKnowledge.researchDays);
+  run('claim-research-supplies',{id:'cultivation'});
+ };
  const assign=(holderId,workers)=>run('assign-workers',{holderId,workers});
  const count=(id=storage,good=barley.good)=>state.inventories[id].goods[good]??0;
  const total=good=>Object.values(state.inventories).reduce((sum,inventory)=>sum+(inventory.goods[good]??0),0);
  const roundTrip=()=>{const json=JSON.parse(JSON.stringify(state));state=restore(json,world);assert.deepEqual(state,json);};
- return {world,run,tick,town,storage,plot,place,assign,count,total,point,roundTrip,get state(){return state;}};
+ return {world,run,tick,unlock,town,storage,plot,place,assign,count,total,point,roundTrip,get state(){return state;}};
 }
 
 test('cultivation unlock and sowing use a one-time allotment and never spend reserved seed',()=>{
  const f=fixture();
- assert.throws(()=>f.place(220),/Learn Cultivation/);
- assert.throws(()=>f.run('learn-cultivation'),/Ready in 3 days/);
- f.tick(3);
- f.run('learn-cultivation');
+ assert.throws(()=>f.place(220),/Research Cultivation/);
+ f.tick(40);
+ assert.throws(()=>f.place(220),/Research Cultivation/);
+ f.run('start-research',{id:'cultivation'});
+ assert.throws(()=>f.run('start-research',{id:'cultivation'}),/slot/);
+ f.tick(4);
+ f.run('pause-research',{paused:true});f.tick(20);f.roundTrip();
+ assert.equal(f.state.research[f.state.playerId].project.days,4);
+ f.run('pause-research',{paused:false});f.tick(cultivationKnowledge.researchDays-4);
+ assert.equal(f.count(),0);
+ f.run('claim-research-supplies',{id:'cultivation'});
  assert.equal(f.count(),4);
- assert.throws(()=>f.run('learn-cultivation'),/already known/);
+ assert.throws(()=>f.run('claim-research-supplies',{id:'cultivation'}),/No research supplies/);
  const id=f.place(220);
  assert.throws(()=>f.place(260),/cannot overlap/);
  const preview=inspectPlacement(f.state,{type:'edit-worksite',id},f.world);
@@ -61,7 +73,7 @@ test('cultivation unlock and sowing use a one-time allotment and never spend res
 
 test('barley matures without a crew, then physical hauling and Hearth cooking conserve every kilogram',()=>{
  const f=fixture();
- f.tick(3);f.run('learn-cultivation');
+ f.unlock();
  const id=f.place(440),field=inventoryId(id);
  f.run('sow-farm',{id});
  const expected=f.state.farmCycles[id].expected;
@@ -102,7 +114,7 @@ test('a full field holds the harvest until space frees; v10 saves gain an empty 
  const f=fixture();
  const old=structuredClone(f.state);old.version=10;delete old.farmCycles;
  assert.deepEqual(restore(old,f.world).farmCycles,{});
- f.tick(3);f.run('learn-cultivation');
+ f.unlock();
  const id=f.place(220),field=inventoryId(id);
  f.run('sow-farm',{id});f.assign(id,8);f.tick();
  // Reserve all field grain so nothing can be hauled. Fill available mass
@@ -131,7 +143,7 @@ test('a second settlement eats Hearth porridge made from shipped home-grown grai
  f.run('place-entity',{definitionId:'settlement',name:'Riverbank',position:f.point(1400)});
  const remote=f.state.settlements.at(-1);
  f.run('send-founders',{originId:f.town.id,destinationId:remote.id,population:20,foodDays:7});
- f.tick(3);f.run('learn-cultivation');
+ f.unlock();
  const farm=f.place(440);
  f.run('sow-farm',{id:farm});f.assign(farm,8);
  f.run('place-entity',{definitionId:'communal-hearth',position:f.point(1530),associationMode:'manual',settlementId:remote.id});
@@ -161,7 +173,7 @@ test('a second settlement eats Hearth porridge made from shipped home-grown grai
 
 test('a farm preview uses mapped terrain instead of relying on wild barley being present',()=>{
  const f=fixture();
- f.tick(3);f.run('learn-cultivation');
+ f.unlock();
  function setBiome(biome){
   const width=360,height=180,data=new Uint8Array(width*height*4);
   for(let i=0;i<data.length;i+=4)data.set([30,biome,1,0],i);

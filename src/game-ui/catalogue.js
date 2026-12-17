@@ -1,4 +1,4 @@
-import {barley,cultivationDay} from '../definitions/cultivation.js';
+import {barley} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,siteRecipes} from '../definitions/production.js';
 import {formatQuantity} from '../simulation/quantity.js';
@@ -474,7 +474,7 @@ export class Catalogue {
   if(type==='knowledge'){
    rows.push(['Progression',entry.future?'Defined for a future update':
     nation?.knowledge.includes(def.id)?entry.learned?'Known by your nation':'Inherited by your nation':
-    entry.learned?'Learn in Construction & Development after '+cultivationDay+' days':'Inherited in the early tribe scenario'],
+    entry.learned?'Research in Construction & Development · '+def.researchDays+' days':'Inherited in the early tribe scenario'],
     ['Prerequisites',def.prerequisites.length?this.references(def.prerequisites.map(id=>[id,null,'knowledge'])):'None']);
    for(const id of def.prerequisites)add(id,futureTechnologies.get(id)?.name??inheritedKnowledge.get(id)?.name??pretty(id),'knowledge');
    for(const place of geographicDefinitions.values())if(place.technology?.includes(def.id))add(place.id,place.name,'place');

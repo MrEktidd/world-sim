@@ -164,7 +164,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
  if(!validPosition(position))errors.push('Select a position on the globe.');
  if(input.name!==undefined&&!isName(input.name))errors.push('Enter a name of 1–60 characters.');
  if(definition?.cultivation&&input.type==='place-entity'&&!nation?.knowledge.includes('cultivation'))
-  errors.push('Learn Cultivation before placing a farm.');
+  errors.push('Research Cultivation before placing a farm.');
  if(definition?.construction&&definition.technology.some(id=>!nation?.knowledge.includes(id)))
   errors.push('The owner is missing required building knowledge.');
  if(!definition||errors.length)return result;

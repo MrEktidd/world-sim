@@ -1,25 +1,15 @@
-import {barley,crops,cultivationKnowledge,cultivationDay,starterBarleyKg} from '../definitions/cultivation.js';
-import {economicCommand,economicIndex,localInventories,transaction} from './economy.js';
+import {barley,crops,cultivationKnowledge} from '../definitions/cultivation.js';
+import {economicIndex,localInventories,transaction} from './economy.js';
 import {availableQuantity,changeInventory,depositCapacityTicks} from './inventory.js';
 import {quantityFromTicks,quantityTicks} from './quantity.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {inspectPlacement} from './geographic.js';
 import {supportedWorksite} from './worksite-route.js';
 
-export const cultivationActions=new Set(['learn-cultivation','sow-farm','cancel-farm']);
+export const cultivationActions=new Set(['sow-farm','cancel-farm']);
 const eps=1e-8;
 export const canCultivate=nation=>Boolean(nation?.knowledge.includes(cultivationKnowledge.id));
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
-
-export function cultivationUnlock(state){
- const nation=state?.nations.find(n=>n.id===state.playerId);
- if(canCultivate(nation))return {learned:true};
- if(!nation||!cultivationKnowledge.prerequisites.every(id=>nation.knowledge.includes(id)))
-  return {ready:false,message:'Found a settlement with Gathering before learning Cultivation.'};
- const remaining=Math.max(0,cultivationDay-state.day);
- return {ready:remaining===0,nation,message:remaining?'Ready in '+remaining+' '+(remaining===1?'day':'days')+'.':
-  'Learn Cultivation and receive 4 kg of starter barley at the capital.'};
-}
 
 const plots=new WeakMap();
 export function farmPlot(state,world,site){
@@ -46,16 +36,6 @@ function replaceCycle(state,id,cycle){
  return {...state,farmCycles};
 }
 export function cultivationCommand(state,input,world){
- if(input.type==='learn-cultivation'){
-  const unlock=cultivationUnlock(state);
-  if(unlock.learned)throw Error('Cultivation is already known.');
-  if(!unlock.ready)throw Error(unlock.message);
-  const {nation}=unlock;
-  const supplied=economicCommand(state,{type:'deposit-local-goods',settlementId:nation.capitalId,
-   resourceId:barley.good,amount:starterBarleyKg,reason:'initialization'},world);
-  return {...supplied,nations:state.nations.map(row=>row.id===nation.id?{...row,knowledge:[...row.knowledge,cultivationKnowledge.id]}:row),
-   events:[...state.events,{day:state.day,type:'learn-cultivation',text:nation.name+' learned Cultivation and received 4 kg of starter barley.'}]};
- }
  const {holders}=economicIndex(state),site=holders.get(input.id);
  if(site?.definitionId!=='farm'||site.ownerId!==state.playerId)throw Error('Choose one of your farms.');
  const current=state.farmCycles[site.id];
@@ -65,7 +45,7 @@ export function cultivationCommand(state,input,world){
    text:site.name+' cleared its standing crop. No seed was returned.'}]};
  }
  const nation=state.nations.find(n=>n.id===site.ownerId),town=holders.get(site.settlementId);
- if(!canCultivate(nation))throw Error('Learn Cultivation before sowing a field.');
+ if(!canCultivate(nation))throw Error('Research Cultivation before sowing a field.');
  if(current)throw Error('Finish the current crop before sowing again.');
  if(!supportedWorksite(site,town))throw Error('Choose a supporting settlement before sowing.');
  const placement=inspectPlacement(state,{type:'edit-worksite',id:site.id},world);

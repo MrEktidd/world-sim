@@ -1,13 +1,14 @@
-import {cultivationUnlock,canCultivate} from '../simulation/cultivation.js';
+import {canCultivate} from '../simulation/cultivation.js';
+import {researchView} from '../simulation/research.js';
 import {sameFacilityPresentation} from './geographic-overlay.js';
-import {futureTechnologies} from '../definitions/scenarios.js';
+import {futureTechnologies,learnedKnowledge} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {catalogueLink,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {facilityPhase} from './economy.js';
 import {entityCategory,geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
-import {button,element} from './ui.js';
+import {button,element,progress} from './ui.js';
 
 const $=id=>document.getElementById(id);
 const format=(value,digits=2)=>value.toLocaleString(undefined,{maximumFractionDigits:digits});
@@ -37,11 +38,23 @@ export class GeographicEdit {
   this.panel=$('geographic-editor');
   this.revision=0;
   this.positionPicking=false;
-  this.unlock=element('section',undefined,'cultivation-unlock');
-  $('development-catalogue').before(this.unlock);
-  this.unlockNote=element('p',undefined,'muted');
-  this.unlockButton=button('Learn Cultivation',()=>this.api.economic({type:'learn-cultivation'}),'entity-action');
-  this.unlock.append(element('h3','Cultivation'),this.unlockNote,this.unlockButton);
+  this.researchCards=new Map();
+  $('research-page').append(element('p','Choose a technology to research. Progress advances while the campaign clock runs.','muted'));
+  for(const def of learnedKnowledge.values()){
+   const card=element('section',undefined,'cultivation-unlock');
+   const note=element('p',undefined,'muted');
+   const meter=progress(def.name+' research');
+   meter.max=def.researchDays;
+   const start=button('Research '+def.name,()=>this.api.economic({type:'start-research',id:def.id}),'entity-action');
+   const pause=button('Pause research',()=>this.api.economic({type:'pause-research',
+    paused:!researchView(this.state).project?.paused}),'entity-action');
+   const claim=button('Collect starter barley',()=>this.api.economic({type:'claim-research-supplies',id:def.id}),'entity-action');
+   const build=button('Open construction catalogue',()=>this.api.openPage('development'),'entity-action');
+   const caption=element('p',undefined,'muted');caption.append('Requires ',...def.prerequisites.map(id=>catalogueLink(id,null,'knowledge')));
+   card.append(element('h3',def.name),element('p',def.description),caption,note,meter,start,pause,claim,build);
+   $('research-page').append(card);
+   this.researchCards.set(def.id,{def,note,meter,start,pause,claim,build});
+  }
   $('development-search').oninput=()=>this.catalogue();
   $('development-upcoming').onchange=()=>this.catalogue();
   $('development-category').onchange=()=>this.catalogue();
@@ -115,10 +128,7 @@ export class GeographicEdit {
   const changed=this.world!==world||this.state?.settlements!==state.settlements||!sameFacilityPresentation(this.state?.facilities,state.facilities);
   const changedKnowledge=this.state?.nations!==state.nations;
   this.state=state;this.world=world;
-  const unlock=cultivationUnlock(state);
-  this.unlock.hidden=!state.playerId||Boolean(unlock.learned);
-  this.unlockButton.disabled=!unlock.ready;
-  if(this.unlockNote.textContent!==unlock.message)this.unlockNote.textContent=unlock.message??'';
+  this.refreshResearch();
   this.overlay.bind(state.facilities,world.radius,state.nations);
   if(changed||changedKnowledge)this.catalogue();
  }
@@ -143,7 +153,7 @@ export class GeographicEdit {
     action.disabled=Boolean(definition.upcoming||locked);
     action.dataset.definition=definition.id;
     row.append(action,catalogueLink(definition.id,'About','place'));
-    if(locked)row.append(element('small','Unlock Cultivation above to place a farm.','placement-caution'));
+    if(locked)row.append(button('Go to Research',()=>this.api.openPage('research'),'entity-action'));
     if(definition.planningOnly)row.append(element('small','Planned only · no production yet','placement-caution'));
     if(definition.technology?.length){
     const requirements=element('small',(definition.construction||definition.cultivation)?'Requires · ':definition.upcoming?'Upcoming · ':'Future requirement · ');
@@ -174,7 +184,7 @@ export class GeographicEdit {
   const definition=geographicDefinitions.get(definitionId);
   if(!definition||definition.upcoming)return;
   if(definition.cultivation&&!existing&&!canCultivate(this.state.nations.find(n=>n.id===this.state.playerId))){
-   this.api.notify('Learn Cultivation in Construction & Development first.');return;
+   this.api.notify('Research Cultivation in Construction & Development first.');return;
   }
   this.api.activate();
   const type=action??(existing?'correct-entity':'place-entity');
