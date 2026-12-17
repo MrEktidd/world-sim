@@ -45,6 +45,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/catalogue.js",
  "./src/game-ui/catalogue.css",
  "./src/game-ui/worksite-production.js",
+ "./src/game-ui/build-catalogue.js",
  "./assets/icons/item-frame.png",
  "./assets/icons/01-materials/amethyst.png",
  "./assets/icons/01-materials/aquamarine.png",

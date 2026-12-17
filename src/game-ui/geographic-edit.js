@@ -4,23 +4,22 @@ import {formatQuantity} from '../simulation/quantity.js';
 import {canCultivate} from '../simulation/cultivation.js';
 import {researchView} from '../simulation/research.js';
 import {sameFacilityPresentation} from './geographic-overlay.js';
-import {futureTechnologies,learnedKnowledge} from '../definitions/scenarios.js';
+import {learnedKnowledge} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
-import {catalogueLink,illustratedLabel,bindCatalogueReference} from './catalogue.js';
+import {catalogueLink,catalogueMaterials,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {facilityPhase} from './economy.js';
-import {entityCategory,geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
+import {geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
 import {button,element,progress} from './ui.js';
+import {renderBuildCatalogue} from './build-catalogue.js';
 
 const $=id=>document.getElementById(id);
 const format=(value,digits=2)=>value.toLocaleString(undefined,{maximumFractionDigits:digits});
 const area=value=>value==null?'—':value>=1e6?format(value/1e6,6)+' km²':format(value,3)+' m²';
 const length=value=>value==null?'—':value>=1000?format(value/1000,3)+' km':format(value,2)+' m';
 const coordinate=p=>validPosition(p)?p.map(n=>n.toFixed(6)).join(', ') :'—';
-const categories={settlement:'Settlements',building:'Buildings',worksite:'Worksites',infrastructure:'Infrastructure'};
 const option=(value,label)=>Object.assign(element('option',label),{value});
-const checked=id=>$(id).checked;
 const defaultRadius=id=>geographicDefinitions.get(id)?.cultivation?50:300;
 
 function stats(container,rows){
@@ -62,7 +61,9 @@ export class GeographicEdit {
   }
   $('development-search').oninput=()=>this.catalogue();
   $('development-upcoming').onchange=()=>this.catalogue();
-  $('development-category').onchange=()=>this.catalogue();
+  new MutationObserver(()=>this.catalogue()).observe($('development-page'),{
+   attributes:true,attributeFilter:['data-build-group']
+  });
   for(const control of document.querySelectorAll('[data-place-definition]')){
    control.onclick=()=>this.start(control.dataset.placeDefinition);
   }
@@ -80,7 +81,10 @@ export class GeographicEdit {
    this.start(event.target.value,position);
   };
   $('geographic-radius').oninput=event=>{
-   this.current.input.region={type:'circle',radiusM:event.target.valueAsNumber};this.preview();
+   this.current.input.region={type:'circle',radiusM:event.target.valueAsNumber};
+   clearTimeout(this.surveyTimer);
+   this.surveyTimer=setTimeout(()=>{this.surveyTimer=null;this.preview();},120);
+   this.preview();
   };
   $('geographic-radius').onchange=()=>{
    if($('geographic-radius').valueAsNumber!==this.current.initialRadius){
@@ -124,7 +128,8 @@ export class GeographicEdit {
    this.current.closed=false;this.current.activeVertex=null;
    this.controls();this.preview();
   };
-  $('geographic-resource-list').parentElement.ontoggle=()=>{if(this.current)this.preview();};
+  $('geographic-resource-list').parentElement.ontoggle=()=>{if(this.current&&$('geographic-resources').open)this.preview();};
+  $('geographic-position-details').ontoggle=()=>{if(this.current&&$('geographic-position-details').open)this.preview();};
   $('geographic-confirm').onclick=()=>this.confirm();
   this.catalogue();
  }
@@ -160,49 +165,9 @@ export class GeographicEdit {
  }
 
  catalogue(){
-  const root=$('development-catalogue'),list=$('development-entities');
-  const query=$('development-search').value.trim().toLowerCase(),category=$('development-category').value;
-  const definitions=[...geographicDefinitions.values()].filter(def=>(
-   (!def.upcoming||checked('development-upcoming'))&&(!category||def.category===category)&&
-   [def.name,categories[def.category],...def.capabilities,...(def.technology??[]).map(id=>futureTechnologies.get(id)?.name??id)].join(' ').toLowerCase().includes(query)));
-  root.replaceChildren();
-  for(const [id,label] of Object.entries(categories)){
-   const matched=definitions.filter(def=>def.category===id);
-   if(!matched.length)continue;
-   const section=element('section',undefined,'development-group');
-   section.append(element('h3',label));
-   for(const definition of matched){
-    const row=element('div',undefined,'development-row');
-    const action=button(null,()=>this.start(definition.id),'entity-action');
-    action.append(illustratedLabel(definition.id,definition.name));
-    const locked=definition.cultivation&&!canCultivate(this.state?.nations.find(n=>n.id===this.state.playerId));
-    action.disabled=Boolean(definition.upcoming||locked);
-    action.dataset.definition=definition.id;
-    row.append(action,catalogueLink(definition.id,'About','place'));
-    if(locked)row.append(button('Go to Research',()=>this.api.openPage('research'),'entity-action'));
-    if(definition.planningOnly)row.append(element('small','Planned only · no production yet','placement-caution'));
-    if(definition.technology?.length){
-    const requirements=element('small',(definition.construction||definition.cultivation)?'Requires · ':definition.upcoming?'Upcoming · ':'Future requirement · ');
-    definition.technology.forEach((id,index)=>{
-     if(index)requirements.append(', ');
-     requirements.append(catalogueLink(id,null,'knowledge'));
-    });
-    row.append(requirements);
-   }
-    section.append(row);
-   }
-   root.append(section);
-  }
-  if(!definitions.length)root.append(element('p','No matching definitions.','muted'));
-  list.replaceChildren();
-  if(this.state)for(const entity of geographicEntities(this.state)){
-   if(entity.ownerId!==this.state.playerId||query&&!entity.name.toLowerCase().includes(query)||
-      category&&entityCategory(entity)!==category)continue;
-   const row=element('li');
-   row.append(button(entity.name,()=>this.api.select(entity,true),'entity-action'),element('small',entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?
-    'Planned':entity.extraterritorial?'Extraterritorial':'Established'));
-   list.append(row);
-  }
+  renderBuildCatalogue($('development-page'),this.state,{
+   start:id=>this.start(id),openPage:id=>this.api.openPage(id),select:(entity,focus)=>this.api.select(entity,focus)
+  });
  }
 
  start(definitionId,position,existing=null,action){
@@ -210,23 +175,28 @@ export class GeographicEdit {
   const definition=geographicDefinitions.get(definitionId);
   if(!definition||definition.upcoming)return;
   if(definition.cultivation&&!existing&&!canCultivate(this.state.nations.find(n=>n.id===this.state.playerId))){
-   this.api.notify('Research Cultivation in Construction & Development first.');return;
+   this.api.notify('Research Cultivation in the Research department first.');return;
   }
   this.api.activate();
+  clearTimeout(this.surveyTimer);
+  this.surveyTimer=null;
   const type=action??(existing?'correct-entity':'place-entity');
   const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:defaultRadius(definitionId)}:undefined;
   $('geographic-resource-list').replaceChildren();
   $('geographic-resources').open=false;
+  $('geographic-position-details').open=false;
   this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
    name:existing?.name??definition.name,position:position??existing?.position,region,
    settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null,resourceTargets:[...(existing?.resourceTargets??[])]},
-   original:existing,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null};
+   original:existing,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null,
+   materials:!existing&&definition.construction?catalogueMaterials(definition.construction.materials):null};
   if(type==='associate-entity'){
    delete this.current.input.position;
    delete this.current.input.region;
   }
   this.positionPicking=type==='correct-entity'||!this.current.input.position&&type!=='associate-entity';
   this.panel.hidden=false;
+  this.panel.scrollTop=0;
   $('geographic-name').value=this.current.input.name;
   const selector=$('geographic-definition');
   selector.replaceChildren(...[...geographicDefinitions.values()].filter(def=>!def.upcoming).map(def=>option(def.id,def.name)));
@@ -245,6 +215,8 @@ export class GeographicEdit {
   const original=this.current.original;
   clearTimeout(this.previewTimer);
   this.previewTimer=null;
+  clearTimeout(this.surveyTimer);
+  this.surveyTimer=null;
   this.current=this.result=this.cursor=this.dragging=null;
   this.panel.hidden=true;
   this.api.release();
@@ -257,6 +229,10 @@ export class GeographicEdit {
   const definition=geographicDefinitions.get(input.definitionId);
   const association=input.type==='associate-entity',region=input.region;
   const polygon=region?.type==='polygon';
+  const check=$('geographic-site-check'),hint=$('geographic-hint');
+  if(definition.category==='worksite'&&!definition.cultivation){
+   if(hint.nextElementSibling!==check)hint.after(check);
+  }else if(check.parentElement.firstElementChild!==check)check.parentElement.prepend(check);
   $('geographic-title').textContent=association?'Reassign facility':original?
    (region?'Edit operating region':'Correct position'):'Place '+definition.name.toLowerCase();
   $('geographic-name').disabled=association;
@@ -290,10 +266,12 @@ export class GeographicEdit {
   $('geographic-support').replaceChildren(option('','Associated settlement'),...supports.map(entity=>option(entity.id,entity.name+(entity.lifecycle==='planned'?' · planned':''))));
   $('geographic-support').value=input.supportId??'';
   $('geographic-resources').hidden=!definition.resourceGroups||definition.cultivation||association;
+  $('geographic-survey').hidden=$('geographic-resources').hidden;
   $('geographic-confirm').textContent=association?'Save association':original?'Save changes':
    definition.category==='building'?(definition.activation==='immediate'?'Place storage':'Save building plan'):definition.category==='worksite'?'Designate worksite':'Establish settlement';
   $('geographic-hint').textContent=association?'':this.positionPicking?'Click the globe to set the position.':
-   polygon?(closed?'Drag vertices to adjust the finished polygon.':'Click to add vertices, then complete the polygon.'):'Select a position or change the radius.';
+   polygon?(closed?'Drag vertices to adjust the finished polygon.':'Click to add vertices, then complete the polygon.'):
+   region?'Change the radius or click the globe to move the area.':'Click another spot to compare before confirming.';
  }
 
  remember(region=this.current.input.region){
@@ -411,25 +389,18 @@ export class GeographicEdit {
   const proposed=this.draft();
   const transient=proposed.region!==input.region||Boolean(this.dragging)||this.positionPicking;
   this.result=inspectPlacement(this.state,proposed,this.world,{geometryOnly:transient});
-  const resources=$('geographic-resources');
-  if(!transient&&!resources.hidden&&resources.open){
-   const definition=geographicDefinitions.get(input.definitionId);
-   const target=$('geographic-resource-list');
-   if(this.result.intersections&&input.position&&input.region){
-    this.resourceList(target,worksiteResources(this.state,this.world,definition,input.position,input.region),input.resourceTargets,id=>{
-     const next=new Set(input.resourceTargets);
-     if(next.has(id))next.delete(id);else next.add(id);
-     input.resourceTargets=[...next];
-     if(definition.requiresDeposit)this.preview();
-    },definition.id);
-   }else target.textContent='Complete a valid operating region to estimate availability.';
-  }
+  const definition=geographicDefinitions.get(input.definitionId);
+  if(!$('geographic-survey').hidden)this.previewWorksite(definition,input,transient,closed);
   const result=this.result;
   const position=proposed.position??original?.position;
   const region=proposed.region;
-  const rows=[['Coordinates',coordinate(position)],['World cell',result.cell?.toString()??'—']];
-  if(original&&input.type==='correct-entity')rows.push(['Original',coordinate(original.position)],
-   ['Displacement',length(result.displacementM)],...(result.correctionM==null?[]:[['Correction limit',length(result.correctionM)]]));
+  const technical=[['Coordinates',coordinate(position)],['World cell',result.cell?.toString()??'—']];
+  const rows=[];
+  if(result.terrain&&!region)rows.push(['Site',({land:'Dry land',water:'Water',unsuitable:'Unsuitable terrain',unknown:'Unmapped terrain'})[result.terrain]]);
+  if(original&&input.type==='correct-entity'){
+   technical.push(['Original position',coordinate(original.position)]);
+   rows.push(['Displacement',length(result.displacementM)],...(result.correctionM==null?[]:[['Correction limit',length(result.correctionM)]]));
+  }
   if(result.anchor)rows.push(['Associated settlement',this.state.settlements.find(t=>t.id===result.settlementId)?.name],
    ['Distance to '+(result.supportActive?'building':'settlement'),length(result.distanceM)]);
   if(result.deliveryPlan?.hours)rows.push(['Delivery',format(result.deliveryPlan.hours)+' hours round trip · '+
@@ -440,6 +411,12 @@ export class GeographicEdit {
     ['Expected harvest',formatQuantity(crop.harvestGood,expected)],['Seed needed',formatQuantity(crop.seedGood,seed)]);
   }
   if(result.supportId&&!result.supportActive)rows.push(['Supporting building','Planned · distance uses settlement']);
+  if(definition.construction&&!original){
+   rows.push(['Materials to build',this.current.materials],
+    ['Construction labour',format(definition.construction.hours,0)+' hours']);
+  }else if(definition.category==='building'&&!original){
+   rows.push(['Placement',definition.activation==='immediate'?'Available once placed':'Saves a building plan']);
+  }
   if(region)rows.push(['Selected area',area(result.areaM2)],['Permitted area',area(result.permittedM2)],
    ['Excess area',area(result.excessM2)],['Productive area estimate',area(result.productiveM2)],
    ['Farthest point',length(result.farthestM)],['Distance limit',length(result.maxDistanceM)]);
@@ -447,17 +424,80 @@ export class GeographicEdit {
   else if(result.jurisdictionId)rows.push(['Jurisdiction',this.state.nations.find(n=>n.id===result.jurisdictionId)?.name]);
   const target=$('geographic-details');
   target.replaceChildren();
-  stats(target,rows);
+  if(rows.length)stats(target,rows);
+  const mapDetails=$('geographic-position-data');
+  if($('geographic-position-details').open){
+   mapDetails.replaceChildren();
+   stats(mapDetails,technical);
+  }
   const incomplete=region?.type==='polygon'&&!closed;
   const message=$('geographic-validation');
   const errors=incomplete?result.errors.filter(error=>!error.startsWith('Complete a polygon')):result.errors;
   const caution=!errors.length&&!incomplete&&result.warnings.length;
   message.textContent=errors.length?errors.join(' '):incomplete?'Complete the polygon to confirm.':
-   caution?result.warnings.join(' '):'Placement valid';
+   caution?result.warnings.join(' '):this.positionPicking?'Click the map to use this position.':'Placement valid';
   message.dataset.caution=String(Boolean(caution));
-  message.dataset.valid=String(!errors.length&&!incomplete);
+  message.dataset.valid=String(!errors.length&&!incomplete&&!this.positionPicking);
   $('geographic-confirm').disabled=Boolean(result.errors.length||incomplete||this.positionPicking||Boolean(this.dragging));
   this.revision++;this.api.redraw();
+ }
+
+ previewWorksite(definition,input,transient,closed){
+  const full=$('geographic-resources'),target=$('geographic-resource-list'),summary=$('geographic-survey-results');
+  const ready=!transient&&(input.region.type!=='polygon'||closed)&&this.result.intersections&&this.result.productiveM2>0;
+  if(!ready){
+   const message=input.region.type==='polygon'?'Finish the polygon to survey the area.':'Choose a valid area to see what it contains.';
+   if(summary.textContent!==message)summary.replaceChildren(element('p',message,'muted'));
+   if(full.open&&target.textContent!==message){
+    target.textContent=message;
+    delete target.dataset.survey;
+   }
+   this.current.surveyRows=null;
+   return;
+  }
+  if(this.surveyTimer){
+   const message='Updating resource estimates…';
+   if(summary.textContent!==message)summary.replaceChildren(element('p',message,'muted'));
+   if(full.open&&target.textContent!==message){
+    target.textContent=message;
+    delete target.dataset.survey;
+   }
+   this.current.surveyRows=null;
+   return;
+  }
+  const rows=worksiteResources(this.state,this.world,definition,input.position,input.region);
+  if(rows!==this.current.surveyRows){
+   this.current.surveyRows=rows;
+   const recipe=extractionRecipes.get(definition.id);
+   const suitable=rows.filter(row=>!recipe||recipe.has(row.id));
+   const found=suitable.filter(row=>row.quantity>0).sort((a,b)=>
+    Number(b.status==='Abundant')-Number(a.status==='Abundant')||a.name.localeCompare(b.name)
+   );
+   summary.replaceChildren();
+   if(!found.length){
+    const copy=!this.world.geography?.survey?'Resource estimates are unavailable for this map.':
+     suitable.some(row=>row.status==='Depleted')?'No remaining stock found in this area.':'No eligible resources found in this area.';
+    summary.append(element('p',copy,'muted'));
+   }else{
+    const list=element('ul',undefined,'geographic-survey-list');
+    for(const row of found.slice(0,4)){
+     const item=element('li');
+     const name=button(null,null,'catalogue-inline');
+     name.append(illustratedLabel(row.id,row.name));
+     bindCatalogueReference(name,row.id,'natural');
+     const amount=element('span',format(row.quantity,3)+' '+row.unit,'geographic-survey-amount');
+     item.append(name,amount);
+     list.append(item);
+    }
+    summary.append(element('p',found.length+' resource'+(found.length===1?'':'s')+' found · estimated remaining stock','muted'),list);
+   }
+  }
+  if(full.open)this.resourceList(target,rows,input.resourceTargets,id=>{
+   const next=new Set(input.resourceTargets);
+   if(next.has(id))next.delete(id);else next.add(id);
+   input.resourceTargets=[...next];
+   if(definition.requiresDeposit)this.preview();
+  },definition.id);
  }
 
  confirm(){

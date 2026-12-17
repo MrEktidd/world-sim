@@ -1,3 +1,5 @@
+import {buildGroups} from '../definitions/geographic.js';
+
 // A page owns its component and availability. Departments with no available
 // pages stay out of navigation and search until a campaign can use them.
 const founded = ({founded}) => founded;
@@ -19,7 +21,9 @@ export const departments = [
   {id:'source', label:'World data', component:'source-page', keywords:'geography import cells rivers source'}
  ]},
  {id:'development',label:'Construction & Development',railLabel:'Build',order:45,pages:[
-  {id:'development',label:'Placement',component:'development-page',keywords:'build plan worksites gathering quarry farm settlement',available:founded}
+  {id:'development',label:'All options',component:'development-page',width:480,buildGroup:'',
+   keywords:'build plan placement construction catalogue',available:founded},
+  ...buildGroups.map(({id,label})=>({id:'build-'+id,label,component:'development-page',width:480,buildGroup:id,available:founded}))
  ]},
  {id:'government',label:'Government',order:25,pages:[
   planned('government-laws','Laws','Review and change the rules that govern your nation.'),
