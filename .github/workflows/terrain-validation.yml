@@ -7,45 +7,52 @@ on:
 permissions:
   contents: read
 jobs:
-  validate:
+  unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm test
-      - name: Install browser test driver
-        run: npm install --no-save --package-lock=false playwright@1.56.1
-      - name: WebGL software-renderer smoke test
-        run: |
-          python3 -m http.server 8080 > /tmp/worldbuilder-server.log 2>&1 &
-          server=$!
-          trap 'kill $server' EXIT
-          for i in {1..20}; do curl -fsS http://localhost:8080/tests/terrain-webgl.html >/dev/null && break; sleep 1; done
-          node tests/browser-smoke.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: webgl-regression-preview
-          path: test-results/*.jpg
-          if-no-files-found: ignore
-          retention-days: 7
 
-  cultivation:
+  browser:
+    name: Browser / ${{ matrix.suite }}
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [rendering, campaign, geography, production, logistics, cultivation]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.56.1
-      - name: Fresh campaign cultivation smoke test
+      - run: bash scripts/test-browser-ci.sh "$BROWSER_SUITE"
+        env:
+          BROWSER_SUITE: ${{ matrix.suite }}
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.suite == 'rendering'
+        with:
+          name: webgl-regression-preview
+          path: test-results/*.jpg
+          if-no-files-found: ignore
+          retention-days: 7
+
+  validate:
+    # Keep the existing aggregate check name for merge policies.
+    runs-on: ubuntu-latest
+    needs: [unit, browser]
+    if: always()
+    timeout-minutes: 3
+    steps:
+      - name: Require every test group to pass
+        env:
+          UNIT_RESULT: ${{ needs.unit.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
         run: |
-          python3 -m http.server 8080 > /tmp/worldbuilder-server.log 2>&1 &
-          server=$!
-          trap 'kill $server' EXIT
-          for i in {1..20}; do curl -fsS http://localhost:8080/ >/dev/null && break; sleep 1; done
-          node tests/cultivation-smoke.mjs
+          printf 'Unit: %s\nBrowser: %s\n' "$UNIT_RESULT" "$BROWSER_RESULT"
+          test "$UNIT_RESULT" = success && test "$BROWSER_RESULT" = success
