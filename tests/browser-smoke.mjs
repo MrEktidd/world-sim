@@ -1,5 +1,4 @@
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');
 import {checkGeographic} from './geographic-smoke.mjs';
 import {checkWorksiteRecovery} from './worksite-recovery-smoke.mjs';
 import {checkProduction} from './production-smoke.mjs';
@@ -8,8 +7,7 @@ import {checkCampaign} from './campaign-smoke.mjs';
 import {checkMapRendering} from './map-rendering-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
 const executablePath=process.env.WORLDBUILDER_CHROMIUM;
-const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-try{
+async function checkRendering(browser,baseUrl){
  await checkMapRendering(browser,baseUrl);
  const page=await browser.newPage({viewport:{width:780,height:493}});
  page.on('console',msg=>console.log('[browser]',msg.type(),msg.text()));
@@ -30,9 +28,39 @@ try{
  if(preview){const {writeFile,mkdir}=await import('node:fs/promises');await mkdir('test-results',{recursive:true});await writeFile('test-results/local-forest.jpg',Buffer.from(preview.split(',')[1],'base64'));console.log('Forest preview saved');}
  if(state!=='pass')throw Error(message);
  await page.close();
- await checkCampaign(browser,baseUrl);
- await checkGeographic(browser,baseUrl);
- await checkWorksiteRecovery(browser,baseUrl);
- await checkProduction(browser,baseUrl);
- await checkSupply(browser,baseUrl);
-}finally{await browser.close();}
+}
+
+const suites=new Map([
+ ['rendering',checkRendering],
+ ['campaign',checkCampaign],
+ ['geography',async(browser,url)=>{
+  await checkGeographic(browser,url);
+  await checkWorksiteRecovery(browser,url);
+ }],
+ ['production',checkProduction],
+ ['logistics',checkSupply],
+ ['cultivation',(browser,url)=>checkProduction(browser,url,{cultivation:true})]
+]);
+const requested=process.argv.slice(2);
+if(requested.length===1&&requested[0]==='--list'){
+ console.log([...suites.keys()].join('\n'));
+}else{
+ const names=requested.length?requested:[...suites.keys()];
+ const unknown=names.find(name=>!suites.has(name));
+ if(unknown)throw Error('Unknown browser suite "'+unknown+'". Use --list to see available suites.');
+ const {chromium}=createRequire(import.meta.url)('playwright');
+ for(const name of names){
+  // Fresh browser state per suite, even when running them together locally.
+  const start=performance.now();
+  console.log('[browser suite] '+name+' started');
+  const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,
+   args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  try{
+   await suites.get(name)(browser,baseUrl);
+   console.log('[browser suite] '+name+' passed in '+((performance.now()-start)/1000).toFixed(1)+'s');
+  }catch(error){
+   console.error('[browser suite] '+name+' failed after '+((performance.now()-start)/1000).toFixed(1)+'s');
+   throw error;
+  }finally{await browser.close();}
+ }
+}
