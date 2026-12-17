@@ -667,8 +667,12 @@ export function worksiteTransitProgress(state,site,workers=state.assignments[sit
  if(!trip)return null;
  const duration=worksiteLoadHours(trip.good,trip.duration);
  const blocked=!workers||!['in-transit','delivered'].includes(activity.delivery);
- const quantity=quantityFromTicks(trip.good,trip.ticks??0);
- return {good:trip.good,quantity,progress:trip.hours/duration,blocked,
+ const inventory=state.inventories[inventoryId(site.id)];
+ const available=inventory?quantityTicks(trip.good,availableQuantity(inventory,trip.good)):0;
+ const ticks=trip.ticks??Math.min(available,loadSize(trip.good).ticks);
+ if(!ticks||available<ticks)return null;
+ const quantity=quantityFromTicks(trip.good,ticks);
+ return {good:trip.good,quantity,progress:trip.hours/duration,blocked,reason:!workers?'staffing':blocked?activity.delivery:null,
   days:blocked?null:Math.max(1,Math.ceil((duration-trip.hours)/(workers*hauling.hoursPerWorker)))};
 }
 

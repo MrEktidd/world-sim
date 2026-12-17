@@ -45,7 +45,7 @@ function physicalDelivery(transit,plan,town){
  if(!transit)return null;
  const payload=formatScaledQuantity(transit.good,transit.quantity)+' · '+goodName(transit.good);
  const blocker=!plan.hours?missingTrail(plan):transit.blocked
-  ?typeof transit.blocked==='string'?deliveryStatus[transit.blocked]??transit.blocked:deliveryStatus.blocked
+  ?transit.reason==='staffing'?'No crew available to finish hauling.':deliveryStatus[transit.reason]??deliveryStatus.blocked
   :!Number.isFinite(transit.days)?'No crew available to finish hauling.':null;
  return [
   stage('Harvested',payload,'complete'),
