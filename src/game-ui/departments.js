@@ -1,6 +1,7 @@
 // A page owns its component and availability. Departments with no available
 // pages stay out of navigation and search until a campaign can use them.
 const founded = ({founded}) => founded;
+const planned = (id, label, preview) => ({id,label,preview,component:'department-preview',available:founded});
 export const departments = [
  {id:'atlas', label:'Nation', order:10, pages:[
   {id:'overview', width:465, label:'Overview', component:'nation-page', keywords:'capital founding settlement'},
@@ -11,18 +12,42 @@ export const departments = [
   {id:'demographics',label:'Demographics',component:'demographics-page',keywords:'age population cohorts census',available:founded}
  ]},
  {id:'economy', label:'Economy', order:30, pages:[
-  {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded},
-  {id:'logistics', width:470, label:'Logistics', component:'logistics-page', keywords:'supply routes carriers cargo deliveries stock transport', available:founded}
+  {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded}
  ]},
  {id:'territory', label:'Territory', order:40, pages:[
   {id:'holdings', label:'Holdings', component:'holdings-page', keywords:'claimed land area borders settlements', available:founded},
   {id:'source', label:'World data', component:'source-page', keywords:'geography import cells rivers source'}
  ]},
  {id:'development',label:'Construction & Development',railLabel:'Build',order:45,pages:[
-  {id:'development',label:'Placement',component:'development-page',keywords:'build plan worksites gathering quarry farm settlement',available:founded},
-  {id:'research',width:460,label:'Research',component:'research-page',keywords:'technology knowledge cultivation barley unlock',available:founded}
+  {id:'development',label:'Placement',component:'development-page',keywords:'build plan worksites gathering quarry farm settlement',available:founded}
  ]},
- {id:'catalogue',label:'World Catalogue',railLabel:'Catalogue',order:47,utility:'before-search',pages:[
+ {id:'government',label:'Government',order:25,pages:[
+  planned('government-laws','Laws','Review and change the rules that govern your nation.'),
+  planned('government-institutions','Institutions','Manage the institutions that carry out those policies.'),
+  planned('government-revenue','Revenue','Review how public revenue is raised and spent.')
+ ]},
+ {id:'logistics',label:'Logistics',order:32,pages:[
+  {id:'logistics',width:470,label:'Supply routes',component:'logistics-page',keywords:'supply routes carriers cargo deliveries stock transport logistics',available:founded}
+ ]},
+ {id:'trade',label:'Trade',order:34,pages:[
+  planned('trade-markets','Markets','Compare what is available to buy and where there is demand.'),
+  planned('trade-contracts','Contracts','Manage recurring exchanges and review what is still owed.'),
+  planned('trade-history','Trade history','Review completed exchanges and their value.')
+ ]},
+ {id:'research',label:'Research',order:46,pages:[
+  {id:'research',width:460,label:'Research agenda',component:'research-page',keywords:'technology knowledge cultivation barley unlock research',available:founded}
+ ]},
+ {id:'diplomacy',label:'Diplomacy',order:47,pages:[
+  planned('diplomacy-relations','Relations','Review the nations you know and your standing with them.'),
+  planned('diplomacy-treaties','Treaties','Review agreements and obligations between nations.'),
+  planned('diplomacy-envoys','Envoys','Manage diplomatic contacts and offers.')
+ ]},
+ {id:'military',label:'Military',order:48,pages:[
+  planned('military-forces','Forces','Review the forces your nation has organized.'),
+  planned('military-recruitment','Recruitment','Review who is eligible to serve and where recruits are assigned.'),
+  planned('military-readiness','Readiness','Check whether your forces have the people and supplies they need.')
+ ]},
+ {id:'catalogue',label:'World Catalogue',railLabel:'Catalogue',order:55,utility:'before-search',pages:[
   {id:'catalogue',label:'World Catalogue',component:'catalogue-page',width:490,keywords:'items recipes resources species knowledge scenarios reference'}
  ]},
  {id:'history', label:'Chronicle', order:50, pages:[

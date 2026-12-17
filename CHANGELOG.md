@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.65 · Expanded Departments
+
+- Add Research, Diplomacy, Military, Logistics, Government, and Trade to the sidebar with attributed Game-icons. Research and Logistics have their existing working panels; the other four departments show labeled previews only.
+- Keep Catalogue, Search, and Settings reachable on short or narrow displays while the expanded department list scrolls separately.
+
 ## 0.3.64 · Sidebar Refresh
 
 - Replace sidebar glyphs with a matched set of Game-icons silhouettes that use the player’s chosen highlight when active.

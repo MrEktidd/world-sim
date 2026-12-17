@@ -85,8 +85,7 @@ export async function checkSupply(browser,url){
   const loaded=await step(1);
   assert.equal(loaded.transportRoutes[0].trip.phase,'outbound');
   assert.equal(loaded.transportRoutes[0].trip.cargo,20);
-  await dept('economy');
-  await button('Logistics').click();
+  await dept('logistics');
   const dashboard=$('national-logistics');
   const activeRoute=dashboard.locator('.logistics-card');
   assert.match(await activeRoute.innerText(),/Harbour → Ridge Camp/);
@@ -105,7 +104,7 @@ export async function checkSupply(browser,url){
   assert.equal(await page.getByRole('spinbutton',{name:'Carriers',exact:true}).isDisabled(),true);
   await page.getByText('Carriers stay assigned until they return and unload.').waitFor();
   await button('Cancel').click();
-  await button('Stockpile').click();
+  await dept('economy');
   const apples=$('inventory').getByRole('row').filter({hasText:'Dried apples'});
   assert.match(await apples.locator('[data-field=transit]').innerText(),/20\s*kg/);
   await click('project-save');
@@ -122,7 +121,7 @@ export async function checkSupply(browser,url){
   assert.equal(delivered.meals[outpost.id].shortfall,0);
   await dept('economy');await button('Stockpile').click();
   assert.match(await apples.locator('[data-field=transit]').innerText(),/0\s*kg/);
-  await button('Logistics').click();
+  await dept('logistics');
   await dashboard.getByRole('combobox',{name:'Filter supply routes'}).selectOption('');
   await dashboard.getByText(/Last delivered 20 kg/).waitFor();
   await capital();await click('entity-supply-tab');

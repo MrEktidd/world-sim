@@ -81,7 +81,12 @@ export class WorkspaceLayout {
   this.section=this.page=null;
   this.desktopOpen=this.preferences.expanded!==false;
   this.setContext(context);
-  this.navigate(this.preferences.section,!this.mobile()&&this.desktopOpen,false);
+  // Project preferences store page IDs. Honor the last page even when a
+  // release moves that page to another department.
+  const section=this.preferences.section;
+  const savedPage=this.lastPages[section];
+  const owner=this.departments.find(department=>department.pages.some(page=>page.id===savedPage));
+  this.navigate(owner?.id??section,!this.mobile()&&this.desktopOpen,false,savedPage);
  }
 
  setContext(context) {
@@ -155,6 +160,10 @@ export class WorkspaceLayout {
   $('management-department').textContent=department.label;
   $('studio-section-title').textContent=page.label;
   $('management-back').disabled=!this.history.length;
+  if(page.preview){
+   $('department-preview-title').textContent=page.label;
+   $('department-preview-description').textContent=page.preview;
+  }
   for(const panel of this.pages)panel.hidden=panel.id!==page.component;
   for(const control of this.nav)control.setAttribute('aria-pressed',String(control.dataset.workspace===this.section&&open));
   this.renderPages(department);

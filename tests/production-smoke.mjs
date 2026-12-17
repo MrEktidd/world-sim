@@ -147,8 +147,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await place(hearth,-61,35);
    await action('Queue construction').click();
    await staff(hearth,2);
-   await placementPage();
-   await activate(page.getByRole('button',{name:'Research',exact:true}));
+   await department('research');
    await page.locator('#research-page:not([hidden])').waitFor();
    await activate(action('Research Cultivation'));
    afterClock=true;
