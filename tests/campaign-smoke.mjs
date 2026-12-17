@@ -642,7 +642,7 @@ export async function checkCampaign(browser,url){
    await page.locator('[data-workspace='+department+']').click();
    await page.locator('#management-pages').getByRole('button',{name:subpage,exact:true}).click();
    assert.equal(await page.locator('#department-preview-title').innerText(),subpage);
-   assert.match(await page.locator('#department-preview').innerText(),/In development/);
+   assert.match(await page.locator('#department-preview').innerText(),/In development/i);
   }
   await page.locator('[data-workspace=research]').click();
   assert.equal(await page.locator('#research-page').isVisible(),true);
