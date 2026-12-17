@@ -57,11 +57,25 @@ try{
  const savedDate=await page.locator('#date').innerText();
  await page.locator('#project-save').click();
  await page.waitForFunction(()=>document.querySelector('#project-save-state').textContent==='All changes saved locally');
- const waiting=page.waitForEvent('download');
+ // Electron hands blob downloads to its native save flow, not Playwright's
+ // Chromium download helper. Supply a test directory instead of a save dialog.
+ const exportPath=join(profile,'smoke-export.world');
+ await app.evaluate(({BrowserWindow},destination)=>{
+  const session=BrowserWindow.getAllWindows()[0].webContents.session;
+  globalThis.smokeDownload=new Promise(resolve=>{
+   const timeout=setTimeout(()=>resolve({state:'timed out'}),20000);
+   session.once('will-download',(_event,item)=>{
+    const name=item.getFilename();
+    item.setSavePath(destination);
+    item.once('done',(_event,state)=>{clearTimeout(timeout);resolve({name,state});});
+   });
+  });
+ },exportPath);
  await page.locator('#project-backup').click();
- const download=await waiting;
- assert.match(download.suggestedFilename(),/\.world$/i);
- const archive=await readFile(await download.path());
+ const download=await app.evaluate(()=>globalThis.smokeDownload);
+ assert.equal(download.state,'completed');
+ assert.match(download.name,/\.world$/i);
+ const archive=await readFile(exportPath);
  assert.ok(archive.length>100);
  assert.deepEqual(errors,[]);
  await app.close();
