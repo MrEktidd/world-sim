@@ -70,6 +70,18 @@ test('one brief shortage is recoverable; sustained shortages eventually cause di
  assert.ok(validPopulationDynamics(starved));
 });
 
+test('persistent moderate shortages build hardship without directly causing hunger deaths',()=>{
+ const moderate=step(fixture(),120,.3);
+ const report=populationSummary(moderate);
+ assert.ok(report.hardship>report.nutritionThresholds.fertility);
+ assert.equal(report.hardshipStatus,'strained');
+ assert.ok(report.history.every(row=>row.hungerDeaths===0));
+ const recovered=populationSummary(step(moderate,120,.05));
+ assert.equal(recovered.hardship,0);
+ assert.equal(recovered.hardshipStatus,'stable');
+ assert.ok(recovered.history.every(row=>row.hungerDeaths===0));
+});
+
 test('history remains bounded, ledger balances, and JSON reload does not change seeded outcomes',()=>{
  const baseline=fixture();
  const start=step(baseline,1500);

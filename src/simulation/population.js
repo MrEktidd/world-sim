@@ -140,8 +140,10 @@ export function samplePopulationMeals(state){
   const entry=next[town.id],meal=ready.meals?.[town.id];
   if(!entry||!meal?.demand||meal.day!==ready.day||entry.nutrition.sampledDay===ready.day)continue;
   const prior=entry.nutrition,lastShare=unit(meal.shortfall/meal.demand);
-  const pressure=Math.min(food.maximum,Math.max(0,prior.pressure+
-   lastShare-(1-lastShare)*food.recoveryPerDay));
+  const tolerance=food.recoveryMealShare;
+  const change=lastShare>tolerance?(lastShare-tolerance)/Math.max(Number.EPSILON,1-tolerance):
+   -food.recoveryPerDay*(1-lastShare/Math.max(Number.EPSILON,tolerance));
+  const pressure=Math.min(food.maximum,Math.max(0,prior.pressure+change));
   const nutrition={...prior,pressure,lastShare,sampledDay:ready.day,
    demand:prior.demand+meal.demand,unmet:prior.unmet+meal.shortfall};
   if(next===ready.populationDynamics)next={...next};
