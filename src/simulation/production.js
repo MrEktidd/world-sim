@@ -1,3 +1,4 @@
+import {afterSeedReserve} from './seed-reserves.js';
 import {foodWorkLoss} from './food.js';
 import {hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
@@ -295,12 +296,14 @@ export function facilityDay(state,radius){
  }
  if(workshops.length){
   const {claimed}=constructionClaims(state,radius,{sites:active.filter(site=>awaiting.has(site)),available:ledger.available,network:ledger.network});
-  const available=afterClaims(ledger.available,claimed);
+  const available=afterClaims(ledger.available,claimed),seedAvailability=new Map();
   for(const {site,town} of workshops){
    const budget=budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0);
    const recipe=processingRecipes.get(site.recipeId),workLoss=manufacturingWorkLoss(state,site,recipe);
    const multiplier=1-workLoss;
-   const result=process(site,ledger,ledger.network(town),budget*multiplier,state,processingDays(recipe,workLoss),available);
+   const network=ledger.network(town);
+   if(!seedAvailability.has(town.id))seedAvailability.set(town.id,afterSeedReserve(state,town.id,network,available));
+   const result=process(site,ledger,network,budget*multiplier,state,processingDays(recipe,workLoss),seedAvailability.get(town.id));
    if(result.site!==site)changed.set(site.id,result.site);
    spend(labour,site,town,result.spent);
   }
@@ -329,15 +332,17 @@ export function facilityReport(state,site,radius){
  else if(!ownerKnows(state,site,recipe.knowledge))status='Missing recipe knowledge';
  else if(!workers&&site.batch?.hours!==recipe.hours)status='No crew assigned';
  else{
-  let destination=network,constructionFirst=false;
+  let destination=network,constructionFirst=false,seedFirst=false;
   if(!site.batch){
    const requirements=recipeInputs(recipe),claims=reportedClaims(state,radius);
-   const {debits,missing:lacking}=planInputs(network,requirements,afterClaims(availableQuantity,claims));
+   const beforeSeed=afterClaims(availableQuantity,claims);
+   const {debits,missing:lacking}=planInputs(network,requirements,afterSeedReserve(state,site.settlementId,network,beforeSeed));
    missing=lacking;
+   seedFirst=Boolean(missing.length&&!planInputs(network,requirements,beforeSeed).missing.length);
    constructionFirst=Boolean(missing.length&&claims.size&&!planInputs(network,requirements,availableQuantity).missing.length);
    if(!missing.length)destination=afterWithdrawals(network,debits);
   }
-  status=constructionFirst?'Inputs held back for queued construction':missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs)?'Output storage is full':
+  status=seedFirst?'Inputs held back for seed':constructionFirst?'Inputs held back for queued construction':missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs)?'Output storage is full':
    site.batch?'Batch in progress':'Ready for the next day';
  }
  const workLoss=manufacturingWorkLoss(state,site,recipe);

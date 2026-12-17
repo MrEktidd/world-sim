@@ -17,6 +17,7 @@ const descriptions={
  'no-stock':'Waiting for available stock','no-crew':'Waiting for carriers',
  'no-capacity':'Load too heavy for this crew · assign more carriers',
  'minimum-over-capacity':'Minimum load exceeds the assigned crew’s capacity',
+ 'seed-reserve':'Stock held back for sowing',
  'construction-reserve':'Stock held back for queued construction',
  'origin-reserve':'Origin stock reserve reached','food-reserve':'Stock held back for local meals',
  'target-below-minimum':'Destination needs less than the minimum load',
@@ -242,7 +243,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    ['blocked','recall-blocked'].includes(report.status)?'':' · '+dayText(report.oneWayDays)+' one way';
   const cargo=report.trip?.cargo?(' · '+formatScaledQuantity(report.resourceId,report.trip.cargo)+' in transit'):'';
   const line=element('p',status+leg+cargo+crossingText(report.trail),
-   ['blocked','recall-blocked','below-minimum','minimum-over-capacity','construction-reserve','origin-reserve','food-reserve','target-below-minimum','no-stock','no-crew','no-capacity','no-route','disconnected'].includes(report.status)?'geographic-warning':'supply-muted');
+   ['blocked','recall-blocked','below-minimum','minimum-over-capacity','construction-reserve','seed-reserve','origin-reserve','food-reserve','target-below-minimum','no-stock','no-crew','no-capacity','no-route','disconnected'].includes(report.status)?'geographic-warning':'supply-muted');
   const actions=element('div',null,'geographic-actions');
   actions.append(button('Show trail',()=>showTrail?.(report.trail)));
   if(!inbound){

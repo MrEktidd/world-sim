@@ -1,4 +1,4 @@
-import {barley} from './cultivation.js';
+import {farmAreaLimitM2} from './cultivation.js';
 import {registry} from '../resources/registry.js';
 import {plankGoods} from './production.js';
 const worksite=(id,name,department,terrain,maxAreaM2,maxDistanceM,resourceGroups,capabilities,extra)=>({
@@ -39,7 +39,7 @@ export const geographicDefinitions=new Map([
   construction:{materials:[{goods:plankGoods,amount:6},constructionStone(4)],hours:32}
  }),
  building('food-storage','Primitive food storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
- worksite('farm','Farm','stockpile','land',barley.maxAreaM2,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation'],cultivation:true,staffing:{required:1,maximum:8}}),
+ worksite('farm','Farm','stockpile','land',farmAreaLimitM2,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation'],cultivation:true,staffing:{required:1,maximum:8}}),
  worksite('quarry','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],
   {requiresDeposit:true,technology:['stone-extraction'],planningOnly:true}),
  {id:'road',name:'Road',category:'infrastructure',department:'holdings',upcoming:true,

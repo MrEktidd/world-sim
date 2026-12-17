@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.62 · Keeping Seed
+
+- Farms use registered crop definitions for seed, harvest, plot suitability, labour, growth, and Catalogue links. Barley remains the only shipped crop.
+- Every farm defaults to protecting seed for its next sowing. Cooking and trade use the surplus; release individual reserves in the Farm inspector.
+- Opt in to repeat sowing. Staffed, connected fields wait for local seed, sow after a completed crop, and still use the existing crop, hauling and storage rules. Clearing a crop turns repeat off.
+- Settlement Outlook warns earlier when recent food drawdown persists, and the First Settlement guide requires a real delivery.
+
 ## 0.3.61 · Settlement Outlook
 
 - The capital Overview shows food on hand, daily demand, unassigned workers, and a bounded, observed stock trend. Standing crops, uncooked grain and incoming cargo do not count as food on hand.

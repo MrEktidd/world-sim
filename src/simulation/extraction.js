@@ -373,7 +373,7 @@ function haul(site,town,ledger,budget,deliveryPlan,previous,request){
 }
 
 export const productionStatus={
- fallow:'Fallow · sow barley to begin',planting:'Planting barley',growing:'Growing barley',harvest:'Harvesting barley',
+ fallow:'Fallow · sow a crop to begin',planting:'Planting',growing:'Growing',harvest:'Harvesting',
  idle:'Idle · no workers assigned',ready:'Ready for the next day',producing:'Producing',accumulating:'Accumulating progress toward the next harvest',staffing:'Insufficient workforce',
  storage:'Field storage is full or cannot fit the harvest',depleted:'No accessible harvestable reserves',
  unsupported:'No usable supporting settlement',targets:'Select a resource with an implemented harvest',

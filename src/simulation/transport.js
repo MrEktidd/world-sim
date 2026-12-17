@@ -1,3 +1,4 @@
+import {seedReserveTargets} from './seed-reserves.js';
 import {registry} from '../resources/registry.js';
 import {eligibleWorkers} from './demographics.js';
 import {localDepositPlan,localInventories} from './economy.js';
@@ -173,7 +174,7 @@ export function dispatchTransport(state,world,protectedStock){
  if(!routes(state).length)return state;
  let next=state;
  const groups=new Map(),changes=new Map(),incoming=new Map(),shelf=new Map();
- const reserves=new Map();
+ const reserves=new Map(),seeds=seedReserveTargets(state);
  const inboundKey=route=>stockKey(route.destinationId,route.resourceId);
  const stocked=(townId,id,candidates)=>{
   const key=stockKey(townId,id);
@@ -231,9 +232,10 @@ export function dispatchTransport(state,world,protectedStock){
   const unreserved=stocked(originId,resource,candidates);
   const constructionFloor=protectedGoods?.get(resource)??0;
   const reserve=reserves.get(key)??0;
-  let stock=Math.max(0,unreserved-Math.max(constructionFloor,reserve));
+  const seed=seeds.get(originId)?.get(resource)??0,localFloor=constructionFloor+seed;
+  let stock=Math.max(0,unreserved-Math.max(localFloor,reserve));
   let unavailable=unreserved>0&&stock===0?
-   (reserve>constructionFloor?'origin-reserve':'construction-reserve'):'no-stock';
+   (reserve>localFloor?'origin-reserve':seed&&unreserved>constructionFloor?'seed-reserve':'construction-reserve'):'no-stock';
   if(hunger){
    const scale=10**measurement(resource).precision;
    const {demand,rations,meal}=settlementFood(next,origin,world.radius);
@@ -370,7 +372,7 @@ export function validTransport(state){
   if(r.lastDelivery!==null&&(!r.lastDelivery||!Number.isSafeInteger(r.lastDelivery.day)||r.lastDelivery.day<0||r.lastDelivery.day>state.day||
    !validLoad(r.resourceId,r.lastDelivery.amount)))return false;
   if(r.lastDispatchDay!=null&&(!Number.isSafeInteger(r.lastDispatchDay)||r.lastDispatchDay<0||r.lastDispatchDay>state.day))return false;
-  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','origin-reserve','food-reserve','target-met','target-below-minimum','below-minimum'].includes(r.status);
+  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','seed-reserve','origin-reserve','food-reserve','target-met','target-below-minimum','below-minimum'].includes(r.status);
   const t=r.trip;
   if(!t||!r.workers||r.status!==t.phase||!Number.isInteger(t.remainingHours)||t.remainingHours>r.travelHours)return false;
   if(t.phase==='returning')return t.cargo===0&&t.remainingHours>0;

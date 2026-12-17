@@ -1,8 +1,9 @@
+import {afterSeedReserve} from './seed-reserves.js';
 import {registry} from '../resources/registry.js';
 import {cohortTotal} from './demographics.js';
 import {localInventories} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
-import {availableQuantity,changeInventory} from './inventory.js';
+import {changeInventory} from './inventory.js';
 import {addQuantity,measurement,quantityFromTicks,quantityTicks,validInventoryQuantity} from './quantity.js';
 
 export const rationScale=1000;
@@ -14,11 +15,12 @@ const maxCredit=Math.max(...foodValues.values())-1;
 
 export function* edibleStock(state,town,radius){
  const network=localInventories(state,town.id,radius).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+ const available=afterSeedReserve(state,town.id,network);
  for(const inventory of network){
   for(const id of Object.keys(inventory.goods).sort()){
    const hunger=foodValues.get(id);
    if(!hunger)continue;
-   const ticks=quantityTicks(id,availableQuantity(inventory,id));
+   const ticks=quantityTicks(id,available(inventory,id));
    if(ticks)yield {inventory,id,hunger,ticks};
   }
  }
