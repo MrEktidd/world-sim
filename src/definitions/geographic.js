@@ -26,7 +26,7 @@ export const geographicDefinitions=new Map([
   spacingM:75,correctionM:250,capabilities:['Population','Abstract housing']},
  worksite('food-gathering','Food gathering ground','stockpile','land',2e6,24000,['Plants'],['Gathering']),
  worksite('hunting','Hunting ground','stockpile','land',20e6,100000,['Wildlife'],['Hunting'],{expeditionDeliveryM:125000,maxProductionDistancePenaltyKm:24}),
- worksite('fishing','Fishing ground','stockpile','water',5e6,32000,['Freshwater','Marine'],['Fishing'],{expeditionDeliveryM:32000}),
+ worksite('fishing','Fishing ground','stockpile','water',5e6,32000,['Freshwater','Marine'],['Fishing'],{expeditionDeliveryM:32000,technology:['fishing'],placementKnowledge:'fishing'}),
  worksite('wood-gathering','Wood gathering area','stockpile','land',3e6,24000,['Trees'],['Gathering']),
  worksite('stone-gathering','Surface stone gathering area','stockpile','land',2e6,20000,['Stone and soil'],['Gathering']),
  building('logging-camp','Logging camp','settlements','stockpile',['Employment','Storage','Worksite support'],{resource:'oak'}),
@@ -46,7 +46,7 @@ export const geographicDefinitions=new Map([
   construction:{materials:[{goods:plankGoods,amount:6},constructionStone(4)],hours:32}
  }),
  building('food-storage','Primitive food storage','storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
- worksite('farm','Farm','stockpile','land',farmAreaLimitM2,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation'],cultivation:true,staffing:{required:1,maximum:8}}),
+ worksite('farm','Farm','stockpile','land',farmAreaLimitM2,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation'],placementKnowledge:'cultivation',cultivation:true,staffing:{required:1,maximum:8}}),
  worksite('quarry','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],
   {requiresDeposit:true,technology:['stone-extraction'],planningOnly:true}),
  {id:'road',name:'Road',category:'infrastructure',buildGroup:'infrastructure',department:'holdings',upcoming:true,

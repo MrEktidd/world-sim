@@ -1,7 +1,6 @@
 import {crops,maxPlotArea} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
 import {formatQuantity} from '../simulation/quantity.js';
-import {canCultivate} from '../simulation/cultivation.js';
 import {researchView} from '../simulation/research.js';
 import {sameFacilityPresentation} from './geographic-overlay.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
@@ -184,7 +183,8 @@ export class GeographicEdit {
    const reward=rewards.includes(def.id);
    const copy=known?(reward?'Researched · '+supplies+' available for the capital.':'Researched · unlocks available'):
     active?(project.paused?'Paused · ':'In progress · ')+(def.researchDays-project.days)+' days remaining':
-    def.researchDays+' days · available to start after founding.';
+    def.researchDays+' days · '+(!nation?'Found a settlement to begin.':!def.prerequisites.every(id=>nation.knowledge.includes(id))?
+     'Research its prerequisites first.':project?'Finish the active research first.':'Ready to research.');
    if(note.textContent!==copy)note.textContent=copy;
    meter.hidden=!active;
    meter.value=active?project.days:0;
@@ -232,8 +232,9 @@ export class GeographicEdit {
   if(!this.state?.playerId)return;
   const definition=geographicDefinitions.get(definitionId);
   if(!definition||definition.upcoming)return;
-  if(definition.cultivation&&!existing&&!canCultivate(this.state.nations.find(n=>n.id===this.state.playerId))){
-   this.api.notify('Research Cultivation in the Research department first.');return;
+  const required=definition.placementKnowledge;
+  if(required&&!existing&&!this.state.nations.find(n=>n.id===this.state.playerId)?.knowledge.includes(required)){
+   this.api.notify('Research '+learnedKnowledge.get(required).name+' in the Research department first.');return;
   }
   this.api.activate();
   this.clearSurveyHover();

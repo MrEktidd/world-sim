@@ -119,7 +119,7 @@ test('a fishing-rich coast replenishes the starting stock sooner than a food-poo
    query.setStocks(current.stocks,current.stockRecovery,current.day);
    return query;
   }};
-  let ready=state;
+  let ready={...state,nations:state.nations.map(n=>({...n,knowledge:[...n.knowledge,'fishing']}))};
   for(const position of [[.211,.075],[.211,.1],[.211,.125],[.235,.088],[.235,.112]]){
    ready=run(ready,{type:'place-entity',definitionId:'fishing',position,
     resourceTargets:['tuna','mackerel','sardines'],region:{type:'circle',radiusM:1150}});

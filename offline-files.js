@@ -163,6 +163,8 @@ export const OFFLINE_FILES = [
  "./src/forest-textures.js",
  "./src/game-ui/campaign.js",
  "./src/game-ui/settlement-outlook.js",
+ "./src/game-ui/provisioning-outlook.js",
+ "./src/simulation/provisioning.js",
  "./src/game-ui/setup.js",
  "./src/game-ui/departments.js",
  "./src/game-ui/ui.js",

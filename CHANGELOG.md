@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.722 · First-Year Provisioning
+
+- Settlement Outlook separates food in stores, known inbound loads, estimated arrival dates, and regrowth-adjusted worksite coverage.
+- The First Settlement guide points to a useful next step without requiring a fixed number of grounds or changing food rates.
+- New fishing grounds require Fishing Methods research. Hunting and gathering remain inherited, Cultivation remains a separate research path, and existing fishing grounds keep operating.
+
 ## 0.3.721 — Food Forecasts
 
 - Separate current food output from long-run estimates that include regrowth, labour and hauling.

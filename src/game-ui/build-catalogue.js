@@ -1,6 +1,5 @@
 import {buildGroups,geographicDefinitions} from '../definitions/geographic.js';
-import {futureTechnologies} from '../definitions/scenarios.js';
-import {canCultivate} from '../simulation/cultivation.js';
+import {futureTechnologies,learnedKnowledge} from '../definitions/scenarios.js';
 import {geographicEntities} from '../simulation/geographic.js';
 import {catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
 import {facilityPhase} from './economy.js';
@@ -17,7 +16,8 @@ const intros={
 function buildStatus(definition,nation){
  if(definition.upcoming)return ['upcoming','Coming later'];
  if(definition.planningOnly)return ['planned','Planned only · no production yet'];
- if(definition.cultivation&&!canCultivate(nation))return ['locked','Research Cultivation'];
+ const gate=definition.placementKnowledge;
+ if(gate&&!nation?.knowledge.includes(gate))return ['locked','Research '+learnedKnowledge.get(gate).name];
  if(definition.construction&&definition.technology.some(id=>!nation?.knowledge.includes(id)))
   return ['locked','Knowledge required'];
  if(definition.category==='settlement')return ['available','Settlement site'];
@@ -40,7 +40,7 @@ export function renderBuildCatalogue(root,state,{start,openPage,select}){
  const definitions=[...geographicDefinitions.values()].filter(definition=>(
   (!group||definition.buildGroup===group)&&(!definition.upcoming||upcoming.checked||group)&&
   [definition.name,definition.category,...definition.capabilities,buildGroups.find(item=>item.id===definition.buildGroup)?.label,
-   ...(definition.technology??[]).map(id=>futureTechnologies.get(id)?.name??id)].join(' ').toLowerCase().includes(query)
+   ...(definition.technology??[]).map(id=>learnedKnowledge.get(id)?.name??futureTechnologies.get(id)?.name??id)].join(' ').toLowerCase().includes(query)
  ));
  const fragments=document.createDocumentFragment();
  for(const {id,label} of buildGroups){
@@ -78,7 +78,7 @@ export function renderBuildCatalogue(root,state,{start,openPage,select}){
      });
      body.append(requirements);
     }
-    if(status==='locked'&&def.cultivation)body.append(button('Go to Research',()=>openPage('research'),'entity-action'));
+    if(status==='locked'&&def.placementKnowledge)body.append(button('Go to Research',()=>openPage('research'),'entity-action'));
    }
    row.append(head,body);
    section.append(row);

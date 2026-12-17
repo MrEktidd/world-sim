@@ -429,6 +429,23 @@ export async function checkGeographic(browser,url){
   await action('Assign').click();
   assert.match(await $('entity-content').innerText(),/Fully staffed/);
   await click('entity-close');
+  await department('atlas');
+  await action('Overview').click();
+  const townPlan=page.locator('#capital-outlook .provisioning-plan');
+  await townPlan.getByText('4 workers · 1 staffed ground',{exact:true}).waitFor();
+  await townPlan.getByText(/rations\/day · .*% of need/).waitFor();
+  await department('development');
+  await buildMenu.getByRole('button',{name:'Worksites',exact:true}).click();
+  assert.equal(await action('Fishing ground').isDisabled(),true);
+  const lockedFishing=action('Fishing ground').locator('xpath=ancestor::article');
+  await lockedFishing.getByRole('button',{name:'Go to Research'}).click();
+  await action('Research Fishing Methods').click();
+  await $('speed').selectOption('10');
+  await click('pause');
+  await page.locator('#research-page section').filter({has:page.getByRole('heading',{name:'Fishing Methods',exact:true})})
+   .getByText('Researched · unlocks available',{exact:true}).waitFor();
+  await click('pause');
+  await $('speed').selectOption('1');
   await department('development');
   await buildMenu.getByRole('button',{name:'Worksites',exact:true}).click();
   await action('Fishing ground').click();

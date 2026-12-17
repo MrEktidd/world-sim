@@ -204,7 +204,10 @@ test('tiny streams can sustain freshwater harvest without exposing land or marin
  Object.assign(rules.ecosystem,{guarantee:true,isolation:0,species:{trout:1}});
  const query=new ResourceQuery(surface,{rules});
  world.geography.resources=current=>{query.setStocks(current.stocks,current.stockRecovery,current.day);return query;};
- const fishing=add(state,'fishing',['trout','cod'],{at:[lon,lat],region:300});
+ const licensed={...state,nations:state.nations.map(n=>({...n,knowledge:[...n.knowledge,'fishing']}))};
+ const placed=add(licensed,'fishing',['trout','cod'],{at:[lon,lat],region:300});
+ // The same already-built site in a pre-0.3.722 save keeps producing.
+ const fishing=restore({...placed,nations:state.nations},world);
  assert.ok(query.point({lon,lat}).some(row=>row.id==='trout'&&row.habitat==='river'&&row.density>0));
  const after=advanceCampaign(fishing,5,world);
  assert.ok(sumGoods(after,'trout-catch')>0);
@@ -226,6 +229,7 @@ test('a fresh coastal settlement can put fish on the table throughout its first 
  const run=(state,input)=>command(state,input,world);
  let current=run(null,{type:'initialize',id:'first-coastal-year',seed:53,stockResolutionM:200});
  current=run(current,{type:'found',cell:0,nation:'Shoals',capital:'Dockside',color:'#79ac91'});
+ current={...current,nations:current.nations.map(n=>({...n,knowledge:[...n.knowledge,'fishing']}))};
  const town=current.settlements[0];
  current=run(current,{type:'place-entity',definitionId:'fishing',position:[.235,.1],
   resourceTargets:['cod'],region:{type:'circle',radiusM:1250}});
