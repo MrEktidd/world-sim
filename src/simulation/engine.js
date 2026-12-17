@@ -91,7 +91,7 @@ export function command(state,input,world){
   const next=sendFounders(state,input,world);
   return synchronizePopulationDynamics(state,next,{originId:input.originId,destinationId:input.destinationId});
  }
- if(state&&transportActions.has(input?.type))return transportCommand(state,input,world,identity,landTrail);
+ if(state&&transportActions.has(input?.type))return reconcileLabour(state,transportCommand(state,input,world,identity,landTrail),input);
  if(state&&facilityActions.has(input?.type))return facilityCommand(state,input);
  if(state&&economicActions.has(input?.type)){
   let next=economicCommand(state,input,world);

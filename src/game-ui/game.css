@@ -473,3 +473,10 @@
 .provisioning-plan .muted,.provisioning-plan .geographic-warning {margin:5px 0}
 .provisioning-plan .settlement-outlook-metrics {margin:0 0 6px}
 .provisioning-action:empty {display:none}
+
+.labour-group { margin-block:8px; padding:8px; background:var(--surface-inset); border-inline-start:2px solid var(--highlight-rule); }
+.labour-group summary { cursor:pointer; font-weight:600; }
+.labour-meter { display:block; margin-top:6px; height:6px; background:linear-gradient(to right,var(--accent) var(--share),var(--line) var(--share)); mask:repeating-linear-gradient(to right,#000 0 8px,transparent 8px 10px); }
+.labour-group form { border-top:1px solid var(--line); padding-top:8px; }
+.labour-group select { color:var(--text); background:var(--surface-inset); }
+.labour-distribution { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:10px; margin-block:12px; font-size:12px; }

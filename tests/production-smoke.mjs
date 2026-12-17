@@ -273,9 +273,14 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await place(storage,43,69);
   await action('Queue construction').click();
   await place(forest,72,0,'Oak');
-  await staff(forest,5);
+  await staff(forest,7);
+  const builders=page.getByRole('spinbutton',{name:hearth,exact:true});
+  await builders.locator('xpath=ancestor::form').getByRole('button',{name:'Move workers here'}).press('Enter');
+  await page.getByRole('spinbutton',{name:'Workers to reassign'}).fill('2');
+  await action('Reassign').press('Enter');
+  assert.equal(await builders.inputValue(),'2');
+  assert.equal(await page.getByRole('spinbutton',{name:forest,exact:true}).inputValue(),'5');
   await staff(wood,1);
-  await staff(hearth,2);
   await staff(storage,2);
 
   current=await step(1);

@@ -1,6 +1,7 @@
+import {reconcilePopulationStaffing} from './population-staffing.js';
 import {deliveryRoute,storageReach} from './worksite-route.js';
 export {deliveryRoute,storageReach,supportedWorksite} from './worksite-route.js';
-import {activeTransportWorkers,transportStaffingValid,transportWorkers} from './transport.js';
+import {resizeTransportCrew,routeCrews,activeTransportWorkers,transportStaffingValid,transportWorkers} from './transport.js';
 import {registry} from '../resources/registry.js';
 import {starterFood} from '../resources/goods.js';
 import {distanceM} from '../world/operating-region.js';
@@ -12,7 +13,7 @@ import {availableQuantity,changeInventory,depositCapacityTicks,inventoryId,inven
 import {emptyEconomicHistory,recordEconomicTransactions,RECENT_TRANSACTIONS,validEconomicHistory,validTransaction} from './economic-history.js';
 import {addQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 
-export const economicActions=new Set(['configure-scenario','assign-workers','reassign-workers','update-demographics','deposit-goods',
+export const economicActions=new Set(['set-retention','configure-scenario','assign-workers','reassign-workers','update-demographics','deposit-goods',
  'withdraw-goods','reserve-goods','release-reservation','consume-reservation','cancel-reservation',
  'transfer-goods','deposit-local-goods']);
 const defaultLogistics={localStorageM:geographicRules.localStorageM,worksiteDeliveryM:24000};
@@ -20,6 +21,7 @@ export const validLogistics=policy=>policy&&Object.keys(defaultLogistics).every(
  Number.isSafeInteger(policy[key])&&policy[key]>0&&policy[key]<=1000000);
 const nonnegative=value=>Number.isSafeInteger(value)&&value>=0;
 const isRecord=value=>value&&typeof value==='object'&&!Array.isArray(value);
+const nationalLabour=new WeakMap();
 const indexes=new WeakMap(),assignmentCounts=new WeakMap(),nationalDemographics=new WeakMap(),workforceBases=new WeakMap();
 const noAssignments=Object.freeze({});
 
@@ -137,9 +139,45 @@ export function workplaceReport(state,site){
  return {site,...capacity,workers,maximum:planningOnly||locked?workers:capacity.maximum,planningOnly:planningOnly||locked,
   status:planningOnly?'Planned only · no production yet':locked?'Learn Cultivation first':workers>=capacity.required?'Fully staffed':'Understaffed'};
 }
+export const labourCategories=[
+ ['food','Food Production'],
+ ['materials','Material Extraction'],
+ ['processing','Manufacturing & Processing'],
+ ['construction','Construction'],
+ ['logistics','Logistics'],
+ ['research','Research & Knowledge'],
+ ['services','Services'],
+ ['government','Government & Administration'],
+ ['military','Military'],
+ ['other','Other workplaces']
+];
+const jobCategories=new Set(labourCategories.map(([id])=>id));
 export function workforceReport(state,town){
- const workplaces=(economicIndex(state).bySettlement.get(town.id)??[]).map(site=>workplaceReport(state,site)).filter(Boolean);
- return {...workforceSummary(state,town),workplaces};
+ const index=economicIndex(state),summary=workforceSummary(state,town);
+ const workplaces=[],groups=new Map();
+ function add(job){
+  workplaces.push(job);
+  if(!groups.has(job.category))groups.set(job.category,[]);
+  groups.get(job.category).push(job);
+ }
+ for(const site of index.bySettlement.get(town.id)??[]){
+  const job=workplaceReport(state,site);
+  if(!job)continue;
+  const configured=definition(site)?.labourCategory;
+  const category=site.lifecycle==='planned'?'construction':jobCategories.has(configured)?configured:'other';
+  add({...job,category,embedded:Boolean(site.region&&!site.farming)});
+ }
+ for(const route of routeCrews(state).byOrigin.get(town.id)??[]){
+  const name=(registry.definitions.get(route.resourceId)?.name??route.resourceId)+' → '+index.holders.get(route.destinationId)?.name;
+  add({site:{...route,name},category:'logistics',workers:route.workers,required:1,
+   maximum:route.trip?route.workers:summary.eligible,committed:Boolean(route.trip),
+   status:route.trip?'Committed until return':route.status.replaceAll('-',' ')});
+ }
+ const categories=labourCategories.flatMap(([id,label])=>{
+  const jobs=groups.get(id)??[];
+  return jobs.length?[{id,label,jobs,workers:jobs.reduce((sum,job)=>sum+job.workers,0)}]:[];
+ });
+ return {...summary,workplaces,categories};
 }
 export function nationalEconomy(state,ownerId=state.playerId){
  if(!nationalDemographics.has(state.settlements))nationalDemographics.set(state.settlements,new Map());
@@ -151,13 +189,22 @@ export function nationalEconomy(state,ownerId=state.playerId){
    unhoused:towns.reduce((sum,town)=>sum+Math.max(0,cohortTotal(town.cohorts)-town.housing),0),towns});
  }
  const population=reports.get(ownerId);
- const eligible=eligibleWorkers(population.cohorts,state.laborPolicy);
- let assigned=0,activeCarriers=0,overcommitted=0,unassigned=0;
- for(const town of population.towns){
-  const labour=workforceSummary(state,town);
-  assigned+=labour.assigned;activeCarriers+=labour.activeCarriers;overcommitted+=labour.overcommitted;unassigned+=labour.unassigned;
+ // An inventory change alone does not invalidate any headcounts.
+ const previous=nationalLabour.get(population);
+ let totals=previous?.totals;
+ if(!previous||previous.assignments!==state.assignments||previous.routes!==state.transportRoutes||previous.policy!==state.laborPolicy){
+  totals={eligible:0,assigned:0,activeCarriers:0,overcommitted:0,unassigned:0};
+  for(const town of population.towns){
+   const labour=workforceSummary(state,town);
+   totals.eligible+=labour.eligible;
+   totals.assigned+=labour.assigned;
+   totals.activeCarriers+=labour.activeCarriers;
+   totals.overcommitted+=labour.overcommitted;
+   totals.unassigned+=labour.unassigned;
+  }
+  nationalLabour.set(population,{assignments:state.assignments,routes:state.transportRoutes,policy:state.laborPolicy,totals});
  }
- return {...population,eligible,assigned,activeCarriers,overcommitted,unassigned,
+ return {...population,...totals,
   inventories:Object.values(state.inventories).filter(inventory=>inventory.ownerId===ownerId)};
 }
 
@@ -333,21 +380,41 @@ export function economicCommand(state,input,world){
   return {...state,scenario:structuredClone(input.scenario)};
  }
  if(!state.nations.some(nation=>nation.id===owner))throw Error('Choose an existing owner.');
- if(input.type==='assign-workers')return assign(state,input,owner);
- if(input.type==='reassign-workers'){
-  const {fromHolderId,holderId,workers}=input;
+ if(['assign-workers','reassign-workers','set-retention'].includes(input.type)){
+  const {fromHolderId,holderId,workers,retention}=input;
   const {holders}=economicIndex(state);
-  const source=state.assignments[fromHolderId],target=holders.get(holderId),capacity=workplace(target);
-  if(fromHolderId===holderId||!source||!capacity||target.ownerId!==owner||holders.get(fromHolderId)?.ownerId!==owner||
-   target.settlementId!==source.settlementId||!nonnegative(workers)||workers===0||workers>source.workers)
-   throw Error('Choose workers in the same settlement labour pool.');
-  if(definition(target)?.planningOnly||definition(target)?.cultivation&&!state.nations.find(n=>n.id===owner)?.knowledge.includes('cultivation'))throw Error('This worksite is planned only and cannot take workers yet.');
-  const assigned=(state.assignments[holderId]?.workers??0)+workers;
-  if(assigned>capacity.maximum)throw Error('The destination workplace would exceed its staffing limit.');
-  const assignments={...state.assignments,[holderId]:{settlementId:target.settlementId,workers:assigned}};
-  if(source.workers===workers)delete assignments[fromHolderId];
-  else assignments[fromHolderId]={...source,workers:source.workers-workers};
-  return {...state,assignments};
+  function job(id){
+   const route=routeCrews(state).byId.get(id),site=route??holders.get(id);
+   const town=holders.get(route?route.originId:site?.settlementId);
+   if(!town||town.ownerId!==owner||!route&&(!workplace(site)||site.ownerId!==owner))
+    throw Error('Choose a valid workplace staffing level.');
+   return {route,site,town,count:route?route.workers:state.assignments[id]?.workers??0};
+  }
+  function replace(current,entry,next){
+   const key=entry.route?'transportRoutes':'facilities';
+   return {...current,[key]:current[key].map(row=>row===entry.site?next:row)};
+  }
+  function resize(current,entry,count){
+   if(entry.route?.trip)throw Error('Committed until return');
+   if(!entry.route)return assign(current,{holderId:entry.site.id,workers:count},owner);
+   if(!nonnegative(count)||count>entry.count+workforceSummary(current,entry.town).unassigned)
+    throw Error('Not enough free workers at this origin.');
+   return replace(current,entry,resizeTransportCrew(entry.route,count));
+  }
+  const target=job(holderId);
+  if(input.type==='set-retention'){
+   if(!['low','normal','high'].includes(retention))throw Error('Choose low, normal or high retention.');
+   return replace(state,target,{...target.site,retention});
+  }
+  if(input.type==='assign-workers')return resize(state,target,workers);
+  const source=job(fromHolderId);
+  if(source.site===target.site||source.town!==target.town||!nonnegative(workers)||!workers||workers>source.count)
+   throw Error('Choose available workers in the same settlement labour pool.');
+  if(source.route?.trip||target.route?.trip)throw Error('Committed until return');
+  if(!target.route&&target.count+workers>workplace(target.site).maximum)
+   throw Error('The destination workplace would exceed its staffing limit.');
+  // The intermediate state is immutable and never published or reconciled.
+  return resize(resize(state,source,source.count-workers),target,target.count+workers);
  }
 
  const index=economicIndex(state);
@@ -356,8 +423,9 @@ export function economicCommand(state,input,world){
   if(town?.definitionId!=='settlement'||town.ownerId!==owner||!validCohorts(input.cohorts))throw Error('Invalid settlement demographics.');
   if(eligibleWorkers(input.cohorts,state.laborPolicy)<transportWorkers(state,town.id))
    throw Error('Reduce the settlement’s supply-route crews before changing its workforce.');
-  return reconcileEconomy(state,{...state,settlements:state.settlements.map(record=>record.id===town.id?
-   {...record,cohorts:{...input.cohorts}}:record)});
+  const next={...state,settlements:state.settlements.map(record=>record.id===town.id?
+   {...record,cohorts:{...input.cohorts}}:record)};
+  return reconcilePopulationStaffing(next,{townIds:[town.id]}).state;
  }
  const {resourceId,amount}=input;
  if(input.type==='deposit-local-goods'){
@@ -388,6 +456,8 @@ export function economicCommand(state,input,world){
 }
 
 export function validEconomy(state){
+ if([state.facilities,state.transportRoutes??[]].some(rows=>!Array.isArray(rows)||
+  rows.some(row=>row?.retention!==undefined&&!['normal','low','high'].includes(row.retention))))return false;
  if(!validScenario(state.scenario)||!isRecord(state.laborPolicy)||
   !Object.keys(defaultLaborPolicy).every(key=>nonnegative(state.laborPolicy[key])&&state.laborPolicy[key]<=MAX_AGE+1)||
   state.laborPolicy.retirementAge<=state.laborPolicy.minimumAge||

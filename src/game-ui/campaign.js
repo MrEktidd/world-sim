@@ -195,6 +195,8 @@ export class Campaign {
   try{
    this.state=command(this.state,input,this.record.world);
    this.api.projects.update({simulation:this.state});
+   // Retention changes no counts, cargo or map state. Keep the active job form, filters and groups intact.
+   if(input.type==='set-retention'){this.debug();return true;}
    this.render();
    this.api.productionChanged?.();
    return true;
@@ -263,8 +265,8 @@ export class Campaign {
   // crew roster changes, not when the same carriers move or unload.
   const oldRoutes=prior?.state.transportRoutes??[],newRoutes=state.transportRoutes??[];
   const newRoster=routeChange&&(oldRoutes.length!==newRoutes.length||
-   newRoutes.some((r,i)=>r.id!==oldRoutes[i].id||r.workers!==oldRoutes[i].workers||r.originId!==oldRoutes[i].originId));
-  const workforce=demographics||newRoster||prior.state.facilities!==state.facilities||prior.state.assignments!==state.assignments||
+   newRoutes.some((r,i)=>r.id!==oldRoutes[i].id||r.workers!==oldRoutes[i].workers||r.originId!==oldRoutes[i].originId||Boolean(r.trip)!==Boolean(oldRoutes[i].trip)));
+  const workforce=demographics||newRoster||prior.state.assignments!==state.assignments||
    prior.state.laborPolicy!==state.laborPolicy;
   const inventory=!prior||prior.state.inventories!==state.inventories;
   const transit=routeChange?cargoByGood(state.transportRoutes??[],new Set(state.settlements
@@ -280,7 +282,6 @@ export class Campaign {
   this.refreshLogistics();
   if(demographics||workforce||inventory||transitChange){
    const panels=nationalPanels(state,{
-    assign:(holderId,workers)=>this.economic({type:'assign-workers',holderId,workers}),
     select:this.api.selectSettlement
    },{demographics:demographics&&!keepDemographics,workforce,inventory:inventory&&!$('inventory').firstChild?.updateInventories},report,transit);
    if(panels.workforce)$('workforce-stats').replaceChildren(panels.workforce);

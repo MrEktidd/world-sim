@@ -37,18 +37,20 @@ function idleStatus(route,capacity=cargoLimit(route)){
  return capacity>0?'ready':'no-capacity';
 }
 
-function routeCrews(state){
+export function routeCrews(state){
  const list=routes(state);
  if(!assignedRouteCrews.has(list)){
-  const towns=new Map(),byId=new Map(),active=new Map();
+  const byOrigin=new Map(),towns=new Map(),byId=new Map(),active=new Map();
   for(const r of list){
    // Validation also inspects imported records; malformed routes do not count here.
    if(!r||!Number.isSafeInteger(r.workers)||r.workers<0)continue;
    towns.set(r.originId,(towns.get(r.originId)??0)+r.workers);
    byId.set(r.id,r);
+   if(!byOrigin.has(r.originId))byOrigin.set(r.originId,[]);
+   byOrigin.get(r.originId).push(r);
    if(r.trip)active.set(r.originId,(active.get(r.originId)??0)+r.workers);
   }
-  assignedRouteCrews.set(list,{towns,byId,active});
+  assignedRouteCrews.set(list,{towns,byId,active,byOrigin});
  }
  return assignedRouteCrews.get(list);
 }
@@ -156,7 +158,7 @@ export function transportCommand(state,input,world,identify,findTrail){
  const trail=pathChanged?findTrail(world,origin.position,destination.position,{waypoint}):prior.trail;
  if(!validPath(trail))throw Error('No usable land trail between these settlements.');
  const [id,random]=prior?[prior.id,state.random]:identify(state.random);
- const route={id,originId,destinationId,resourceId,targetLoad,minLoad,stockTarget,originReserve,priority,workers,waypoint,trail,travelHours:travelHours(trail),
+ const route={...(prior?.retention?{retention:prior.retention}:{}),id,originId,destinationId,resourceId,targetLoad,minLoad,stockTarget,originReserve,priority,workers,waypoint,trail,travelHours:travelHours(trail),
   paused:prior?.paused??false,lastDispatchDay:prior?.lastDispatchDay??null,trip:prior?.trip??null,lastDelivery:!pathChanged&&prior?.resourceId===resourceId?prior.lastDelivery:null};
  route.status=route.trip?.phase??idleStatus(route);
  return replace(route,random);

@@ -82,6 +82,15 @@ export async function checkSupply(browser,url){
   assert.match(await page.locator('.supply-trail-status').innerText(),/km trail · 1 day/);
   await button('Create route').click();
   assert.equal((await read()).transportRoutes.length,1);
+  await click('entity-workforce-tab');
+  const jobs=page.getByRole('searchbox',{name:'Search workplaces'});
+  await jobs.fill('dried apples');
+  const retention=page.getByRole('combobox',{name:/Retention for Dried apples/});
+  const group=retention.locator('xpath=ancestor::details');
+  await retention.selectOption('high');
+  assert.equal(await jobs.inputValue(),'dried apples');
+  assert.equal(await group.evaluate(details=>details.open),true);
+  assert.equal((await read()).transportRoutes[0].retention,'high');
   const loaded=await step(1);
   assert.equal(loaded.transportRoutes[0].trip.phase,'outbound');
   assert.equal(loaded.transportRoutes[0].trip.cargo,20);

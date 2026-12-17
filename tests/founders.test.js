@@ -1,3 +1,4 @@
+import {synchronizePopulationDynamics} from '../src/simulation/population.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildCellData} from '../src/world/cell-data.js';
@@ -49,8 +50,17 @@ test('existing route crews and shipments use the same workforce and persist thro
  assert.throws(()=>command(state,{type:'correct-entity',id:destination.id,position:[.0201,0]},world),/supply routes/);
  state=advanceCampaign(state,1,world);
  assert.equal(state.transportRoutes[0].trip.phase,'outbound');
- state=restore(structuredClone(state),world);
+ // Move all adults out of working age while preserving the surviving population.
+ const town=state.settlements[0];
+ const retired={...town,cohorts:{70:cohortTotal(town.cohorts)}};
+ state=synchronizePopulationDynamics(state,{...state,settlements:[retired,state.settlements[1]]});
+ state=restore(JSON.parse(JSON.stringify(state)),world);
+ assert.equal(state.transportRoutes[0].trip.cargo,10);
+ assert.equal(workforceSummary(state,state.settlements[0]).overcommitted,unassigned);
  state=advanceCampaign(state,1,world);
  assert.equal(state.transportRoutes[0].trip.phase,'returning');
  assert.equal(state.meals[destination.id].delivered['dried-apples'],10);
+ state=advanceCampaign(state,1,world);
+ assert.equal(state.transportRoutes[0].workers,0);
+ assert.equal(workforceSummary(state,state.settlements[0]).assigned,0);
 });

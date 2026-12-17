@@ -1,10 +1,20 @@
-# World Sim — Alpha 0.3.722 — First-Year Provisioning
+# World Sim — Alpha 0.3.73 — The Working Civilization
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Manage workers
+
+Select a settlement and open **Workforce**. Expand a job category, enter the total crew size and choose **Assign**. Lower the number to release part of a crew, or use **Release all**. To move two gatherers to a queued shelter, choose **Move workers here** on the shelter, select the gathering ground, enter 2 and choose **Reassign**. Workers keep any hours already spent today.
+
+The distribution counts each crew once. Gathering crews handle their own hauling. Supply crews belong to their origin and remain committed through unloading and the return journey. A local shortfall can persist until they come home. National Workforce lists each settlement’s free workers and shortfall separately. Select a settlement to manage it.
+
+**Retention** controls which jobs lose workers first during a shortage. Within each food protection group, low goes first and high goes last. Normal is the default. Retention never recruits workers or sets shipment order. A completed building keeps its crew up to operating capacity and releases the rest.
+
+[Workforce accounting and research integration](docs/workforce.md)
 
 ## Run and play
 

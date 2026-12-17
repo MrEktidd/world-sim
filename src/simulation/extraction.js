@@ -1,3 +1,4 @@
+import {routeCrews} from './transport.js';
 import {foodLabour} from '../definitions/food-labour.js';
 import {daysPerMonth,monthsPerYear} from './clock.js';
 import {foodOutlook} from './food-outlook.js';
@@ -720,7 +721,9 @@ export function spend(labour,site,town,hours){
 // Crews are population counts. Transfer the same share of the crew's
 // spent hours as its headcount, including moves through the unassigned pool.
 export function reconcileLabour(previous,state,input){
- if(previous.assignments===state.assignments||previous.worksiteLabour.day!==state.day||!Object.keys(previous.worksiteLabour.hours).length)return state;
+ const routesChanged=previous.transportRoutes!==state.transportRoutes&&
+  ['assign-workers','reassign-workers','configure-route','remove-route'].includes(input.type);
+ if(previous.assignments===state.assignments&&!routesChanged||previous.worksiteLabour.day!==state.day||!Object.keys(previous.worksiteLabour.hours).length)return state;
  const labour=labourForDay(previous);
  const move=(source,target,workers,headcount)=>{
   if(!source[0][source[1]]||!workers)return;
@@ -731,11 +734,18 @@ export function reconcileLabour(previous,state,input){
  };
  if(input.type==='reassign-workers'){
   move([labour.crews,input.fromHolderId],[labour.crews,input.holderId],input.workers,
-   previous.assignments[input.fromHolderId].workers);
+   previous.assignments[input.fromHolderId]?.workers??routeCrews(previous).byId.get(input.fromHolderId).workers);
  }else{
   const {holders}=economicIndex(state);
-  for(const id of new Set([...Object.keys(previous.assignments),...Object.keys(state.assignments)])){
-   const before=previous.assignments[id],after=state.assignments[id];
+  const ids=new Set([...Object.keys(previous.assignments),...Object.keys(state.assignments)]);
+  if(routesChanged)for(const snapshot of [previous,state])
+   for(const id of routeCrews(snapshot).byId.keys())ids.add(id);
+  const crew=(snapshot,id)=>{
+   const route=routesChanged&&routeCrews(snapshot).byId.get(id);
+   return route?{settlementId:route.originId,workers:route.workers}:snapshot.assignments[id];
+  };
+  for(const id of ids){
+   const before=crew(previous,id),after=crew(state,id);
    const oldTown=before?.settlementId,newTown=after?.settlementId;
    const removed=(before?.workers??0)-(oldTown===newTown?after?.workers??0:0);
    if(removed>0)move([labour.crews,id],[labour.idle,oldTown],removed,before.workers);
