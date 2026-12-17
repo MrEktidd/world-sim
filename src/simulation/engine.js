@@ -1,6 +1,6 @@
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
 import {researchActions,researchCommand,researchDay,validResearch} from './research.js';
-import {cultivationActions,cultivationCommand,validFarmCycles} from './cultivation.js';
+import {cultivationActions,cultivationCommand,repeatFarmDay,validFarmCycles} from './cultivation.js';
 import {inventoryId} from './inventory.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {worksiteDeliveryPlan} from './worksite-route.js';
@@ -119,15 +119,15 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement);
 }
 
-export const SIMULATION_VERSION=11;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,SIMULATION_VERSION];
+export const SIMULATION_VERSION=12;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<11)state={...state,farmCycles:{}};
@@ -208,7 +208,8 @@ export function advanceCampaign(state,days,world){
  return advance(state,days,{
   daily(next){
    const delivered=extractDay(researchDay(next),world);
-   const fed=feedSettlements(advanceTransport(delivered,world),world.radius);
+   const arrivals=advanceTransport(delivered,world);
+   const fed=feedSettlements(repeatFarmDay(arrivals,world,next.farmCycles??{}),world.radius);
    const produced=facilityDay(fed,world.radius);
    return sampleFoodOutlook(dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius)),world.radius);
   },

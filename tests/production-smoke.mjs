@@ -157,8 +157,15 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await activate(action('Collect starter barley'));
    assert.equal(inventory(await read())['barley-crop'],4);
    await place('Farm',45,0);
-   await activate(action('Sow barley'));
    const farm=building(await read(),'farm');
+   assert.match(await inspector.innerText(),/Town seed reserve/);
+   page.once('dialog',dialog=>dialog.accept());
+   await activate(action('Release seed reserve'));
+   assert.equal(building(await read(),'farm').farming.protectSeed,false);
+   await activate(action('Protect seed'));
+   await activate(action('Repeat sowing: Off'));
+   assert.equal(building(await read(),'farm').farming.repeat,true);
+   await activate(action('Sow barley'));
    assert.ok((await read()).farmCycles[farm.id].expected>=6);
    await staff('Farm',6);
    current=await step(1);
@@ -171,6 +178,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await diagnostics();
    current=await read();
    assert.equal(current.assignments[farm.id],undefined);
+   assert.deepEqual(building(current,'farm').farming,{...farm.farming,repeat:true});
    const planted=current.farmCycles[farm.id];
    current=await step(planted.maturesDay-current.day,10);
    assert.equal(current.farmCycles[farm.id].remaining,planted.expected);

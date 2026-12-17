@@ -1,3 +1,4 @@
+import {cropKnows,cropSeed,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
 import {cropPlot,overlapFarm} from './crop-plot.js';
 import {inventoryContainsGoods,inventoryId,inventoryRelocationError} from './inventory.js';
 import {storageReach,worksiteDeliveryPlan} from './worksite-route.js';
@@ -257,8 +258,10 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
   const productive=productiveArea(cells,position,spatial,radius);
  const {landM2,waterM2}=productive;
  if(definition.cultivation){
-  result.cropPlot=cropPlot(cells,position,spatial,productive);
-  if(terrain!=='land'||!result.cropPlot.valid)errors.push('Place the marker within a farm plot on suitable dry land (at least 400 m²).');
+  const crop=farmCrop(existing,input.cropId);
+  if(!crop){errors.push('Choose a valid crop.');return result;}
+  result.cropPlot=cropPlot(cells,position,spatial,productive,crop);
+  if(terrain!=='land'||!result.cropPlot.valid)errors.push('Choose suitable dry land for '+crop.name+' (at least '+crop.minAreaM2+' m²).');
   if(!farmSurvey&&!errors.length&&state.facilities.some(site=>site.id!==existing?.id&&site.definitionId==='farm'&&
     overlapFarm(position,region,site,radius,spatial)))errors.push('Farms cannot overlap. Choose a different plot.');
  }
@@ -278,6 +281,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
 export function applyGeographicCommand(state,input,world,identify){
  const result=inspectPlacement(state,input,world);
  if(result.errors.length)throw Error(result.errors.join(' '));
+ if(input.cropId!==undefined)throw Error('Choose crops in the farm inspector.');
  const existing=input.id?geographicEntity(state,input.id):null;
  const definition=geographicDefinitions.get(existing?.definitionId??input.definitionId);
  const [id,random]=existing?[existing.id,state.random]:identify(state.random);
@@ -298,6 +302,8 @@ export function applyGeographicCommand(state,input,world,identify){
  if(created&&definition.construction)entity.construction={phase:'plan',hours:0,holds:[]};
  if(category==='worksite'){
   entity.region=structuredClone(input.region??existing.region);
+  if(result.cropPlot)entity.farming={cropId:result.cropPlot.cropId,seed:result.cropPlot.seed,
+   protectSeed:existing?.farming?.protectSeed??true,repeat:existing?.farming?.repeat??false};
   entity.resourceTargets=definition.cultivation?[]:[...(input.resourceTargets??existing?.resourceTargets??[])];
  }
  const list=category==='settlement'?'settlements':'facilities';
@@ -380,6 +386,13 @@ export function validGeographicState(state,world){
    const support=state.facilities.find(site=>site?.id===entity.supportId);
    if(category!=='worksite'||entityCategory(support??{})!=='building'||support.ownerId!==entity.ownerId||
     !geographicDefinitions.get(support.definitionId).capabilities.includes('Worksite support'))return false;
+  }
+  if(entity.farming!==undefined){
+   const crop=farmCrop(entity,entity.farming?.cropId);
+   if(entity.definitionId!=='farm'||!crop||entity.farming?.cropId!==crop.id||
+    !cropKnows(state,entity,crop)||!Number.isSafeInteger(entity.farming.seed)||
+    entity.farming.seed<1||entity.farming.seed>cropSeed(crop,maxPlotArea(crop))||
+    typeof entity.farming.protectSeed!=='boolean'||typeof entity.farming.repeat!=='boolean')return false;
   }
   if(category==='worksite'){
    const targets=entity.resourceTargets??[];

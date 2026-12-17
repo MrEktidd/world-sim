@@ -10,6 +10,7 @@ const labels={
  'target-met':'Destination stock target covered','target-below-minimum':'Destination needs less than the minimum load',
  'no-stock':'Waiting for stock','no-crew':'No carriers assigned','no-capacity':'Crew cannot carry one unit',
  'minimum-over-capacity':'Minimum exceeds crew capacity','below-minimum':'Waiting for minimum load',
+ 'seed-reserve':'Stock held back for sowing',
  'construction-reserve':'Materials held for construction','origin-reserve':'Stock held at origin',
  'food-reserve':'Food held for residents',
  'no-route':'No usable land trail',disconnected:'No usable land trail',

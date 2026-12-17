@@ -9,7 +9,7 @@ import {geoPoint,makeRiver} from '../src/river-model.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {indexLakes} from '../src/world/hydrology.js';
 import {foundation,settlementPosition} from '../src/simulation/foundation.js';
-import {command,restore,totals} from '../src/simulation/engine.js';
+import {command,restore,SIMULATION_VERSION,totals} from '../src/simulation/engine.js';
 import {inspectPlacement,worksiteResources,worksiteSpatial} from '../src/simulation/geographic.js';
 import {projection} from '../src/projects/campaign.js';
 import {WorldEntities} from '../src/world-entities.js';
@@ -238,7 +238,7 @@ test('v2 migration preserves legacy settlement ID and corrects invalid geography
  world.cells.hydrology=indexLakes([{lon:legacy.settlements[0].position[0],lat:0,
   major:.003,minor:.003,angle:0,phase:0,level:.5,origin:'basin'}]);
  const next=restore(legacy,world);
- assert.equal(next.version,11);
+ assert.equal(next.version,SIMULATION_VERSION);
  assert.equal(next.settlements[0].id,state.settlements[0].id);
  assert.equal(next.settlements[0].establishedDay,0);
  assert.equal(next.events.at(-1).type,'correct-entity');

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {barley,cultivationKnowledge} from '../src/definitions/cultivation.js';
+import {barley,crops,cultivationKnowledge} from '../src/definitions/cultivation.js';
 import {catalogueEntries} from '../src/game-ui/catalogue.js';
-import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {advanceCampaign,command,restore,SIMULATION_VERSION} from '../src/simulation/engine.js';
 import {inspectPlacement} from '../src/simulation/geographic.js';
 import {farmStage} from '../src/simulation/cultivation.js';
+import {facilityReport} from '../src/simulation/production.js';
+import {farmSeedStatus} from '../src/simulation/seed-reserves.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {availableQuantity,inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
 import {buildCellData} from '../src/world/cell-data.js';
@@ -29,7 +31,7 @@ function fixture(){
   run('claim-research-supplies',{id:'cultivation'});
  };
  const assign=(holderId,workers)=>run('assign-workers',{holderId,workers});
- const count=(id=storage,good=barley.good)=>state.inventories[id].goods[good]??0;
+ const count=(id=storage,good=barley.harvestGood)=>state.inventories[id].goods[good]??0;
  const total=good=>Object.values(state.inventories).reduce((sum,inventory)=>sum+(inventory.goods[good]??0),0);
  const roundTrip=()=>{const json=JSON.parse(JSON.stringify(state));state=restore(json,world);assert.deepEqual(state,json);};
  return {world,run,tick,unlock,town,storage,plot,place,assign,count,total,point,roundTrip,get state(){return state;}};
@@ -54,14 +56,14 @@ test('cultivation unlock and sowing use a one-time allotment and never spend res
  assert.throws(()=>f.place(260),/cannot overlap/);
  const preview=inspectPlacement(f.state,{type:'edit-worksite',id},f.world);
  assert.ok(preview.cropPlot.yield>40&&preview.cropPlot.yield<=65);
- f.run('reserve-goods',{inventoryId:f.storage,resourceId:barley.good,amount:1,purpose:'Remainder for trade',requester:{type:'project',id:'trade'}});
+ f.run('reserve-goods',{inventoryId:f.storage,resourceId:barley.harvestGood,amount:1,purpose:'Remainder for trade',requester:{type:'project',id:'trade'}});
  const reserved=f.state;
  assert.throws(()=>f.run('sow-farm',{id}),/unreserved barley/);
  assert.equal(f.state,reserved);
- f.run('deposit-goods',{inventoryId:f.storage,resourceId:barley.good,amount:1});
+ f.run('deposit-goods',{inventoryId:f.storage,resourceId:barley.harvestGood,amount:1});
  f.run('sow-farm',{id});
  assert.equal(f.count(),1);
- assert.equal(availableQuantity(f.state.inventories[f.storage],barley.good),0);
+ assert.equal(availableQuantity(f.state.inventories[f.storage],barley.harvestGood),0);
  assert.throws(()=>f.run('sow-farm',{id}),/current crop/);
  assert.throws(()=>f.run('remove-entity',{id}),/Harvest or clear/);
  assert.throws(()=>f.run('edit-worksite',{id,region:{type:'circle',radiusM:60}}),/Harvest or clear/);
@@ -86,16 +88,16 @@ test('barley matures without a crew, then physical hauling and Hearth cooking co
  f.assign(id,0);f.tick(7);f.roundTrip();
  f.tick(ripe-f.state.day);
  assert.equal(farmStage(f.state.farmCycles[id],f.state.day),'harvest');
- assert.equal(f.total(barley.good),0);
+ assert.equal(f.total(barley.harvestGood),0);
  f.assign(id,8);f.tick();
  assert.equal(f.state.farmCycles[id],undefined);
- assert.equal(f.total(barley.good),expected);
+ assert.equal(f.total(barley.harvestGood),expected);
  assert.equal(f.count()+f.count(field),expected);
  f.tick(2);
  assert.equal(f.count(),expected);
  assert.equal(f.count(field),0);
  assert.deepEqual(f.state.stocks,{});
- const produced=f.state.transactions.filter(row=>row.reason==='production'&&row.resourceId===barley.good);
+ const produced=f.state.transactions.filter(row=>row.reason==='production'&&row.resourceId===barley.harvestGood);
  assert.equal(produced.reduce((sum,row)=>sum+row.amount,0),expected);
  f.run('place-entity',{definitionId:'communal-hearth',position:f.point(220,1)});
  const hearth=f.state.facilities.at(-1).id;
@@ -120,8 +122,8 @@ test('a full field holds the harvest until space frees; v10 saves gain an empty 
  // Reserve all field grain so nothing can be hauled. Fill available mass
  // using the field ledger's actual capacity rather than changing capacity.
  const mass=inventoryUsage(f.state.inventories[field]).capacity.massKg;
- f.run('deposit-goods',{inventoryId:field,resourceId:barley.good,amount:mass});
- f.run('reserve-goods',{inventoryId:field,resourceId:barley.good,amount:mass,purpose:'Hold to test a full field',requester:{type:'project',id:'full'}});
+ f.run('deposit-goods',{inventoryId:field,resourceId:barley.harvestGood,amount:mass});
+ f.run('reserve-goods',{inventoryId:field,resourceId:barley.harvestGood,amount:mass,purpose:'Hold to test a full field',requester:{type:'project',id:'full'}});
  const expected=f.state.farmCycles[id].expected;
  f.tick(barley.days+1);
  assert.equal(f.state.worksiteActivity[id].status,'storage');
@@ -130,7 +132,7 @@ test('a full field holds the harvest until space frees; v10 saves gain an empty 
  const reservation=Object.values(f.state.inventories[field].reservations)[0];
  f.run('cancel-reservation',{inventoryId:field,reservationId:reservation.id,requester:reservation.requester});
  f.tick(4);
- assert.equal(f.total(barley.good),mass+expected);
+ assert.equal(f.total(barley.harvestGood),mass+expected);
  assert.equal(f.state.farmCycles[id],undefined);
  const corrupt=structuredClone(f.state);
  corrupt.farmCycles[id]={cropId:'barley',startedDay:0,maturesDay:1,expected:1000,remaining:1000,work:0};
@@ -157,7 +159,7 @@ test('a second settlement eats Hearth porridge made from shipped home-grown grai
  const start=f.state.farmCycles[farm].maturesDay;
  f.tick(start-f.state.day);
  assert.equal(f.count(inventoryId(remote.id)),0);
- f.run('configure-route',{originId:f.town.id,destinationId:remote.id,resourceId:barley.good,
+ f.run('configure-route',{originId:f.town.id,destinationId:remote.id,resourceId:barley.harvestGood,
   workers:2,targetLoad:12,destinationTarget:12,originReserve:4});
  let fed=false;
  for(let i=0;i<10;i++){
@@ -166,7 +168,7 @@ test('a second settlement eats Hearth porridge made from shipped home-grown grai
  }
  assert.equal(fed,true);
  assert.ok(f.count()>=4);
- assert.ok(f.state.transactions.some(row=>row.resourceId===barley.good&&row.source?.settlementId===f.town.id&&
+ assert.ok(f.state.transactions.some(row=>row.resourceId===barley.harvestGood&&row.source?.settlementId===f.town.id&&
   row.destination?.settlementId===remote.id));
  f.roundTrip();
 });
@@ -190,4 +192,105 @@ test('a farm preview uses mapped terrain instead of relying on wild barley being
  setBiome(11);
  const frozen=inspectPlacement(f.state,f.plot(220),f.world);
  assert.match(frozen.errors.join(' '),/suitable dry land/);
+});
+
+test('a second crop definition controls sowing, yield, elapsed days, harvest good and restore',()=>{
+ const crop={...barley,id:'test-crop',name:'Test crop',seedGood:'wheat-crop',harvestGood:'rice-crop',
+  minAreaM2:200,maxAreaM2:7800,seedPerHa:2,yieldPerHa:30,days:5,
+  plantHoursPerHa:5,harvestHoursPerHa:7,minPlantHours:1,minHarvestHours:2};
+ crops.set(crop.id,crop);
+ try{
+  const f=fixture();
+  f.unlock();
+  const id=f.place(220);
+  f.run('configure-farm',{id,cropId:crop.id});
+  f.run('deposit-goods',{inventoryId:f.storage,resourceId:crop.seedGood,amount:2});
+  f.run('sow-farm',{id});
+  assert.equal(f.count(),4,'The barley grant was not consumed.');
+  assert.equal(f.count(f.storage,crop.seedGood),0);
+  assert.equal(f.state.farmCycles[id].expected,19);
+  assert.equal(f.state.farmCycles[id].plantHours,4);
+  assert.throws(()=>f.run('configure-farm',{id,cropId:barley.id}),/current crop/);
+  f.assign(id,8);f.tick();
+  assert.equal(f.state.farmCycles[id].maturesDay,f.state.day+crop.days);
+  f.roundTrip();f.tick(crop.days+1);
+  assert.equal(f.total(crop.harvestGood),19);
+  assert.equal(f.state.farmCycles[id],undefined);
+  assert.equal(f.total(barley.harvestGood),4);
+ }finally{crops.delete(crop.id);}
+});
+
+test('queued farms share real seed, wait for another crop and stop repeating when cleared',()=>{
+ const f=fixture();
+ f.unlock();
+ const first=f.place(220),second=f.place(440);
+ for(const id of [first,second]){
+  f.run('configure-farm',{id,repeat:true});f.assign(id,4);
+ }
+ f.roundTrip();
+ f.tick();
+ let [started]=Object.keys(f.state.farmCycles);
+ assert.ok([first,second].includes(started));
+ assert.equal(Object.keys(f.state.farmCycles).length,1);
+ assert.equal(f.count(),0);
+ f.tick(2);f.roundTrip();
+ const finish=f.state.farmCycles[started].maturesDay;
+ f.tick(finish-f.state.day+2);
+ assert.ok(f.state.farmCycles[first]||f.state.farmCycles[second],'A repeat order used delivered seed.');
+ for(const id of [first,second])if(f.state.farmCycles[id]){
+  const stock=f.count();
+  f.run('cancel-farm',{id});
+  assert.equal(f.count(),stock);
+  assert.equal(f.state.facilities.find(site=>site.id===id).farming.repeat,false);
+ }
+ f.roundTrip();
+});
+
+test('Hearth and carriers respect seed floors across the local network; release makes that grain spendable',()=>{
+ const f=fixture();
+ f.run('place-entity',{definitionId:'settlement',name:'Riverbank',position:f.point(1400)});
+ const remote=f.state.settlements.at(-1);
+ f.run('send-founders',{originId:f.town.id,destinationId:remote.id,population:20,foodDays:7});
+ f.unlock();
+ const field=f.place(440);
+ const seeds=farmSeedStatus(f.state,f.town,f.world.radius,barley);
+ assert.equal(seeds.target,4);assert.equal(seeds.protected,4);
+ f.run('place-entity',{definitionId:'communal-hearth',position:f.point(150,1)});
+ const hearth=f.state.facilities.at(-1).id;
+ f.run('queue-construction',{id:hearth});f.assign(hearth,2);f.tick(3);
+ f.run('deposit-goods',{inventoryId:f.storage,resourceId:barley.seedGood,amount:5});
+ f.run('set-facility-recipe',{id:hearth,recipeId:'make-barley-porridge'});
+ const report=()=>facilityReport(f.state,f.state.facilities.find(site=>site.id===hearth),f.world.radius);
+ assert.equal(report().status,'Inputs held back for seed');
+ f.run('configure-route',{originId:f.town.id,destinationId:remote.id,resourceId:barley.seedGood,
+  workers:2,targetLoad:30});
+ f.tick();
+ assert.equal(f.state.transportRoutes[0].trip.cargo,5);
+ assert.equal(f.count(),4);
+ for(let i=0;i<10&&f.state.transportRoutes[0].trip;i++)f.tick();
+ f.tick();
+ assert.equal(f.state.transportRoutes[0].status,'seed-reserve');
+ f.roundTrip();
+ f.run('configure-farm',{id:field,protectSeed:false});
+ assert.deepEqual(farmSeedStatus(f.state,f.town,f.world.radius,barley),{stock:4,target:0,protected:0});
+ f.run('deposit-goods',{inventoryId:f.storage,resourceId:barley.seedGood,amount:2});
+ f.tick();
+ assert.equal(f.count(f.storage,'barley-porridge'),6);
+});
+
+test('v11 crops migrate with their progress intact; corrupt farming policies are rejected',()=>{
+ const f=fixture();
+ f.unlock();
+ const id=f.place(220);
+ f.run('sow-farm',{id});
+ f.assign(id,8);f.tick();
+ const old=structuredClone(f.state);
+ old.version=11;
+ delete old.facilities[0].farming;
+ const migrated=restore(old,f.world);
+ assert.equal(migrated.version,SIMULATION_VERSION);
+ assert.deepEqual(migrated.farmCycles[id],old.farmCycles[id]);
+ const corrupt=structuredClone(f.state);
+ corrupt.facilities[0].farming.seed=999;
+ assert.throws(()=>restore(corrupt,f.world),/Invalid campaign/);
 });

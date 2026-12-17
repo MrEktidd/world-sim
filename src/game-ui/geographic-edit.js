@@ -1,3 +1,6 @@
+import {crops,maxPlotArea} from '../definitions/cultivation.js';
+import {registry} from '../resources/registry.js';
+import {formatQuantity} from '../simulation/quantity.js';
 import {canCultivate} from '../simulation/cultivation.js';
 import {researchView} from '../simulation/research.js';
 import {sameFacilityPresentation} from './geographic-overlay.js';
@@ -48,12 +51,14 @@ export class GeographicEdit {
    const start=button('Research '+def.name,()=>this.api.economic({type:'start-research',id:def.id}),'entity-action');
    const pause=button('Pause research',()=>this.api.economic({type:'pause-research',
     paused:!researchView(this.state).project?.paused}),'entity-action');
-   const claim=button('Collect starter barley',()=>this.api.economic({type:'claim-research-supplies',id:def.id}),'entity-action');
+   const starter=Object.entries(def.starterGoods??{});
+   const supplies=starter.map(([id,value])=>formatQuantity(id,value)+' '+registry.definitions.get(id).name.toLowerCase()).join(', ');
+   const claim=button('Collect starter '+(starter.length===1?([...crops.values()].find(crop=>crop.seedGood===starter[0][0])?.name??registry.definitions.get(starter[0][0]).name).toLowerCase():'supplies'),()=>this.api.economic({type:'claim-research-supplies',id:def.id}),'entity-action');
    const build=button('Open construction catalogue',()=>this.api.openPage('development'),'entity-action');
    const caption=element('p',undefined,'muted');caption.append('Requires ',...def.prerequisites.map(id=>catalogueLink(id,null,'knowledge')));
    card.append(element('h3',def.name),element('p',def.description),caption,note,meter,start,pause,claim,build);
    $('research-page').append(card);
-   this.researchCards.set(def.id,{def,note,meter,start,pause,claim,build});
+   this.researchCards.set(def.id,{def,note,meter,start,pause,claim,build,supplies});
   }
   $('development-search').oninput=()=>this.catalogue();
   $('development-upcoming').onchange=()=>this.catalogue();
@@ -135,10 +140,10 @@ export class GeographicEdit {
 
  refreshResearch(){
   const {nation,project,rewards}=researchView(this.state);
-  for(const {def,note,meter,start,pause,claim,build} of this.researchCards.values()){
+  for(const {def,note,meter,start,pause,claim,build,supplies} of this.researchCards.values()){
    const known=nation?.knowledge.includes(def.id),active=project?.id===def.id;
    const reward=rewards.includes(def.id);
-   const copy=known?(reward?'Researched · 4 kg of starter barley available for the capital.':'Researched · Farm unlocked'):
+   const copy=known?(reward?'Researched · '+supplies+' available for the capital.':'Researched · unlocks available'):
     active?(project.paused?'Paused · ':'In progress · ')+(def.researchDays-project.days)+' days remaining':
     def.researchDays+' days · available to start after founding.';
    if(note.textContent!==copy)note.textContent=copy;
@@ -430,9 +435,9 @@ export class GeographicEdit {
   if(result.deliveryPlan?.hours)rows.push(['Delivery',format(result.deliveryPlan.hours)+' hours round trip · '+
    (result.deliveryPlan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(result.deliveryPlan.crossings?' · '+result.deliveryPlan.crossings+' stream crossing(s)':''))]);
   if(result.cropPlot){
-   const {area:plot,fertility,yield:expected,seed}=result.cropPlot;
-   rows.push(['Usable plot (max. 1 ha)',area(plot)],['Barley suitability',format(fertility*100,0)+'%'],
-    ['Expected grain',expected+' kg'],['Seed needed',seed+' kg of barley']);
+   const {area:plot,fertility,yield:expected,seed,cropId}=result.cropPlot,crop=crops.get(cropId);
+   rows.push(['Usable plot (max. '+format(maxPlotArea(crop)/10000,2)+' ha)',area(plot)],[crop.name+' suitability',format(fertility*100,0)+'%'],
+    ['Expected harvest',formatQuantity(crop.harvestGood,expected)],['Seed needed',formatQuantity(crop.seedGood,seed)]);
   }
   if(result.supportId&&!result.supportActive)rows.push(['Supporting building','Planned · distance uses settlement']);
   if(region)rows.push(['Selected area',area(result.areaM2)],['Permitted area',area(result.permittedM2)],

@@ -1,4 +1,4 @@
-import {barley} from '../definitions/cultivation.js';
+import {crops,cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,siteRecipes} from '../definitions/production.js';
 import {formatQuantity} from '../simulation/quantity.js';
@@ -56,11 +56,13 @@ const activeRecipes=[...extractionRecipes.values()].flatMap(recipes=>[...recipes
 for(const def of registry.recipes.values())add('recipe',6,def);
 for(const def of activeRecipes)add('recipe',6,def,{active:true});
 for(const def of processingRecipes.values())add('recipe',6,def,{active:true,processing:true});
-const growing={id:'grow-barley',name:'Grow barley',site:'farm',knowledge:'cultivation',
- inputs:{[barley.good]:barley.seedPerHa},outputs:{[barley.good]:barley.yieldPerHa},
- description:'Sow barley in a field and let it mature before harvesting. Yield depends on usable land and climate.'};
-add('recipe',6,growing,{active:true,cultivation:true});
-const playableRecipes=[...activeRecipes,...processingRecipes.values(),growing];
+const growing=[...crops.values()].map(crop=>({
+ id:'grow-'+crop.id,name:'Grow '+crop.name.toLowerCase(),site:'farm',knowledge:crop.knowledge,crop,
+ inputs:{[crop.seedGood]:cropSeed(crop,maxPlotArea(crop))},outputs:{[crop.harvestGood]:cropYield(crop,maxPlotArea(crop))},
+ description:'Sow '+crop.name.toLowerCase()+' in a field and allow it to mature. Yield depends on usable land and climate.'
+}));
+for(const def of growing)add('recipe',6,def,{active:true,cultivation:true});
+const playableRecipes=[...activeRecipes,...processingRecipes.values(),...growing];
 
 // Derive both directions from the catalogue's canonical recipe entries. This
 // keeps the live versions of recipes that also exist in the planned registry.
@@ -469,7 +471,7 @@ export class Catalogue {
    if(def.construction)rows.push(['Construction materials',catalogueMaterials(def.construction.materials)],
     ['Builder labour',text(def.construction.hours)+' worker-hours']);
    for(const recipe of siteRecipes.get(def.id)??[])add(recipe.id,recipe.name,'recipe');
-   if(def.cultivation)add(growing.id,growing.name,'recipe');
+   if(def.cultivation)for(const recipe of growing)add(recipe.id,recipe.name,'recipe');
   }
   if(type==='knowledge'){
    rows.push(['Progression',entry.future?'Defined for a future update':
@@ -489,7 +491,7 @@ export class Catalogue {
    rows.push(['Functionality',entry.processing?'Playable processing':entry.cultivation?'Playable cultivation':entry.active?'Implemented for extraction':'Defined for future production']);
    if(entry.cultivation){
     rows.push(['Facility',catalogueLink(def.site,null,'place')],['Requirement',catalogueLink(def.knowledge,null,'knowledge')],
-     ['Growing time',barley.days+' days after planting'],['Seed at full plot',this.amounts(def.inputs)]);
+     ['Growing time',def.crop.days+' days after planting'],['Seed at full plot',this.amounts(def.inputs)]);
     add(def.site,null,'place');add(def.knowledge,null,'knowledge');
    }else if(entry.processing){
     rows.push(['Facility',catalogueLink(def.site,null,'place')],['Requirement',catalogueLink(def.knowledge,null,'knowledge')],
@@ -505,7 +507,7 @@ export class Catalogue {
     add(def.site,geographicDefinitions.get(def.site).name);
     add(def.knowledge,pretty(def.knowledge),'knowledge');
    }else rows.push(['Inputs',this.amounts(def.inputs)]);
-   rows.push([entry.cultivation?'Maximum at 1 ha':'Outputs',this.amounts(def.outputs)]);
+   rows.push([entry.cultivation?'Maximum at '+text(maxPlotArea(def.crop)/10000)+' ha':'Outputs',this.amounts(def.outputs)]);
    for(const id of [...Object.keys(def.inputs??{}),...Object.keys(def.outputs)])add(id,registry.definitions.get(id).name);
   }
   stats(list,rows);

@@ -30,7 +30,9 @@ test('outlook reports baseline food runway and a bounded end-of-day net trend',(
  f.step(1);
  assert.equal(f.report().food.net,-120);
  assert.equal(f.report().food.days,26);
- f.step(10);
+ f.step(13);
+ assert.equal(f.report().food.days,13);
+ assert.equal(f.report().issues[0].key,'falling-food');
  assert.equal(f.state.foodOutlook[f.town.id].samples.length,7);
  assert.deepEqual(restore(structuredClone(f.state),f.world),f.state);
  const broken=structuredClone(f.state);
@@ -46,11 +48,11 @@ test('reserved provisions, uncooked grain and inbound cargo never count as food 
   trip:{phase:'outbound',cargo:6,remainingHours:16},workers:2,travelHours:16}]};
  const report=settlementOutlook(state,f.world,f.town);
  assert.equal(report.food.days,6);
- assert.equal(report.barleyKg,8);
+ assert.equal(report.stored.find(row=>row.id==='barley-crop').stock,8);
  assert.equal(report.inCargo,72);
  assert.equal(report.eta,2);
  assert.equal(report.issues[0].key,'low-food');
- assert.ok(report.issues.some(issue=>issue.key==='uncooked'&&issue.action.type==='build'));
+ assert.ok(report.issues.some(issue=>issue.key==='uncooked:barley-crop'&&issue.action.type==='build'));
 });
 
 test('food delivery is an enduring milestone and starvation points to town storage',()=>{

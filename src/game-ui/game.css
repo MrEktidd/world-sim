@@ -335,3 +335,8 @@
 #management-content .settlement-outlook button {
  width:auto;max-width:100%;min-height:30px;margin:4px 0 1px;padding:4px 8px;text-align:start;
 }
+
+.farm-policy {display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:8px;border:1px solid var(--line);margin:4px 0 10px}
+.farm-policy[hidden],.farm-policy label[hidden]{display:none}
+.farm-policy label {display:flex;align-items:center;gap:8px}
+.farm-policy p {flex-basis:100%;margin:2px 0 0}

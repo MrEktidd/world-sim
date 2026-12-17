@@ -35,7 +35,8 @@ export function economicIndex(state){
   bySettlement.get(site.settlementId).push(site);
  }
  const jobSites=key.filter(site=>site.construction).sort((a,b)=>a.id.localeCompare(b.id));
- const next={holders,bySettlement,jobSites,settlements:state.settlements};
+ const farmSites=key.filter(site=>site.definitionId==='farm');
+ const next={holders,bySettlement,jobSites,farmSites,settlements:state.settlements};
  indexes.set(key,next);
  return next;
 }
