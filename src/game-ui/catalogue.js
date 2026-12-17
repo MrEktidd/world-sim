@@ -1,8 +1,9 @@
+import {barley} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,siteRecipes} from '../definitions/production.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {extractionRecipes} from '../definitions/extraction.js';
-import {futureTechnologies,inheritedKnowledge,scenarios} from '../definitions/scenarios.js';
+import {futureTechnologies,inheritedKnowledge,learnedKnowledge,scenarios} from '../definitions/scenarios.js';
 import {isPlayerResource,registry} from '../resources/registry.js';
 import {storageProfiles} from '../simulation/inventory.js';
 import {button,element,stats} from './ui.js';
@@ -33,7 +34,7 @@ function add(type,category,definition,extra={}){
  const heading=categories[category];
  const subgroup=type==='good'||type==='natural'?group??'Other':
   type==='place'?({building:'Buildings',worksite:'Worksites',settlement:'Settlements',infrastructure:'Transport'}[place]??'Other'):
-  type==='knowledge'?extra.future?'Future technologies':'Inherited knowledge':
+  type==='knowledge'?extra.future?'Future technologies':extra.learned?'Learnable knowledge':'Inherited knowledge':
   type==='recipe'?extra.active?geographicDefinitions.get(definition.site)?.name??'Extraction':'Processing and crafting':
   'Playable scenarios';
  const search=normal([id,name??pretty(id),description,heading,subgroup,...tags??[],...capabilities??[],
@@ -48,13 +49,18 @@ for(const def of registry.definitions.values()){
 }
 for(const def of geographicDefinitions.values())add('place',def.category==='infrastructure'?4:3,def);
 for(const def of inheritedKnowledge.values())add('knowledge',5,def);
+for(const def of learnedKnowledge.values())add('knowledge',5,def,{learned:true});
 for(const def of futureTechnologies.values())add('knowledge',5,def,{future:true});
 for(const def of scenarios.values())add('scenario',7,def);
 const activeRecipes=[...extractionRecipes.values()].flatMap(recipes=>[...recipes.values()]);
 for(const def of registry.recipes.values())add('recipe',6,def);
 for(const def of activeRecipes)add('recipe',6,def,{active:true});
 for(const def of processingRecipes.values())add('recipe',6,def,{active:true,processing:true});
-const playableRecipes=[...activeRecipes,...processingRecipes.values()];
+const growing={id:'grow-barley',name:'Grow barley',site:'farm',knowledge:'cultivation',
+ inputs:{[barley.good]:barley.seedPerHa},outputs:{[barley.good]:barley.yieldPerHa},
+ description:'Sow barley in a field and let it mature before harvesting. Yield depends on usable land and climate.'};
+add('recipe',6,growing,{active:true,cultivation:true});
+const playableRecipes=[...activeRecipes,...processingRecipes.values(),growing];
 
 // Derive both directions from the catalogue's canonical recipe entries. This
 // keeps the live versions of recipes that also exist in the planned registry.
@@ -442,7 +448,7 @@ export class Catalogue {
    const source=cataloguePreview(def.id,type)?.sourceId;
    if(source)add(source,null,'natural');
    for(const entry of [...(madeBy.get(def.id)??[]),...(usedIn.get(def.id)??[])]){
-    if(entry.processing)add(entry.definition.site,null,'place');
+    if(entry.processing||entry.cultivation)add(entry.definition.site,null,'place');
    }
   }
   if(type==='place'){
@@ -463,10 +469,12 @@ export class Catalogue {
    if(def.construction)rows.push(['Construction materials',catalogueMaterials(def.construction.materials)],
     ['Builder labour',text(def.construction.hours)+' worker-hours']);
    for(const recipe of siteRecipes.get(def.id)??[])add(recipe.id,recipe.name,'recipe');
+   if(def.cultivation)add(growing.id,growing.name,'recipe');
   }
   if(type==='knowledge'){
    rows.push(['Progression',entry.future?'Defined for a future update':
-    nation?.knowledge.includes(def.id)?'Inherited by your nation':'Inherited in the early tribe scenario'],
+    nation?.knowledge.includes(def.id)?entry.learned?'Known by your nation':'Inherited by your nation':
+    entry.learned?'Research in Construction & Development · '+def.researchDays+' days':'Inherited in the early tribe scenario'],
     ['Prerequisites',def.prerequisites.length?this.references(def.prerequisites.map(id=>[id,null,'knowledge'])):'None']);
    for(const id of def.prerequisites)add(id,futureTechnologies.get(id)?.name??inheritedKnowledge.get(id)?.name??pretty(id),'knowledge');
    for(const place of geographicDefinitions.values())if(place.technology?.includes(def.id))add(place.id,place.name,'place');
@@ -478,8 +486,12 @@ export class Catalogue {
    for(const id of def.knowledge)add(id,pretty(id),'knowledge');
   }
   if(type==='recipe'){
-   rows.push(['Functionality',entry.processing?'Playable processing':entry.active?'Implemented for extraction':'Defined for future production']);
-   if(entry.processing){
+   rows.push(['Functionality',entry.processing?'Playable processing':entry.cultivation?'Playable cultivation':entry.active?'Implemented for extraction':'Defined for future production']);
+   if(entry.cultivation){
+    rows.push(['Facility',catalogueLink(def.site,null,'place')],['Requirement',catalogueLink(def.knowledge,null,'knowledge')],
+     ['Growing time',barley.days+' days after planting'],['Seed at full plot',this.amounts(def.inputs)]);
+    add(def.site,null,'place');add(def.knowledge,null,'knowledge');
+   }else if(entry.processing){
     rows.push(['Facility',catalogueLink(def.site,null,'place')],['Requirement',catalogueLink(def.knowledge,null,'knowledge')],
      ['Labour',text(def.hours)+' worker-hours'],['Minimum time',text(def.days)+(def.days===1?' day':' days')],
      ['Inputs',this.amounts(def.inputs)]);
@@ -493,7 +505,7 @@ export class Catalogue {
     add(def.site,geographicDefinitions.get(def.site).name);
     add(def.knowledge,pretty(def.knowledge),'knowledge');
    }else rows.push(['Inputs',this.amounts(def.inputs)]);
-   rows.push(['Outputs',this.amounts(def.outputs)]);
+   rows.push([entry.cultivation?'Maximum at 1 ha':'Outputs',this.amounts(def.outputs)]);
    for(const id of [...Object.keys(def.inputs??{}),...Object.keys(def.outputs)])add(id,registry.definitions.get(id).name);
   }
   stats(list,rows);

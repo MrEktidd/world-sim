@@ -1,3 +1,4 @@
+import {canCultivate,farmPlot,farmStage,localBarley} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {deliveryStatus,productionStatus,worksiteDeliveryPlan} from '../simulation/extraction.js';
@@ -22,7 +23,7 @@ function outputs(values,empty){
  return list.childElementCount?list:empty;
 }
 
-export function worksiteProduction(site,getState,world,deliver,abandon){
+export function worksiteProduction(site,getState,world,deliver,abandon,economic){
  const section=element('section',undefined,'entity-section worksite-production');
  section.dataset.production=site.id;
  const rows=element('dl'),rates=element('ul',undefined,'worksite-output');
@@ -30,7 +31,14 @@ export function worksiteProduction(site,getState,world,deliver,abandon){
  const recipes=extractionRecipes.get(site.definitionId),selected=site.resourceTargets.map(id=>recipes?.get(id)).filter(Boolean);
  const manual=button('Deliver field goods',deliver,'entity-action');
  manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
- section.append(element('h3','Production and delivery'),rows);
+ section.append(element('h3',definition.cultivation?'Barley field':'Production and delivery'),rows);
+ const farmActions=element('div',undefined,'geographic-actions farm-actions');
+ const sow=button('Sow barley',()=>economic?.({type:'sow-farm',id:site.id}),'entity-action');
+ const clear=button('Clear standing crop',()=>{
+  if(window.confirm('Clear this crop? Uncollected barley and seed already sown will be lost. Field storage will not be changed.'))
+   economic?.({type:'cancel-farm',id:site.id});
+ },'entity-action');
+ if(definition.cultivation){farmActions.append(sow,clear);section.append(farmActions);}
  if(selected.length){
   const details=element('details');
   details.append(element('summary','Base rates by resource'),rates);
@@ -70,12 +78,30 @@ export function worksiteProduction(site,getState,world,deliver,abandon){
   const metrics=[['Production',(status==='planned'?'Planned only · no production yet':productionStatus[status])??'Ready for the next day'],
    ['Crew',definition.planningOnly?(workers?workers+' assigned · can be released':'Staffing unavailable'):workers+' assigned · '+definition.staffing.required+' needed'],
    ['Delivery',!hasRoute?deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected']:siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
+  if(definition.cultivation){
+   metrics.shift();
+   const cycle=state.farmCycles[site.id],stage=farmStage(cycle,state.day),learned=canCultivate(nation);
+   const live=economicIndex(state).holders.get(site.id)??site;
+   const plot=farmPlot(state,world,live),stock=localBarley(state,town,world.radius);
+   const phase=stage==='fallow'?'Fallow':stage==='planting'?'Planting':stage==='growing'?'Growing':'Ready to harvest';
+   metrics.unshift(['Stage',!learned?'Locked · research Cultivation':phase],
+    ['Expected grain',(cycle?.expected??plot?.yield??0)+' kg']);
+   if(stage==='fallow')metrics.splice(2,0,['Seed',plot?plot.seed+' kg needed · '+number.format(stock)+' kg local and unreserved':'Choose a viable dry plot']);
+   if(stage==='planting')metrics.splice(2,0,['Next',workers?number.format(cycle.plantHours-cycle.work)+' worker-hours to finish planting':'Assign a crew to plant']);
+   if(stage==='growing')metrics.splice(2,0,['Matures in',(cycle.maturesDay-state.day)+' days · no workers needed to grow']);
+   if(stage==='harvest')metrics.splice(2,0,['Standing grain',number.format(cycle.remaining)+' kg'],
+    ['Next',!workers?'Assign a harvest crew':siteActivity?.status==='storage'?'Make room in field storage':'Harvest and deliver']);
+   sow.hidden=Boolean(cycle)||site.ownerId!==state.playerId;
+   sow.disabled=!learned||!plot?.valid||stock<plot.seed;
+   sow.title=sow.disabled?'Research Cultivation, choose suitable land, and keep enough unreserved barley at the settlement.':'Use local barley as seed. Assign workers to start planting.';
+   clear.hidden=!cycle||site.ownerId!==state.playerId;
+  }
   if(hasRoute)metrics.push(['Hauling trip',number.format(plan.hours)+' hours round trip · '+
    (plan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(plan.crossings?' · '+plan.crossings+' stream '+(plan.crossings===1?'crossing':'crossings'):''))]);
-  if(!workers)metrics.push(['Current harvest','None']);
+  if(!workers&&!definition.cultivation)metrics.push(['Current harvest','None']);
   if(siteActivity){
    metrics.push(['Last work day',number.format(siteActivity.day+1)],
-    ['Last work day efficiency',Math.round(siteActivity.efficiency*100)+'% before resource abundance'],
+    ...(!definition.cultivation?[['Last work day efficiency',Math.round(siteActivity.efficiency*100)+'% before resource abundance']]:[]),
     ['Last work day harvest',outputs(siteActivity.output,'None')],
     ['Last work day deliveries',outputs(siteActivity.delivered,'None')]);
    const abundance=Object.entries(siteActivity.abundance);
@@ -96,8 +122,9 @@ export function worksiteProduction(site,getState,world,deliver,abandon){
   const reserved=Object.keys(inventory?.reservations??{}).length>0;
   recovery.hidden=site.ownerId!==state.playerId||hasRoute||!Object.keys(inventory?.goods??{}).length;
   if(!recovery.hidden){
-   discard.disabled=reserved;
-   recoveryNote.textContent=reserved?'Clear field stock reservations before abandoning this site.':
+   const activeCrop=Boolean(state.farmCycles?.[site.id]);
+   discard.disabled=reserved||activeCrop;
+   recoveryNote.textContent=activeCrop?'Harvest or clear the standing crop before abandoning this site.':reserved?'Clear field stock reservations before abandoning this site.':
     'No delivery route. Abandoning the site releases its crew and discards all field goods.';
   }
  };

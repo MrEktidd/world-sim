@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6 · The First Harvest
+
+- Research Cultivation when you choose, claim starter barley once, and plant on suitable land. Workers plant and harvest; spring barley grows for 90 calendar days.
+- Deliver real grain from field storage along existing trails, replant it, ship it, or cook it into porridge at the Communal Hearth.
+- Show seed availability, land suitability, expected yield, progress, and blockers in the placement and Farm inspectors. Catalogue links distinguish wild harvest, cultivation and cooking.
+
 ## 0.3.54 · Worksite Recovery
 
 - Split Catalogue item links into Made by, Used in recipes, and Used in construction, with planned recipes marked in place.

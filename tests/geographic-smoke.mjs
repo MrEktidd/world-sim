@@ -380,7 +380,7 @@ export async function checkGeographic(browser,url){
   assert.equal(await $('mode-label').innerText(),'BIOMES');
   assert.equal(await $('cell-boundaries').isChecked(),false);
   await department('development');
-  await $('development-search').fill('farm');
+  await $('development-search').fill('quarry');
   await $('development-catalogue').getByText('Planned only · no production yet',{exact:true}).waitFor();
   await $('development-search').fill('');
   await page.locator('#development-page details summary').click();

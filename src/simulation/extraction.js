@@ -1,3 +1,4 @@
+import {farmWork} from './cultivation.js';
 import {wrap} from '../geo.js';
 import {riversNear,riverAt} from '../resources/waterways.js';
 import {extractionRecipes,hauling,recoveryDays,renewableProducts,productionBalance} from '../definitions/extraction.js';
@@ -372,6 +373,7 @@ function haul(site,town,ledger,budget,deliveryPlan,previous,request){
 }
 
 export const productionStatus={
+ fallow:'Fallow · sow barley to begin',planting:'Planting barley',growing:'Growing barley',harvest:'Harvesting barley',
  idle:'Idle · no workers assigned',ready:'Ready for the next day',producing:'Producing',accumulating:'Accumulating progress toward the next harvest',staffing:'Insufficient workforce',
  storage:'Field storage is full or cannot fit the harvest',depleted:'No accessible harvestable reserves',
  unsupported:'No usable supporting settlement',targets:'Select a resource with an implemented harvest',
@@ -453,6 +455,7 @@ export function extractDay(state,world){
  const resources=world.geography?.resources?.(state);
  const ledger=worksiteLedger(state,world.radius),stocks=stockDraft(state),worksiteActivity={...state.worksiteActivity};
  const labour=labourForDay(state);
+ let farmCycles=state.farmCycles;
  // Rotate priority deterministically among crews sharing a tile or storage.
  const start=state.day%sites.length;
  for(let i=0;i<sites.length;i++){
@@ -462,9 +465,22 @@ export function extractDay(state,world){
   const deliveryPlan=worksiteDeliveryPlan(state,world,site,town),tripHours=deliveryPlan.hours,previous=state.worksiteActivity[site.id];
   const earlier=haul(site,town,ledger,budget,deliveryPlan,previous?.trip);
   const available=budget-earlier.hours;
-  const plan=productionPlan(state,world,site,town,workers,available,previous?.progress??{},ledger,stocks,resources);
-  const allocated=extractionBudget(site,ledger,plan.candidates,available,tripHours);
-  const {hours:extractionHours,targets,modifiers,...report}=extract(site,ledger,stocks,plan,allocated);
+  let work;
+  if(site.definitionId==='farm'){
+   const prior=farmCycles[site.id];
+   const {cycle,...result}=farmWork(state,site,town,workers,available,ledger,prior);
+   work=result;
+   if(cycle!==prior){
+    if(farmCycles===state.farmCycles)farmCycles={...farmCycles};
+    if(cycle)farmCycles[site.id]=cycle;
+    else delete farmCycles[site.id];
+   }
+  }else{
+   const plan=productionPlan(state,world,site,town,workers,available,previous?.progress??{},ledger,stocks,resources);
+   const allocated=extractionBudget(site,ledger,plan.candidates,available,tripHours);
+   work=extract(site,ledger,stocks,plan,allocated);
+  }
+  const {hours:extractionHours,targets,modifiers,...report}=work;
   const later=haul(site,town,ledger,Math.max(0,available-extractionHours),deliveryPlan,earlier.trip);
   const delivered=mergeDelivered(earlier.output,later.output);
   const haulingHours=earlier.hours+later.hours,hoursUsed=extractionHours+haulingHours;
@@ -475,7 +491,7 @@ export function extractDay(state,world){
    ...(later.trip?{trip:later.trip}:{})};
   spend(labour,site,town,hoursUsed);
  }
- return ledger.finish({...state,...stocks.finish(),worksiteActivity,worksiteLabour:labour});
+ return ledger.finish({...state,...stocks.finish(),farmCycles,worksiteActivity,worksiteLabour:labour});
 }
 
 export function manualWorksiteDelivery(state,input,world){

@@ -301,3 +301,11 @@
 }
 
 .geographic-resource-row label { display:flex; flex-wrap:wrap; align-items:center; gap:.2rem; }
+
+.cultivation-unlock {
+ margin:8px 0;padding:9px;border:1px solid var(--line);border-inline-start:2px solid var(--highlight-rule);
+ background:var(--surface-inset);
+}
+.cultivation-unlock p {margin:4px 0 8px}
+.cultivation-unlock[hidden] {display:none}
+.farm-actions {margin-bottom:7px}

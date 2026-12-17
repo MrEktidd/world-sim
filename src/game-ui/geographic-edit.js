@@ -1,12 +1,14 @@
+import {canCultivate} from '../simulation/cultivation.js';
+import {researchView} from '../simulation/research.js';
 import {sameFacilityPresentation} from './geographic-overlay.js';
-import {futureTechnologies} from '../definitions/scenarios.js';
+import {futureTechnologies,learnedKnowledge} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {catalogueLink,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {facilityPhase} from './economy.js';
 import {entityCategory,geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
-import {button,element} from './ui.js';
+import {button,element,progress} from './ui.js';
 
 const $=id=>document.getElementById(id);
 const format=(value,digits=2)=>value.toLocaleString(undefined,{maximumFractionDigits:digits});
@@ -16,6 +18,7 @@ const coordinate=p=>validPosition(p)?p.map(n=>n.toFixed(6)).join(', ') :'—';
 const categories={settlement:'Settlements',building:'Buildings',worksite:'Worksites',infrastructure:'Infrastructure'};
 const option=(value,label)=>Object.assign(element('option',label),{value});
 const checked=id=>$(id).checked;
+const defaultRadius=id=>geographicDefinitions.get(id)?.cultivation?50:300;
 
 function stats(container,rows){
  const list=element('dl',undefined,'entity-stats');
@@ -35,6 +38,23 @@ export class GeographicEdit {
   this.panel=$('geographic-editor');
   this.revision=0;
   this.positionPicking=false;
+  this.researchCards=new Map();
+  $('research-page').append(element('p','Choose a technology to research. Progress advances while the campaign clock runs.','muted'));
+  for(const def of learnedKnowledge.values()){
+   const card=element('section',undefined,'cultivation-unlock');
+   const note=element('p',undefined,'muted');
+   const meter=progress(def.name+' research');
+   meter.max=def.researchDays;
+   const start=button('Research '+def.name,()=>this.api.economic({type:'start-research',id:def.id}),'entity-action');
+   const pause=button('Pause research',()=>this.api.economic({type:'pause-research',
+    paused:!researchView(this.state).project?.paused}),'entity-action');
+   const claim=button('Collect starter barley',()=>this.api.economic({type:'claim-research-supplies',id:def.id}),'entity-action');
+   const build=button('Open construction catalogue',()=>this.api.openPage('development'),'entity-action');
+   const caption=element('p',undefined,'muted');caption.append('Requires ',...def.prerequisites.map(id=>catalogueLink(id,null,'knowledge')));
+   card.append(element('h3',def.name),element('p',def.description),caption,note,meter,start,pause,claim,build);
+   $('research-page').append(card);
+   this.researchCards.set(def.id,{def,note,meter,start,pause,claim,build});
+  }
   $('development-search').oninput=()=>this.catalogue();
   $('development-upcoming').onchange=()=>this.catalogue();
   $('development-category').onchange=()=>this.catalogue();
@@ -66,9 +86,9 @@ export class GeographicEdit {
   };
   $('geographic-shape').onchange=event=>{
    this.remember();
-   this.current.input.region=event.target.value==='circle'?{type:'circle',radiusM:300}:{type:'polygon',vertices:[]};
+   this.current.input.region=event.target.value==='circle'?{type:'circle',radiusM:defaultRadius(this.current.input.definitionId)}:{type:'polygon',vertices:[]};
    this.current.closed=false;
-   this.current.initialRadius=300;
+   this.current.initialRadius=defaultRadius(this.current.input.definitionId);
    this.current.activeVertex=null;
    this.controls();this.preview();
   };
@@ -94,8 +114,8 @@ export class GeographicEdit {
   $('geographic-reset').onclick=()=>{
    this.remember();
    const {input}=this.current;
-   input.region=input.region.type==='circle'?{type:'circle',radiusM:300}:{type:'polygon',vertices:[]};
-   this.current.initialRadius=300;
+   input.region=input.region.type==='circle'?{type:'circle',radiusM:defaultRadius(this.current.input.definitionId)}:{type:'polygon',vertices:[]};
+   this.current.initialRadius=defaultRadius(this.current.input.definitionId);
    this.current.closed=false;this.current.activeVertex=null;
    this.controls();this.preview();
   };
@@ -106,9 +126,32 @@ export class GeographicEdit {
 
  bind(state,world){
   const changed=this.world!==world||this.state?.settlements!==state.settlements||!sameFacilityPresentation(this.state?.facilities,state.facilities);
+  const changedKnowledge=this.state?.nations!==state.nations;
   this.state=state;this.world=world;
+  this.refreshResearch();
   this.overlay.bind(state.facilities,world.radius,state.nations);
-  if(changed)this.catalogue();
+  if(changed||changedKnowledge)this.catalogue();
+ }
+
+ refreshResearch(){
+  const {nation,project,rewards}=researchView(this.state);
+  for(const {def,note,meter,start,pause,claim,build} of this.researchCards.values()){
+   const known=nation?.knowledge.includes(def.id),active=project?.id===def.id;
+   const reward=rewards.includes(def.id);
+   const copy=known?(reward?'Researched · 4 kg of starter barley available for the capital.':'Researched · Farm unlocked'):
+    active?(project.paused?'Paused · ':'In progress · ')+(def.researchDays-project.days)+' days remaining':
+    def.researchDays+' days · available to start after founding.';
+   if(note.textContent!==copy)note.textContent=copy;
+   meter.hidden=!active;
+   meter.value=active?project.days:0;
+   start.hidden=Boolean(known||active);
+   start.disabled=Boolean(project||!nation||!def.prerequisites.every(id=>nation.knowledge.includes(id)));
+   pause.hidden=!active;
+   const label=project?.paused?'Resume research':'Pause research';
+   if(pause.textContent!==label)pause.textContent=label;
+   claim.hidden=!reward;
+   build.hidden=!known||reward;
+  }
  }
 
  catalogue(){
@@ -127,12 +170,14 @@ export class GeographicEdit {
     const row=element('div',undefined,'development-row');
     const action=button(null,()=>this.start(definition.id),'entity-action');
     action.append(illustratedLabel(definition.id,definition.name));
-    action.disabled=Boolean(definition.upcoming);
+    const locked=definition.cultivation&&!canCultivate(this.state?.nations.find(n=>n.id===this.state.playerId));
+    action.disabled=Boolean(definition.upcoming||locked);
     action.dataset.definition=definition.id;
     row.append(action,catalogueLink(definition.id,'About','place'));
+    if(locked)row.append(button('Go to Research',()=>this.api.openPage('research'),'entity-action'));
     if(definition.planningOnly)row.append(element('small','Planned only · no production yet','placement-caution'));
     if(definition.technology?.length){
-    const requirements=element('small',definition.construction?'Requires · ':definition.upcoming?'Upcoming · ':'Future requirement · ');
+    const requirements=element('small',(definition.construction||definition.cultivation)?'Requires · ':definition.upcoming?'Upcoming · ':'Future requirement · ');
     definition.technology.forEach((id,index)=>{
      if(index)requirements.append(', ');
      requirements.append(catalogueLink(id,null,'knowledge'));
@@ -159,9 +204,12 @@ export class GeographicEdit {
   if(!this.state?.playerId)return;
   const definition=geographicDefinitions.get(definitionId);
   if(!definition||definition.upcoming)return;
+  if(definition.cultivation&&!existing&&!canCultivate(this.state.nations.find(n=>n.id===this.state.playerId))){
+   this.api.notify('Research Cultivation in Construction & Development first.');return;
+  }
   this.api.activate();
   const type=action??(existing?'correct-entity':'place-entity');
-  const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:300}:undefined;
+  const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:defaultRadius(definitionId)}:undefined;
   $('geographic-resource-list').replaceChildren();
   $('geographic-resources').open=false;
   this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
@@ -236,7 +284,7 @@ export class GeographicEdit {
   $('geographic-support-label').hidden=definition.category!=='worksite'||!supports.length;
   $('geographic-support').replaceChildren(option('','Associated settlement'),...supports.map(entity=>option(entity.id,entity.name+(entity.lifecycle==='planned'?' · planned':''))));
   $('geographic-support').value=input.supportId??'';
-  $('geographic-resources').hidden=!definition.resourceGroups||association;
+  $('geographic-resources').hidden=!definition.resourceGroups||definition.cultivation||association;
   $('geographic-confirm').textContent=association?'Save association':original?'Save changes':
    definition.category==='building'?(definition.activation==='immediate'?'Place storage':'Save building plan'):definition.category==='worksite'?'Designate worksite':'Establish settlement';
   $('geographic-hint').textContent=association?'':this.positionPicking?'Click the globe to set the position.':
@@ -381,6 +429,11 @@ export class GeographicEdit {
    ['Distance to '+(result.supportActive?'building':'settlement'),length(result.distanceM)]);
   if(result.deliveryPlan?.hours)rows.push(['Delivery',format(result.deliveryPlan.hours)+' hours round trip · '+
    (result.deliveryPlan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(result.deliveryPlan.crossings?' · '+result.deliveryPlan.crossings+' stream crossing(s)':''))]);
+  if(result.cropPlot){
+   const {area:plot,fertility,yield:expected,seed}=result.cropPlot;
+   rows.push(['Usable plot (max. 1 ha)',area(plot)],['Barley suitability',format(fertility*100,0)+'%'],
+    ['Expected grain',expected+' kg'],['Seed needed',seed+' kg of barley']);
+  }
   if(result.supportId&&!result.supportActive)rows.push(['Supporting building','Planned · distance uses settlement']);
   if(region)rows.push(['Selected area',area(result.areaM2)],['Permitted area',area(result.permittedM2)],
    ['Excess area',area(result.excessM2)],['Productive area estimate',area(result.productiveM2)],
@@ -500,7 +553,7 @@ export class GeographicEdit {
    actions.append(entity.region?button('Edit operating region',()=>this.change(entity,'edit-worksite'),'entity-action'):
     button('Correct position',()=>this.change(entity,'correct-entity'),'entity-action'));
    if(definition.category!=='settlement')actions.append(button('Reassign',()=>this.change(entity,'associate-entity'),'entity-action'));
-   if(entity.region&&definition.resourceGroups){
+   if(entity.region&&definition.resourceGroups&&!definition.cultivation){
     const survey=element('details');
     survey.append(element('summary','Resource availability and targets'));
     survey.ontoggle=()=>{

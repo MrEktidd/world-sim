@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.54 — Worksite Recovery
+# World Sim — Alpha 0.3.6 — The First Harvest
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -6,7 +6,7 @@ World Sim is a local-first ancient civilization strategy game built on the World
 
 ## Run and play
 
-Serve this directory with `python3 -m http.server 8080` and visit http://localhost:8080 in a modern WebGL 2 browser. No build step, account or API key is required. For static hosting such as GitHub Pages, serve the repository root over HTTPS.
+Serve this directory with `python3 -m http.server 8080` and visit http://localhost:8080 in a modern WebGL 2 browser. No build step, account or API key is required. See [The First Harvest](docs/first-harvest.md) for the new cultivation loop. For static hosting such as GitHub Pages, serve the repository root over HTTPS.
 
 1. Select **New campaign from Azgaar** and choose a Full JSON export. Optional Rivers, Routes, Markers and Zones GeoJSON files can accompany it. Dawn masks imported nations, provinces, settlements, population and routes.
 2. In world creation, name your campaign, choose whether to retain culture and religion layers, and configure planetary radius using the live land-coverage preview or **Fit landmass to planet**. Configure geological resources, then ecosystems. Review the species preview, then configure the tribe’s population, age distribution, shelter, and supplies in **Starting Civilization**.

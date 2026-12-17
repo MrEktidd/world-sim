@@ -1,3 +1,5 @@
+import {researchActions,researchCommand,researchDay,validResearch} from './research.js';
+import {cultivationActions,cultivationCommand,validFarmCycles} from './cultivation.js';
 import {inventoryId} from './inventory.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {worksiteDeliveryPlan} from './worksite-route.js';
@@ -56,7 +58,7 @@ export function command(state,input,world){
  if(input?.type==='initialize'){
   const stockResolutionM=input.stockResolutionM??DEFAULT_STOCK_RESOLUTION_M;
   if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM)||input.logistics!==undefined&&!validLogistics(input.logistics))throw Error('Invalid campaign initialization.');
-  return {version:SIMULATION_VERSION,facilities:[],transportRoutes:[],mapView:defaultMapView(),stockResolutionM,removedEntities:[],stocks:{},stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{},crews:{},idle:{}},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
+  return {version:SIMULATION_VERSION,research:{},farmCycles:{},facilities:[],transportRoutes:[],mapView:defaultMapView(),stockResolutionM,removedEntities:[],stocks:{},stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{},crews:{},idle:{}},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
    playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn,...initialEconomy(input.logistics)};
  }
  if(state&&input?.type==='set-map-view'){
@@ -79,6 +81,8 @@ export function command(state,input,world){
   return {...state,stocks,stockRecovery};
  }
  if(state&&['haul-worksite-goods','deliver-worksite-goods'].includes(input?.type))return manualWorksiteDelivery(state,input,world);
+ if(state&&researchActions.has(input?.type))return researchCommand(state,input,world);
+ if(state&&cultivationActions.has(input?.type))return cultivationCommand(state,input,world);
  if(state&&input?.type==='send-founders')return sendFounders(state,input,world);
  if(state&&transportActions.has(input?.type))return transportCommand(state,input,world,identity,landTrail);
  if(state&&facilityActions.has(input?.type))return facilityCommand(state,input);
@@ -87,6 +91,8 @@ export function command(state,input,world){
   return ['assign-workers','reassign-workers','update-demographics'].includes(input.type)?reconcileLabour(state,next,input):next;
  }
  if(state&&(['remove-entity','abandon-worksite'].includes(input?.type)||geographicActions.has(input?.type))){
+  if(['remove-entity','abandon-worksite'].includes(input.type)&&state.farmCycles?.[input.id])
+   throw Error('Harvest or clear the active crop before removing this farm.');
   if(['remove-entity','correct-entity'].includes(input.type)&&state.transportRoutes.some(route=>
    route.originId===input.id||route.destinationId===input.id))
    throw Error('Remove this settlement’s supply routes before moving or removing it.');
@@ -112,17 +118,18 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement);
 }
 
-export const SIMULATION_VERSION=10;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,SIMULATION_VERSION];
+export const SIMULATION_VERSION=11;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
-  state={mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
+  state={research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
+  if(saved.version<11)state={...state,farmCycles:{}};
   if(saved.version<10)state={...state,transportRoutes:[]};
   if(saved.version<8)state={...state,meals:{},foodDeliveries:{}};
   if(saved.version<6)state={...state,stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{},crews:{},idle:{}}};
@@ -192,14 +199,14 @@ export function restore(saved,world){
  if(!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
- if(!validTransport(state)||!validEconomy(state)||!validFacilityJobs(state)||!validFoodState(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
+ if(!validTransport(state)||!validEconomy(state)||!validFacilityJobs(state)||!validFoodState(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  return saved.version<8?upgradeAquaticRecovery(state):state;
 }
 
 export function advanceCampaign(state,days,world){
  return advance(state,days,{
   daily(next){
-   const delivered=extractDay(next,world);
+   const delivered=extractDay(researchDay(next),world);
    const fed=feedSettlements(advanceTransport(delivered,world),world.radius);
    const produced=facilityDay(fed,world.radius);
    return dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius));

@@ -12,9 +12,10 @@ goods.push({id:'wood',name:'Wood',kind:'harvest',group:'Materials',unit:'kg'},
 goods.push({id:'dried-apples',name:'Dried apples',kind:'processed',group:'Food',unit:'kg'});
 add('cooked-fish','Food','processed');
 add('cooked-game','Food','processed');
+goods.push({id:'barley-porridge',name:'Barley porridge',kind:'processed',group:'Food',unit:'kg'});
 export const starterFood='dried-apples';
 const edible={
- 'cooked-fish':[11,['protein']], 'cooked-game':[9,['protein']],
+ 'cooked-fish':[11,['protein']], 'cooked-game':[9,['protein']], 'barley-porridge':[12,['grains']],
  food:[1,[]], // Provisions from existing saves.
  'dried-apples':[12,['fruit']],bread:[8,['grains']],
  'tomatoes-crop':[2,['vegetables']], 'carrots-crop':[3,['vegetables']],

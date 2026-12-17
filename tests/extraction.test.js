@@ -97,7 +97,8 @@ test('staffing, technology and absence block production and multiple targets div
  const fullCrew={...locked,assignments:{[ready.facilities[0].id]:{settlementId:state.settlements[0].id,workers:8}}};
  result=advanceCampaign(fullCrew,1,world);
  assert.equal(result.worksiteActivity[ready.facilities[0].id].status,'knowledge');
- for(const [type,target] of [['farm','apples'],['quarry','limestone']]){
+ assert.throws(()=>add(state,'farm',[],{workers:0}),/Research Cultivation/);
+ for(const [type,target] of [['quarry','limestone']]){
   const plan=add(state,type,[target],{workers:0}),id=plan.facilities[0].id;
   assert.throws(()=>run(plan,{type:'assign-workers',holderId:id,workers:12}),/planned only/);
   assert.equal(advanceCampaign(plan,1,world).worksiteActivity[id],undefined);
