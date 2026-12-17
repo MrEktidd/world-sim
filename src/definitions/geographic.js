@@ -8,11 +8,11 @@ export const buildGroups=Object.freeze([
  {id:'worksites',label:'Worksites'},
  {id:'infrastructure',label:'Infrastructure'}
 ]);
-const worksite=(id,name,department,terrain,maxAreaM2,maxDistanceM,resourceGroups,capabilities,extra)=>({
- id,name,category:'worksite',buildGroup:'worksites',department,terrain,limits:{maxAreaM2,maxDistanceM},resourceGroups,capabilities,staffing:{required:3,maximum:12},...extra
+const worksite=(id,labourCategory,name,department,terrain,maxAreaM2,maxDistanceM,resourceGroups,capabilities,extra)=>({
+ id,name,labourCategory,category:'worksite',buildGroup:'worksites',department,terrain,limits:{maxAreaM2,maxDistanceM},resourceGroups,capabilities,staffing:{required:3,maximum:12},...extra
 });
-const building=(id,name,buildGroup,department,capabilities,extra)=>({
- id,name,buildGroup,department,category:'building',terrain:'land',spacingM:12,correctionM:100,
+const building=(id,labourCategory,name,buildGroup,department,capabilities,extra)=>({
+ id,name,labourCategory,buildGroup,department,category:'building',terrain:'land',spacingM:12,correctionM:100,
  capabilities:['Construction',...capabilities],staffing:{required:2,maximum:8},...extra
 });
 
@@ -24,30 +24,30 @@ const constructionStone=blocks=>({
 export const geographicDefinitions=new Map([
  {id:'settlement',name:'Settlement',category:'settlement',buildGroup:'settlements',department:'holdings',terrain:'land',
   spacingM:75,correctionM:250,capabilities:['Population','Abstract housing']},
- worksite('food-gathering','Food gathering ground','stockpile','land',2e6,24000,['Plants'],['Gathering']),
- worksite('hunting','Hunting ground','stockpile','land',20e6,100000,['Wildlife'],['Hunting'],{expeditionDeliveryM:125000,maxProductionDistancePenaltyKm:24}),
- worksite('fishing','Fishing ground','stockpile','water',5e6,32000,['Freshwater','Marine'],['Fishing'],{expeditionDeliveryM:32000,technology:['fishing'],placementKnowledge:'fishing'}),
- worksite('wood-gathering','Wood gathering area','stockpile','land',3e6,24000,['Trees'],['Gathering']),
- worksite('stone-gathering','Surface stone gathering area','stockpile','land',2e6,20000,['Stone and soil'],['Gathering']),
- building('logging-camp','Logging camp','settlements','stockpile',['Employment','Storage','Worksite support'],{resource:'oak'}),
- building('worker-camp','Worker camp','settlements','workforce',['Accommodation','Worksite support']),
- building('stockpile','Basic stockpile','storage','stockpile',['Storage','Worksite support'],{storageProfile:'stockpile',activation:'immediate'}),
- building('warehouse','Warehouse','storage','stockpile',['Storage','Worksite support'],{technology:['permanent-storage'],significance:1,storageProfile:'warehouse'}),
- building('woodworking-shelter','Woodworking Shelter','workshops','stockpile',['Processing'],{
+ worksite('food-gathering','food','Food gathering ground','stockpile','land',2e6,24000,['Plants'],['Gathering']),
+ worksite('hunting','food','Hunting ground','stockpile','land',20e6,100000,['Wildlife'],['Hunting'],{expeditionDeliveryM:125000,maxProductionDistancePenaltyKm:24}),
+ worksite('fishing','food','Fishing ground','stockpile','water',5e6,32000,['Freshwater','Marine'],['Fishing'],{expeditionDeliveryM:32000,technology:['fishing'],placementKnowledge:'fishing'}),
+ worksite('wood-gathering','materials','Wood gathering area','stockpile','land',3e6,24000,['Trees'],['Gathering']),
+ worksite('stone-gathering','materials','Surface stone gathering area','stockpile','land',2e6,20000,['Stone and soil'],['Gathering']),
+ building('logging-camp','materials','Logging camp','settlements','stockpile',['Employment','Storage','Worksite support'],{resource:'oak'}),
+ building('worker-camp','services','Worker camp','settlements','workforce',['Accommodation','Worksite support']),
+ building('stockpile','logistics','Basic stockpile','storage','stockpile',['Storage','Worksite support'],{storageProfile:'stockpile',activation:'immediate'}),
+ building('warehouse','logistics','Warehouse','storage','stockpile',['Storage','Worksite support'],{technology:['permanent-storage'],significance:1,storageProfile:'warehouse'}),
+ building('woodworking-shelter','processing','Woodworking Shelter','workshops','stockpile',['Processing'],{
   technology:['woodworking','primitive-shelter'],construction:{materials:[{goods:['wood'],amount:12},constructionStone(4)],hours:24},
   staffing:{required:1,maximum:2}
  }),
- building('communal-hearth','Communal Hearth','workshops','stockpile',['Cooking'],{
+ building('communal-hearth','processing','Communal Hearth','workshops','stockpile',['Cooking'],{
   technology:['fire-making'],construction:{materials:[{goods:['wood'],amount:4},constructionStone(8)],hours:16},
   staffing:{required:1,maximum:2}
  }),
- building('plank-storehouse','Plank Storehouse','storage','stockpile',['Storage'],{
+ building('plank-storehouse','logistics','Plank Storehouse','storage','stockpile',['Storage'],{
   technology:['woodworking','primitive-shelter'],storageProfile:'warehouse',staffing:null,
   construction:{materials:[{goods:plankGoods,amount:6},constructionStone(4)],hours:32}
  }),
- building('food-storage','Primitive food storage','storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
- worksite('farm','Farm','stockpile','land',farmAreaLimitM2,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation'],placementKnowledge:'cultivation',cultivation:true,staffing:{required:1,maximum:8}}),
- worksite('quarry','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],
+ building('food-storage','logistics','Primitive food storage','storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
+ worksite('farm','food','Farm','stockpile','land',farmAreaLimitM2,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation'],placementKnowledge:'cultivation',cultivation:true,staffing:{required:1,maximum:8}}),
+ worksite('quarry','materials','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],
   {requiresDeposit:true,technology:['stone-extraction'],planningOnly:true}),
  {id:'road',name:'Road',category:'infrastructure',buildGroup:'infrastructure',department:'holdings',upcoming:true,
   technology:['route-surveying','road-construction'],capabilities:['Transport']}

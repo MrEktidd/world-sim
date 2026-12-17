@@ -140,17 +140,18 @@ export function workplaceReport(state,site){
   status:planningOnly?'Planned only · no production yet':locked?'Learn Cultivation first':workers>=capacity.required?'Fully staffed':'Understaffed'};
 }
 export const labourCategories=[
- ['food','Food Production',['food-gathering','hunting','fishing','farm']],
- ['materials','Material Extraction',['wood-gathering','stone-gathering','logging-camp','quarry']],
- ['processing','Manufacturing & Processing',['woodworking-shelter','communal-hearth']],
- ['construction','Construction',[]],
- ['logistics','Logistics',['stockpile','warehouse','food-storage']],
- ['research','Research & Knowledge',[]],
- ['services','Services',['worker-camp']],
- ['government','Government & Administration',[]],
- ['military','Military',[]]
+ ['food','Food Production'],
+ ['materials','Material Extraction'],
+ ['processing','Manufacturing & Processing'],
+ ['construction','Construction'],
+ ['logistics','Logistics'],
+ ['research','Research & Knowledge'],
+ ['services','Services'],
+ ['government','Government & Administration'],
+ ['military','Military'],
+ ['other','Other workplaces']
 ];
-const jobCategories=new Map(labourCategories.flatMap(([id,,sites])=>sites.map(site=>[site,id])));
+const jobCategories=new Set(labourCategories.map(([id])=>id));
 export function workforceReport(state,town){
  const index=economicIndex(state),summary=workforceSummary(state,town);
  const workplaces=[],groups=new Map();
@@ -161,8 +162,9 @@ export function workforceReport(state,town){
  }
  for(const site of index.bySettlement.get(town.id)??[]){
   const job=workplaceReport(state,site);
-  if(!job||job.planningOnly&&!job.workers)continue;
-  const category=site.lifecycle==='planned'?'construction':jobCategories.get(site.definitionId);
+  if(!job)continue;
+  const configured=definition(site)?.labourCategory;
+  const category=site.lifecycle==='planned'?'construction':jobCategories.has(configured)?configured:'other';
   add({...job,category,embedded:Boolean(site.region&&!site.farming)});
  }
  for(const route of routeCrews(state).byOrigin.get(town.id)??[]){
@@ -423,12 +425,7 @@ export function economicCommand(state,input,world){
    throw Error('Reduce the settlement’s supply-route crews before changing its workforce.');
   const next={...state,settlements:state.settlements.map(record=>record.id===town.id?
    {...record,cohorts:{...input.cohorts}}:record)};
-  // Manual cohort edits historically trim workplaces by id. Keep that order
-  // unless this town opted into non-default retention.
-  const custom=row=>row.retention&&row.retention!=='normal';
-  if(index.bySettlement.get(town.id)?.some(custom)||routeCrews(state).byOrigin.get(town.id)?.some(custom))
-   return reconcilePopulationStaffing(next,{townIds:[town.id]}).state;
-  return reconcileEconomy(state,next);
+  return reconcilePopulationStaffing(next,{townIds:[town.id]}).state;
  }
  const {resourceId,amount}=input;
  if(input.type==='deposit-local-goods'){

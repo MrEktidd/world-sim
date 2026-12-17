@@ -4,7 +4,8 @@
 
 - Settlement Workforce groups real jobs by function, shows free workers and committed carriers, and supports direct local transfers, including idle supply crews.
 - National Workforce links to local staffing and reports shortages separately from free workers elsewhere.
-- Optional low, normal and high retention guide cuts after transport and food safeguards. Existing saves default to normal. Shipment priority stays independent.
+- Optional low, normal and high retention guide cuts after transport and food safeguards. Existing saves default to normal. Shipment priority stays independent. Manual demographic edits use the same retention order as aging.
+- Changing retention keeps the current workforce search and expanded groups. The national page retains the worker camp shortcut.
 
 ## 0.3.722 · First-Year Provisioning
 

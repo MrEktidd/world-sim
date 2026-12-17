@@ -195,6 +195,8 @@ export class Campaign {
   try{
    this.state=command(this.state,input,this.record.world);
    this.api.projects.update({simulation:this.state});
+   // Retention changes no counts, cargo or map state. Keep the active job form, filters and groups intact.
+   if(input.type==='set-retention'){this.debug();return true;}
    this.render();
    this.api.productionChanged?.();
    return true;

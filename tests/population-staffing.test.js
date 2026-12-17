@@ -1,8 +1,9 @@
 import {command} from '../src/simulation/engine.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {geographicDefinitions} from '../src/definitions/geographic.js';
 import {defaultLaborPolicy,earlyTribe} from '../src/definitions/scenarios.js';
-import {economicCommand,workforceReport,initialEconomy,nationalEconomy,validEconomy,workforceSummary} from '../src/simulation/economy.js';
+import {economicCommand,labourCategories,workforceReport,initialEconomy,nationalEconomy,validEconomy,workforceSummary} from '../src/simulation/economy.js';
 import {makeInventory,inventoryId} from '../src/simulation/inventory.js';
 import {reconcileArrivedStaffing,reconcilePopulationStaffing} from '../src/simulation/population-staffing.js';
 import {advanceTransport,dispatchTransport,transportCommand,validTransport} from '../src/simulation/transport.js';
@@ -145,4 +146,36 @@ test('hours follow workers through an idle route and a foreign town cannot take 
  assert.deepEqual(split.worksiteLabour.crews,{r1:8,y:8});
  assert.equal(workforceSummary(split,a).assigned,4);
  assert.equal(workforceSummary(split,b).assigned,0);
+});
+
+test('manual edits and aging share low-first retention and stable ties within the same job class',()=>{
+ const ids=['job-z','job-x','job-a'];
+ const facilities=ids.map(id=>({id,name:id,definitionId:'wood-gathering',
+  settlementId:'a',ownerId:'owner',lifecycle:'established'}));
+ const base={...initial(),facilities,assignments:Object.fromEntries(ids.map(id=>[id,{settlementId:'a',workers:2}]))};
+ const retain=(state,holderId,retention)=>economicCommand(state,{type:'set-retention',holderId,retention});
+ const configured=retain(retain(base,'job-z','low'),'job-a','high');
+ for(const [state,count,expected] of [
+  [base,4,{'job-x':2,'job-z':2}],
+  [retain(base,'job-z','high'),4,{'job-x':2,'job-z':2}],
+  [configured,3,{'job-a':2,'job-x':1}],
+  [configured,1,{'job-a':1}]
+ ]){
+  const cohorts={30:count};
+  const counts=snapshot=>Object.fromEntries(Object.entries(snapshot.assignments).map(([id,job])=>[id,job.workers]));
+  assert.deepEqual(counts(reconcilePopulationStaffing(age(state,cohorts)).state),expected);
+  assert.deepEqual(counts(economicCommand(state,{type:'update-demographics',settlementId:'a',cohorts})),expected);
+ }
+});
+
+test('every staffed geographic definition declares a visible workforce category',()=>{
+ const categories=new Set(labourCategories.filter(([id])=>id!=='other').map(([id])=>id));
+ const facilities=[...geographicDefinitions.values()].filter(def=>def.staffing).map(def=>{
+  assert.ok(categories.has(def.labourCategory),def.id+' needs a workforce category');
+  return {id:def.id,name:def.name,definitionId:def.id,ownerId:'owner',settlementId:'a',lifecycle:'established'};
+ });
+ const state={...initial(),facilities};
+ const jobs=workforceReport(state,a).categories.flatMap(category=>category.jobs);
+ assert.deepEqual(jobs.map(job=>job.site.id).sort(),facilities.map(site=>site.id).sort());
+ assert.equal(jobs.find(job=>job.site.id==='quarry')?.status,'Planned only · no production yet');
 });

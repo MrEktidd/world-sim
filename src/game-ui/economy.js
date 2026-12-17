@@ -304,7 +304,12 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
    priority.setAttribute('aria-label','Retention for '+displayName(site));
    for(const level of ['low','normal','high'])priority.append(new Option(level,level));
    priority.value=site.retention??'normal';
-   priority.onchange=()=>retain(site.id,priority.value);
+   priority.disabled=Boolean(job.planningOnly&&!workers);
+   let savedRetention=priority.value;
+   priority.onchange=()=>{
+    if(retain(site.id,priority.value))savedRetention=priority.value;
+    else priority.value=savedRetention;
+   };
    const retention=element('label','Retention ');
    retention.append(priority);
    form.append(label,save,element('small',job.planningOnly?status:status+' · '+required+' needed · '+maximum+' maximum',
@@ -312,7 +317,7 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
    if(workers&&!job.committed)form.append(button('Release all',()=>assign(site.id,0)));
    if(retain)form.append(retention);
    if(job.embedded)form.append(element('small','Includes worksite hauling'));
-   if(site.lifecycle==='planned')form.append(element('small',site.construction.phase==='plan'?
+   if(site.lifecycle==='planned'&&site.construction)form.append(element('small',site.construction.phase==='plan'?
     'Queue construction at this site to begin.':'Construction · '+site.construction.phase));
    if(!report.unassigned&&workers<maximum)form.append(element('small','No free workers here'));
    if(forecastFor&&!job.planningOnly&&selectsFoodWorksite(site)){
