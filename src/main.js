@@ -24,9 +24,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.67';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.67';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.67';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.68';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.68';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.68';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -37,21 +37,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {closestCameraRange,metresPerPixel,ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.3.67';
+import {ResourceView} from './resource-view.js?v=0.3.68';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.3.67';
-import {stateAt} from './politics-model.js?v=0.3.67';
-import {WorldInspector} from './world-inspector.js?v=0.3.67';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.3.68';
+import {stateAt} from './politics-model.js?v=0.3.68';
+import {WorldInspector} from './world-inspector.js?v=0.3.68';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.3.67';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.67';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.3.68';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.68';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(!document.getElementById('logistics-page')){
+if(!document.getElementById('geographic-hover-survey')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.67'){
-  current.searchParams.set('release','0.3.67');
+ if(current.searchParams.get('release')!=='0.3.68'){
+  current.searchParams.set('release','0.3.68');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -376,6 +376,7 @@ const geography=new GeographicEdit({
  },
  notify:toast,
  redraw:()=>{dirty=true;},
+ redrawOverlay:drawGeographicOverlay,
  mapFocus:()=>canvas.focus({preventScroll:true}),
  scale:()=>metresPerPixel(view,canvas.clientHeight,planet.radius),
  focus:(position,close)=>focusLocation(position,close?Math.min(view.distance,1+1.4/planet.radius):view.distance),
@@ -415,7 +416,7 @@ function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.3.67',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.3.68',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
@@ -765,6 +766,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(!e.isPrimary||e.button!==0)return;
  focusTarget=zoomTarget=null;
  clearPoliticalHover();
+ geography.clearSurveyHover();
  canvas.setPointerCapture(e.pointerId);
  if(geography.startVertex(e.offsetX,e.offsetY))return;
  spinning=false;
@@ -864,7 +866,7 @@ function contextSite(clientX,clientY){
   }
  };
 }
-canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-100,100)*.0028))},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();geography.clearSurveyHover();zoom(Math.exp(clamp(e.deltaY,-100,100)*.0028))},{passive:false});
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('dialog[open]'))return;
  if(geography.current){e.preventDefault();geography.cancel(true);}
@@ -1068,9 +1070,7 @@ function frame(ms){
   renderer.resourceView.draw(view,options.mode===3);
   drawPolitics(showPolitics && $('politics-labels').checked);
   imported.draw(view,null,true,true,false);
-  const selected=entityInspector.selection;
-  geography.overlay.draw(view,{selected:['building','worksite'].includes(selected?.type)?selected.record:null,
-   editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
+  drawGeographicOverlay();
   $('studio-active-tool').textContent=geography.current?'PLACEMENT':measure.active?'MEASURE':cells.active?'INSPECT CELLS':'SELECT';
   measure.draw();
   $('planet-altitude').textContent='Altitude above datum: '+planet.length((view.distance-1)*planet.radius);
@@ -1079,6 +1079,12 @@ function frame(ms){
   lastDraw=ms;dirty=false;
   $('scale').textContent=(view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
+}
+
+function drawGeographicOverlay(){
+ const selected=entityInspector.selection;
+ geography.overlay.draw(view,{selected:['building','worksite'].includes(selected?.type)?selected.record:null,
+  editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
 }
 
 function initializeRenderer(){

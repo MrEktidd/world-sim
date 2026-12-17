@@ -129,7 +129,7 @@ function fundedJob(site){
  return Boolean(site?.batch||site?.construction?.phase==='building'||site?.construction?.holds?.length);
 }
 
-export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurvey=false}={}){
+export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurvey=false,skipDelivery=false}={}){
  const errors=[],warnings=[],result={errors,warnings};
  const existing=input.id?geographicEntity(state,input.id):null;
  const definition=geographicDefinitions.get(existing?.definitionId??input.definitionId);
@@ -138,7 +138,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
  const region=input.region??existing?.region;
  const {cells,radius}=world;
  const inspectDelivery=()=>{
-  if(geometryOnly||definition?.category!=='worksite'||errors.length||!result.settlementId)return;
+  if(geometryOnly||skipDelivery||definition?.category!=='worksite'||errors.length||!result.settlementId)return;
   if(definition.planningOnly){
    warnings.push('Planned only: this worksite cannot hire workers or produce goods yet.');
    return;

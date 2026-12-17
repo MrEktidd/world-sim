@@ -6,7 +6,7 @@ import {researchView} from '../simulation/research.js';
 import {sameFacilityPresentation} from './geographic-overlay.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
-import {catalogueLink,catalogueMaterials,illustratedLabel,bindCatalogueReference} from './catalogue.js';
+import {catalogueLink,catalogueMaterials,cataloguePreview,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {facilityPhase} from './economy.js';
 import {geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
@@ -20,6 +20,7 @@ const area=value=>value==null?'—':value>=1e6?format(value/1e6,6)+' km²':forma
 const length=value=>value==null?'—':value>=1000?format(value/1000,3)+' km':format(value,2)+' m';
 const coordinate=p=>validPosition(p)?p.map(n=>n.toFixed(6)).join(', ') :'—';
 const option=(value,label)=>Object.assign(element('option',label),{value});
+const HOVER_SURVEY_DELAY_MS=500;
 const defaultRadius=id=>geographicDefinitions.get(id)?.cultivation?50:300;
 
 function stats(container,rows){
@@ -81,6 +82,7 @@ export class GeographicEdit {
    this.start(event.target.value,position);
   };
   $('geographic-radius').oninput=event=>{
+   this.clearSurveyHover();
    this.current.input.region={type:'circle',radiusM:event.target.valueAsNumber};
    clearTimeout(this.surveyTimer);
    this.surveyTimer=setTimeout(()=>{this.surveyTimer=null;this.preview();},120);
@@ -94,6 +96,7 @@ export class GeographicEdit {
    }
   };
   $('geographic-shape').onchange=event=>{
+   this.clearSurveyHover();
    this.remember();
    this.current.input.region=event.target.value==='circle'?{type:'circle',radiusM:defaultRadius(this.current.input.definitionId)}:{type:'polygon',vertices:[]};
    this.current.closed=false;
@@ -109,8 +112,10 @@ export class GeographicEdit {
   };
   $('geographic-support').onchange=event=>{this.current.input.supportId=event.target.value||null;this.preview();};
   $('geographic-pick').onclick=()=>{
+   this.clearSurveyHover();
+   this.cursor=null;
    this.positionPicking=!this.positionPicking;
-   this.controls();
+   this.controls();this.preview();
    api.mapFocus();
   };
   $('geographic-complete').onclick=()=>this.complete();
@@ -121,6 +126,7 @@ export class GeographicEdit {
   };
   $('geographic-undo').onclick=()=>this.undo();
   $('geographic-reset').onclick=()=>{
+   this.clearSurveyHover();
    this.remember();
    const {input}=this.current;
    input.region=input.region.type==='circle'?{type:'circle',radiusM:defaultRadius(this.current.input.definitionId)}:{type:'polygon',vertices:[]};
@@ -178,6 +184,8 @@ export class GeographicEdit {
    this.api.notify('Research Cultivation in the Research department first.');return;
   }
   this.api.activate();
+  this.clearSurveyHover();
+  this.cursor=null;
   clearTimeout(this.surveyTimer);
   this.surveyTimer=null;
   const type=action??(existing?'correct-entity':'place-entity');
@@ -213,6 +221,7 @@ export class GeographicEdit {
  cancel(restore=false){
   if(!this.current)return;
   const original=this.current.original;
+  this.clearSurveyHover();
   clearTimeout(this.previewTimer);
   this.previewTimer=null;
   clearTimeout(this.surveyTimer);
@@ -269,7 +278,8 @@ export class GeographicEdit {
   $('geographic-survey').hidden=$('geographic-resources').hidden;
   $('geographic-confirm').textContent=association?'Save association':original?'Save changes':
    definition.category==='building'?(definition.activation==='immediate'?'Place storage':'Save building plan'):definition.category==='worksite'?'Designate worksite':'Establish settlement';
-  $('geographic-hint').textContent=association?'':this.positionPicking?'Click the globe to set the position.':
+  $('geographic-hint').textContent=association?'':this.canHoverSurvey()?
+   'Hover and pause to survey. Click to select a spot.':this.positionPicking?'Click the globe to set the position.':
    polygon?(closed?'Drag vertices to adjust the finished polygon.':'Click to add vertices, then complete the polygon.'):
    region?'Change the radius or click the globe to move the area.':'Click another spot to compare before confirming.';
  }
@@ -281,6 +291,7 @@ export class GeographicEdit {
  }
 
  undo(){
+  this.clearSurveyHover();
   const snapshot=this.current.history.pop();
   if(!snapshot)return;
   const {position,region,closed,activeVertex}=snapshot;
@@ -323,6 +334,7 @@ export class GeographicEdit {
  click(location){
   if(!this.current||!location)return;
   const p=[location.lon,location.lat],{input,closed}=this.current;
+  this.clearSurveyHover();
   this.cursor=null;
   const polygon=input.region?.type==='polygon';
   if(this.positionPicking||!input.position){
@@ -342,8 +354,56 @@ export class GeographicEdit {
   this.controls();this.preview();
  }
 
+ canHoverSurvey(){
+  const input=this.current?.input;
+  const definition=input&&geographicDefinitions.get(input.definitionId);
+  return Boolean(definition?.resourceGroups&&!definition.cultivation&&input.region?.type==='circle'&&input.type!=='associate-entity');
+ }
+
+ clearSurveyHover(){
+  if(!this.surveyCursor)return;
+  clearTimeout(this.hoverSurveyTimer);
+  this.hoverSurveyTimer=null;
+  this.surveyCursor=null;
+  $('geographic-hover-survey').hidden=true;
+  $('geographic-survey-results').hidden=false;
+  $('geographic-survey-title').textContent='Inside this worksite';
+  this.revision++;
+  this.api.redrawOverlay();
+ }
+
+ hoverSurvey(location){
+  if(!location){this.clearSurveyHover();return;}
+  const position=[location.lon,location.lat];
+  if(this.surveyCursor?.[0]===position[0]&&this.surveyCursor[1]===position[1])return;
+  this.surveyCursor=position;
+  const root=$('geographic-hover-survey');
+  const message='Pause here to survey. Click to select this spot.';
+  if(root.textContent!==message)root.replaceChildren(element('p',message,'muted'));
+  if(root.hidden){
+   $('geographic-survey-results').hidden=true;
+   root.hidden=false;
+   $('geographic-survey-title').textContent='Hover survey';
+  }
+  this.revision++;
+  this.api.redrawOverlay();
+  clearTimeout(this.hoverSurveyTimer);
+  // Run only after movement stops. Never route deliveries or change the selected draft here.
+  this.hoverSurveyTimer=setTimeout(()=>{
+   this.hoverSurveyTimer=null;
+   if(this.surveyCursor!==position||!this.canHoverSurvey())return;
+   const {input}=this.current;
+   const definition=geographicDefinitions.get(input.definitionId);
+   const result=inspectPlacement(this.state,{...input,position},this.world,{skipDelivery:true});
+   if(result.productiveM2>0)
+    this.renderWorksiteSurvey(root,definition,worksiteResources(this.state,this.world,definition,position,input.region),input.resourceTargets);
+   else root.replaceChildren(element('p',result.errors[0]??'No productive area found at this spot.','muted'));
+  },HOVER_SURVEY_DELAY_MS);
+ }
+
  hover(location){
   if(!this.current||this.dragging)return;
+  if(this.canHoverSurvey()){this.hoverSurvey(location);return;}
   this.cursor=location?[location.lon,location.lat]:null;
   if(this.positionPicking||!this.current.input.position||!this.current.closed&&this.current.input.region?.type==='polygon')this.schedulePreview();
   else{this.revision++;this.api.redraw();}
@@ -446,7 +506,8 @@ export class GeographicEdit {
   const full=$('geographic-resources'),target=$('geographic-resource-list'),summary=$('geographic-survey-results');
   const ready=!transient&&(input.region.type!=='polygon'||closed)&&this.result.intersections&&this.result.productiveM2>0;
   if(!ready){
-   const message=input.region.type==='polygon'?'Finish the polygon to survey the area.':'Choose a valid area to see what it contains.';
+   const message=input.region.type==='polygon'?'Finish the polygon to survey the area.':!input.position?
+    'Hover over the map and pause to survey a spot.':'Choose a valid area to see what it contains.';
    if(summary.textContent!==message)summary.replaceChildren(element('p',message,'muted'));
    if(full.open&&target.textContent!==message){
     target.textContent=message;
@@ -468,29 +529,7 @@ export class GeographicEdit {
   const rows=worksiteResources(this.state,this.world,definition,input.position,input.region);
   if(rows!==this.current.surveyRows){
    this.current.surveyRows=rows;
-   const recipe=extractionRecipes.get(definition.id);
-   const suitable=rows.filter(row=>!recipe||recipe.has(row.id));
-   const found=suitable.filter(row=>row.quantity>0).sort((a,b)=>
-    Number(b.status==='Abundant')-Number(a.status==='Abundant')||a.name.localeCompare(b.name)
-   );
-   summary.replaceChildren();
-   if(!found.length){
-    const copy=!this.world.geography?.survey?'Resource estimates are unavailable for this map.':
-     suitable.some(row=>row.status==='Depleted')?'No remaining stock found in this area.':'No eligible resources found in this area.';
-    summary.append(element('p',copy,'muted'));
-   }else{
-    const list=element('ul',undefined,'geographic-survey-list');
-    for(const row of found.slice(0,4)){
-     const item=element('li');
-     const name=button(null,null,'catalogue-inline');
-     name.append(illustratedLabel(row.id,row.name));
-     bindCatalogueReference(name,row.id,'natural');
-     const amount=element('span',format(row.quantity,3)+' '+row.unit,'geographic-survey-amount');
-     item.append(name,amount);
-     list.append(item);
-    }
-    summary.append(element('p',found.length+' resource'+(found.length===1?'':'s')+' found · estimated remaining stock','muted'),list);
-   }
+   this.renderWorksiteSurvey(summary,definition,rows);
   }
   if(full.open)this.resourceList(target,rows,input.resourceTargets,id=>{
    const next=new Set(input.resourceTargets);
@@ -498,6 +537,39 @@ export class GeographicEdit {
    input.resourceTargets=[...next];
    if(definition.requiresDeposit)this.preview();
   },definition.id);
+ }
+
+ renderWorksiteSurvey(summary,definition,rows,targets=null){
+  const recipe=extractionRecipes.get(definition.id);
+  const suitable=rows.filter(row=>!recipe||recipe.has(row.id));
+  const found=suitable.filter(row=>row.quantity>0);
+  const selected=new Set(targets);
+  const visible=suitable.filter(row=>row.quantity>0||selected.has(row.id)).sort((a,b)=>
+   Number(selected.has(b.id))-Number(selected.has(a.id))||
+   Number(b.status==='Abundant')-Number(a.status==='Abundant')||a.name.localeCompare(b.name)
+  );
+  summary.replaceChildren();
+  if(!visible.length){
+   const copy=!this.world.geography?.survey?'Resource estimates are unavailable for this map.':
+    suitable.some(row=>row.status==='Depleted')?'No remaining stock found in this area.':'No eligible resources found in this area.';
+   summary.append(element('p',copy,'muted'));
+   return;
+  }
+  const list=element('ul',undefined,'geographic-survey-list');
+  for(const row of visible.slice(0,4)){
+   const item=element('li');
+   const label=illustratedLabel(row.id,row.name);
+   let name=label;
+   if(targets===null){
+    name=button(null,null,'catalogue-inline');
+    name.append(label);
+    bindCatalogueReference(name,row.id,'natural');
+   }else label.style.color=cataloguePreview(row.id,'natural')?.color??'';
+   const amount=element('span',row.quantity>0?format(row.quantity,3)+' '+row.unit:'None here','geographic-survey-amount');
+   item.append(name,amount);
+   list.append(item);
+  }
+  summary.append(element('p',found.length+' resource'+(found.length===1?'':'s')+' found · estimated remaining stock','muted'),list);
  }
 
  confirm(){
@@ -554,7 +626,7 @@ export class GeographicEdit {
   const {input,original,closed,activeVertex}=this.current;
   const proposed=this.draft();
   return {revision:this.revision,id:original?.id,original:input.type==='correct-entity'?original.position:null,
-   position:proposed.position??original?.position,region:proposed.region,
+   position:proposed.position??original?.position,region:proposed.region,surveyCursor:this.surveyCursor,
    category:geographicDefinitions.get(input.definitionId).category,closed,cursor:this.cursor,activeVertex,
    anchor:this.result.anchor,result:this.result};
  }

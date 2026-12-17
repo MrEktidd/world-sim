@@ -357,7 +357,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  request(sequence){
   if(sequence!==this.sequence||!this.record||this.step===1||this.step===4)return;
   if(!this.worker){
-   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.67',import.meta.url),{type:'module'});
+   const worker=this.worker=new Worker(new URL('./setup-preview-worker.js?v=0.3.68',import.meta.url),{type:'module'});
    worker.onmessage=({data})=>{
     if(worker!==this.worker||data.sequence!==this.sequence||this.step===1||this.step===4)return;
     if(data.error){$('setup-preview-status').textContent=data.error;return;}
