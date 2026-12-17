@@ -381,4 +381,10 @@ test('outside-border distance uses the nearest owned edge, not the town or cell 
  assert.equal(distanceOutsideTerritory(left,world,owner,[-.1,.05]),0);
  closeTo(distanceOutsideTerritory(left,world,owner,at),distanceM(at,[0,.05],world.radius),2);
  assert.equal(distanceOutsideTerritory(left,world,owner,[20,0]),null);
+ const tiny=fixture(10);
+ const actual=distanceOutsideTerritory({...tiny.state,owners:{0:tiny.state.playerId}},tiny.world,tiny.state.playerId,[120,0]);
+ assert.ok(actual>=20000&&actual<=22000,'small planets report even more than a quarter-turn from the border');
+ const seam=fixture(1180,{seam:true});
+ const across=distanceOutsideTerritory({...seam.state,owners:{0:seam.state.playerId}},seam.world,seam.state.playerId,[-179.9,0]);
+ closeTo(across,distanceM([-179.9,0],[180,0],1180),2);
 });

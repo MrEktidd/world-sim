@@ -5,10 +5,11 @@ import {storageReach,worksiteDeliveryPlan} from './worksite-route.js';
 import {cohortTotal} from './demographics.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {placementTerrain,productiveArea} from '../world/geographic-terrain.js';
-import {distanceM,farthestDistance,localChart,validPosition,regionGeometry,regionContains} from '../world/operating-region.js';
+import {distanceM,farthestDistance,validPosition,regionGeometry,regionContains} from '../world/operating-region.js';
 import {buildCellIndex,cellsInBounds} from '../world/cell-index.js';
 import {capBounds} from '../world/operating-region.js';
 import {cellRings} from '../world/cell-data.js';
+import {angle,cross,dot,vector} from '../planet-model.js';
 import {WorksiteSpatial} from '../world/worksite-spatial.js';
 
 export const geographicActions=new Set(['place-entity','correct-entity','edit-worksite','associate-entity']);
@@ -46,25 +47,27 @@ export function distanceOutsideTerritory(state,world,ownerId,position){
  const {cells,radius}=world,{data}=cells;
  const row=cells.pick(...position);
  if(state.owners[data.ids[row]]===ownerId)return 0;
- const chart=localChart(position,radius);
- const bounds=capBounds(position,borderReportingRangeM,radius);
+ const asVector=(lon,lat)=>vector({lon,lat});
+ const centre=asVector(...position),bounds=capBounds(position,borderReportingRangeM,radius);
  let nearest=Infinity;
  for(const row of cellsInBounds(data.index,data.bounds,bounds)){
   if(state.owners[data.ids[row]]!==ownerId)continue;
   for(const ring of cellRings(data,row)){
-   let a=chart.project([ring.at(-2),ring.at(-1)]);
+   let a=asVector(ring.at(-2),ring.at(-1));
    for(let i=0;i<ring.length;i+=2){
-    const b=chart.project([ring[i],ring[i+1]]);
-    if(a&&b){
-     const dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy;
-     const t=d?Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/d)):0;
-     nearest=Math.min(nearest,Math.hypot(a[0]+t*dx,a[1]+t*dy));
+    const b=asVector(ring[i],ring[i+1]),normal=cross(a,b),size=Math.hypot(...normal);
+    nearest=Math.min(nearest,angle(centre,b));
+    if(size>1e-12){
+     const unit=normal.map(v=>v/size),tangent=cross(unit,a);
+     const x=dot(centre,a),y=dot(centre,tangent),along=Math.atan2(y,x);
+     if(along>0&&along<Math.atan2(size,dot(a,b)))
+      nearest=Math.min(nearest,Math.atan2(Math.abs(dot(centre,unit)),Math.hypot(x,y)));
     }
     a=b;
    }
   }
  }
- const metres=Math.atan(nearest/(radius*1000))*radius*1000;
+ const metres=nearest*radius*1000;
  return metres<=borderReportingRangeM?metres:null;
 }
 
