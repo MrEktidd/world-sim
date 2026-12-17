@@ -1,4 +1,3 @@
-import {icon} from './radial.js';
 import {clamp} from '../geo.js';
 import {$} from './dialog.js';
 import {dockWidths,leftMinimum,rightMinimum} from './dock-widths.js';
@@ -89,6 +88,7 @@ export class WorkspaceLayout {
   this.departments=availableDepartments(context);
   const rail=$('department-navigation');
   const utilities=$('utility-navigation');
+  const search=$('global-search-open');
   rail.replaceChildren();
   utilities.querySelectorAll('[data-workspace]').forEach(item=>item.remove());
   this.nav=this.departments.map(department=>{
@@ -96,8 +96,12 @@ export class WorkspaceLayout {
    control.dataset.workspace=department.id;
    control.title=department.label;
    control.setAttribute('aria-controls','sidebar');
-   control.append(icon(department.icon),element('small',department.label));
-   if(department.utility)utilities.prepend(control);
+   if(department.railLabel)control.setAttribute('aria-label',department.label);
+   const glyph=element('span',null,'rail-icon');
+   glyph.setAttribute('aria-hidden','true');
+   control.append(glyph,element('small',department.railLabel??department.label));
+   if(department.utility==='before-search')search.before(control);
+   else if(department.utility==='after-search')utilities.append(control);
    else rail.append(control);
    return control;
   });

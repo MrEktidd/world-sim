@@ -1,5 +1,15 @@
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
+ "./assets/icons/sidebar/CREDITS.md",
+ "./assets/icons/sidebar/nation.svg",
+ "./assets/icons/sidebar/population.svg",
+ "./assets/icons/sidebar/economy.svg",
+ "./assets/icons/sidebar/territory.svg",
+ "./assets/icons/sidebar/construction.svg",
+ "./assets/icons/sidebar/chronicle.svg",
+ "./assets/icons/sidebar/catalogue.svg",
+ "./assets/icons/sidebar/search.svg",
+ "./assets/icons/sidebar/settings.svg",
  "./src/game-ui/help-tooltip.css",
  "./src/game-ui/help-tooltip.js",
  "./src/game-ui/setup-help.js",

@@ -4,9 +4,9 @@ import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 import {validPlacement} from '../world/world-placement.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.3.63';
+import {emptyStudio,validateStudio} from '../studio/model.js?v=0.3.64';
 
-export const APP_VERSION = '0.3.63';
+export const APP_VERSION = '0.3.64';
 export const FORMAT_VERSION = 1;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
 export const MODULES = Object.freeze({...LEGACY_MODULES, studio:4});

@@ -247,7 +247,11 @@ function creditsPanel(root){
   }
   const notes=element('a','Full Game-icons attribution and license');
   notes.href='./assets/icons/map-nodes/CREDITS.md';
-  details.append(notes,list);
+  const sidebarCredits=element('a','Sidebar icon attribution');
+  sidebarCredits.href='./assets/icons/sidebar/CREDITS.md';
+  const sidebarNote=element('p');
+  sidebarNote.append(sidebarCredits);
+  details.append(notes,list,sidebarNote);
  };
  root.append(details);
 }

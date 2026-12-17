@@ -5,9 +5,35 @@
 #atlas-app.collapsed {
  grid-template-columns:var(--studio-rail-width) 0 minmax(0,1fr) auto;
 }
-#department-navigation,#utility-navigation {display:grid;gap:4px}
-#atlas-app .rail-btn {width:55px;flex:none}
-#atlas-app .rail-btn small {font-size:9px}
+#department-navigation,#utility-navigation {display:grid;gap:3px;flex:none}
+#atlas-app .rail-bottom {margin-top:auto;padding-top:7px;border-top:1px solid var(--line)}
+#atlas-app .rail-btn {
+ position:relative;width:55px;flex:none;height:49px;border-radius:0;
+ color:var(--secondary);gap:4px;
+}
+#atlas-app .rail-btn small {font-size:9px;font-weight:600}
+#atlas-app .rail-btn:focus-visible {outline-offset:-2px}
+.rail-icon {
+ width:24px;height:24px;display:block;background:currentColor;
+ mask:var(--rail-glyph) center / contain no-repeat;
+}
+[data-workspace=atlas] {--rail-glyph:url("../../assets/icons/sidebar/nation.svg")}
+[data-workspace=population] {--rail-glyph:url("../../assets/icons/sidebar/population.svg")}
+[data-workspace=economy] {--rail-glyph:url("../../assets/icons/sidebar/economy.svg")}
+[data-workspace=territory] {--rail-glyph:url("../../assets/icons/sidebar/territory.svg")}
+[data-workspace=development] {--rail-glyph:url("../../assets/icons/sidebar/construction.svg")}
+[data-workspace=history] {--rail-glyph:url("../../assets/icons/sidebar/chronicle.svg")}
+[data-workspace=catalogue] {--rail-glyph:url("../../assets/icons/sidebar/catalogue.svg")}
+#global-search-open {--rail-glyph:url("../../assets/icons/sidebar/search.svg")}
+[data-workspace=settings] {--rail-glyph:url("../../assets/icons/sidebar/settings.svg")}
+#atlas-app .rail-btn[aria-pressed=true] .rail-icon {background:var(--accent)}
+#atlas-app .rail-btn[aria-pressed=true]::before {
+ content:"";position:absolute;inset:6px auto 6px -1px;width:2px;background:var(--accent);
+}
+@media(forced-colors:active){
+ .rail-icon {forced-color-adjust:none;background:ButtonText}
+ #atlas-app .rail-btn[aria-pressed=true] .rail-icon {background:Highlight}
+}
 
 #atlas-app #sidebar {
  display:grid;grid-template-columns:clamp(100px,33%,132px) minmax(0,1fr);
@@ -112,9 +138,17 @@
 @media(max-width:600px) and (orientation:portrait) {
  #atlas-app,#atlas-app.collapsed {grid-template-columns:0 0 minmax(0,1fr)}
  #atlas-app #sidebar {width:min(var(--studio-sidebar-width),94vw)}
- #department-navigation,#utility-navigation {display:contents}
- #atlas-app .rail {justify-content:flex-start;overflow:auto}
- #atlas-app .rail-btn {flex:1 0 51px;width:auto}
+ #atlas-app .rail {justify-content:flex-start;overflow:hidden;align-items:stretch}
+ #department-navigation,#atlas-app #utility-navigation {display:flex;gap:0;align-items:center}
+ #department-navigation {flex:1;min-width:0;overflow:auto;scrollbar-width:thin}
+ #atlas-app #utility-navigation {
+  flex:none;margin:0;padding:0 0 0 2px;border:0;border-left:1px solid var(--line);
+ }
+ #atlas-app .rail-btn {flex:1 0 46px;width:46px;height:44px;min-width:0}
+ #atlas-app #utility-navigation .rail-btn {flex:none;width:44px}
+ #atlas-app .rail-btn small {font-size:8.5px}
+ .rail-icon {width:21px;height:21px}
+ #atlas-app .rail-btn[aria-pressed=true]::before {inset:auto 5px -1px;width:auto;height:2px}
 }
 
 .ui-table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}

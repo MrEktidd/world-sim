@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.63 — Seeds of the World
+# World Sim — Alpha 0.3.64 — Sidebar Refresh
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -24,7 +24,7 @@ The service worker installs the application shell on localhost or HTTPS. Reopen 
 
 Use **Construction & Development → Placement** to designate an early worksite. Draw an operating region with suitable terrain, choose its resource targets and assign workers from the supporting settlement. Resume the campaign to begin harvesting. The worksite inspector shows staffing, local abundance, daily output, field storage and delivery status. Crews automatically carry available field goods to the supporting settlement. Land worksite trips use cached trails, so steep terrain or stream crossings slow delivery and wide rivers can block it. Fisheries retain an abstract shoreline transfer. The placement panel previews delivery time and asks you to confirm if the site cannot deliver. For a stranded site with goods, **Abandon worksite** releases the crew and records the unrecoverable field stock as a loss. It never sends goods to town. Research **Cultivation** to staff farms. Quarries are still planning-only. **Deliver field goods** uses any hauling hours still available that day.
 
-Open **World Catalogue** from the main navigation to browse goods, species, geology, infrastructure, worksites, knowledge, recipes and scenarios. Entries show current generation eligibility, implemented functions and technology requirements. Geographic markers use attributed SVGs from [Game-icons.net](assets/icons/map-nodes/CREDITS.md).
+Open **World Catalogue** from the bottom of the sidebar, beside Search and Settings to browse goods, species, geology, infrastructure, worksites, knowledge, recipes and scenarios. Entries show current generation eligibility, implemented functions and technology requirements. [Geographic markers](assets/icons/map-nodes/CREDITS.md) and [sidebar icons](assets/icons/sidebar/CREDITS.md) use attributed SVGs from Game-icons.net.
 
 ## The first supply line
 
