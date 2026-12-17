@@ -231,6 +231,11 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await staff('Farm',6);
    current=await step(1);
    assert.ok(current.farmCycles[farm.id].maturesDay>current.day);
+   await inspect('Farm',{keyboard:true});
+   const progress=inspector.locator('.worksite-delivery-progress');
+   assert.match(await progress.innerText(),/Next delivery[\s\S]*Growing[\s\S]*Day [0-9]+ of [0-9]+[\s\S]*to maturity[\s\S]*Harvest[\s\S]*Haul/i);
+   const growthBar=progress.getByRole('progressbar',{name:'Growing progress'});
+   assert.ok(await growthBar.evaluate(bar=>bar.max===1&&bar.value>=0&&bar.value<1));
    await staff('Farm',0);
    await save();
    await click('projects-back');
@@ -245,6 +250,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.equal(current.farmCycles[farm.id].remaining,planted.expected);
    await inspect('Farm',{keyboard:true});
    assert.match(await inspector.innerText(),/Ready to harvest/);
+   assert.match(await progress.innerText(),/Harvest[\s\S]*Assign a harvest crew[\s\S]*Haul[\s\S]*Assign a crew to haul/);
    await staff('Farm',8);
    await inspect(hearth,{keyboard:true});
    await inspector.getByRole('combobox',{name:'Assigned recipe'}).selectOption('make-barley-porridge');
@@ -321,6 +327,12 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
 
   await place(hunt,78,35,'Deer');
   await staff(hunt,8);
+  await inspect(hunt,{keyboard:true});
+  const huntProgress=inspector.locator('.worksite-delivery-progress');
+  const catchStage=huntProgress.locator('li').filter({hasText:'Next catch'});
+  await catchStage.getByText(/^In ~[0-9.,]+ days?$/).waitFor();
+  assert.ok(await catchStage.getByRole('progressbar',{name:'Next catch progress'}).isVisible());
+  assert.match(await huntProgress.innerText(),/Haul[\s\S]*At Millbank[\s\S]*In ~[0-9.,]+ days?/);
   await chooseRecipe(hearth,'cook-deer');
   let cooked;
   for(let i=0;i<22;i++){

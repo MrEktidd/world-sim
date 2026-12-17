@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.721 — Food Forecasts
+
+- Separate current food output from long-run estimates that include regrowth, labour and hauling.
+- Show time to the next harvest and delivery, with farm and worksite progress and a warning when local food may run out first.
+- Extend the food labour benchmark to compare second-year deliveries and alternative staffing. No rates changed.
+
 ## 0.3.72 · Food Labour Balance
 
 - Hunting catch rates and wildlife recovery scale with animal size. Big game stays useful, but no longer makes tiny crews disproportionately productive. Edible gathering targets are balanced by food value; fishing balances water coverage, crew time and freshwater recovery.

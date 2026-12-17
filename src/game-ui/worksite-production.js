@@ -1,4 +1,4 @@
-import {foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
+import {deliveryProgressCard,foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {foodDays,rationCount} from './food-alert.js';
@@ -10,7 +10,7 @@ import {farmSeedStatus} from '../simulation/seed-reserves.js';
 import {farmPlot,farmStage} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {deliveryStatus,productionStatus,worksiteFoodForecast,worksiteDeliveryPlan,worksiteFoodTrip,worksiteReserveSignals} from '../simulation/extraction.js';
+import {deliveryStatus,productionStatus,worksiteFoodForecast,worksiteDeliveryPlan,worksiteLoadHours,worksiteReserveSignals,worksiteTransitProgress} from '../simulation/extraction.js';
 import {economicIndex} from '../simulation/economy.js';
 import {registry} from '../resources/registry.js';
 import {inventoryId} from '../simulation/inventory.js';
@@ -35,6 +35,101 @@ function outputs(values,empty){
  return list.childElementCount?list:empty;
 }
 
+const estimate=days=>'~'+foodDays(days);
+const projected=days=>Number.isFinite(days)?'In '+estimate(days):'Not yet known';
+const goodName=id=>registry.definitions.get(id)?.name??id;
+const missingTrail=plan=>deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected'];
+const stage=(label,detail,status,progress)=>({label,detail,status,progress});
+
+function physicalDelivery(transit,plan,town){
+ if(!transit)return null;
+ const payload=formatScaledQuantity(transit.good,transit.quantity)+' · '+goodName(transit.good);
+ const blocker=!plan.hours?missingTrail(plan):transit.blocked
+  ?transit.reason==='staffing'?'No crew available to finish hauling.':deliveryStatus[transit.reason]??deliveryStatus.blocked
+  :!Number.isFinite(transit.days)?'No crew available to finish hauling.':null;
+ return [
+  stage('Harvested',payload,'complete'),
+  stage(blocker?'Haul paused':'In transit',blocker??payload,blocker?'blocked':'active',transit.progress),
+  stage(town?.name?'At '+town.name:'At town',blocker?'Waiting to unload':projected(transit.days),blocker?'blocked':'pending'),
+ ];
+}
+
+function extractionDelivery({site,report,plan,status,activity,town,transit,fieldGoods}){
+ if(!report)return null;
+ const inTransit=physicalDelivery(transit,plan,town);
+ const warning=report.shortfallBeforeDelivery?
+  'The pantry holds '+foodDays(report.pantryDays)+' of meals. Without other deliveries it could run out before this one gets home.':undefined;
+ if(inTransit)return {stages:inTransit,warning:edible(transit.good)?warning:undefined};
+ const townLabel=town?.name?'At '+town.name:'At town';
+ const start=site.definitionId==='hunting'?'Next catch':'Next harvest';
+ const fieldFood=Object.entries(fieldGoods??{}).reduce((n,[id,amount])=>n+amount*(edible(id)?.hunger??0),0);
+ const waiting=fieldFood>0;
+ const issue=status==='storage'?productionStatus.storage:status==='knowledge'?productionStatus.knowledge:
+  report.reason==='no-stock'&&!report.timingPending&&!Number.isFinite(report.firstCatchDays)?'Not enough accessible stock for a full harvest.':
+  report.reason==='no-crew'?'Assign enough workers to harvest.':
+  report.reason==='unavailable'?'There isn’t enough information to forecast a harvest.':null;
+ const haulIssue=!plan.hours?missingTrail(plan):activity?.delivery==='blocked'&&waiting?deliveryStatus.blocked:
+  report.reason==='no-crew'&&waiting?'No crew available to haul field goods.':null;
+ const timing=days=>report.timingPending?'Calculating…':projected(days);
+ const catchDays=report.firstCatchDays,deliveryDays=haulIssue||(!waiting&&issue)?null:report.firstDeliveryDays;
+ const haulDays=!waiting&&Number.isFinite(deliveryDays)&&Number.isFinite(catchDays)?Math.max(0,deliveryDays-catchDays):null;
+ const haulDetail=haulDays===0?'Same day as harvest':haulDays>0?estimate(haulDays)+' after harvest':waiting?'Load not yet underway':'After harvest';
+ const arrival=Number.isFinite(deliveryDays)?projected(deliveryDays):report.timingPending?'Calculating…':
+  !haulIssue&&!issue&&report.firstDeliveryHorizon?'No delivery estimated within '+foodDays(report.firstDeliveryHorizon):'Not yet known';
+ return {stages:[
+  waiting?stage('Harvested',rationCount(fieldFood)+' waiting in the field','complete'):
+   stage(start,issue??timing(catchDays),issue?'blocked':'active',issue?undefined:report.catchProgress),
+  stage('Haul',haulIssue??haulDetail,haulIssue?'blocked':'pending'),
+  stage(townLabel,arrival,'pending'),
+ ],warning,note:!haulIssue&&Number.isFinite(deliveryDays)?'Timing assumes the current crew, enough stock and room to unload.':undefined};
+}
+
+function farmDelivery({stage:phase,cycle,crop,day,workers,plan,town,transit,activity,fieldGoods,learned,outlook}){
+ const actual=physicalDelivery(transit,plan,town);
+ const townLabel=town?.name?'At '+town.name:'At town';
+ const budget=workers*hauling.hoursPerWorker;
+ const harvestName=edible(crop.harvestGood)?'Food at '+(town?.name??'town'):townLabel;
+ const waiting=(fieldGoods?.[crop.harvestGood]??0)>0;
+ const routeIssue=!plan.hours?missingTrail(plan):null;
+ const loadIssue=routeIssue??(activity?.delivery==='blocked'&&waiting?deliveryStatus.blocked:null)??(!workers?'Assign a crew to haul.':null);
+ const harvestIssue=!workers?'Assign a harvest crew.':activity?.status==='storage'?productionStatus.storage:null;
+ const growthLeft=phase==='growing'?cycle.maturesDay-day:null;
+ const growDay=growthLeft!==null?Math.max(0,crop.days-growthLeft):null;
+ const plantingHours=phase==='planting'?Math.max(0,cycle.plantHours-cycle.work):0;
+ const harvestHours=cycle?cycle.harvestHours-(phase==='harvest'?cycle.work:0):null;
+ const haulHours=plan.hours?worksiteLoadHours(crop.harvestGood,plan.hours):null;
+ const plantingDays=budget?Math.ceil(plantingHours/budget):null;
+ const harvestDelay=!budget||!cycle?null:phase==='harvest'?Math.ceil(Math.max(0,harvestHours)/budget):
+  (phase==='growing'?growthLeft:plantingDays+crop.days)+Math.max(0,Math.ceil(harvestHours/budget)-1);
+ // A round trip is counted against the crew's shared work hours, not
+ // treated as time the goods have already been travelling.
+ const arrivalDelay=((cycle&&!harvestIssue)||waiting)&&!loadIssue&&Number.isFinite(haulHours)
+  ?Math.max(1,(waiting?0:harvestDelay)+Math.ceil(haulHours/budget)):null;
+ const days=actual&&Number.isFinite(transit.days)&&!transit.blocked?transit.days:arrivalDelay;
+ const feedsTown=actual?edible(transit.good):edible(crop.harvestGood);
+ const warning=feedsTown&&Number.isFinite(outlook?.days)&&Number.isFinite(days)&&Math.max(0,days-1)>outlook.days
+  ?'Without other food deliveries, the pantry may run out before this load gets home.':undefined;
+ if(actual){
+  // A previous load can be travelling while the next crop grows. Preserve
+  // the growing bar as a separate stage and never label that crop in transit.
+  if(phase==='growing')actual[0]=stage('Crop growing','Day '+growDay+' of '+crop.days+' · '+foodDays(growthLeft)+' to maturity','active',growDay/crop.days);
+  return {stages:actual,warning};
+ }
+ const haul=stage('Haul',loadIssue??(waiting?'Field stock ready to load':
+  Number.isFinite(haulHours)&&budget?estimate(Math.ceil(haulHours/budget))+' after harvest':'After harvest'),loadIssue?'blocked':'pending');
+ const arrival=stage(harvestName,projected(arrivalDelay),'pending');
+ if(phase==='fallow')return waiting?{stages:[stage('Harvested',formatScaledQuantity(crop.harvestGood,fieldGoods[crop.harvestGood]),'complete'),haul,arrival],warning}:
+  {stages:[stage('Fallow',learned?'Sow a crop to begin.':'Research crop knowledge to sow.',learned?'pending':'blocked'),stage('Harvest','No crop planted','pending'),stage(townLabel,'No delivery scheduled','pending')]};
+ const planting=stage('Planting',budget?number.format(plantingHours)+' worker-hours remaining':'Assign a crew to plant.',budget?'active':'blocked',cycle.work/cycle.plantHours);
+ const growing=stage('Growing','Day '+growDay+' of '+crop.days+' · '+foodDays(growthLeft)+' to maturity','active',growDay/crop.days);
+ const harvesting=stage('Harvest',harvestIssue??(harvestHours>0?number.format(harvestHours)+' worker-hours remaining':'Standing crop ready to collect'),
+  harvestIssue?'blocked':'active',cycle.harvestHours>0?cycle.work/cycle.harvestHours:1);
+ const phaseStages=phase==='planting'?[planting,stage('Grow',foodDays(crop.days)+' after planting','pending')]:
+  phase==='growing'?[growing,stage('Harvest',harvestIssue??'After maturity',harvestIssue?'blocked':'pending')]:[harvesting];
+ return {stages:[...phaseStages,haul,arrival],warning,note:!loadIssue&&Number.isFinite(arrivalDelay)?
+  'Arrival is an estimate for the first load, if the crew has time and there is room to unload.':undefined};
+}
+
 export function worksiteProduction(site,getState,world,deliver,abandon,economic){
  const section=element('section',undefined,'entity-section worksite-production');
  section.dataset.production=site.id;
@@ -43,8 +138,8 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  const recipes=extractionRecipes.get(site.definitionId),selected=site.resourceTargets.map(id=>recipes?.get(id)).filter(Boolean);
  const manual=button('Deliver field goods',deliver,'entity-action');
  manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
- const forecast=foodForecastCard();
- section.append(element('h3',definition.cultivation?'Cultivation':'Production and delivery'),forecast.root,rows);
+ const forecast=foodForecastCard(),delivery=deliveryProgressCard();
+ section.append(element('h3',definition.cultivation?'Cultivation':'Production and delivery'),delivery.root,forecast.root,rows);
  const farmActions=element('div',undefined,'geographic-actions farm-actions');
  const sowNote=element('p',undefined,'farm-sow-note muted');
  const sow=button('Sow crop',()=>economic?.({type:'sow-farm',id:site.id}),'entity-action');
@@ -96,14 +191,19 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  recovery.append(recoveryNote,discard);
  recovery.hidden=true;
  section.append(recovery);
+ const refreshForecast=()=>{if(section.isConnected)section.refresh();};
  section.refresh=()=>{
   const state=getState();
   const current=economicIndex(state).holders.get(site.id)??site;
   const workers=state.assignments[site.id]?.workers??0;
   const town=economicIndex(state).holders.get(current.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
   const siteActivity=state.worksiteActivity[site.id];
-  forecast.update(selectsFoodWorksite(current)?worksiteFoodForecast(state,world,current,workers):null,{settlement:town?.name});
-  const plan=worksiteDeliveryPlan(state,world,site,town),hasRoute=plan.hours>0;
+  const foodReport=selectsFoodWorksite(current)?worksiteFoodForecast(state,world,current,workers,{onUpdate:refreshForecast}):null;
+  forecast.update(foodReport,{settlement:town?.name,day:state.day});
+  const plan=worksiteDeliveryPlan(state,world,current,town),hasRoute=plan.hours>0;
+  const fieldGoods=state.inventories[inventoryId(site.id)]?.goods;
+  const transit=definition.cultivation||foodReport?worksiteTransitProgress(state,current,workers):null;
+  const outlook=town&&(definition.cultivation||foodReport)?foodOutlook(state,town,world.radius):null;
   const status=definition.planningOnly?'planned':!workers?'idle':!recipes?'locked':!selected.length?'targets':selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge))?'knowledge':
    workers<definition.staffing.required?'staffing':siteActivity?.status;
   const metrics=[['Production',(status==='planned'?'Planned only · no production yet':productionStatus[status])??'Ready for the next day'],
@@ -119,10 +219,12 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    });
    metrics.splice(1,0,['Harvest targets',selected.length?targets:'None selected · open Edit operating region to choose targets']);
   }
+  if(!definition.cultivation)delivery.update(extractionDelivery({site:current,report:foodReport,plan,status,activity:siteActivity,town,transit,fieldGoods}));
   if(definition.cultivation){
    metrics.shift();
    const cycle=state.farmCycles[site.id],stage=farmStage(cycle,state.day),live=liveFarm()??site;
    const crop=farmCrop(live,cycle?.cropId),learned=cropUnlocked(crop,nation);
+   delivery.update(farmDelivery({stage,cycle,crop,day:state.day,workers,plan,town,transit,activity:siteActivity,fieldGoods,learned,outlook}));
    const plot=farmPlot(state,world,live),seed=farmSeedStatus(state,town,world.radius,crop);
    const amount=value=>formatQuantity(crop.seedGood,value);
    const harvest=value=>formatQuantity(crop.harvestGood,value);
@@ -137,10 +239,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    else use.append('Not edible as harvested. No playable meal recipe for this crop yet.');
    metrics.push(['Use after harvest',use]);
    metrics.push(['Town seed reserve',amount(seed.protected)+' held back · '+amount(seed.target)+' target']);
-   if(stage==='planting')metrics.push(['Next',workers?number.format(cycle.plantHours-cycle.work)+' worker-hours to finish planting':'Assign a crew to plant']);
-   if(stage==='growing')metrics.push(['Matures in',(cycle.maturesDay-state.day)+' days · no workers needed to grow']);
-   if(stage==='harvest')metrics.push(['Standing crop',harvest(cycle.remaining)],
-    ['Next',!workers?'Assign a harvest crew':siteActivity?.status==='storage'?'Make room in field storage':'Harvest and deliver']);
+   if(stage==='harvest')metrics.push(['Standing crop',harvest(cycle.remaining)]);
    picker.update(state,live,crop,nation,Boolean(cycle));
    const repeats=Boolean(live.farming?.repeat),protectedSeed=live.farming?.protectSeed!==false;
    sow.textContent='Sow '+crop.name.toLowerCase();
@@ -180,14 +279,9 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
     });
     metrics.push(['Local reserves',note]);
    }else if(status==='depleted')metrics.push(['Local reserves','No selected target has enough accessible stock for a harvest.']);
-   if(town&&selected.some(recipe=>Object.keys(recipe.outputs).some(edible))){
-    const outlook=foodOutlook(state,town,world.radius);
-    if(outlook.demand&&outlook.days<foodSecurity.recoveryBufferDays&&
-      (outlook.net<0||outlook.meal?.shortfall||outlook.flow&&outlook.flow.delivered<outlook.demand&&outlook.net===null))
-     metrics.push(['Town food supply','Local food is running short. A harvest only helps once it reaches town.']);
-    const trip=worksiteFoodTrip(state,site);
-    if(trip)metrics.push(['Next food delivery',rationCount(trip.rations)+' in ~'+foodDays(trip.days)+' with the current crew']);
-   }
+   if(outlook?.demand&&outlook.days<foodSecurity.recoveryBufferDays&&!foodReport?.shortfallBeforeDelivery&&
+     (outlook.net<0||outlook.meal?.shortfall||outlook.flow&&outlook.flow.delivered<outlook.demand&&outlook.net===null))
+    metrics.push(['Town food supply','Local food is running short. A harvest only helps once it reaches town.']);
   }
   if(hasRoute)metrics.push(['Hauling trip',number.format(plan.hours)+' hours round trip · '+
    (plan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(plan.crossings?' · '+plan.crossings+' stream '+(plan.crossings===1?'crossing':'crossings'):''))]);
