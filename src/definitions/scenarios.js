@@ -1,3 +1,4 @@
+import {cultivationKnowledge} from './cultivation.js';
 export const ageBands=Object.freeze([
  {name:'Children',min:0,max:14},
  {name:'Adolescents',min:15,max:17},
@@ -14,9 +15,9 @@ export const scenarios=new Map([[earlyTribe.id,earlyTribe]]);
 export const inheritedKnowledge=new Map(earlyTribe.knowledge.map(id=>[id,{
  id,name:id.replaceAll('-',' '),prerequisites:[],unlocks:[{type:'capability',id}]
 }]));
+export const learnedKnowledge=new Map([[cultivationKnowledge.id,cultivationKnowledge]]);
 export const futureTechnologies=new Map([
  {id:'permanent-storage',name:'Permanent storage',prerequisites:['primitive-shelter'],description:'Purpose-built storage for larger reserves.'},
- {id:'cultivation',name:'Cultivation',prerequisites:['gathering'],description:'Growing food and fibre in designated fields.'},
  {id:'stone-extraction',name:'Stone extraction',prerequisites:['stone-tools'],description:'Removing material from a deposit below the loose surface layer.'},
  {id:'route-surveying',name:'Route surveying',prerequisites:[],description:'Planning dependable routes between locations.'},
  {id:'road-construction',name:'Road construction',prerequisites:['route-surveying'],description:'Building maintained routes for movement and transport.'}

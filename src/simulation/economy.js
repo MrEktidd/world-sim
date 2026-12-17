@@ -5,7 +5,7 @@ import {registry} from '../resources/registry.js';
 import {starterFood} from '../resources/goods.js';
 import {distanceM} from '../world/operating-region.js';
 import {geographicDefinitions,geographicRules} from '../definitions/geographic.js';
-import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
+import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,learnedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts,MAX_AGE} from './demographics.js';
 import {availableQuantity,changeInventory,depositCapacityTicks,inventoryId,inventoryRelocationError,inventoryUsage,
  makeInventory,reserveInventory,reservedTotals,settleReservation,validInventory,validRequester} from './inventory.js';
@@ -120,8 +120,9 @@ export function workplaceReport(state,site){
  if(!capacity)return null;
  const workers=state.assignments[site.id]?.workers??0;
  const planningOnly=definition(site)?.planningOnly;
- return {site,...capacity,workers,maximum:planningOnly?workers:capacity.maximum,planningOnly,
-  status:planningOnly?'Planned only · no production yet':workers>=capacity.required?'Fully staffed':'Understaffed'};
+ const locked=definition(site)?.cultivation&&!state.nations.find(n=>n.id===site.ownerId)?.knowledge.includes('cultivation');
+ return {site,...capacity,workers,maximum:planningOnly||locked?workers:capacity.maximum,planningOnly:planningOnly||locked,
+  status:planningOnly?'Planned only · no production yet':locked?'Learn Cultivation first':workers>=capacity.required?'Fully staffed':'Understaffed'};
 }
 export function workforceReport(state,town){
  const workplaces=(economicIndex(state).bySettlement.get(town.id)??[]).map(site=>workplaceReport(state,site)).filter(Boolean);
@@ -187,7 +188,7 @@ function assign(state,input,owner){
   throw Error('Choose a valid workplace staffing level.');
  const town=economicIndex(state).holders.get(site.settlementId);
  const report=workforceSummary(state,town),current=state.assignments[site.id]?.workers??0;
- if(definition(site)?.planningOnly&&input.workers>current)throw Error('This worksite is planned only and cannot take workers yet.');
+ if(input.workers>current&&(definition(site)?.planningOnly||definition(site)?.cultivation&&!state.nations.find(n=>n.id===owner)?.knowledge.includes('cultivation')))throw Error('This worksite is planned only and cannot take workers yet.');
  if(input.workers>report.unassigned+current)throw Error('This settlement has too few unassigned eligible workers.');
  const assignments={...state.assignments};
  if(input.workers)assignments[site.id]={settlementId:town.id,workers:input.workers};
@@ -324,7 +325,7 @@ export function economicCommand(state,input,world){
   if(fromHolderId===holderId||!source||!capacity||target.ownerId!==owner||holders.get(fromHolderId)?.ownerId!==owner||
    target.settlementId!==source.settlementId||!nonnegative(workers)||workers===0||workers>source.workers)
    throw Error('Choose workers in the same settlement labour pool.');
-  if(definition(target)?.planningOnly)throw Error('This worksite is planned only and cannot take workers yet.');
+  if(definition(target)?.planningOnly||definition(target)?.cultivation&&!state.nations.find(n=>n.id===owner)?.knowledge.includes('cultivation'))throw Error('This worksite is planned only and cannot take workers yet.');
   const assigned=(state.assignments[holderId]?.workers??0)+workers;
   if(assigned>capacity.maximum)throw Error('The destination workplace would exceed its staffing limit.');
   const assignments={...state.assignments,[holderId]:{settlementId:target.settlementId,workers:assigned}};
@@ -379,7 +380,7 @@ export function validEconomy(state){
   !validEconomicHistory(state.economicHistory,state.day)||!isRecord(state.inventories)||!isRecord(state.assignments)||
   !Array.isArray(state.transactions)||state.transactions.length>RECENT_TRANSACTIONS||
   !state.nations.every(nation=>Array.isArray(nation.knowledge)&&new Set(nation.knowledge).size===nation.knowledge.length&&
-   nation.knowledge.every(id=>inheritedKnowledge.has(id))))return false;
+   nation.knowledge.every(id=>inheritedKnowledge.has(id)||learnedKnowledge.has(id))))return false;
  const {holders}=economicIndex(state);
  if(!state.settlements.every(town=>validCohorts(town.cohorts)&&nonnegative(town.housing)))return false;
  const reservationIds=new Set();

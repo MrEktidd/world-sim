@@ -205,6 +205,40 @@ export async function checkProduction(browser,url){
   await inspect(hearth,{keyboard:true});
   assert.equal(await $('entity-name').innerText(),hearth);
   assert.match(await inspector.innerText(),/Missing inputs/);
+  // Follow the normal unlock, placement and inspector controls for a new field.
+  await action('Learn Cultivation').press('Enter');
+  assert.equal(inventory(await read())['barley-crop'],4);
+  await place('Farm',-61,35);
+  await action('Sow barley').press('Enter');
+  const farm=building(await read(),'farm');
+  assert.ok((await read()).farmCycles[farm.id].expected>=6);
+  await staff('Farm',6);
+  current=await step(1);
+  assert.ok(current.farmCycles[farm.id].maturesDay>current.day);
+  await staff('Farm',0);
+  await save();
+  await $('projects-back').press('Enter');
+  await action('Open').press('Enter');
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await diagnostics();
+  current=await read();
+  assert.equal(current.assignments[farm.id],undefined);
+  const planted=current.farmCycles[farm.id];
+  current=await step(planted.maturesDay-current.day);
+  assert.equal(current.farmCycles[farm.id].remaining,planted.expected);
+  await inspect('Farm',{keyboard:true});
+  assert.match(await inspector.innerText(),/Ready to harvest/);
+  await staff('Farm',8);
+  await inspect(hearth,{keyboard:true});
+  await inspector.getByRole('combobox',{name:'Assigned recipe'}).selectOption('make-barley-porridge');
+  await action('Set recipe').press('Enter');
+  let meals;
+  for(let i=0;i<6;i++){
+   current=await step(1);
+   if(current.meals[town]?.eaten['barley-porridge']){meals=current.meals[town].eaten;break;}
+  }
+  assert.ok(meals,'A fresh farm supplied barley that the Hearth cooked and residents ate.');
+  console.log('Fresh cultivation campaign passed: learn, place, sow, save growing crop, harvest, haul and eat porridge.');
   assert.deepEqual(errors,[]);
   console.log('Fresh production campaign passed: harvest and haul oak, build and reopen, saw boards, spend boards on storage, cook delivered game, feed residents first.');
  }finally{await page.close();}

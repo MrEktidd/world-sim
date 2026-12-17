@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6 · The First Harvest
+
+- Learn Cultivation after three days, receive starter barley once, and plant a farm on suitable land. Plant and harvest with workers, while the crop grows on calendar time.
+- Deliver real grain from field storage along existing trails, replant it, ship it, or cook it into porridge at the Communal Hearth.
+- Show seed availability, land suitability, expected yield, progress, and blockers in the placement and Farm inspectors. Catalogue links distinguish wild harvest, cultivation and cooking.
+
 ## 0.3.54 · Worksite Recovery
 
 - Split Catalogue item links into Made by, Used in recipes, and Used in construction, with planned recipes marked in place.

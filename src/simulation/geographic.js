@@ -1,3 +1,4 @@
+import {cropPlot,overlapFarm} from './crop-plot.js';
 import {inventoryContainsGoods,inventoryId,inventoryRelocationError} from './inventory.js';
 import {storageReach,worksiteDeliveryPlan} from './worksite-route.js';
 import {cohortTotal} from './demographics.js';
@@ -127,7 +128,7 @@ function fundedJob(site){
  return Boolean(site?.batch||site?.construction?.phase==='building'||site?.construction?.holds?.length);
 }
 
-export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
+export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurvey=false}={}){
  const errors=[],warnings=[],result={errors,warnings};
  const existing=input.id?geographicEntity(state,input.id):null;
  const definition=geographicDefinitions.get(existing?.definitionId??input.definitionId);
@@ -162,6 +163,8 @@ export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
  if(input.type==='correct-entity'&&definition?.category==='worksite')errors.push('Use Edit operating region to move a worksite.');
  if(!validPosition(position))errors.push('Select a position on the globe.');
  if(input.name!==undefined&&!isName(input.name))errors.push('Enter a name of 1–60 characters.');
+ if(definition?.cultivation&&input.type==='place-entity'&&!nation?.knowledge.includes('cultivation'))
+  errors.push('Learn Cultivation before placing a farm.');
  if(definition?.construction&&definition.technology.some(id=>!nation?.knowledge.includes(id)))
   errors.push('The owner is missing required building knowledge.');
  if(!definition||errors.length)return result;
@@ -208,6 +211,9 @@ export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
  if(definition.construction&&result.anchor&&storageReach(result.anchor,position,radius)>state.logistics.localStorageM)
   errors.push('Place this building within local storage range of its supporting settlement.');
  if(existing){
+  if(state.farmCycles?.[existing.id]&&input.type==='edit-worksite'&&
+    JSON.stringify([position,region])!==JSON.stringify([existing.position,existing.region]))
+   errors.push('Harvest or clear the active crop before moving or resizing this farm.');
   if(fundedJob(existing)&&result.settlementId!==existing.settlementId)errors.push('Finish the funded job before changing settlements.');
   const restriction=inventoryRelocationError(state.inventories?.[inventoryId(existing.id)],existing,{
    ...existing,position,settlementId:result.settlementId??existing.settlementId
@@ -248,7 +254,14 @@ export function inspectPlacement(state,input,world,{geometryOnly=false}={}){
   result.intersections=spatial.intersections;
   result.extraterritorial ||= spatial.area(spatial.parts)-coveredM2>.01;
   if(foreign)errors.push('The operating region overlaps another nation’s territory.');
-  const {landM2,waterM2}=productiveArea(cells,position,spatial,radius);
+  const productive=productiveArea(cells,position,spatial,radius);
+ const {landM2,waterM2}=productive;
+ if(definition.cultivation){
+  result.cropPlot=cropPlot(cells,position,spatial,productive);
+  if(terrain!=='land'||!result.cropPlot.valid)errors.push('Place the marker within a farm plot on suitable dry land (at least 400 m²).');
+  if(!farmSurvey&&!errors.length&&state.facilities.some(site=>site.id!==existing?.id&&site.definitionId==='farm'&&
+    overlapFarm(position,region,site,radius,spatial)))errors.push('Farms cannot overlap. Choose a different plot.');
+ }
   result.productiveM2=definition.terrain==='water'?waterM2:landM2;
   if(result.productiveM2<=.001)errors.push(definition.terrain==='water'?'Include accessible water in the operating region.':'Include suitable dry land in the operating region.');
   if(definition.requiresDeposit){
@@ -285,7 +298,7 @@ export function applyGeographicCommand(state,input,world,identify){
  if(created&&definition.construction)entity.construction={phase:'plan',hours:0,holds:[]};
  if(category==='worksite'){
   entity.region=structuredClone(input.region??existing.region);
-  entity.resourceTargets=[...(input.resourceTargets??existing?.resourceTargets??[])];
+  entity.resourceTargets=definition.cultivation?[]:[...(input.resourceTargets??existing?.resourceTargets??[])];
  }
  const list=category==='settlement'?'settlements':'facilities';
  const action={
