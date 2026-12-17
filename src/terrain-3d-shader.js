@@ -1,4 +1,4 @@
-import {fragment} from './shader.js?v=0.3.6';
+import {fragment} from './shader.js?v=0.3.61';
 import {terrainHeightGLSL} from './terrain-camera.js';
 import {terrainNoiseGLSL} from './terrain-shader.js';
 import {localDetailGLSL} from './local-detail.js';
