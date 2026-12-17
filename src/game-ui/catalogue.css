@@ -108,6 +108,26 @@
 #catalogue-page .catalogue-facts dt {color:var(--muted)}
 #catalogue-page .catalogue-facts dd {color:var(--text);font-weight:550}
 #catalogue-page .catalogue-related {display:flex;flex-wrap:wrap;gap:5px}
+#catalogue-page .catalogue-relationships {display:grid;gap:5px;min-width:0}
+#catalogue-page .catalogue-relationship {
+ border:1px solid var(--line);border-inline-start:2px solid var(--highlight-rule);
+ min-width:0;background:var(--surface-inset);
+}
+#catalogue-page .catalogue-relationship>summary {
+ min-height:32px;padding:5px 8px;background:linear-gradient(to right,var(--highlight-wash),transparent 90%);
+}
+#catalogue-page .catalogue-relationship-title {font-size:11px;font-weight:650;overflow-wrap:anywhere}
+#catalogue-page .catalogue-relationship-list {list-style:none;margin:0;padding:0 8px}
+#catalogue-page .catalogue-relationship-list li {
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ min-width:0;min-height:28px;padding:4px 0;border-top:1px solid var(--line);
+}
+#catalogue-page .catalogue-relationship-status {
+ flex:none;color:var(--muted);font-size:10px;
+}
+#management-content #catalogue-page .catalogue-relationship-list button.catalogue-inline {
+ width:auto;padding:2px 0;min-width:0;min-height:0;margin:0;border:0;background:none;box-shadow:none;
+}
 #catalogue-page .catalogue-credits {margin:12px 0 3px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted)}
 #catalogue-page .catalogue-credits summary {cursor:pointer;padding:4px}
 @container catalogue (max-width:330px) {

@@ -56,6 +56,57 @@ for(const def of activeRecipes)add('recipe',6,def,{active:true});
 for(const def of processingRecipes.values())add('recipe',6,def,{active:true,processing:true});
 const playableRecipes=[...activeRecipes,...processingRecipes.values()];
 
+// Derive both directions from the catalogue's canonical recipe entries. This
+// keeps the live versions of recipes that also exist in the planned registry.
+const madeBy=new Map(),usedIn=new Map(),builtWith=new Map();
+function indexUses(index,ids,entry){
+ for(const id of new Set(ids)){
+  if(!index.has(id))index.set(id,[]);
+  index.get(id).push(entry);
+ }
+}
+for(const entry of entries.values()){
+ const {type,definition}=entry;
+ if(type==='recipe'){
+  indexUses(madeBy,Object.keys(definition.outputs),entry);
+  indexUses(usedIn,Object.keys(definition.inputs??{}),entry);
+ }else if(type==='place'&&definition.construction){
+  indexUses(builtWith,definition.construction.materials.flatMap(req=>
+   [...req.goods,...(req.alternative?.goods??[])]),entry);
+ }
+}
+const entryName=entry=>entry.definition.name??pretty(entry.definition.id);
+for(const index of [madeBy,usedIn,builtWith])for(const group of index.values()){
+ group.sort((a,b)=>Number(!!b.active)-Number(!!a.active)||compare(entryName(a),entryName(b)));
+}
+const itemRelationships=[
+ ['made-by','Made by',madeBy],
+ ['used-in-recipes','Used in recipes',usedIn],
+ ['used-in-construction','Used in construction',builtWith]
+];
+function relationshipSection(id,label,group){
+ const section=element('details',undefined,'catalogue-group catalogue-relationship');
+ section.dataset.relationship=id;
+ section.open=group.length<=6;
+ const summary=element('summary');
+ const title=element('span',label,'catalogue-relationship-title');
+ const count=element('span',group.length.toLocaleString(),'catalogue-branch-count');
+ count.setAttribute('aria-label',group.length+' entries');
+ summary.append(title,count);
+ const list=element('ul',undefined,'catalogue-relationship-list');
+ for(const entry of group){
+  const row=element('li');
+  row.append(catalogueLink(entry.definition.id,null,entry.type));
+  if(entry.type==='recipe'&&!entry.active){
+   row.append(element('span','Planned','catalogue-relationship-status'));
+  }
+  list.append(row);
+ }
+ section.append(summary,list);
+ return section;
+}
+
+
 export function catalogueMaterials(requirements){
  const result=element('span');
  function addOption({goods,amount}){
@@ -390,14 +441,9 @@ export class Catalogue {
    }
    const source=cataloguePreview(def.id,type)?.sourceId;
    if(source)add(source,null,'natural');
-   for(const recipe of playableRecipes)
-    if(def.id in recipe.outputs||Object.hasOwn(recipe.inputs??{},def.id)){
-     add(recipe.id,null,'recipe');
-     if(processingRecipes.has(recipe.id))add(recipe.site,null,'place');
-    }
-   for(const place of geographicDefinitions.values())if(place.construction?.materials.some(requirement=>
-    requirement.goods.includes(def.id)||requirement.alternative?.goods.includes(def.id)))add(place.id,null,'place');
-   for(const recipe of registry.recipes.values())if(def.id in recipe.inputs||def.id in recipe.outputs)add(recipe.id,null,'recipe');
+   for(const entry of [...(madeBy.get(def.id)??[]),...(usedIn.get(def.id)??[])]){
+    if(entry.processing)add(entry.definition.site,null,'place');
+   }
   }
   if(type==='place'){
    const recipes=extractionRecipes.get(def.id),knowledge=recipes?.values().next().value.knowledge;
@@ -455,6 +501,17 @@ export class Catalogue {
   hero.append(element('p',entry.category+' / '+entry.subgroup,'catalogue-kicker'),head);
   if(def.description&&def.description!==def.name)hero.append(element('p',def.description,'catalogue-record-description'));
   this.detail.replaceChildren(hero,element('h3','Details','catalogue-record-label'),list);
+  if(type==='good'){
+   const groups=itemRelationships.flatMap(([id,label,index])=>{
+    const group=index.get(def.id);
+    return group?.length?[relationshipSection(id,label,group)]:[];
+   });
+   if(groups.length){
+    const container=element('div',undefined,'catalogue-relationships');
+    container.append(...groups);
+    this.detail.append(element('h3','Production & uses','catalogue-record-label'),container);
+   }
+  }
   if(related.length){
    const links=element('div',undefined,'catalogue-related');
    links.append(...related);
