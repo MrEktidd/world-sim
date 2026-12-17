@@ -130,6 +130,7 @@ export class GeographicEdit {
     action.disabled=Boolean(definition.upcoming);
     action.dataset.definition=definition.id;
     row.append(action,catalogueLink(definition.id,'About','place'));
+    if(definition.planningOnly)row.append(element('small','Planned only · no production yet','placement-caution'));
     if(definition.technology?.length){
     const requirements=element('small',definition.construction?'Requires · ':definition.upcoming?'Upcoming · ':'Future requirement · ');
     definition.technology.forEach((id,index)=>{
@@ -378,6 +379,8 @@ export class GeographicEdit {
    ['Displacement',length(result.displacementM)],...(result.correctionM==null?[]:[['Correction limit',length(result.correctionM)]]));
   if(result.anchor)rows.push(['Associated settlement',this.state.settlements.find(t=>t.id===result.settlementId)?.name],
    ['Distance to '+(result.supportActive?'building':'settlement'),length(result.distanceM)]);
+  if(result.deliveryPlan?.hours)rows.push(['Delivery',format(result.deliveryPlan.hours)+' hours round trip · '+
+   (result.deliveryPlan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(result.deliveryPlan.crossings?' · '+result.deliveryPlan.crossings+' stream crossing(s)':''))]);
   if(result.supportId&&!result.supportActive)rows.push(['Supporting building','Planned · distance uses settlement']);
   if(region)rows.push(['Selected area',area(result.areaM2)],['Permitted area',area(result.permittedM2)],
    ['Excess area',area(result.excessM2)],['Productive area estimate',area(result.productiveM2)],
@@ -390,7 +393,10 @@ export class GeographicEdit {
   const incomplete=region?.type==='polygon'&&!closed;
   const message=$('geographic-validation');
   const errors=incomplete?result.errors.filter(error=>!error.startsWith('Complete a polygon')):result.errors;
-  message.textContent=errors.length?errors.join(' '):incomplete?'Complete the polygon to confirm.':'Placement valid';
+  const caution=!errors.length&&!incomplete&&result.warnings.length;
+  message.textContent=errors.length?errors.join(' '):incomplete?'Complete the polygon to confirm.':
+   caution?result.warnings.join(' '):'Placement valid';
+  message.dataset.caution=String(Boolean(caution));
   message.dataset.valid=String(!errors.length&&!incomplete);
   $('geographic-confirm').disabled=Boolean(result.errors.length||incomplete||this.positionPicking||Boolean(this.dragging));
   this.revision++;this.api.redraw();
@@ -398,6 +404,8 @@ export class GeographicEdit {
 
  confirm(){
   if($('geographic-confirm').disabled)return;
+  if(this.result?.deliveryPlan&&!this.result.deliveryPlan.hours&&
+    !window.confirm(this.result.warnings.join(' ')+' Continue anyway?'))return;
   try{
    const id=this.api.commit(this.current.input);
    this.cancel();
@@ -467,7 +475,7 @@ export class GeographicEdit {
   const owner=state.nations.find(nation=>nation.id===entity.ownerId);
   const jurisdiction=state.nations.find(nation=>nation.id===entity.jurisdictionId);
   const town=state.settlements.find(record=>record.id===entity.settlementId);
-  const rows=[['Status',entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?'Planned':'Established'],['Owner',owner?.name],
+  const rows=[['Status',definition.planningOnly?'Planned only · no production yet':entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?'Planned':'Established'],['Owner',owner?.name],
    ['Jurisdiction',jurisdiction?.name??'Unclaimed'],['Coordinates',coordinate(entity.position)],
    ['World cell',entity.cell?.toString()??'Unmapped']];
   if(entity.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);

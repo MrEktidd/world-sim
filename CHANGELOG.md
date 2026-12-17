@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.54 · Worksite Recovery
+
+- Show the actual delivery route or a clear warning before placing, editing or reassigning a worksite. Confirm explicitly before keeping a site that cannot deliver.
+- Abandon a stranded worksite after confirming the exact field stock that will be lost. It frees the crew, records the loss and never transfers goods to a settlement or overrides reservations.
+- Label Farms and Quarries as planning-only. Existing crews can be released, but these sites cannot take new workers until their production systems are ready.
+
 ## 0.3.53 · Economic & Logistics Refinement
 
 - Add Economy → Logistics for supply crews, cargo, arrival estimates, bottlenecks, food shortfalls and trail actions. National stockpile counts cargo in transit separately from stock on hand.

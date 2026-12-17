@@ -38,9 +38,9 @@ export const geographicDefinitions=new Map([
   construction:{materials:[{goods:plankGoods,amount:6},constructionStone(4)],hours:32}
  }),
  building('food-storage','Primitive food storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
- worksite('farm','Farm','stockpile','land',2e6,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation']}),
+ worksite('farm','Farm','stockpile','land',2e6,8000,['Plants'],['Cultivation','Employment'],{technology:['cultivation'],planningOnly:true}),
  worksite('quarry','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],
-  {requiresDeposit:true,technology:['stone-extraction']}),
+  {requiresDeposit:true,technology:['stone-extraction'],planningOnly:true}),
  {id:'road',name:'Road',category:'infrastructure',department:'holdings',upcoming:true,
   technology:['route-surveying','road-construction'],capabilities:['Transport']}
 ].map(definition=>[definition.id,definition]));

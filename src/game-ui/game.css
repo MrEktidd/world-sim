@@ -171,6 +171,9 @@
 .geographic-form p { margin:0; }
 #geographic-validation,.geographic-warning { color:#ff9b91; }
 #geographic-validation[data-valid=true] { color:#a2e9b6; }
+#geographic-validation[data-caution=true],.placement-caution { color:#f1bb82; }
+.worksite-recovery { border-inline-start:2px solid #f1bb82; padding-inline-start:8px; }
+.worksite-recovery p { margin-block:4px 8px; }
 #geographic-validation:empty,#geographic-hint:empty { display:none; }
 #geographic-pick[aria-pressed=true] { border-color:var(--accent); }
 .geographic-inspection > button { margin:4px 4px 4px 0; }

@@ -1,6 +1,7 @@
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 import {checkGeographic} from './geographic-smoke.mjs';
+import {checkWorksiteRecovery} from './worksite-recovery-smoke.mjs';
 import {checkProduction} from './production-smoke.mjs';
 import {checkSupply} from './supply-smoke.mjs';
 import {checkCampaign} from './campaign-smoke.mjs';
@@ -31,6 +32,7 @@ try{
  await page.close();
  await checkCampaign(browser,baseUrl);
  await checkGeographic(browser,baseUrl);
+ await checkWorksiteRecovery(browser,baseUrl);
  await checkProduction(browser,baseUrl);
  await checkSupply(browser,baseUrl);
 }finally{await browser.close();}

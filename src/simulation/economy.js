@@ -1,3 +1,5 @@
+import {deliveryRoute,storageReach} from './worksite-route.js';
+export {deliveryRoute,storageReach,supportedWorksite} from './worksite-route.js';
 import {transportWorkers} from './transport.js';
 import {registry} from '../resources/registry.js';
 import {starterFood} from '../resources/goods.js';
@@ -117,7 +119,9 @@ export function workplaceReport(state,site){
  const capacity=workplace(site);
  if(!capacity)return null;
  const workers=state.assignments[site.id]?.workers??0;
- return {site,...capacity,workers,status:workers>=capacity.required?'Fully staffed':'Understaffed'};
+ const planningOnly=definition(site)?.planningOnly;
+ return {site,...capacity,workers,maximum:planningOnly?workers:capacity.maximum,planningOnly,
+  status:planningOnly?'Planned only · no production yet':workers>=capacity.required?'Fully staffed':'Understaffed'};
 }
 export function workforceReport(state,town){
  const workplaces=(economicIndex(state).bySettlement.get(town.id)??[]).map(site=>workplaceReport(state,site)).filter(Boolean);
@@ -183,6 +187,7 @@ function assign(state,input,owner){
   throw Error('Choose a valid workplace staffing level.');
  const town=economicIndex(state).holders.get(site.settlementId);
  const report=workforceSummary(state,town),current=state.assignments[site.id]?.workers??0;
+ if(definition(site)?.planningOnly&&input.workers>current)throw Error('This worksite is planned only and cannot take workers yet.');
  if(input.workers>report.unassigned+current)throw Error('This settlement has too few unassigned eligible workers.');
  const assignments={...state.assignments};
  if(input.workers)assignments[site.id]={settlementId:town.id,workers:input.workers};
@@ -279,22 +284,6 @@ export function worksiteLedger(state,radius){
  };
 }
 
-// An anchor-bounded correction can disconnect storage, but never extends
-// the distance goods can travel from the settlement's original location.
-export function storageReach(town,position,radius){
- if(!town||town.placementWarning)return Infinity;
- return Math.max(distanceM(town.position,position,radius),distanceM(town.anchorPosition??town.position,position,radius));
-}
-
-export function supportedWorksite(site,town){
- return site?.lifecycle==='established'&&site.region&&!site.placementWarning&&town?.definitionId==='settlement'&&
-  !town.placementWarning&&site.ownerId===town.ownerId&&site.settlementId===town.id;
-}
-
-export function deliveryRoute(state,site,town,radius){
- return supportedWorksite(site,town)&&storageReach(town,site.position,radius)<=state.logistics.worksiteDeliveryM;
-}
-
 function reservationCommand(state,input,inventory,owner){
  const {requester,resourceId,amount}=input;
  if(requester?.type==='project'&&typeof requester.id==='string'&&requester.id.startsWith('construction:'))
@@ -335,6 +324,7 @@ export function economicCommand(state,input,world){
   if(fromHolderId===holderId||!source||!capacity||target.ownerId!==owner||holders.get(fromHolderId)?.ownerId!==owner||
    target.settlementId!==source.settlementId||!nonnegative(workers)||workers===0||workers>source.workers)
    throw Error('Choose workers in the same settlement labour pool.');
+  if(definition(target)?.planningOnly)throw Error('This worksite is planned only and cannot take workers yet.');
   const assigned=(state.assignments[holderId]?.workers??0)+workers;
   if(assigned>capacity.maximum)throw Error('The destination workplace would exceed its staffing limit.');
   const assignments={...state.assignments,[holderId]:{settlementId:target.settlementId,workers:assigned}};
