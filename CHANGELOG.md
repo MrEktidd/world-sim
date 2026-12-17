@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.66 · Sidebar Fit
+
+- Widen the department rail so longer labels like Government fit without clipping. Use a slim, trackless scrollbar and keep wheel, touch, and keyboard scrolling available.
+
 ## 0.3.65 · Expanded Departments
 
 - Add Research, Diplomacy, Military, Logistics, Government, and Trade to the sidebar with attributed Game-icons. Research and Logistics have their existing working panels; the other four departments show labeled previews only.
