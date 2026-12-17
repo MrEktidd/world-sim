@@ -1,4 +1,6 @@
-import {settlementFood} from '../simulation/food.js';
+import {foodOutlook} from '../simulation/food-outlook.js';
+import {incomingFood} from '../simulation/food-security.js';
+import {foodDays,foodFlowText,rationCount} from './food-alert.js';
 import {bindCatalogueReference,catalogueLink,catalogueMaterials} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {dataChart} from './chart.js';
@@ -282,7 +284,8 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
   food.append(element('h3','Food supply'),rows);
   panel.prepend(food);
   panel.updateFood=(current,settlement)=>{
-   const {meal,days,rations,demand,workLoss}=settlementFood(current,settlement,radius);
+   const {meal,days,rations,demand,workLoss,flow}=foodOutlook(current,settlement,radius);
+   const incoming=incomingFood(current,settlement),delivery=incoming.find(item=>item.days!==null);
    const portions=items=>{
     const pairs=Object.entries(items??{});
     if(!pairs.length)return 'None';
@@ -298,6 +301,9 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
     !meal?'Meals begin on the next day':meal.demand?'Everyone fed':'No residents';
    stats(rows,[['Days of food',days===null?'No daily demand':numeric(days)+' days'],
     ['Available food',numeric(rations)+' rations'],['Daily demand',demand+' rations'],
+    ['Recent supply',foodFlowText(flow)],
+    ['Next expected delivery',delivery?rationCount(delivery.rations)+' in ~'+foodDays(delivery.days):
+     incoming.length?'Food waiting to unload':'None underway'],
     ['Yesterday’s deliveries',meal?portions(meal.delivered):'No meal recorded'],
     ['Yesterday’s meals',meal?portions(meal.eaten):'No meal recorded'],['Food status',status],
     ...(workLoss?[['Hunger effect',numeric(workLoss*100)+'% fewer non-food workshop hours']]:[])]);

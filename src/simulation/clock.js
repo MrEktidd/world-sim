@@ -9,7 +9,7 @@ export const calendar=day=>({
  month:1+Math.floor(day%periods.annual/daysPerMonth),
  day:1+day%daysPerMonth
 });
-export function advance(state,days,systems={}){
+export function advance(state,days,systems={},stopAfterDay){
  if(!state.playerId||!Number.isSafeInteger(days)||days<0||!Number.isSafeInteger(state.day+days))
   throw Error('Invalid campaign advancement.');
  const schedule=Object.entries(periods).filter(([name])=>systems[name]);
@@ -19,6 +19,7 @@ export function advance(state,days,systems={}){
   if(schedule.length&&next.economicHistory&&isMonthBoundary(next.day))
    next.economicHistory=compactEconomicHistory(next.economicHistory,next.day);
   for(const [name,interval] of schedule)if(next.day%interval===0)next=systems[name](next);
+  if(stopAfterDay?.(next))break;
  }
  if(next.economicHistory&&Math.floor(next.day/daysPerMonth)!==Math.floor(state.day/daysPerMonth)){
   const history=compactEconomicHistory(next.economicHistory,next.day);

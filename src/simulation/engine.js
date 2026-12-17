@@ -214,7 +214,7 @@ export function restore(saved,world){
  return saved.version<8?upgradeAquaticRecovery(state):state;
 }
 
-export function advanceCampaign(state,days,world){
+export function advanceCampaign(state,days,world,{stopAfterDay}={}){
  return advance(state,days,{
   daily(next){
    const delivered=extractDay(researchDay(next),world);
@@ -233,7 +233,7 @@ export function advanceCampaign(state,days,world){
    }
    return sampleFoodOutlook(dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius)),world.radius);
   }
- });
+ },stopAfterDay);
 }
 
 export function processCommands(state,inputs,world){

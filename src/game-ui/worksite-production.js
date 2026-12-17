@@ -1,3 +1,6 @@
+import {foodOutlook} from '../simulation/food-outlook.js';
+import {foodSecurity} from '../definitions/food-security.js';
+import {foodDays,rationCount} from './food-alert.js';
 import {farmCropPicker} from './crop-picker.js';
 import {cropUnlocked,farmCrop} from '../definitions/cultivation.js';
 import {seedStocks} from '../simulation/seed-sources.js';
@@ -6,7 +9,7 @@ import {farmSeedStatus} from '../simulation/seed-reserves.js';
 import {farmPlot,farmStage} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {deliveryStatus,productionStatus,worksiteDeliveryPlan} from '../simulation/extraction.js';
+import {deliveryStatus,productionStatus,worksiteDeliveryPlan,worksiteFoodTrip,worksiteReserveSignals} from '../simulation/extraction.js';
 import {economicIndex} from '../simulation/economy.js';
 import {registry} from '../resources/registry.js';
 import {inventoryId} from '../simulation/inventory.js';
@@ -162,6 +165,25 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
     !plot?.valid?'Repeat order waiting for a suitable plot.':seed.stock<plot.seed?'Repeat order waiting for local seed.':'Repeat order ready for the next day.'):
     protectedSeed?'Stock is held for sowing as it becomes available. Workshops and exports can use the surplus.':'This farm’s seed is not protected from other uses.';
 
+  }
+  if(!definition.cultivation&&!definition.planningOnly&&workers){
+   const reserves=worksiteReserveSignals(state,site);
+   if(reserves.length){
+    const note=element('span');
+    reserves.forEach(({id,depleted},i)=>{
+     if(i)note.append(' · ');
+     note.append(catalogueLink(id,null,'natural'),depleted?': no full harvest available':': scarce in this area');
+    });
+    metrics.push(['Local reserves',note]);
+   }else if(status==='depleted')metrics.push(['Local reserves','No selected target has enough accessible stock for a harvest.']);
+   if(town&&selected.some(recipe=>Object.keys(recipe.outputs).some(edible))){
+    const outlook=foodOutlook(state,town,world.radius);
+    if(outlook.demand&&outlook.days<foodSecurity.recoveryBufferDays&&
+      (outlook.net<0||outlook.meal?.shortfall||outlook.flow&&outlook.flow.delivered<outlook.demand&&outlook.net===null))
+     metrics.push(['Town food supply','Local food is running short. A harvest only helps once it reaches town.']);
+    const trip=worksiteFoodTrip(state,site);
+    if(trip)metrics.push(['Next food delivery',rationCount(trip.rations)+' in ~'+foodDays(trip.days)+' with the current crew']);
+   }
   }
   if(hasRoute)metrics.push(['Hauling trip',number.format(plan.hours)+' hours round trip · '+
    (plan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(plan.crossings?' · '+plan.crossings+' stream '+(plan.crossings===1?'crossing':'crossings'):''))]);

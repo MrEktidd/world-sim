@@ -10,7 +10,9 @@ import {economicIndex,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {inventoryId} from '../simulation/inventory.js';
 import {facilityReport} from '../simulation/production.js';
-import {transportReport} from '../simulation/transport.js';
+import {incomingFood,worksiteReserveSignals} from '../simulation/food-security.js';
+import {foodSecurity} from '../definitions/food-security.js';
+import {foodDays,foodFlowText,rationCount} from './food-alert.js';
 import {worksiteDeliveryPlan} from '../simulation/worksite-route.js';
 import {button,element,readPreference,savePreference} from './ui.js';
 import {populationOutlook} from './population-panel.js';
@@ -19,7 +21,7 @@ const edible=id=>registry.definitions.get(id)?.components.food;
 const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
 const fmt=n=>number.format(n);
 const days=n=>fmt(n)+' '+(n===1?'day':'days');
-const shortageDays=7;
+const shortageDays=foodSecurity.recoveryBufferDays;
 const guideKey='world-sim-first-settlement-guide';
 const foodOutput=def=>Object.keys(def.outputs).some(edible);
 const harvestGoods=new Set([...crops.values()].map(crop=>crop.harvestGood));
@@ -38,10 +40,9 @@ export function settlementOutlook(state,world,town){
  const growing=farms.filter(row=>row.stage==='growing').sort((a,b)=>a.remaining-b.remaining);
  const farmsById=new Map(farms.map(farm=>[farm.site.id,farm]));
  const ready=farms.find(row=>row.stage==='harvest');
- const routes=(state.transportRoutes??[]).filter(route=>route.destinationId===town.id&&route.trip?.cargo>0&&
-  ['outbound','blocked'].includes(route.trip.phase)&&edible(route.resourceId));
- const inCargo=routes.reduce((sum,route)=>sum+route.trip.cargo*edible(route.resourceId).hunger,0);
- const eta=routes.map(route=>transportReport(state,route).etaDays).filter(n=>n!==null);
+ const inbound=incomingFood(state,town);
+ const nextDelivery=inbound.find(item=>item.days!==null)??null;
+ const blocked=inbound.filter(item=>item.days===null);
  const seeds=seedReserveTargets(state).get(town.id);
  const stored=[...harvestGoods].filter(id=>!edible(id)).flatMap(id=>{
   const stock=localCropStock(state,town,world.radius,id);
@@ -75,6 +76,15 @@ export function settlementOutlook(state,world,town){
   const fieldGrain=goods.some(([id,amount])=>harvestGoods.has(id)&&amount>0);
   const workers=state.assignments[site.id]?.workers??0;
   const farm=farmsById.get(site.id);
+  const activity=state.worksiteActivity[site.id];
+  const reserve=workers?worksiteReserveSignals(state,site):[];
+  if(reserve.length) add(low?1:3,'low-reserve:'+site.id,site.name+' is running low',
+   reserve.map(({id})=>goodName(id)).join(', ')+': little of this area’s original accessible stock remains. Survey a fresh area or diversify your food supply.',
+   {type:'site',id:site.id,label:'Inspect worksite'});
+  else if(workers&&low&&activity?.status==='accumulating'&&!Object.keys(activity.delivered??{}).some(edible))
+   add(2,'slow-harvest:'+site.id,site.name+' hasn’t delivered food today',
+    'Harvest progress doesn’t feed the town. Check the targets, crew and hauling time, or add a second source.',
+    {type:'site',id:site.id,label:'Inspect worksite'});
   if((fieldFood||fieldGrain)&&!worksiteDeliveryPlan(state,world,site,town).hours)
    add(2,'no-trail:'+site.id,site.name+' has no delivery route',
     'Goods are still in field storage and do not count toward meals.',{type:'site',id:site.id,label:'Inspect worksite'});
@@ -95,7 +105,7 @@ export function settlementOutlook(state,world,town){
    formatQuantity(id,stock)+' in local storage. The repeat order needs '+formatQuantity(id,repeating.farming.seed)+' to start.',
    {type:'site',id:repeating.id,label:'Inspect farm'});
  }
- if(routes.some(route=>route.trip.phase==='blocked'))add(2,'cargo-blocked','A food shipment can’t unload',
+ if(blocked.length)add(2,'cargo-blocked','A food shipment can’t unload',
   'Its goods are still with the carriers. Check compatible destination storage.',{type:'logistics',label:'Open Logistics'});
  for(const {id,stock,held} of stored){
   const options=(cropRecipes.get(id)??[]).filter(({recipe})=>recipe.inputs[id]<=stock);
@@ -154,7 +164,7 @@ export function settlementOutlook(state,world,town){
    detail:'Optional. Research it while gathering continues, and check how long the crop takes to reach your table.',
    action:{type:'research',label:'Open Research'}}
  ];
- return {food,workforce,population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,stored,inCargo,eta:eta.length?Math.min(...eta):null,
+ return {food,workforce,population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,stored,nextDelivery,blocked:blocked.length,
   issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide,cultivationNext};
 }
 
@@ -168,8 +178,8 @@ export function settlementOutlookPanel(open){
  const alternate=element('div');
  const heading=element('header',undefined,'settlement-outlook-heading');
  const title=element('h3','Settlement outlook'),runway=element('p',undefined,'settlement-outlook-runway');
- const trend=element('p',undefined,'muted');
- heading.append(title,runway,trend);
+ const trend=element('p',undefined,'muted'),flow=element('p',undefined,'muted');
+ heading.append(title,runway,trend,flow);
  const detail=element('dl',undefined,'settlement-outlook-metrics');
  const priority=element('div',undefined,'settlement-outlook-priorities');
  const population=element('aside',undefined,'settlement-outlook-population');
@@ -201,16 +211,18 @@ export function settlementOutlookPanel(open){
   const key=JSON.stringify(stable);
   if(lastKey===key)return;
   lastKey=key;
-  const {food,workforce,growing,ready,stored,inCargo,eta,issues,guide:steps,cultivationNext}=report;
+  const {food,workforce,growing,ready,stored,nextDelivery,blocked,issues,guide:steps,cultivationNext}=report;
   runway.textContent=food.days===null?'No residents':days(food.days)+' of food on hand';
   trend.textContent=food.net===null?'No new deliveries assumed. A stock trend appears after four daily readings.':
    'Observed over '+days(food.intervals)+': '+(Math.abs(food.net)<.05?'stock steady':
     (food.net<0?'falling ':'rising ')+fmt(Math.abs(food.net))+' rations/day')+'. Not a forecast.';
+  flow.textContent=foodFlowText(food.flow);
   detail.replaceChildren(metric('Edible food in storage',fmt(food.rations)+' rations'),
    metric('Daily food demand',fmt(food.demand)+' rations'),metric('Unassigned workers',fmt(workforce.unassigned)),
    ...(growing?[metric('Next crop matures',days(growing.remaining)+' · not yet food')]:ready?[metric('Standing crop','Ready to harvest · not yet food')]:[]),
    ...stored.map(({id,stock,held})=>metric(goodName(id),formatQuantity(id,stock)+(held?' · '+formatQuantity(id,held)+' held for seed':' · not yet food'))),
-   ...(inCargo?[metric('Food in transit',fmt(inCargo)+' rations'+(eta!==null?' · first arrival ~'+days(eta):' · unloading blocked'))]:[]));
+   metric('Next expected delivery',nextDelivery?rationCount(nextDelivery.rations)+' in ~'+foodDays(nextDelivery.days):
+    blocked?'Food waiting to unload':'None underway'));
   const issueKey=JSON.stringify(issues);
   if(lastIssues!==issueKey){
    lastIssues=issueKey;
