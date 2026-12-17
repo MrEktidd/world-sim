@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.72 · Food Labour Balance
+
+- Hunting catch rates and wildlife recovery scale with animal size. Big game stays useful, but no longer makes tiny crews disproportionately productive. Edible gathering targets are balanced by food value; fishing balances water coverage, crew time and freshwater recovery.
+- Preview delivered rations per day versus settlement demand before placing or staffing a food worksite. Active worksites compare projected supply with recent deliveries, including days with no catch or delivery.
+- Warn sooner when a food source's contribution falls and local reserves are being drawn down, without waiting for the site to be marked scarce.
+- Older campaigns keep physical goods and the recovery already accrued under previous rates.
+
 ## 0.3.71 · First-Year Survival
 
 - Auto-pause once per serious food crisis while there is still time to act. Open the affected settlement's food stores directly, or turn the pause off in Settings → Gameplay.

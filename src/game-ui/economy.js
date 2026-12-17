@@ -1,3 +1,4 @@
+import {foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {incomingFood} from '../simulation/food-security.js';
 import {foodDays,foodFlowText,rationCount} from './food-alert.js';
@@ -181,7 +182,7 @@ export function inventoryPanel(inventories,{capacity=false,name,transit}={}){
  return root;
 }
 
-export function workforcePanel(report,assign,reassign){
+export function workforcePanel(report,assign,reassign,forecastFor){
  const root=element('section',undefined,'economic-panel'),summary=element('dl');
  stats(summary,[['Population',report.population],['Eligible workers',report.eligible],
   ['Assigned',report.assigned],['Unassigned',report.unassigned]]);
@@ -207,6 +208,12 @@ export function workforcePanel(report,assign,reassign){
  from.setAttribute('aria-label','Move workers from');
  amount.type='number';amount.min=1;amount.step=1;amount.required=true;amount.setAttribute('aria-label','Workers to reassign');
  const moveSubmit=element('button','Reassign');moveSubmit.type='submit';
+ const moveForecast=foodForecastCard({title:'If reassigned',compact:true,showActual:false});
+ function previewMove(){
+  const count=amount.valueAsNumber;
+  const enabled=target&&!amount.disabled&&amount.validity.valid&&Number.isSafeInteger(count)&&selectsFoodWorksite(target.site)&&forecastFor;
+  moveForecast.update(enabled?forecastFor(target.site,target.workers+count):null);
+ }
  const candidates=jobs.filter(job=>job.workers>0);
  const byId=new Map(candidates.map(job=>[job.site.id,job]));
  let target;
@@ -215,6 +222,7 @@ export function workforcePanel(report,assign,reassign){
   amount.max=source?Math.min(target.maximum-target.workers,source.workers):0;
   if(source&&(!amount.valueAsNumber||amount.valueAsNumber>Number(amount.max)))amount.value=1;
   amount.disabled=moveSubmit.disabled=!source;
+  previewMove();
  }
  function updateSources(){
   const query=sourceSearch.value.trim().toLowerCase();
@@ -230,13 +238,13 @@ export function workforcePanel(report,assign,reassign){
   move.hidden=false;
   sourceSearch.focus();
  }
- from.onchange=updateLimits;sourceSearch.oninput=updateSources;
+ from.onchange=updateLimits;sourceSearch.oninput=updateSources;amount.oninput=previewMove;
  move.onsubmit=event=>{
   event.preventDefault();
   reassign(from.value,target.site.id,amount.valueAsNumber);
  };
  move.hidden=true;
- move.append(heading,sourceSearch,from,amount,moveSubmit,button('Cancel',()=>{move.hidden=true;}));
+ move.append(heading,sourceSearch,from,amount,moveSubmit,button('Cancel',()=>{move.hidden=true;}),moveForecast.root);
 
  const pagination=element('div',undefined,'geographic-actions'),count=element('span');
  const previous=button('Previous',()=>{page--;render();}),next=button('Next',()=>{page++;render();});
@@ -258,6 +266,18 @@ export function workforcePanel(report,assign,reassign){
    number.disabled=save.disabled=Boolean(job.planningOnly&&!workers);
    form.append(label,save,element('small',job.planningOnly?status:status+' · '+required+' needed · '+maximum+' maximum',
     !job.planningOnly&&workers<required?'geographic-warning':undefined));
+   if(forecastFor&&!job.planningOnly&&selectsFoodWorksite(site)){
+    const preview=foodForecastCard({title:'If assigned',compact:true,showActual:false});
+    form.append(preview.root);
+    let timer;
+    const refresh=()=>preview.update(number.validity.valid&&Number.isSafeInteger(number.valueAsNumber)?
+     forecastFor(site,number.valueAsNumber):null);
+    number.addEventListener('focus',refresh);
+    number.addEventListener('input',()=>{
+     clearTimeout(timer);
+     timer=setTimeout(()=>{if(form.isConnected)refresh();},100);
+    });
+   }
    form.onsubmit=event=>{event.preventDefault();assign(site.id,number.valueAsNumber);};
    if(reassign&&workers<maximum&&candidates.length>Number(workers>0))
     form.append(button('Move workers here',()=>chooseTarget(job)));
@@ -273,9 +293,9 @@ export function workforcePanel(report,assign,reassign){
  return root;
 }
 
-export function settlementPanel(state,town,tab,{assign,reassign,select,radius}){
+export function settlementPanel(state,town,tab,{assign,reassign,select,radius,forecastFor}){
  if(tab==='population')return populationPanel(state,town,demographicChart);
- if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign);
+ if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign,forecastFor);
  if(tab==='storage'){
   const panel=inventoryPanel(localInventories(state,town.id,radius),{capacity:true,name:id=>economicIndex(state).holders.get(id)?.name});
   panel.dataset.settlementInventory=town.id;

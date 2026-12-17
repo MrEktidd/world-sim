@@ -126,7 +126,7 @@ test('play speed and reopening mid-month do not change ages, births, deaths or f
 
 test('v12 archive migration keeps exact whole-year age totals, and current saves reject conflicting cohort totals',async()=>{
  const f=fixture();
- assert.equal(SIMULATION_VERSION,13);
+ assert.ok(SIMULATION_VERSION>=13);
  const prior={...clone(f.state),version:12};
  delete prior.populationDynamics;
  const {defaultEdits,newProject,sourceFoundation}=await import('../src/projects/project-schema.js');
@@ -139,7 +139,7 @@ test('v12 archive migration keeps exact whole-year age totals, and current saves
  assert.equal(old.version,12);
  const converted=f.reload(old);
  assert.deepEqual(at(converted,f.id).cohorts,at(prior,f.id).cohorts);
- assert.equal(converted.version,13);
+ assert.equal(converted.version,SIMULATION_VERSION);
  assert.deepEqual(f.reload(converted),converted);
  const observed=f.secure(converted,65);
  const current=(await portable(observed)).edits.simulation;

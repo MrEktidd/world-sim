@@ -76,19 +76,32 @@ export function recoveredFraction(id,fraction,lastDay,day,duration=recoveryDays.
 
 // Settle recovery accrued under the old rate before starting the new clock.
 export function upgradeAquaticRecovery(state){
+ return settlePriorRecovery(state,id=>['fresh','sea'].includes(registry.definitions.get(id)?.components.habitat?.medium)?240:null);
+}
+
+export function upgradeFoodRecovery(state){
+ return settlePriorRecovery(state,id=>{
+  const resource=registry.definitions.get(id);
+  if(resource?.group==='Freshwater')return 40;
+  if(resource?.group==='Wildlife'&&extractionByResource.get(id)?.recoveryDays!=null)return 720;
+  return null;
+ });
+}
+
+function settlePriorRecovery(state,previousDays){
  let {stocks,stockRecovery}=state;
  for(const [key,times] of Object.entries(state.stockRecovery)){
-  const aquatic=Object.entries(times).filter(([id,lastDay])=>lastDay<state.day&&
-   ['fresh','sea'].includes(registry.definitions.get(id)?.components.habitat?.medium));
-  if(!aquatic.length)continue;
+  const changed=Object.entries(times).map(([id,lastDay])=>[id,lastDay,previousDays(id)])
+   .filter(([,lastDay,duration])=>lastDay<state.day&&duration);
+  if(!changed.length)continue;
   if(stocks===state.stocks){
    stocks={...stocks};
    stockRecovery={...stockRecovery};
   }
   stocks[key]={...stocks[key]};
   stockRecovery[key]={...times};
-  for(const [id,lastDay] of aquatic){
-   stocks[key][id]=recoveredFraction(id,stocks[key][id],lastDay,state.day,240);
+  for(const [id,lastDay,duration] of changed){
+   stocks[key][id]=recoveredFraction(id,stocks[key][id],lastDay,state.day,duration);
    stockRecovery[key][id]=state.day;
   }
  }

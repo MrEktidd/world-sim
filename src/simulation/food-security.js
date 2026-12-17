@@ -1,9 +1,10 @@
+import {foodLabour} from '../definitions/food-labour.js';
 import {foodSecurity as rules} from '../definitions/food-security.js';
 import {cohortTotal} from './demographics.js';
 import {rationScale} from './food.js';
 import {foodRations,pantryTrend} from './food-outlook.js';
 import {transportReport} from './transport.js';
-import {worksiteFoodTrip,worksiteReserveSignals} from './extraction.js';
+import {worksiteFoodTrip,worksiteReserveSignals,worksiteFoodDecline} from './extraction.js';
 import {economicIndex} from './economy.js';
 
 export {worksiteReserveSignals};
@@ -37,18 +38,34 @@ export function foodCrisis({rations,demand,net,shortfall=0,shortageDays=0},arriv
   return {kind:'shortage',shortfall,shortageDays};
  const days=runway(rations,demand,net);
  if(days>rules.alertRunwayDays||net>=0&&net!==null&&!shortfall&&rations>0)return null;
- // A load must arrive before reserves are exhausted and materially extend runway.
- // Include the natural order of arrivals without counting unconfirmed/blocked cargo.
  const burn=net!==null&&net<0?-net:demand;
+ if(coveredByArrivals(rations,burn,rules.alertRunwayDays,arrivals))return null;
+ return {kind:'forecast',days};
+}
+
+// A load must arrive before reserves are exhausted and materially extend runway.
+function coveredByArrivals(rations,burn,threshold,arrivals){
  let coverage=rations;
  for(const item of arrivals?.()??[]){
-  // Arrivals unload before that day's meal. For tomorrow's load, today's
-  // meal was already paid; an empty pantry can still be safely replenished.
+  // Arrivals unload before that day's meal, not after.
   if(item.days===null||Math.max(0,item.days-1)*burn>coverage+1e-6)break;
   coverage+=item.rations;
-  if(coverage/burn>rules.alertRunwayDays)return null;
+  if(coverage/burn>threshold)return true;
  }
- return {kind:'forecast',days};
+ return false;
+}
+
+export function decliningFoodRisk(state,town,{rations,demand,net,shortfall=0},arrivals){
+ if(!demand||!(net<0)||shortfall)return null;
+ const {expected,declining}=worksiteFoodDecline(state,town);
+ if(!declining.length||expected>=demand)return null;
+ // Require both evidence that the pantry is falling and a projected
+ // shortfall from lower site output. The gentler burn is conservative when
+ // shipments/processing offset some of the lost harvest.
+ const burn=Math.min(-net,demand-expected),days=rations/burn;
+ if(days>foodLabour.earlyWarningDays||coveredByArrivals(rations,burn,foodLabour.earlyWarningDays,arrivals))return null;
+ const primary=declining.reduce((worst,row)=>!worst||row.peak-row.expected>worst.peak-worst.expected?row:worst,null);
+ return {kind:'declining',days,site:primary.site,expected};
 }
 
 // Browser-owned episode latch. The simulation remains deterministic with or
@@ -70,7 +87,10 @@ export function foodCrisisMonitor(){
     else episodes.set(town.id,fed);
     continue;
    }
-   const risk=foodCrisis({rations,demand,net,shortfall,shortageDays},()=>incomingFood(state,town));
+   const data={rations,demand,net,shortfall,shortageDays};
+   let incoming;
+   const arrivals=()=>incoming??=incomingFood(state,town);
+   const risk=decliningFoodRisk(state,town,data,arrivals)??foodCrisis(data,arrivals);
    if(!risk)continue;
    episodes.set(town.id,0);
    alerts.push({town,...risk});

@@ -10,7 +10,7 @@ import {economicIndex,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {inventoryId} from '../simulation/inventory.js';
 import {facilityReport} from '../simulation/production.js';
-import {incomingFood,worksiteReserveSignals} from '../simulation/food-security.js';
+import {incomingFood,worksiteReserveSignals,decliningFoodRisk} from '../simulation/food-security.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {foodDays,foodFlowText,rationCount} from './food-alert.js';
 import {worksiteDeliveryPlan} from '../simulation/worksite-route.js';
@@ -58,6 +58,11 @@ export function settlementOutlook(state,world,town){
  const issues=[];
  const add=(rank,key,title,detail,action)=>issues.push({rank,key,title,detail,action});
  const low=food.days!==null&&food.days<=shortageDays;
+ const decline=decliningFoodRisk(state,town,{...food,shortfall:food.meal?.shortfall},()=>inbound);
+ if(decline)add(0,'food-source-falling',decline.site.name+' can no longer deliver as much food',
+  'At the current rate, food could run out in about '+days(Math.ceil(decline.days))+
+  '. Move crews to better grounds or add another food source.',
+  {type:'site',id:decline.site.id,label:'Inspect food source'});
  if(food.meal?.shortfall) add(0,'shortfall','People went hungry',
   fmt(food.meal.shortfall)+' rations short at the last meal. Only edible goods already in local storage can feed this town.',{type:'inventory',label:'Open food stores'});
  if(low&&!food.meal?.shortfall)add(1,'low-food','Food reserves are low',

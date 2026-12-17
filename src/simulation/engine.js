@@ -16,7 +16,7 @@ import {advancePopulationMonth,initializePopulationDynamics,recordPopulationStaf
 import {reconcileArrivedStaffing,reconcilePopulationStaffing} from './population-staffing.js';
 import {defaultMapView,validMapView} from '../game-ui/map-preferences.js';
 import {landArea} from '../world/hydrology.js';
-import {compactStockRecovery,upgradeAquaticRecovery,validStocks,validStockRecovery,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
+import {compactStockRecovery,upgradeAquaticRecovery,upgradeFoodRecovery,validStocks,validStockRecovery,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
 import {economicIndex,transaction,economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,upgradeInventoryHolds,validEconomy,validLogistics} from './economy.js';
 import {seedCohorts} from './demographics.js';
 import {scenarios} from '../definitions/scenarios.js';
@@ -127,15 +127,15 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement));
 }
 
-export const SIMULATION_VERSION=13;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,SIMULATION_VERSION];
+export const SIMULATION_VERSION=14;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<11)state={...state,farmCycles:{}};
@@ -211,7 +211,8 @@ export function restore(saved,world){
  if(!validTransport(state)||!validEconomy(state)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state))fail();
- return saved.version<8?upgradeAquaticRecovery(state):state;
+ if(saved.version<8)state=upgradeAquaticRecovery(state);
+ return saved.version<14?upgradeFoodRecovery(state):state;
 }
 
 export function advanceCampaign(state,days,world,{stopAfterDay}={}){

@@ -13,6 +13,8 @@ import {borderReportingRangeM,distanceOutsideTerritory,geographicEntities,inspec
 import {circleRadiusForArea,distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
 import {button,element,progress} from './ui.js';
 import {renderBuildCatalogue} from './build-catalogue.js';
+import {worksiteFoodForecast} from '../simulation/extraction.js';
+import {foodForecastCard,hasFoodWorksite,selectsFoodWorksite} from './worksite-food.js';
 
 const $=id=>document.getElementById(id);
 const format=(value,digits=2)=>value.toLocaleString(undefined,{maximumFractionDigits:digits});
@@ -149,6 +151,18 @@ export class GeographicEdit {
   };
   $('geographic-resource-list').parentElement.ontoggle=()=>{if(this.current&&$('geographic-resources').open)this.preview();};
   $('geographic-position-details').ontoggle=()=>{if(this.current&&$('geographic-position-details').open)this.preview();};
+  this.foodPreview=foodForecastCard({title:'Food forecast',showActual:false});
+  const label=element('label','Preview crew (not assigned)');
+  this.foodCrew=element('input');
+  this.foodCrew.type='number';this.foodCrew.min='0';this.foodCrew.step='1';
+  label.append(this.foodCrew);
+  this.foodPreview.root.insertBefore(label,this.foodPreview.root.children[1]);
+  $('geographic-resources').after(this.foodPreview.root);
+  this.foodCrew.addEventListener('input',()=>{
+   clearTimeout(this.foodPreviewTimer);
+   const draft=this.current;
+   this.foodPreviewTimer=setTimeout(()=>{if(this.current===draft)this.updateFoodPreview();},110);
+  });
   $('geographic-confirm').onclick=()=>this.confirm();
   this.catalogue();
  }
@@ -239,6 +253,8 @@ export class GeographicEdit {
    delete this.current.input.position;
    delete this.current.input.region;
   }
+  this.foodCrew.max=definition.staffing?.maximum??0;
+  this.foodCrew.value=existing?this.state.assignments[existing.id]?.workers??definition.staffing?.required??0:definition.staffing?.required??0;
   this.positionPicking=type==='correct-entity'||!this.current.input.position&&type!=='associate-entity';
   this.panel.hidden=false;
   this.panel.scrollTop=0;
@@ -258,6 +274,8 @@ export class GeographicEdit {
  cancel(restore=false){
   if(!this.current)return;
   const original=this.current.original;
+  clearTimeout(this.foodPreviewTimer);
+  this.foodPreview.update(null);
   this.clearSurveyHover();
   clearTimeout(this.previewTimer);
   this.previewTimer=null;
@@ -499,6 +517,19 @@ export class GeographicEdit {
   if(!$('geographic-survey').hidden)this.previewWorksite(definition,input,transient,closed);
   const result=this.result;
   const position=proposed.position??original?.position;
+  const canForecast=!transient&&!this.surveyTimer&&!result.errors.length&&
+   (proposed.region?.type!=='polygon'||closed)&&result.settlementId&&proposed.region&&hasFoodWorksite(proposed);
+  if(canForecast){
+   const key=JSON.stringify([proposed.definitionId,position,proposed.region,result.settlementId,proposed.resourceTargets]);
+   if(key!==this.current.foodSiteKey){
+    this.current.foodSiteKey=key;
+    this.current.foodSite={...proposed,position,settlementId:result.settlementId,
+     ownerId:original?.ownerId??this.state.playerId,lifecycle:'established'};
+   }
+  }else{
+   this.current.foodSiteKey=this.current.foodSite=null;
+  }
+  this.updateFoodPreview();
   const region=proposed.region;
   const technical=[['Coordinates',coordinate(position)],['World cell',result.cell?.toString()??'—']];
   const rows=[];
@@ -558,6 +589,17 @@ export class GeographicEdit {
   this.revision++;this.api.redraw();
  }
 
+ updateFoodPreview(){
+  const draft=this.current;
+  const site=draft?.foodSite;
+  if(!site){this.foodPreview.update(null);return;}
+  const settlement=this.state.settlements.find(town=>town.id===site.settlementId)?.name;
+  const workers=this.foodCrew.valueAsNumber;
+  const message=!selectsFoodWorksite(site)?'Select a food harvest target above to estimate this worksite’s contribution.':
+   !Number.isSafeInteger(workers)||workers<0||workers>Number(this.foodCrew.max)?'Enter a valid crew size for this worksite.':null;
+  this.foodPreview.update(message?null:worksiteFoodForecast(this.state,this.world,site,workers),{message,settlement});
+ }
+
  previewWorksite(definition,input,transient,closed){
   const full=$('geographic-resources'),target=$('geographic-resource-list'),summary=$('geographic-survey-results');
   const ready=!transient&&(input.region.type!=='polygon'||closed)&&this.result.intersections&&this.result.productiveM2>0;
@@ -591,6 +633,12 @@ export class GeographicEdit {
    const next=new Set(input.resourceTargets);
    if(next.has(id))next.delete(id);else next.add(id);
    input.resourceTargets=[...next];
+   if(this.current.foodSite){
+    this.current.foodSite={...this.current.foodSite,resourceTargets:input.resourceTargets};
+    const {definitionId,position,region,settlementId,resourceTargets}=this.current.foodSite;
+    this.current.foodSiteKey=JSON.stringify([definitionId,position,region,settlementId,resourceTargets]);
+   }
+   this.updateFoodPreview();
    this.renderWorksiteSurvey(summary,definition,rows,null,input.resourceTargets);
    if(definition.requiresDeposit)this.preview();
   },definition.id);

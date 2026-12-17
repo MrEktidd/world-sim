@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
-import {foodCrisis,foodCrisisMonitor,incomingFood} from '../src/simulation/food-security.js';
+import {foodCrisis,foodCrisisMonitor,incomingFood,decliningFoodRisk} from '../src/simulation/food-security.js';
 import {foodFlow,foodOutlook,foodRations,validFoodOutlook} from '../src/simulation/food-outlook.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {inventoryId} from '../src/simulation/inventory.js';
@@ -93,4 +93,23 @@ test('a single big hunt does not re-arm a running shortage',()=>{
  // Enough for eight meals, but not enough to rebuild a buffer while recovering.
  const brief=act(hungry,{type:'deposit-goods',inventoryId:inventoryId(id),resourceId:starterFood,amount:80});
  assert.equal(tick(brief,18,options).day,brief.day+18);
+});
+
+test('shrinking food source warns before a missed meal even above the scarce threshold',()=>{
+ const {initial,id}=fixture(),town=initial.settlements[0];
+ const site={id:'deer-ground',definitionId:'hunting',name:'North deer ground',
+  ownerId:initial.playerId,settlementId:id,region:{type:'circle',radiusM:1000}};
+ const samples=Array.from({length:7},(_,i)=>({day:i+1,rations:(492-42*i)*1000}));
+ const day=7, state={...initial,day,facilities:[site],assignments:{[site.id]:{workers:12}},
+  foodOutlook:{[id]:{samples}},meals:{[id]:{demand:120,met:120,shortfall:0,shortageDays:0}},
+  worksiteActivity:{[site.id]:{calculation:{targets:{deer:{reserveShare:.55}}},
+   foodSupply:{expected:80,peak:110,workers:12,samples:samples.map(x=>({day:x.day,rations:80}))}}}};
+ const data={rations:240,demand:120,net:-42};
+ assert.equal(foodCrisis(data),null,'the default four-day alert is not the reason');
+ assert.equal(decliningFoodRisk(state,town,data).kind,'declining');
+ assert.equal(decliningFoodRisk(state,town,data,()=>[{days:2,rations:800}]),null);
+ const [warning]=foodCrisisMonitor()(state);
+ assert.equal(warning.kind,'declining');
+ assert.equal(warning.site.name,'North deer ground');
+ assert.equal(state.meals[id].shortfall,0);
 });
