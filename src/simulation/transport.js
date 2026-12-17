@@ -1,7 +1,7 @@
 import {seedReserveTargets} from './seed-reserves.js';
 import {registry} from '../resources/registry.js';
-import {eligibleWorkers} from './demographics.js';
-import {localDepositPlan,localInventories} from './economy.js';
+import {cohortTotal,eligibleWorkers} from './demographics.js';
+import {assignedWorkplaceWorkers,localDepositPlan,localInventories} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {settlementFood} from './food.js';
 import {availableQuantity,changeInventory} from './inventory.js';
@@ -37,25 +37,68 @@ function idleStatus(route,capacity=cargoLimit(route)){
  return capacity>0?'ready':'no-capacity';
 }
 
-export function transportWorkers(state,townId,exceptId){
+function routeCrews(state){
  const list=routes(state);
  if(!assignedRouteCrews.has(list)){
-  const towns=new Map(),byId=new Map();
+  const towns=new Map(),byId=new Map(),active=new Map();
   for(const r of list){
    // Validation also inspects imported records; malformed routes do not count here.
    if(!r||!Number.isSafeInteger(r.workers)||r.workers<0)continue;
    towns.set(r.originId,(towns.get(r.originId)??0)+r.workers);
    byId.set(r.id,r);
+   if(r.trip)active.set(r.originId,(active.get(r.originId)??0)+r.workers);
   }
-  assignedRouteCrews.set(list,{towns,byId});
+  assignedRouteCrews.set(list,{towns,byId,active});
  }
- const {towns,byId}=assignedRouteCrews.get(list),excluded=byId.get(exceptId);
+ return assignedRouteCrews.get(list);
+}
+
+export function transportWorkers(state,townId,exceptId){
+ const {towns,byId}=routeCrews(state),excluded=byId.get(exceptId);
  return (towns.get(townId)??0)-(excluded?.originId===townId?excluded.workers:0);
 }
 
-function canStaff(state, origin, id, workers){
- const assigned=Object.values(state.assignments??{}).reduce((n,a)=>n+(a.settlementId===origin.id?a.workers:0),0);
- return Number.isSafeInteger(workers)&&workers>=0&&workers+assigned+transportWorkers(state,origin.id,id)<=eligibleWorkers(origin.cohorts,state.laborPolicy);
+export function activeTransportWorkers(state,townId){
+ return routeCrews(state).active.get(townId)??0;
+}
+
+// An in-flight carrier can finish a trip after aging out of the local
+// workforce. The exception is only for committed carriers, not new jobs.
+export function transportStaffingValid(state,town,workplaces){
+ const active=activeTransportWorkers(state,town.id);
+ return active<=cohortTotal(town.cohorts)&&
+  workplaces+transportWorkers(state,town.id)<=Math.max(active,eligibleWorkers(town.cohorts,state.laborPolicy));
+}
+
+function canStaff(state,origin,prior,workers){
+ if(!Number.isSafeInteger(workers)||workers<0)return false;
+ if(prior?.originId===origin.id&&workers<=prior.workers)return true;
+ return workers+assignedWorkplaceWorkers(state,origin.id)+transportWorkers(state,origin.id,prior?.id)<=
+  eligibleWorkers(origin.cohorts,state.laborPolicy);
+}
+
+export function resizeTransportCrew(route,workers){
+ const next={...route,workers};
+ if(route.trip&&workers){
+  const ticks=Math.min(quantityTicks(route.resourceId,route.trip.cargo),capacityTicks(route.resourceId,workers));
+  if(ticks||route.trip.phase==='returning'){
+   next.trip={...route.trip,cargo:quantityFromTicks(route.resourceId,ticks)};
+   return next;
+  }
+  // No survivors can carry even one inventory unit. Discard the load,
+  // but let survivors finish the return leg if they're not already home.
+  if(route.trip.phase==='recall-blocked')return {...next,paused:true,status:'paused',trip:null};
+  const remainingHours=route.trip.phase==='outbound'?Math.max(1,route.travelHours-route.trip.remainingHours):
+   ['recalling','recall-blocked'].includes(route.trip.phase)?Math.max(1,route.trip.remainingHours):route.travelHours;
+  next.paused=true;
+  next.status='returning';
+  next.trip={phase:'returning',remainingHours,cargo:0};
+  return next;
+ }
+ if(route.trip){next.paused=true;next.trip=null;}
+ next.status=idleStatus(next);
+ delete next.waitingQuantity;
+ return next;
 }
 
 export function transportCommand(state,input,world,identify,findTrail){
@@ -104,7 +147,7 @@ export function transportCommand(state,input,world,identify,findTrail){
  if(!validInventoryQuantity(resourceId,originReserve))throw Error('Enter a valid nonnegative origin reserve.');
  if(!priorities.includes(priority))throw Error('Choose a shipment priority.');
  if(waypoint!==null&&!position(waypoint))throw Error('Choose a valid land waypoint.');
- if(!canStaff(state,origin,prior?.id,workers))throw Error('There are not enough unassigned eligible workers at the origin.');
+ if(!canStaff(state,origin,prior,workers))throw Error('There are not enough unassigned eligible workers at the origin.');
  const pathChanged=!prior||prior.originId!==originId||prior.destinationId!==destinationId||!equals(prior.waypoint,waypoint);
  if(prior?.trip&&workers!==prior.workers)
   throw Error('Carriers stay assigned until they return and unload.');
@@ -355,13 +398,14 @@ export function advanceTransport(state,world){
 
 export function validTransport(state){
  if(!Array.isArray(state.transportRoutes))return false;
- const seen=new Set();
- return state.transportRoutes.every(r=>{
+ const seen=new Set(), origins=new Set();
+ const valid=state.transportRoutes.every(r=>{
   if(!r||!validId(r.id)||seen.has(r.id))return false;
   seen.add(r.id);
   const o=town(state,r.originId),d=town(state,r.destinationId);
+  if(o)origins.add(o);
   if(!o||!d||o===d||o.ownerId!==state.playerId||d.ownerId!==state.playerId||
-   !equals(r.trail?.points?.[0],o.position)||!equals(r.trail?.points?.at(-1),d.position)||!canStaff(state,o,r.id,r.workers)||!validLoad(r.resourceId,r.targetLoad)||
+   !equals(r.trail?.points?.[0],o.position)||!equals(r.trail?.points?.at(-1),d.position)||!Number.isSafeInteger(r.workers)||r.workers<0||!validLoad(r.resourceId,r.targetLoad)||
    !(r.waypoint===null||position(r.waypoint))||!validPath(r.trail)||r.travelHours!==travelHours(r.trail)||typeof r.paused!=='boolean')return false;
   if((r.stockTarget!=null&&!validLoad(r.resourceId,r.stockTarget))||
     !validInventoryQuantity(r.resourceId,r.originReserve??0)||!priorities.includes(r.priority??'normal')||
@@ -381,5 +425,6 @@ export function validTransport(state){
   return validLoad(r.resourceId,t.cargo)&&t.cargo<=r.targetLoad&&
    (t.phase==='outbound'?t.remainingHours>0:t.phase==='blocked'&&t.remainingHours===0);
  });
+ return valid&&[...origins].every(origin=>transportStaffingValid(state,origin,assignedWorkplaceWorkers(state,origin.id)));
 }
 

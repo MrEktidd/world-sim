@@ -1,6 +1,6 @@
 import {deliveryRoute,storageReach} from './worksite-route.js';
 export {deliveryRoute,storageReach,supportedWorksite} from './worksite-route.js';
-import {transportWorkers} from './transport.js';
+import {activeTransportWorkers,transportStaffingValid,transportWorkers} from './transport.js';
 import {registry} from '../resources/registry.js';
 import {starterFood} from '../resources/goods.js';
 import {distanceM} from '../world/operating-region.js';
@@ -20,7 +20,8 @@ export const validLogistics=policy=>policy&&Object.keys(defaultLogistics).every(
  Number.isSafeInteger(policy[key])&&policy[key]>0&&policy[key]<=1000000);
 const nonnegative=value=>Number.isSafeInteger(value)&&value>=0;
 const isRecord=value=>value&&typeof value==='object'&&!Array.isArray(value);
-const indexes=new WeakMap(),assignmentCounts=new WeakMap(),nationalDemographics=new WeakMap();
+const indexes=new WeakMap(),assignmentCounts=new WeakMap(),nationalDemographics=new WeakMap(),workforceBases=new WeakMap();
+const noAssignments=Object.freeze({});
 
 export const initialEconomy=(logistics=defaultLogistics)=>({
  scenario:scenarioSettings(),laborPolicy:{...defaultLaborPolicy},logistics:{...logistics},
@@ -111,10 +112,21 @@ function assignedBySettlement(assignments){
  return counts;
 }
 
+export function assignedWorkplaceWorkers(state,townId){
+ return assignedBySettlement(state.assignments??noAssignments).get(townId)??0;
+}
+
 export function workforceSummary(state,town){
- const population=cohortTotal(town.cohorts),eligible=eligibleWorkers(town.cohorts,state.laborPolicy);
- const assigned=(assignedBySettlement(state.assignments).get(town.id)??0)+transportWorkers(state,town.id);
- return {population,eligible,assigned,unassigned:eligible-assigned};
+ const policy=state.laborPolicy;
+ let base=workforceBases.get(town.cohorts);
+ if(!base||base.policy!==policy){
+  base={policy,population:cohortTotal(town.cohorts),eligible:eligibleWorkers(town.cohorts,policy)};
+  workforceBases.set(town.cohorts,base);
+ }
+ const {population,eligible}=base;
+ const activeCarriers=activeTransportWorkers(state,town.id),assigned=assignedWorkplaceWorkers(state,town.id)+transportWorkers(state,town.id);
+ const overcommitted=Math.max(0,activeCarriers-eligible);
+ return {population,eligible,assigned,activeCarriers,overcommitted,unassigned:Math.max(0,eligible-assigned)};
 }
 export function workplaceReport(state,site){
  const capacity=workplace(site);
@@ -134,15 +146,18 @@ export function nationalEconomy(state,ownerId=state.playerId){
  const reports=nationalDemographics.get(state.settlements);
  if(!reports.has(ownerId)){
   const towns=state.settlements.filter(town=>town.ownerId===ownerId),cohorts=aggregateCohorts(towns);
-  reports.set(ownerId,{ids:new Set(towns.map(town=>town.id)),cohorts,population:cohortTotal(cohorts),
+  reports.set(ownerId,{cohorts,population:cohortTotal(cohorts),
    housing:towns.reduce((sum,town)=>sum+town.housing,0),
    unhoused:towns.reduce((sum,town)=>sum+Math.max(0,cohortTotal(town.cohorts)-town.housing),0),towns});
  }
- const {ids,...population}=reports.get(ownerId);
+ const population=reports.get(ownerId);
  const eligible=eligibleWorkers(population.cohorts,state.laborPolicy);
- let assigned=population.towns.reduce((sum,town)=>sum+transportWorkers(state,town.id),0);
- for(const [id,count] of assignedBySettlement(state.assignments))if(ids.has(id))assigned+=count;
- return {...population,eligible,assigned,unassigned:eligible-assigned,
+ let assigned=0,activeCarriers=0,overcommitted=0,unassigned=0;
+ for(const town of population.towns){
+  const labour=workforceSummary(state,town);
+  assigned+=labour.assigned;activeCarriers+=labour.activeCarriers;overcommitted+=labour.overcommitted;unassigned+=labour.unassigned;
+ }
+ return {...population,eligible,assigned,activeCarriers,overcommitted,unassigned,
   inventories:Object.values(state.inventories).filter(inventory=>inventory.ownerId===ownerId)};
 }
 
@@ -403,7 +418,7 @@ export function validEconomy(state){
    !assignment.workers||assignment.workers>capacity.maximum)return false;
   counts.set(site.settlementId,(counts.get(site.settlementId)??0)+assignment.workers);
  }
- if(state.settlements.some(town=>(counts.get(town.id)??0)+transportWorkers(state,town.id)>eligibleWorkers(town.cohorts,state.laborPolicy)))return false;
+ if(state.settlements.some(town=>!transportStaffingValid(state,town,counts.get(town.id)??0)))return false;
  return state.transactions.every((event,i)=>validTransaction(event,state.day)&&
   (event.reservationId===undefined||/^reservation:[1-9][0-9]*$/.test(event.reservationId)&&
    Number(event.reservationId.split(':')[1])<state.nextReservationId)&&

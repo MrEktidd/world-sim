@@ -1,0 +1,28 @@
+// Scenario balance, not a historical demographic model. Fertility is expressed
+// per resident in each age band; the simulation does not infer anyone's sex.
+const bands=rows=>Object.freeze(rows.map(row=>Object.freeze(row)));
+export const populationRules=Object.freeze({
+ historyMonths:120,
+ staffingDetails:16,
+ minimumBirthPopulation:2,
+ fertility:bands([
+  {through:14,annual:0},{through:19,annual:.047},{through:34,annual:.112},
+  {through:39,annual:.077},{through:44,annual:.031},{through:49,annual:.006},
+  {through:Infinity,annual:0}
+ ]),
+ mortality:bands([
+  {through:0,annual:.12},{through:4,annual:.026},{through:14,annual:.007},
+  {through:39,annual:.012},{through:54,annual:.025},{through:64,annual:.048},
+  {through:74,annual:.09},{through:84,annual:.16},{through:99,annual:.28},
+  {through:Infinity,annual:.48}
+ ]),
+ food:Object.freeze({
+  fertility:6,severe:18,maximum:45,recoveryPerDay:.5,
+  recoveryMealShare:.15,severeShare:.40,fertilityLoss:.9,
+  severeMonthlyMortality:.12,
+  vulnerability:bands([
+   {through:4,multiplier:1.5},{through:64,multiplier:1},
+   {through:Infinity,multiplier:1.35}
+  ])
+ })
+});

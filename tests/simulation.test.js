@@ -123,11 +123,13 @@ test('versioned archive restores the exact snapshot and rejects inconsistent ref
  const project=newProject({foundation,surface}),edits=defaultEdits();
  const record=prepareCampaign({project,edits,surface,foundation});
  assert.equal(edits.simulation.playerId,null);
- const founded=advance(command(edits.simulation,found,record.world),843);
+ const start=advance(command(edits.simulation,found,record.world),843);
+ const original=start.settlements[0];
+ const founded=command(start,{type:'update-demographics',settlementId:original.id,
+  cohorts:{...original.cohorts,25:(original.cohorts[25]??0)+12}},record.world);
  const town=founded.settlements[0];
  const stocked=founded.inventories[inventoryId(town.id)].goods;
  stocked['oak-logs']=15;stocked.flour=1.375;stocked['iron-ore']=.000124;
- town.cohorts[25]=(town.cohorts[25]??0)+12;
  town.catchmentKm=70;
  const [lon,lat]=town.position;
  const position=destination(town.position,300,0,record.world.radius);

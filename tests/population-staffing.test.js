@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {defaultLaborPolicy,earlyTribe} from '../src/definitions/scenarios.js';
+import {initialEconomy,nationalEconomy,validEconomy,workforceSummary} from '../src/simulation/economy.js';
+import {makeInventory,inventoryId} from '../src/simulation/inventory.js';
+import {reconcileArrivedStaffing,reconcilePopulationStaffing} from '../src/simulation/population-staffing.js';
+import {advanceTransport,dispatchTransport,transportCommand,validTransport} from '../src/simulation/transport.js';
+
+const world={radius:1000};
+const trail=(world,from,to)=>({points:[from,to],distanceM:12000,effortM:27000});
+const [a,b]=['a','b'].map((id,i)=>({id,name:id,definitionId:'settlement',ownerId:'owner',position:[i*.1,0],
+ cohorts:{30:20},housing:20}));
+const aid=inventoryId('a'),bid=inventoryId('b');
+const initial=()=>({...initialEconomy(),day:0,random:1,playerId:'owner',settlements:[a,b],
+ laborPolicy:{...defaultLaborPolicy},nations:[{id:'owner',knowledge:[...earlyTribe.knowledge]}],facilities:[],transportRoutes:[],events:[],
+ inventories:{[aid]:{...makeInventory(a,'settlement'),goods:{wood:100}},[bid]:makeInventory(b,'settlement')}});
+const configure=(state,patch={})=>transportCommand(state,{type:'configure-route',originId:a.id,destinationId:b.id,
+ resourceId:'wood',workers:2,targetLoad:50,...patch},world,n=>['r'+n,n+1],trail);
+const age=(state,cohorts)=>({...state,settlements:[{...state.settlements[0],cohorts},b]});
+const travel=state=>{
+ const before={...state,day:state.day+1};
+ return reconcileArrivedStaffing(before,advanceTransport(before,world));
+};
+
+test('continued trips may exceed working-age pool but never expand or immediately depart again',()=>{
+ const embarked=dispatchTransport(configure(initial()),world);
+ const loaded=embarked.transportRoutes[0].trip.cargo;
+ assert.ok(loaded>0);
+ assert.equal(reconcilePopulationStaffing(embarked).state,embarked,'normal labour changes allocate no new state');
+ const state=age(embarked,{70:2,11:2});
+ const kept=reconcilePopulationStaffing(state);
+ assert.equal(kept.state,state);
+ assert.equal(kept.cuts.size,0);
+ const cloned=structuredClone(state);
+ assert.ok(validTransport(cloned));
+ assert.ok(validEconomy(cloned));
+ assert.deepEqual(workforceSummary(cloned,cloned.settlements[0]),{
+  population:4,eligible:0,assigned:2,activeCarriers:2,overcommitted:2,unassigned:0});
+ assert.equal(nationalEconomy(cloned).unassigned,20,'other settlements do not absorb the retirement deficit');
+ assert.throws(()=>configure(cloned,{workers:1}),/unassigned/);
+ const paused=transportCommand(cloned,{type:'pause-route',id:'r1',paused:true},world,()=>null,trail);
+ assert.equal(paused.transportRoutes[0].trip.cargo,loaded);
+ let returning=travel(travel(cloned).state).state;
+ assert.equal(returning.transportRoutes[0].trip.phase,'returning');
+ assert.equal(returning.inventories[bid].goods.wood,loaded);
+ const home=travel(travel(returning).state);
+ assert.equal(home.cuts.get('a').released,2);
+ assert.equal(home.state.transportRoutes[0].trip,null);
+ assert.equal(home.state.transportRoutes[0].workers,0);
+ assert.equal(home.state.transportRoutes[0].status,'no-crew');
+ assert.equal(dispatchTransport(home.state,world),home.state);
+ assert.ok(validTransport(home.state));
+ assert.ok(validEconomy(home.state));
+});
+
+test('release non-food idle crews and jobs before farms, deterministically',()=>{
+ let state=configure(configure(initial(),{workers:2}),{workers:3,resourceId:'dried-apples',targetLoad:20});
+ const site=(id,definitionId,targets=[])=>({id,name:id,definitionId,lifecycle:'established',ownerId:'owner',settlementId:'a',region:{type:'circle',radiusM:100},resourceTargets:targets});
+ const lumber=site('lumber','wood-gathering',['oak']),farm={...site('farm','farm'),farming:{cropId:'barley'}};
+ state={...state,facilities:[farm,lumber],assignments:{
+  farm:{settlementId:'a',workers:4},lumber:{settlementId:'a',workers:4}}};
+ const result=reconcilePopulationStaffing(age(state,{30:8}));
+ assert.equal(result.state.transportRoutes.find(route=>route.resourceId==='wood').workers,0);
+ assert.equal(result.state.transportRoutes.find(route=>route.resourceId==='dried-apples').workers,3);
+ assert.equal(result.state.assignments.farm.workers,4);
+ assert.equal(result.state.assignments.lumber.workers,1);
+ assert.deepEqual(result.cuts.get('a'),{released:5,routes:1,workplaces:1,lostShipments:0,details:[
+  {id:'r1',type:'route',name:'Wood route',workers:2},{id:'lumber',type:'workplace',name:'lumber',workers:3}]});
+ const reversed={...state,transportRoutes:state.transportRoutes.toReversed(),facilities:state.facilities.toReversed()};
+ assert.deepEqual(reconcilePopulationStaffing(age(reversed,{30:8})).cuts,result.cuts);
+});
+
+test('crew losses conserve cargo and route state, including total origin collapse',()=>{
+ const embarked=dispatchTransport(configure(initial()),world);
+ const loaded=embarked.transportRoutes[0].trip.cargo;
+ const partiallyLost=reconcilePopulationStaffing(age(embarked,{70:1}));
+ const route=partiallyLost.state.transportRoutes[0];
+ assert.equal(route.workers,1);
+ assert.equal(route.trip.phase,'outbound');
+ assert.ok(route.trip.cargo>0&&route.trip.cargo<loaded);
+ assert.equal(partiallyLost.cuts.get('a').lostShipments,1);
+ const loss=partiallyLost.state.transactions.find(entry=>entry.reason==='loss');
+ assert.equal(loss.amount+route.trip.cargo,loaded);
+ assert.equal(loss.from,'cargo:r1');
+ assert.ok(validTransport(structuredClone(partiallyLost.state)));
+ assert.ok(validEconomy(structuredClone(partiallyLost.state)));
+
+ const collapsed=reconcilePopulationStaffing(age(embarked,{}));
+ const cancelled=collapsed.state.transportRoutes[0];
+ assert.equal(cancelled.workers,0);
+ assert.equal(cancelled.trip,null);
+ assert.equal(cancelled.paused,true);
+ assert.equal(collapsed.state.transactions.find(entry=>entry.reason==='loss').amount,loaded);
+ assert.equal(collapsed.state.events.at(-1).type,'transport-loss');
+ assert.ok(validTransport(structuredClone(collapsed.state)));
+ assert.ok(validEconomy(structuredClone(collapsed.state)));
+ const after=travel(travel(collapsed.state).state).state;
+ assert.equal(after.inventories[bid].goods.wood,undefined);
+ assert.equal(after.inventories[aid].goods.wood+loaded,100);
+});

@@ -13,6 +13,7 @@ import {facilityReport} from '../simulation/production.js';
 import {transportReport} from '../simulation/transport.js';
 import {worksiteDeliveryPlan} from '../simulation/worksite-route.js';
 import {button,element,readPreference,savePreference} from './ui.js';
+import {populationOutlook} from './population-panel.js';
 
 const edible=id=>registry.definitions.get(id)?.components.food;
 const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
@@ -153,7 +154,7 @@ export function settlementOutlook(state,world,town){
    detail:'Optional. Research it while gathering continues, and check how long the crop takes to reach your table.',
    action:{type:'research',label:'Open Research'}}
  ];
- return {food,workforce,growing:growing[0]??null,ready:ready??null,stored,inCargo,eta:eta.length?Math.min(...eta):null,
+ return {food,workforce,population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,stored,inCargo,eta:eta.length?Math.min(...eta):null,
   issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide,cultivationNext};
 }
 
@@ -171,14 +172,15 @@ export function settlementOutlookPanel(open){
  heading.append(title,runway,trend);
  const detail=element('dl',undefined,'settlement-outlook-metrics');
  const priority=element('div',undefined,'settlement-outlook-priorities');
+ const population=element('aside',undefined,'settlement-outlook-population');
  const guide=element('details',undefined,'settlement-outlook-guide');
  const guideTitle=element('summary','First Settlement guide');guide.append(guideTitle);
  const guideBody=element('div');guide.append(guideBody);
  const manage=button('Hide First Settlement guide',()=>persist(!dismissed),'entity-action');
  const actionLink=action=>button(action.label,()=>open(action,town),'entity-action');
- root.append(heading,detail,priority,guide,alternate);
+ root.append(heading,detail,priority,population,guide,alternate);
  alternate.append(manage);
- let current,lastKey,lastIssues,lastGuide,town,dismissed=false;
+ let current,lastKey,lastIssues,lastGuide,lastPopulation,town,dismissed=false;
  function persist(hide){
   const prior=readPreference(guideKey)??{};
   savePreference(guideKey,{...prior,[current]:hide});
@@ -192,7 +194,7 @@ export function settlementOutlookPanel(open){
   if(current!==recordId){
    current=recordId;dismissed=Boolean(readPreference(guideKey)?.[current]);guide.hidden=dismissed;
    guide.open=!dismissed;manage.textContent=dismissed?'Show First Settlement guide':'Hide First Settlement guide';
-   lastKey=lastIssues=lastGuide=null;
+   lastKey=lastIssues=lastGuide=lastPopulation=null;
   }
   const stable={...report,growing:report.growing?{remaining:report.growing.remaining,site:{name:report.growing.site.name}}:null,
    ready:report.ready?.site.name??null,food:{...report.food,meal:{shortfall:report.food.meal?.shortfall}}};
@@ -219,6 +221,20 @@ export function settlementOutlookPanel(open){
     row.dataset.issue=issue.key;
     row.append(element('strong',issue.title),element('p',issue.detail),actionLink(issue.action));return row;
    }),...(issues.length>4?[element('p',fmt(issues.length-4)+' more in settlement and worksite inspectors.','muted')]:[]));
+  }
+  const change=report.population??{};
+  const populationKey=JSON.stringify(change);
+  if(lastPopulation!==populationKey){
+   lastPopulation=populationKey;
+   const notes=[
+    change.monthly?'Latest month: '+change.monthly+'.':null,
+    change.context,change.cuts,
+    change.overcommitted?fmt(change.overcommitted)+' workers are still committed to returning supply crews.':null
+   ].filter(Boolean);
+   population.hidden=!notes.length;
+   population.replaceChildren();
+   if(notes.length)population.append(element('h4','Population and workforce'),
+    ...notes.map(note=>element('p',note,'muted')),actionLink({type:'population',label:'Open population'}));
   }
   const guideState=JSON.stringify([steps,cultivationNext]);
   if(lastGuide===guideState)return;
