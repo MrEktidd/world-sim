@@ -142,6 +142,11 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await $('nation').fill('Production League');
   await $('capital').fill('Millbank');
   await click('found');
+  // This fixture deliberately starts without provisions to exercise hunger and
+  // must advance uninterrupted; the population suite covers the default pause.
+  await department('settings');
+  await activate(action('Gameplay'));
+  await $('pause-food-crisis').uncheck();
   await diagnostics();
   let current=await read();
   const town=current.settlements[0].id,store='inventory:'+town;

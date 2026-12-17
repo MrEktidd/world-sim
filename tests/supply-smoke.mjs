@@ -85,6 +85,8 @@ export async function checkSupply(browser,url){
   const loaded=await step(1);
   assert.equal(loaded.transportRoutes[0].trip.phase,'outbound');
   assert.equal(loaded.transportRoutes[0].trip.cargo,20);
+  assert.equal(await page.locator('#food-crisis[open]').count(),0,
+   'food arriving before the next meal prevents a premature crisis warning');
   await dept('logistics');
   const dashboard=$('national-logistics');
   const activeRoute=dashboard.locator('.logistics-card');

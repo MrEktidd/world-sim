@@ -12,7 +12,7 @@ const input={rations:350,demand:100,net:-100};
 test('food warnings consider timely physical arrivals, not blocked or late cargo',()=>{
  assert.deepEqual(foodCrisis(input),{kind:'forecast',days:3.5});
  assert.equal(foodCrisis(input,()=>[{rations:200,days:2}]),null);
- for(const days of [4,null]){
+ for(const days of [5,null]){
   assert.equal(foodCrisis(input,()=>[{rations:1000,days}]).kind,'forecast');
  }
  assert.equal(foodCrisis({...input,net:0}),null,'a steady reserve is not a projected crisis');
@@ -20,6 +20,9 @@ test('food warnings consider timely physical arrivals, not blocked or late cargo
  assert.equal(foodCrisis({...input,rations:0,net:0,shortfall:40}).kind,'shortage');
  assert.equal(foodCrisis({...input,rations:0,net:0,shortfall:3,shortageDays:3}).kind,'shortage');
  assert.equal(foodCrisis({...input,demand:0}),null);
+ assert.equal(foodCrisis({...input,rations:0,net:null},()=>[{rations:500,days:1}]),null,
+  'tomorrow’s delivery comes before tomorrow’s meal');
+ assert.equal(foodCrisis({...input,rations:0,net:null},()=>[{rations:500,days:2}]).kind,'forecast');
 });
 
 function fixture(){

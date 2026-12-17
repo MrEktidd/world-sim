@@ -42,7 +42,9 @@ export function foodCrisis({rations,demand,net,shortfall=0,shortageDays=0},arriv
  const burn=net!==null&&net<0?-net:demand;
  let coverage=rations;
  for(const item of arrivals?.()??[]){
-  if(item.days===null||item.days>rules.alertRunwayDays||item.days*burn>coverage+1e-6)break;
+  // Arrivals unload before that day's meal. For tomorrow's load, today's
+  // meal was already paid; an empty pantry can still be safely replenished.
+  if(item.days===null||Math.max(0,item.days-1)*burn>coverage+1e-6)break;
   coverage+=item.rations;
   if(coverage/burn>rules.alertRunwayDays)return null;
  }
