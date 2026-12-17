@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.63 · Seeds of the World
+
+- Register all 15 existing plant crops with distinct growing periods, climate suitability, and input and yield values. Gather separate planting stock from wild plants and recover it when harvesting cultivated crops.
+- Add a crop-colored Farm dropdown with compact national seed totals. Disable crops without unreserved seed, while keeping seed information available.
+- Hover or focus for exact totals and up to eight nearest storage locations, with quantities, distances, and locally usable stock.
+
 ## 0.3.62 · Keeping Seed
 
 - Farms use registered crop definitions for seed, harvest, plot suitability, labour, growth, and Catalogue links. Barley remains the only shipped crop.

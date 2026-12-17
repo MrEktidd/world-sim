@@ -23,7 +23,7 @@ growth days, and per-hectare seed, yield and labour. Set processing recipes
 separately if the harvest is not edible. The Farm inspector offers the crops
 the nation knows, and the Catalogue derives each cultivation recipe from the
 same definition. The starter grant and initial crop are content choices, not
-simulation rules. Barley is the only playable crop in this release.
+simulation rules. Barley was the only playable crop in 0.3.62.
 
 Each farm defaults to a local stock floor equal to one sowing. Town targets add
 the fields' floors by good. This is not a second inventory: reserves only
@@ -48,3 +48,20 @@ migration; old farms without settings default to manual sowing.
 - Try a second settlement after the first is stable. Note whether its different
   resources make the cost of staffing and shipping worthwhile. This is a
   gameplay review, separate from automated conservation and browser tests.
+
+## 0.3.63 · Seeds of the World
+
+All 15 existing plant resources have cultivation definitions. Grain can be
+saved directly as seed. The other crops have separate planting stock, gathered
+as a co-product from wild plants and recovered from farm harvests. Farm
+harvests check room for both outputs; the seed yield is conserved across
+partial harvests and reloads. Orchard crops use longer first-harvest times;
+these are game balance values, not a seasonal or irrigation model.
+
+Use **Crop** in the Farm inspector. The badge shows national stock, including
+reserved amounts, but a crop is disabled if no unreserved planting stock is
+available anywhere in the nation. Hover, focus, or use a row's help button
+for exact quantities and up to eight nearest storage locations. Distances
+are straight-line indications, not delivery route lengths. Stock in fields
+or in other towns cannot be sown locally until it arrives in the supporting
+settlement's storage. Cargo in transit does not count as stored.

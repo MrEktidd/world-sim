@@ -1,4 +1,5 @@
-import {crops,cropUnlocked,farmCrop} from '../definitions/cultivation.js';
+import {farmCropPicker} from './crop-picker.js';
+import {cropUnlocked,farmCrop} from '../definitions/cultivation.js';
 import {farmSeedStatus} from '../simulation/seed-reserves.js';
 import {farmPlot,farmStage} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
@@ -43,9 +44,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  const liveFarm=()=>economicIndex(getState()).holders.get(site.id);
  const configure=patch=>economic?.({type:'configure-farm',id:site.id,...patch});
  const policy=element('div',undefined,'farm-policy');
- const choice=element('label','Crop'),select=element('select');
- choice.append(select);
- select.onchange=()=>configure({cropId:select.value});
+ const picker=definition.cultivation?farmCropPicker(getState,liveFarm,world,cropId=>configure({cropId})):null;
  const protect=button('Release seed reserve',()=>{
   if(liveFarm()?.farming?.protectSeed===false)configure({protectSeed:true});
   else if(window.confirm('Release this farm’s seed reserve? The grain stays in storage, but meals, workshops and exports can now use it.'))
@@ -54,9 +53,9 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  const repeat=button('Repeat sowing: Off',()=>configure({repeat:!liveFarm()?.farming?.repeat}),'entity-action');
  const policyNote=element('p',undefined,'muted');
  repeat.title='Start another crop automatically when the field is fallow, staffed, connected and has local seed.';
- policy.append(choice,protect,repeat,policyNote);
+ if(picker)section.insertBefore(picker.root,rows);
+ policy.append(protect,repeat,policyNote);
  if(definition.cultivation){farmActions.append(sow,clear);section.append(farmActions,policy);}
- let cropChoices;
  if(selected.length){
   const details=element('details');
   details.append(element('summary','Base rates by resource'),rates);
@@ -112,15 +111,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    if(stage==='growing')metrics.push(['Matures in',(cycle.maturesDay-state.day)+' days · no workers needed to grow']);
    if(stage==='harvest')metrics.push(['Standing crop',harvest(cycle.remaining)],
     ['Next',!workers?'Assign a harvest crew':siteActivity?.status==='storage'?'Make room in field storage':'Harvest and deliver']);
-   const available=[...crops.values()].filter(row=>cropUnlocked(row,nation));
-   const key=available.map(row=>row.id).join(',');
-   if(cropChoices!==key){
-    select.replaceChildren(...available.map(row=>Object.assign(element('option',row.name),{value:row.id})));
-    cropChoices=key;
-   }
-   select.value=crop.id;
-   select.disabled=Boolean(cycle);
-   choice.hidden=available.length<2;
+   picker.update(state,live,crop,nation,Boolean(cycle));
    const repeats=Boolean(live.farming?.repeat),protectedSeed=live.farming?.protectSeed!==false;
    sow.textContent='Sow '+crop.name.toLowerCase();
    sow.hidden=Boolean(cycle)||site.ownerId!==state.playerId;
@@ -128,12 +119,13 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    sow.title=sow.disabled?'Choose suitable land and keep enough unreserved seed in the supporting settlement.':'Use local seed now. Assign workers to start planting.';
    clear.hidden=!cycle||site.ownerId!==state.playerId;
    policy.hidden=site.ownerId!==state.playerId||!learned;
+   picker.root.hidden=policy.hidden;
    protect.textContent=protectedSeed?'Release seed reserve':'Protect seed';
    repeat.textContent='Repeat sowing: '+(repeats?'On':'Off');
    repeat.setAttribute('aria-pressed',String(repeats));
    policyNote.textContent=repeats&&stage==='fallow'?(!workers?'Repeat order waiting for workers.':!hasRoute?'Repeat order waiting for a delivery trail.':
     !plot?.valid?'Repeat order waiting for a suitable plot.':seed.stock<plot.seed?'Repeat order waiting for local seed.':'Repeat order ready for the next day.'):
-    protectedSeed?'Reserves cover the next sowing. Workshops and exports can use the surplus.':'This farm’s seed is not protected from other uses.';
+    protectedSeed?'Stock is held for sowing as it becomes available. Workshops and exports can use the surplus.':'This farm’s seed is not protected from other uses.';
 
   }
   if(hasRoute)metrics.push(['Hauling trip',number.format(plan.hours)+' hours round trip · '+

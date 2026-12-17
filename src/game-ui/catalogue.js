@@ -1,7 +1,7 @@
 import {crops,cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,siteRecipes} from '../definitions/production.js';
-import {formatQuantity} from '../simulation/quantity.js';
+import {formatQuantity,measurement} from '../simulation/quantity.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {futureTechnologies,inheritedKnowledge,learnedKnowledge,scenarios} from '../definitions/scenarios.js';
 import {isPlayerResource,registry} from '../resources/registry.js';
@@ -56,11 +56,15 @@ const activeRecipes=[...extractionRecipes.values()].flatMap(recipes=>[...recipes
 for(const def of registry.recipes.values())add('recipe',6,def);
 for(const def of activeRecipes)add('recipe',6,def,{active:true});
 for(const def of processingRecipes.values())add('recipe',6,def,{active:true,processing:true});
-const growing=[...crops.values()].map(crop=>({
+const growing=[...crops.values()].map(crop=>{
+ const seedScale=10**measurement(crop.seedGood).precision;
+ return {
  id:'grow-'+crop.id,name:'Grow '+crop.name.toLowerCase(),site:'farm',knowledge:crop.knowledge,crop,
- inputs:{[crop.seedGood]:cropSeed(crop,maxPlotArea(crop))},outputs:{[crop.harvestGood]:cropYield(crop,maxPlotArea(crop))},
+ inputs:{[crop.seedGood]:cropSeed(crop,maxPlotArea(crop))},outputs:{[crop.harvestGood]:cropYield(crop,maxPlotArea(crop)),
+  ...(crop.seedFraction>0?{[crop.seedGood]:Math.floor(cropYield(crop,maxPlotArea(crop))*crop.seedFraction*seedScale+1e-8)/seedScale}:{})},
  description:'Sow '+crop.name.toLowerCase()+' in a field and allow it to mature. Yield depends on usable land and climate.'
-}));
+ };
+});
 for(const def of growing)add('recipe',6,def,{active:true,cultivation:true});
 const playableRecipes=[...activeRecipes,...processingRecipes.values(),...growing];
 
@@ -156,7 +160,7 @@ export function cataloguePreview(id,type){
  const {definition:def}=entry;
  const title=def.name??pretty(def.id);
  const sources=naturalOutputs.get(id);
- const sourceId=entry.type==='good'?def.components.ancestor??
+ const sourceId=entry.type==='good'?def.components.ancestor??def.components.source??
   (sources?.size===1?[...sources][0]:id.replace(/-(ore|raw|refined)$/,'')):null;
  const source=sourceId!==id?entries.get(key('natural',sourceId))?.definition:null;
  const color=entry.type==='natural'?def.color:source?.color;

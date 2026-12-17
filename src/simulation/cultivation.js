@@ -1,7 +1,8 @@
+import {seedStocks} from './seed-sources.js';
 import {crops,cropKnows,cropYield,cultivationKnowledge,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
 import {economicIndex,localInventories,transaction} from './economy.js';
 import {availableQuantity,changeInventory,depositCapacityTicks} from './inventory.js';
-import {formatQuantity,quantityFromTicks,quantityTicks} from './quantity.js';
+import {formatQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {inspectPlacement} from './geographic.js';
 import {supportedWorksite,worksiteDeliveryPlan} from './worksite-route.js';
@@ -78,6 +79,8 @@ export function cultivationCommand(state,input,world){
  if(!supportedWorksite(site,town))throw Error('Choose a supporting settlement first.');
  if(input.type==='configure-farm'){
   if(current&&current.cropId!==crop.id)throw Error('Finish or clear the current crop before choosing another.');
+  if(farmCrop(site)?.id!==crop.id&&!(seedStocks(state,site.ownerId).get(crop.seedGood)?.available>0))
+   throw Error('No unreserved planting stock for '+crop.name+' in this nation.');
   const protectSeed=input.protectSeed??site.farming?.protectSeed??true,repeat=input.repeat??site.farming?.repeat??false;
   if(typeof protectSeed!=='boolean'||typeof repeat!=='boolean')throw Error('Choose valid farming settings.');
   const plot=farmPlot(state,world,site,crop.id);
@@ -124,13 +127,40 @@ export function farmWork(state,site,town,workers,budget,ledger,cycle){
  const total=cycle.work+hours;
  if(total+eps<required)return {...report,status:phase,cycle:hours?{...cycle,work:total}:cycle};
  if(phase==='planting')return {...report,status:'growing',cycle:{...cycle,maturesDay:state.day+crop.days,work:0}};
- const want=quantityTicks(crop.harvestGood,cycle.remaining);
- const fit=depositCapacityTicks(ledger.inventory(site),crop.harvestGood,want);
- if(fit<=0)return {...report,status:'storage',cycle:cycle.work===required?cycle:{...cycle,work:required}};
- const amount=quantityFromTicks(crop.harvestGood,fit);
- ledger.harvest(site,crop.harvestGood,amount);
- return {...report,status:'producing',efficiency:1,output:{[crop.harvestGood]:amount},
-  cycle:fit===want?null:{...cycle,work:required,remaining:quantityFromTicks(crop.harvestGood,want-fit)}};
+ const id=crop.harvestGood,seedId=crop.seedGood;
+ const want=quantityTicks(id,cycle.remaining),field=ledger.inventory(site);
+ let fit=depositCapacityTicks(field,id,want),recovered=0;
+ if(fit&&crop.seedFraction>0&&seedId!==id){
+  const completed=quantityTicks(id,cycle.expected)-want;
+  const seedScale=10**measurement(seedId).precision;
+  const seedFor=harvested=>Math.floor(quantityFromTicks(id,harvested)*crop.seedFraction*seedScale+eps);
+  const alreadyRecovered=seedFor(completed);
+  const seedForBatch=ticks=>seedFor(completed+ticks)-alreadyRecovered;
+  const fits=ticks=>{
+   const seed=seedForBatch(ticks);
+   if(!seed)return true;
+   const next=changeInventory(field,'deposit',id,quantityFromTicks(id,ticks));
+   return depositCapacityTicks(next,seedId,seed)===seed;
+  };
+  if(!fits(fit)){
+   let low=0,high=fit-1;
+   while(low<high){
+    const mid=Math.ceil((low+high)/2);
+    if(fits(mid))low=mid;else high=mid-1;
+   }
+   fit=low;
+  }
+  recovered=seedForBatch(fit);
+ }
+ if(!fit)return {...report,status:'storage',cycle:cycle.work===required?cycle:{...cycle,work:required}};
+ const amount=quantityFromTicks(id,fit),output={[id]:amount};
+ ledger.harvest(site,id,amount);
+ if(recovered){
+  output[seedId]=quantityFromTicks(seedId,recovered);
+  ledger.harvest(site,seedId,output[seedId]);
+ }
+ return {...report,status:'producing',efficiency:1,output,
+  cycle:fit===want?null:{...cycle,work:required,remaining:quantityFromTicks(id,want-fit)}};
 }
 
 export function validFarmCycles(state){
