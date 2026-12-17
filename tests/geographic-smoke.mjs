@@ -360,6 +360,8 @@ export async function checkGeographic(browser,url){
   assert.equal(await $('mode-label').innerText(),'BIOMES');
   assert.equal(await $('cell-boundaries').isChecked(),false);
   await department('development');
+  await $('development-search').fill('farm');
+  await $('development-catalogue').getByText('Planned only · no production yet',{exact:true}).waitFor();
   await $('development-search').fill('');
   await page.locator('#development-page details summary').click();
   await action('Eastern stockpile').click();
@@ -376,9 +378,6 @@ export async function checkGeographic(browser,url){
   await page.locator('.worksite-production').getByText('Last work day',{exact:true}).waitFor();
   await click('pause');
   if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/worksite.jpg'});
-  await department('development');
-  await $('development-search').fill('farm');
-  await $('development-catalogue').getByText('Planned only · no production yet',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('Geographic catalogue, department and context placement, polygon editing, correction and reload passed.');
  }finally{await page.close();}
