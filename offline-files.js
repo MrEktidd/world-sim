@@ -1,6 +1,12 @@
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
  "./assets/icons/sidebar/CREDITS.md",
+ "./assets/icons/sidebar/research.svg",
+ "./assets/icons/sidebar/diplomacy.svg",
+ "./assets/icons/sidebar/military.svg",
+ "./assets/icons/sidebar/logistics.svg",
+ "./assets/icons/sidebar/government.svg",
+ "./assets/icons/sidebar/trade.svg",
  "./assets/icons/sidebar/nation.svg",
  "./assets/icons/sidebar/population.svg",
  "./assets/icons/sidebar/economy.svg",

@@ -13,3 +13,9 @@ From [Game-icons.net](https://game-icons.net/), licensed under [CC BY 3.0](https
 | `catalogue.svg` | [Book cover](https://game-icons.net/1x1/lorc/book-cover.html) | Lorc |
 | `search.svg` | [Magnifying glass](https://game-icons.net/1x1/lorc/magnifying-glass.html) | Lorc |
 | `settings.svg` | [Cog](https://game-icons.net/1x1/lorc/cog.html) | Lorc |
+| `research.svg` | [Open book](https://game-icons.net/1x1/lorc/open-book.html) | Lorc |
+| `diplomacy.svg` | [Discussion](https://game-icons.net/1x1/delapouite/discussion.html) | Delapouite |
+| `military.svg` | [Crossed swords](https://game-icons.net/1x1/lorc/crossed-swords.html) | Lorc |
+| `logistics.svg` | [Old wagon](https://game-icons.net/1x1/delapouite/old-wagon.html) | Delapouite |
+| `government.svg` | [Bank](https://game-icons.net/1x1/delapouite/bank.html) | Delapouite |
+| `trade.svg` | [Scales](https://game-icons.net/1x1/lorc/scales.html) | Lorc |

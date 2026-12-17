@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.64 — Sidebar Refresh
+# World Sim — Alpha 0.3.65 — Expanded Departments
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
@@ -32,7 +32,7 @@ Place a second settlement through Construction & Development, then open its **Su
 
 At a populated origin, open **Supply routes**, choose a destination, item, load and crew, and preview the land trail. A waypoint can suggest a different corridor. Steep ground and narrow stream crossings add travel time. Trails still cannot cross open water or wide rivers. Use the destination's food runway and next arrival to see whether it will run short. Optional rules let a route wait for a minimum load or stop when the destination has enough of that item, counting unreserved stock and goods already on the way. Local jobs use supplies before routes dispatch. Queued construction keeps the materials it has while it waits for the rest. If a receiver is full, keep the carriers waiting or **Recall cargo** to send it home and pause the route. If the origin is also full, leave room there to recover the goods. Pause alone prevents new trips but lets carriers finish the current one. Assigned carriers stay with their route until they are home; you can still adjust load rules while they travel.
 
-**Economy → Logistics** lists national routes, active cargo, ETA, and recent deliveries. Filter by status or search by settlement or item, then show its trail or jump to the origin inspector. National **Stockpile** keeps stored, reserved and available goods separate from cargo. Set an optional **Origin reserve** to keep surplus at home: the highest unpaused reserve for each origin and good applies to all its shipments. Higher priority routes ship first; routes with the same priority share available stock.
+**Logistics → Supply routes** lists national routes, active cargo, ETA, and recent deliveries. Filter by status or search by settlement or item, then show its trail or jump to the origin inspector. National **Stockpile** keeps stored, reserved and available goods separate from cargo. Set an optional **Origin reserve** to keep surplus at home: the highest unpaused reserve for each origin and good applies to all its shipments. Higher priority routes ship first; routes with the same priority share available stock.
 
 ## Production and construction
 

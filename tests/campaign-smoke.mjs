@@ -632,7 +632,30 @@ export async function checkCampaign(browser,url){
   const utilities=page.locator('#utility-navigation > button');
   assert.deepEqual(await utilities.allTextContents(),['Catalogue','Search','Settings']);
   assert.equal(await page.locator('.rail #help').count(),0);
-  assert.equal(await page.locator('#department-navigation > button').count(),6);
+  const departments=page.locator('#department-navigation > button');
+  assert.deepEqual(await departments.allTextContents(),[
+   'Nation','Population','Government','Economy','Logistics','Trade','Territory','Build',
+   'Research','Diplomacy','Military','Chronicle'
+  ]);
+  for(const [department,subpage] of [['government','Institutions'],['trade','Contracts'],
+   ['diplomacy','Treaties'],['military','Readiness']]){
+   await page.locator('[data-workspace='+department+']').click();
+   await page.locator('#management-pages').getByRole('button',{name:subpage,exact:true}).click();
+   assert.equal(await page.locator('#department-preview-title').innerText(),subpage);
+   assert.match(await page.locator('#department-preview').innerText(),/In development/i);
+  }
+  await page.locator('[data-workspace=research]').click();
+  assert.equal(await page.locator('#research-page').isVisible(),true);
+  await page.locator('[data-workspace=logistics]').click();
+  assert.equal(await page.locator('#logistics-page').isVisible(),true);
+  await page.setViewportSize({width:1140,height:500});
+  const scrolls=await page.locator('#department-navigation').evaluate(el=>el.scrollHeight>el.clientHeight);
+  assert.equal(scrolls,true);
+  for(const control of await utilities.all()){
+   const box=await control.boundingBox();
+   assert.ok(box.y>=0&&box.y+box.height<=500);
+  }
+  await page.setViewportSize({width:1140,height:760});
   const railAssets=()=>page.locator('.rail-icon').evaluateAll(nodes=>Promise.all(nodes.map(async glyph=>{
    const mask=getComputedStyle(glyph).maskImage;
    const url=mask.match(/url\("(.+)"\)/)?.[1];
@@ -640,7 +663,7 @@ export async function checkCampaign(browser,url){
    const result=await fetch(url);
    return result.ok&&result.headers.get('content-type')?.includes('image/svg+xml');
   })));
-  assert.deepEqual(await railAssets(),Array(9).fill(true));
+  assert.deepEqual(await railAssets(),Array(15).fill(true));
   await click('global-search-open');
   assert.equal(await page.locator('#global-search-query').evaluate(el=>document.activeElement===el),true);
   await page.keyboard.press('Escape');
@@ -657,10 +680,6 @@ export async function checkCampaign(browser,url){
    else root.removeProperty('--highlight');
    return changed;
   }), 'The active glyph follows the player highlight');
-  if(process.env.WORLDSIM_RAIL_SCREENSHOT){
-   await page.mouse.move(720,540);
-   await page.screenshot({path:process.env.WORLDSIM_RAIL_SCREENSHOT});
-  }
   await page.setViewportSize({width:320,height:820});
   await page.waitForFunction(()=>{
    const last=document.querySelector('#utility-navigation [data-workspace=settings]').getBoundingClientRect();
@@ -693,7 +712,7 @@ export async function checkCampaign(browser,url){
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
   await ready();
   assert.equal(await page.locator('#source-page').isVisible(),true);
-  assert.deepEqual(await railAssets(),Array(9).fill(true));
+  assert.deepEqual(await railAssets(),Array(15).fill(true));
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');

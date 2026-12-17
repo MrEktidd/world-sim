@@ -67,7 +67,7 @@ Per-settlement eating records preserve the item identities needed for future die
 
 At dispatch, destination targets consider available stock and incoming cargo, and each origin protects local meals, queued construction and the highest origin reserve for a good on its unpaused routes. Higher-priority shipments are evaluated first. At equal priority, routes drawing on the same stock receive a fair share; indivisible remainders go to the longest-waiting routes. An unmet minimum holds the departure, even when the shortage is at the destination rather than the origin.
 
-Carriers stay assigned through outbound travel, unloading, and the empty return or recall. Cargo remains physically out of stock while loaded, including when waiting to unload, and does not count toward either settlement’s available goods. Recall changes the destination of the cargo without duplicating it or writing a delivery. The Economy Logistics page reports the last delivery and active leg, while the national stockpile shows a separate transit balance per good.
+Carriers stay assigned through outbound travel, unloading, and the empty return or recall. Cargo remains physically out of stock while loaded, including when waiting to unload, and does not count toward either settlement’s available goods. Recall changes the destination of the cargo without duplicating it or writing a delivery. The Logistics department reports the last delivery and active leg, while the national stockpile shows a separate transit balance per good.
 
 ## Construction and processing
 

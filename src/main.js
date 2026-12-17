@@ -24,9 +24,9 @@ import {CampaignSetup} from './game-ui/setup.js';
 import {projection} from './projects/campaign.js';
 import {WorkspaceLayout} from './studio/workspace-layout.js';
 import {AzgaarOverlay} from './studio/azgaar-overlay.js';
-import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.64';
-import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.64';
-import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.64';
+import {ProjectManager,estimateArchive} from './projects/project-manager.js?v=0.3.65';
+import {ProjectWorkspace} from './projects/project-workspace.js?v=0.3.65';
+import {ProjectLauncher} from './projects/project-launcher.js?v=0.3.65';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -37,21 +37,21 @@ import {MeasurementTool} from './measurement-tool.js';
 import {closestCameraRange,metresPerPixel,ScaleRuler} from './scale-ruler.js';
 import {EFFECTS} from './environment.js';
 import {applyRiverAlpha} from './river-model.js';
-import {ResourceView} from './resource-view.js?v=0.3.64';
+import {ResourceView} from './resource-view.js?v=0.3.65';
 import {bindPinchZoom} from './pinch-zoom.js';
-import {PoliticsOverlay} from './politics-overlay.js?v=0.3.64';
-import {stateAt} from './politics-model.js?v=0.3.64';
-import {WorldInspector} from './world-inspector.js?v=0.3.64';
+import {PoliticsOverlay} from './politics-overlay.js?v=0.3.65';
+import {stateAt} from './politics-model.js?v=0.3.65';
+import {WorldInspector} from './world-inspector.js?v=0.3.65';
 import {CellInspector} from './world/cell-inspector.js';
 import {politicalCellColors} from './world/thematic-data.js';
 import {ThematicMap} from './world/thematic-map.js';
-import {NationResources} from './nation-resources.js?v=0.3.64';
-import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.64';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
+import {NationResources} from './nation-resources.js?v=0.3.65';
+import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js?v=0.3.65';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
 if(!document.getElementById('logistics-page')){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.64'){
-  current.searchParams.set('release','0.3.64');
+ if(current.searchParams.get('release')!=='0.3.65'){
+  current.searchParams.set('release','0.3.65');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -218,7 +218,7 @@ const worldCatalogue=new Catalogue($('catalogue-page'),()=>layout.openPage('cata
 }));
 preloadMapMarkers(()=>{dirty=true;});
 new GlobalSearch([
- ()=>layout.departments.flatMap(department=>department.pages.map(page=>({
+ ()=>layout.departments.flatMap(department=>department.pages.filter(page=>!page.preview).map(page=>({
   title:page.label,group:department.label,keywords:page.keywords,
   open:()=>{layout.openPage(page.id);$('studio-section-title').focus();}
  }))),
@@ -415,7 +415,7 @@ function motion(){lastMotion=performance.now();dirty=true;}
 
 function prepareFields(s,settings,regenerateRivers){
  return new Promise((resolve,reject)=>{
-  const w=new Worker(new URL('./render-worker.js?v=0.3.64',import.meta.url),{type:'module'});
+  const w=new Worker(new URL('./render-worker.js?v=0.3.65',import.meta.url),{type:'module'});
   w.onmessage=e=>{
    if(e.data.progress){reportAtlasLoading(e.data.progress);return;}
    w.terminate();e.data.error?reject(Error(e.data.error)):resolve(e.data.fields);
