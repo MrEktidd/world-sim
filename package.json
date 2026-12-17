@@ -8,6 +8,20 @@
     "test": "node --test tests/*.test.js",
     "start": "python -m http.server 8080",
     "benchmark:world": "node scripts/benchmark-civilization.mjs",
-    "benchmark:logistics": "node scripts/benchmark-logistics.mjs"
+    "benchmark:logistics": "node scripts/benchmark-logistics.mjs",
+    "desktop": "electron .",
+    "make": "electron-forge make --platform=win32 --arch=x64",
+    "test:desktop": "node tests/desktop-smoke.mjs"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "8.1.2",
+    "@electron-forge/maker-zip": "8.1.2",
+    "electron": "45.8.0",
+    "playwright": "1.56.1"
+  },
+  "productName": "World Sim",
+  "main": "desktop/main.cjs",
+  "config": {
+    "forge": "./forge.config.cjs"
   }
 }
