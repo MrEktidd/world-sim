@@ -16,6 +16,7 @@ import {foodDays,foodFlowText,rationCount} from './food-alert.js';
 import {worksiteDeliveryPlan} from '../simulation/worksite-route.js';
 import {button,element,readPreference,savePreference} from './ui.js';
 import {provisioningAction,provisioningCard} from './provisioning-outlook.js';
+import {measuredFoodCoversMeals} from '../simulation/provisioning.js';
 import {populationOutlook} from './population-panel.js';
 
 const edible=id=>registry.definitions.get(id)?.components.food;
@@ -157,7 +158,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
    action:{type:'site',id:idleFarm.id,label:'Open farm'}};
  }
  const guideAdvice=provisioningAction(provisioning);
- const reliable=Boolean(food.flow&&food.flow.delivered>=food.demand&&food.net>=0);
+ const reliable=measuredFoodCoversMeals(food);
  const buffered=food.everDelivered&&food.days!==null&&food.days>=shortageDays&&
   (!provisioning||provisioning.limited||reliable||(provisioning.coverage>=1&&!provisioning.warning));
  const fishingKnown=nation?.knowledge.includes('fishing');

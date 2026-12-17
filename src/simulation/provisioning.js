@@ -22,6 +22,11 @@ function runwayWithCargo(rations,demand,arrivals){
  return available/demand;
 }
 
+export function measuredFoodCoversMeals(outlook){
+ return Boolean(outlook?.demand>0&&outlook.flow?.readings>=4&&outlook.flow.delivered>=outlook.demand&&
+  outlook.net!==null&&outlook.net>=0);
+}
+
 // This is a read-only report. Callers supply site projections already requested
 // by their UI; no replay, world queries or day ticks happen here.
 export function summarizeProvisioning(outlook,sites=[],arrivals=[]){
@@ -86,7 +91,7 @@ export function summarizeProvisioning(outlook,sites=[],arrivals=[]){
  // Processing, crops or imports can cover what wild extraction doesn't. A
  // sustained measured inflow plus a non-falling pantry is better evidence
  // than demanding an arbitrary percentage of food from wild grounds.
- const measuredEnough=outlook?.flow?.readings>=4&&outlook.flow.delivered>=demand&&outlook.net!==null&&outlook.net>=0;
+ const measuredEnough=measuredFoodCoversMeals(outlook);
  const needsSource=urgent||coverage!==null&&coverage<1&&!measuredEnough;
  const advice=!demand?{kind:'none'}:
   needsSource&&hauling?{kind:'resolve-hauling',site:hauling.site}:

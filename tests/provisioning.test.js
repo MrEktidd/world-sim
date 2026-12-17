@@ -97,4 +97,6 @@ test('stable measured deliveries can cover needs beyond the wild-food plan',()=>
  const report=summarizeProvisioning(outlook);
  assert.equal(report.coverage,0);
  assert.equal(report.advice.kind,'hold-course');
+ const afterOneDelivery={...outlook,net:null,flow:{readings:1,delivered:400}};
+ assert.equal(summarizeProvisioning(afterOneDelivery).advice.kind,'add-source');
 });
