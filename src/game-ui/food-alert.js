@@ -24,6 +24,7 @@ export function foodAlertPanel(openStorage){
     const row=element('li');
     const detail=alert.kind==='shortage'
      ?(alert.shortfall>0?rationCount(alert.shortfall)+' short at the last meal.':'Food has been short for '+foodDays(alert.shortageDays)+'.')
+     :alert.kind==='declining'?`${alert.site.name} is producing less food. At the current rate, supplies could run out in ${foodDays(Math.ceil(alert.days))}.`
      :`At the current rate, supplies could run out in ${foodDays(Math.ceil(alert.days))}.`;
     row.append(element('strong',alert.town.name),element('p',detail),
      button('Open food stores',()=>{dialog.close();openStorage(alert.town,'storage');},'entity-action'));

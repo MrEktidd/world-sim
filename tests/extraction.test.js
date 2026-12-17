@@ -13,7 +13,7 @@ import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
 import {ResourceQuery} from '../src/resources/query.js';
-import {worksiteDeliveryPlan,worksiteProductionReport} from '../src/simulation/extraction.js';
+import {worksiteDeliveryPlan,worksiteProductionReport,worksiteFoodForecast} from '../src/simulation/extraction.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination,distanceM} from '../src/world/operating-region.js';
@@ -370,7 +370,7 @@ test('dynamic allocation spends labour only on feasible work and responds to dis
   assert.ok(report.extractionHours>report.availableHours/2);
   assert.ok(report.haulingHours>0);
   assert.ok(Math.abs(report.extractionHours+report.haulingHours+report.unusedHours-report.availableHours)<1e-8);
-  assert.equal(report.targets.apples.baseRate,6);
+  assert.equal(report.targets.apples.baseRate,extractionRecipes.get('food-gathering').get('apples').rate);
   assert.ok(report.targets.apples.expected['apples-crop']>=report.targets.apples.actual['apples-crop']);
  }
  assert.ok(farReport.modifiers.distance<nearReport.modifiers.distance);
@@ -538,4 +538,43 @@ test('land delivery shares ford costs, caches geometry and stops goods at a wide
  assert.equal(isolated.inventories[field].goods[good],amount);
  assert.throws(()=>command(removed,abandon,world),/owned worksite/);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(removed)),world),removed);
+});
+
+test('hunt recipes use mass-dependent catch rates and bound large game’s gross advantage',()=>{
+ const hunts=extractionRecipes.get('hunting'),rabbits=hunts.get('rabbits'),deer=hunts.get('deer'),bison=hunts.get('bison');
+ assert.ok(rabbits.rate>deer.rate&&deer.rate>bison.rate);
+ const gross=recipe=>recipe.rate*Object.entries(recipe.outputs)
+  .reduce((total,[id,kg])=>total+kg*(registry.definitions.get(id).components.food?.hunger??0),0);
+ assert.ok(gross(bison)>gross(rabbits)&&gross(bison)<=gross(rabbits)*3);
+});
+
+test('a proposed crew predicts rations delivered against demand, with lower yield on a longer trail',()=>{
+ const {world,state,add,town}=fixture({densities:{apples:30000}});
+ const setup=distance=>add(state,'food-gathering',['apples'],
+  {at:destination(town.position,distance,0,world.radius),workers:0,region:600});
+ const near=setup(300),far=setup(1600),site=near.facilities[0];
+ const preview=worksiteFoodForecast(near,world,site,6);
+ assert.equal(preview.demand,120);
+ assert.equal(preview.actual,null);
+ assert.equal(worksiteFoodForecast(near,world,site,0).reason,'no-crew');
+ assert.ok(preview.expected>0);
+ assert.ok(worksiteFoodForecast(near,world,site,4).expected<preview.expected);
+ assert.ok(worksiteFoodForecast(far,world,far.facilities[0],6).expected<preview.expected);
+ const staffed=command(near,{type:'assign-workers',holderId:site.id,workers:6},world);
+ const played=advanceCampaign(staffed,18,world);
+ const live=worksiteFoodForecast(played,world,played.facilities[0]);
+ assert.equal(live.readings,14);
+ assert.ok(live.actual>0);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(played)),world),played);
+});
+
+test('older saves retain previous recovery already accrued for wildlife and freshwater',()=>{
+ const {world,state,town}=fixture();
+ const key=stockKey(town.position[0],town.position[1],world.radius);
+ const prior={...advanceCampaign(state,20,world),version:13,
+  stocks:{[key]:{rabbits:.4,trout:.3}},stockRecovery:{[key]:{rabbits:10,trout:10}}};
+ const renewed=restore(prior,world);
+ assert.equal(renewed.stocks[key].rabbits,recoveredFraction('rabbits',.4,10,20,720));
+ assert.equal(renewed.stocks[key].trout,recoveredFraction('trout',.3,10,20,40));
+ assert.deepEqual(renewed.stockRecovery[key],{rabbits:20,trout:20});
 });

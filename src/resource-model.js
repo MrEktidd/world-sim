@@ -1,7 +1,7 @@
 import {buildCellIndex,cellCandidates} from './world/cell-index.js';
 import {sample, toUV} from './geo.js';
 import {DAMIA_PLANET, validRadius} from './planet-model.js';
-import {buildOceanShelfField} from './render-fields.js?v=0.1.77-r4';
+import {buildOceanShelfField} from './render-fields.js';
 import {rulesFor} from './resource-rules.js';
 
 export const GOODS_VERSION = 1, W = 1024, H = 512;

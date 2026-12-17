@@ -34,6 +34,8 @@ export const OFFLINE_FILES = [
  "./src/simulation/worksite-route.js",
  "./src/simulation/food.js",
  "./src/definitions/food-security.js",
+ "./src/definitions/food-labour.js",
+ "./src/game-ui/worksite-food.js",
  "./src/simulation/food-security.js",
  "./src/game-ui/food-alert.js",
  "./src/simulation/food-outlook.js",

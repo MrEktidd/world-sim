@@ -3,7 +3,7 @@ import {nearLongitude,buildCellIndex,cellsInView} from './world/cell-index.js';
 import {project} from './geo.js';
 import {settlementId} from './world/settlements.js';
 import {vector} from './planet-model.js';
-import {boundaryOwnerIds,labelKey} from './politics-model.js?v=0.2.0';
+import {boundaryOwnerIds,labelKey} from './politics-model.js';
 
 const within = (x, y, box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;

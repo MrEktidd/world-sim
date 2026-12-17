@@ -2,7 +2,7 @@ import {sample,toUV} from './geo.js';
 import {ruleKey} from './resource-rules.js';
 import {ResourceQuery} from './resources/query.js';
 import {visibleResources} from './resources/registry.js';
-import {generateField,W,H} from './resource-model.js?v=0.1.77-r4';
+import {generateField,W,H} from './resource-model.js';
 import {importedResources,paintedResources,territoryWeights,generatedShare} from './nation-resource-report.js';
 
 let surface,coast,query;

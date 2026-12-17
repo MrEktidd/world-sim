@@ -12,8 +12,16 @@ test('static entry point, module graph, workers and offline shell agree',()=>{
  const shell=new Set(OFFLINE_FILES);
  assert.equal(shell.size,OFFLINE_FILES.length);
  for(const path of shell)assert.ok(existsSync(path),path);
- const imports=JSON.parse(html.split('<script type="importmap">')[1].split('</script>')[0]).imports;
- for(const file of Object.keys(imports))assert.ok(shell.has(file),file);
+ assert.ok(!html.includes('type="importmap"'), 'a page-only import map splits page and worker module addresses');
+ assert.match(html, /<script type="module" src="\.\/src\/main\.js"><\/script>/);
+ const serviceWorker=readFileSync('offline-worker.js','utf8');
+ assert.match(serviceWorker,/cache:'reload'/);
+ assert.match(readFileSync('src/main.js','utf8'),/updateViaCache:'none'/);
+ const moduleFiles=['./index.html','./offline-worker.js','./tests/terrain-webgl.html',...[...shell].filter(path=>path.endsWith('.js'))];
+ for(const path of moduleFiles){
+  const source=readFileSync(path,'utf8');
+  assert.doesNotMatch(source,/['"]\.{1,2}\/[^'"\s?#]+\.js[?#][^'"]*['"]/,path+' must use canonical module URLs');
+ }
  for(const path of shell){
   if(!path.endsWith('.js'))continue;
   const source=readFileSync(path,'utf8');

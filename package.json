@@ -1,6 +1,6 @@
 {
   "name": "world-sim",
-  "version": "0.3.71",
+  "version": "0.3.72",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "test": "node --test tests/*.test.js",
     "start": "python -m http.server 8080",
     "benchmark:world": "node scripts/benchmark-civilization.mjs",
-    "benchmark:logistics": "node scripts/benchmark-logistics.mjs"
+    "benchmark:logistics": "node scripts/benchmark-logistics.mjs",
+    "benchmark:food": "node scripts/benchmark-food-labour.mjs"
   }
 }

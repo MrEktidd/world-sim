@@ -1,6 +1,6 @@
 import {POLITICS_VERSION} from './politics-model.js';
 
-import {GOODS_VERSION} from './resource-model.js?v=0.1.72';
+import {GOODS_VERSION} from './resource-model.js';
 const GOODS='goods';
 const DB = 'worldbuilder-atlas';
 const SURFACES = 'surfaces';

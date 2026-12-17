@@ -1,3 +1,4 @@
+import {foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {foodDays,rationCount} from './food-alert.js';
@@ -9,7 +10,7 @@ import {farmSeedStatus} from '../simulation/seed-reserves.js';
 import {farmPlot,farmStage} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {deliveryStatus,productionStatus,worksiteDeliveryPlan,worksiteFoodTrip,worksiteReserveSignals} from '../simulation/extraction.js';
+import {deliveryStatus,productionStatus,worksiteFoodForecast,worksiteDeliveryPlan,worksiteFoodTrip,worksiteReserveSignals} from '../simulation/extraction.js';
 import {economicIndex} from '../simulation/economy.js';
 import {registry} from '../resources/registry.js';
 import {inventoryId} from '../simulation/inventory.js';
@@ -42,7 +43,8 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  const recipes=extractionRecipes.get(site.definitionId),selected=site.resourceTargets.map(id=>recipes?.get(id)).filter(Boolean);
  const manual=button('Deliver field goods',deliver,'entity-action');
  manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
- section.append(element('h3',definition.cultivation?'Cultivation':'Production and delivery'),rows);
+ const forecast=foodForecastCard();
+ section.append(element('h3',definition.cultivation?'Cultivation':'Production and delivery'),forecast.root,rows);
  const farmActions=element('div',undefined,'geographic-actions farm-actions');
  const sowNote=element('p',undefined,'farm-sow-note muted');
  const sow=button('Sow crop',()=>economic?.({type:'sow-farm',id:site.id}),'entity-action');
@@ -96,9 +98,11 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  section.append(recovery);
  section.refresh=()=>{
   const state=getState();
+  const current=economicIndex(state).holders.get(site.id)??site;
   const workers=state.assignments[site.id]?.workers??0;
-  const town=economicIndex(state).holders.get(site.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
+  const town=economicIndex(state).holders.get(current.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
   const siteActivity=state.worksiteActivity[site.id];
+  forecast.update(selectsFoodWorksite(current)?worksiteFoodForecast(state,world,current,workers):null,{settlement:town?.name});
   const plan=worksiteDeliveryPlan(state,world,site,town),hasRoute=plan.hours>0;
   const status=definition.planningOnly?'planned':!workers?'idle':!recipes?'locked':!selected.length?'targets':selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge))?'knowledge':
    workers<definition.staffing.required?'staffing':siteActivity?.status;

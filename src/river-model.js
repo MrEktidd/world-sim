@@ -1,5 +1,5 @@
 // Editable river records are independent of the land raster and derived render atlas.
-import {appendRiverSegments,RIVER_W,RIVER_H} from './river-geometry.js?v=0.1.69';
+import {appendRiverSegments,RIVER_W,RIVER_H} from './river-geometry.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const wrap=x=>((x%RIVER_W)+RIVER_W)%RIVER_W;
 export function geoPoint(lon,lat){return [wrap((lon+180)/360*RIVER_W),clamp((90-lat)/180*RIVER_H,0,RIVER_H)];}

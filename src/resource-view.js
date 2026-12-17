@@ -7,11 +7,11 @@ import {freshwaterColor} from './resources/water-color.js';
 import {ResourceQuery} from './resources/query.js';
 import {waterways} from './resources/waterways.js';
 import {lakeAt} from './world/hydrology.js';
-import {W,H,compositeFields} from './resource-model.js?v=0.1.77-r4';
+import {W,H,compositeFields} from './resource-model.js';
 import {viewportProjector} from './geo.js';
-import {ResourcePainter} from './resource-painter.js?v=0.1.78-r3';
-import {changedResourceFields,sameResourceRules} from './resource-rules.js?v=0.1.77-r2';
-import {ResourceRulesDialog} from './resource-rules-dialog.js?v=0.1.77-r3';
+import {ResourcePainter} from './resource-painter.js';
+import {changedResourceFields,sameResourceRules} from './resource-rules.js';
+import {ResourceRulesDialog} from './resource-rules-dialog.js';
 const $=id=>document.getElementById(id);
 export class ResourceView {
  constructor(gl,change,saveEdits,savePreferences=()=>{}){
@@ -183,7 +183,7 @@ export class ResourceView {
  }
  requestField(id){
   if(!this.worker){
-   const worker=new Worker(new URL('./resource-worker.js?v=0.3.71',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./resource-worker.js',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;

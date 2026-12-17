@@ -139,9 +139,10 @@ test('a fishing-rich coast replenishes the starting stock sooner than a food-poo
  assert.equal(poor.initial,3600);
  assert.equal(poor.earlyShortfall,0);
  assert.ok(rich.early>poor.early,JSON.stringify({rich,poor}));
- assert.ok(rich.middle>=rich.initial&&rich.final>=rich.middle,JSON.stringify({rich,poor}));
- assert.equal(rich.shortfall,0);
- assert.ok(poor.shortfall>0);
+ // Rich ground initially rebuilds the starter pantry; repeatedly fishing
+ // the same five fixed grounds is no longer guaranteed to feed town forever.
+ assert.ok(rich.early>=rich.initial,JSON.stringify({rich,poor}));
+ assert.ok(rich.shortfall<poor.shortfall);
 });
 
 test('hunger effects start after three shortages and scale with the missing share',()=>{

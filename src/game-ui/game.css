@@ -436,3 +436,16 @@
 #food-crisis-towns p {margin:4px 0 6px}
 #food-crisis form {display:flex;justify-content:flex-end}
 .settlement-outlook-heading .muted + .muted {margin-top:4px}
+
+
+/* Food contributed at the settlement, distinct from what's left at the site. */
+.worksite-food-forecast {min-width:0;padding:8px 10px;margin:4px 0 8px;border:1px solid var(--line);background:var(--surface-inset)}
+.worksite-food-forecast.is-compact {flex-basis:100%;margin:0 0 3px;font-size:12px}
+.worksite-food-forecast h3 {margin:0 0 5px;font-size:13px}
+.worksite-food-forecast dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr));gap:5px 10px;margin:6px 0}
+.worksite-food-forecast dt,.worksite-food-forecast p {color:var(--muted);font-size:11px}
+.worksite-food-forecast dd,.worksite-food-forecast p {margin:2px 0 0}
+.worksite-food-forecast dd {font-weight:600;overflow-wrap:anywhere}
+.worksite-food-forecast.is-falling {border-inline-start:2px solid var(--highlight-rule)}
+#geographic-editor .worksite-food-forecast {margin:0}
+#geographic-editor .worksite-food-forecast input {width:min(8ch,100%)}
