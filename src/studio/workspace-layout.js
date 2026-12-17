@@ -241,7 +241,7 @@ export class WorkspaceLayout {
    this.app.classList.remove('docks-cover-map');
    return;
   }
-  const rail=this.app.querySelector('.rail').offsetWidth||67;
+  const rail=this.app.querySelector('.rail').offsetWidth;
   const widths=dockWidths(this.app.clientWidth-rail,leftOpen?(this.width??defaultWidth):null,
    rightOpen?this.inspector.preferredWidth():null,this.dockPriority);
   this.visibleDocks=widths;
@@ -258,9 +258,10 @@ export class WorkspaceLayout {
  }
 
  resize(width,remember=true) {
+  const railWidth=parseFloat(getComputedStyle(this.app).getPropertyValue('--studio-rail-width'))||0;
   const limit=this.desktopDocks.matches&&this.inspector?
-   Math.max(leftMinimum,innerWidth-(this.app.querySelector('.rail').offsetWidth||67)):
-   Math.min(560,Math.max(minWidth,innerWidth-(this.mobile()?54:337)));
+   Math.max(leftMinimum,innerWidth-railWidth):
+   Math.min(560,Math.max(minWidth,innerWidth-(this.mobile()?railWidth:337)));
   this.width=clamp(Math.round(width??defaultWidth),minWidth,limit);
   this.app.style.setProperty('--studio-sidebar-width',this.width+'px');
   $('studio-sidebar-resize').setAttribute('aria-valuemax',String(limit));

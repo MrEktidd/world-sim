@@ -649,12 +649,36 @@ export async function checkCampaign(browser,url){
   await page.locator('[data-workspace=logistics]').click();
   assert.equal(await page.locator('#logistics-page').isVisible(),true);
   await page.setViewportSize({width:1140,height:500});
-  const scrolls=await page.locator('#department-navigation').evaluate(el=>el.scrollHeight>el.clientHeight);
+  const railList=page.locator('#department-navigation');
+  const clippedLabels=()=>railList.evaluate(list=>[...list.querySelectorAll('button small')].flatMap(label=>{
+   const button=label.parentElement.getBoundingClientRect();
+   const range=document.createRange();
+   range.selectNodeContents(label);
+   const {left,right}=range.getBoundingClientRect();
+   const scrollLeft=list.getBoundingClientRect().left+list.clientLeft;
+   const margin=Math.min(left-Math.max(button.left,scrollLeft),Math.min(button.right,scrollLeft+list.clientWidth)-right);
+   return margin>=0.5?[]:[{label:label.textContent,margin,font:getComputedStyle(label).font,buttonWidth:button.width}];
+  }));
+  assert.deepEqual(await clippedLabels(),[],'Long labels must fit even when the vertical scrollbar is shown');
+  const scrolls=await railList.evaluate(el=>el.scrollHeight>el.clientHeight);
   assert.equal(scrolls,true);
+  assert.equal(await railList.evaluate(el=>getComputedStyle(el,'::-webkit-scrollbar').width),'4px');
+  await railList.evaluate(el=>{el.scrollTop=0;});
+  await railList.hover();
+  await page.mouse.wheel(0,150);
+  await page.waitForFunction(()=>document.querySelector('#department-navigation').scrollTop>0);
+  const chronicle=page.locator('[data-workspace=history]');
+  await chronicle.focus();
+  assert.equal(await chronicle.evaluate(el=>document.activeElement===el),true);
   for(const control of await utilities.all()){
    const box=await control.boundingBox();
    assert.ok(box.y>=0&&box.y+box.height<=500);
   }
+  await page.setViewportSize({width:700,height:500});
+  assert.deepEqual(await clippedLabels(),[],'Long labels must fit the compact vertical rail');
+  await page.locator('[data-workspace=government]').click();
+  const [compactRail,compactPanel]=await Promise.all([page.locator('.rail').boundingBox(),page.locator('#sidebar').boundingBox()]);
+  assert.ok(Math.abs(compactPanel.x-compactRail.x-compactRail.width)<1,'The compact panel starts after the rail');
   await page.setViewportSize({width:1140,height:760});
   const railAssets=()=>page.locator('.rail-icon').evaluateAll(nodes=>Promise.all(nodes.map(async glyph=>{
    const mask=getComputedStyle(glyph).maskImage;
