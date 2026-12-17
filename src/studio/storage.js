@@ -1,4 +1,4 @@
-import {emptyStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from './model.js?v=0.2.0';
+import {emptyStudio,MAX_IMAGE_SIZE,IMAGE_TYPES} from './model.js';
 
 export const ARTICLE_ROW='studio:article:';
 export const IMAGE_ROW='studio:image:';

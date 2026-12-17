@@ -6,6 +6,7 @@
 - Preview delivered rations per day versus settlement demand before placing or staffing a food worksite. Active worksites compare projected supply with recent deliveries, including days with no catch or delivery.
 - Warn sooner when a food source's contribution falls and local reserves are being drawn down, without waiting for the site to be marked scarce.
 - Older campaigns keep physical goods and the recovery already accrued under previous rates.
+- Page and worker modules now use one stable address per file. Offline updates still use the release-specific application cache.
 
 ## 0.3.71 · First-Year Survival
 

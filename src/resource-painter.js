@@ -1,7 +1,7 @@
 import {clamp, pick} from './geo.js';
 import {angle, vector} from './planet-model.js';
 import {brushPartOpacity,segments} from './resource-brush-shape.js';
-import {RESOURCES} from './resource-model.js?v=0.1.73';
+import {RESOURCES} from './resource-model.js';
 import {program} from './gl-program.js';
 
 const colors = new Map(RESOURCES.map(resource => [resource.id,

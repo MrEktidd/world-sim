@@ -1,4 +1,4 @@
-import {readSurface,readResourcePaint} from '../surface-cache.js?v=0.1.74';
+import {readSurface,readResourcePaint} from '../surface-cache.js';
 import {legacyPlanetKey,readLegacyPlanetSettings} from '../planet-settings.js';
 import {loadGeology} from '../geology.js';
 import {loadLabelPositions} from '../politics-model.js';

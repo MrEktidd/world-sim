@@ -4,7 +4,7 @@ import {LAYER_KEYS} from '../world/map-layers.js';
 import {RESOURCE_GENERATION_VERSION,validResourceGeneration} from '../resource-rules.js';
 import {validPlacement} from '../world/world-placement.js';
 
-import {emptyStudio,validateStudio} from '../studio/model.js?v=0.3.72';
+import {emptyStudio,validateStudio} from '../studio/model.js';
 
 export const APP_VERSION = '0.3.72';
 export const FORMAT_VERSION = 1;

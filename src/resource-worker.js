@@ -1,5 +1,5 @@
 import {validResourceGeneration} from './resource-rules.js';
-import {generateField, RESOURCES, W, H} from './resource-model.js?v=0.1.77-r4';
+import {generateField, RESOURCES, W, H} from './resource-model.js';
 
 const resources = new Map(RESOURCES.map(resource => [resource.id, resource]));
 let surface, coast;

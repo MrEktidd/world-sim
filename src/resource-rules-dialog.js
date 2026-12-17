@@ -1,4 +1,4 @@
-import {changedResourceFields,defaultResourceRules,RESOURCE_GENERATION_VERSION,RULE_SLIDERS} from './resource-rules.js?v=0.1.77-r2';
+import {changedResourceFields,defaultResourceRules,RESOURCE_GENERATION_VERSION,RULE_SLIDERS} from './resource-rules.js';
 
 const $=id=>document.getElementById(id);
 const listNames=new Intl.ListFormat('en',{type:'conjunction'});

@@ -1,9 +1,9 @@
-import {fragment} from './shader.js?v=0.3.72';
+import {fragment} from './shader.js';
 import {terrainHeightGLSL} from './terrain-camera.js';
 import {terrainNoiseGLSL} from './terrain-shader.js';
 import {localDetailGLSL} from './local-detail.js';
 import {cloudGLSL,skyGLSL} from './environment-shader.js';
-import {riverTerrainGLSL,riverWaterGLSL} from './river-terrain-shader.js?v=0.1.69';
+import {riverTerrainGLSL,riverWaterGLSL} from './river-terrain-shader.js';
 // Reuse the exact atlas material and river functions rather than diverging into a second geography.
 const common=fragment.slice(0,fragment.lastIndexOf('void main(){'));
 if(!common.includes('Ground groundAt')||!common.includes('RiverSample sampleRiver'))throw Error('Atlas shader interface changed');

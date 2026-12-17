@@ -1,9 +1,9 @@
 import {resourceSurvey} from './game-ui/resource-survey.js';
 import {button, element as make, progress, readPreference, savePreference, status as statusMessage} from './game-ui/ui.js';
-import {WorldEntities} from './world-entities.js?v=0.2.0';
+import {WorldEntities} from './world-entities.js';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
-import {RESOURCES} from './resource-model.js?v=0.1.77-r4';
+import {RESOURCES} from './resource-model.js';
 
 const $ = id => document.getElementById(id);
 const pageSize = 40;

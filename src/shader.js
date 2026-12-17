@@ -1,7 +1,7 @@
-import {terrainGLSL} from './terrain-shader.js?v=0.1.69';
-import {riverGLSL} from './river-shader.js?v=0.1.69';
+import {terrainGLSL} from './terrain-shader.js';
+import {riverGLSL} from './river-shader.js';
 import {lakeGLSL} from './world/lake-atlas.js';
-import {poolGLSL} from './drainage-pools.js?v=0.1.69';
+import {poolGLSL} from './drainage-pools.js';
 import {environmentGLSL,cloudGLSL} from './environment-shader.js';
 export const vertex=`#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
