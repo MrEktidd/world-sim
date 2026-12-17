@@ -24,7 +24,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
  const placementPage=async()=>{
   await department('development');
   if(!await $('development-page').isVisible())
-   await activate(action('Placement'));
+   await activate(action('All options'));
   await $('development-page').waitFor({state:'visible'});
  };
  const inspector=$('entity-content');
@@ -88,6 +88,14 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await activate($('development-catalogue').getByRole('button',{name,exact:true}));
   const {x,y,width,height}=await $('globe').boundingBox();
   await page.mouse.click(x+width/2+dx,y+height/2+dy);
+  if(name==='Communal Hearth'||name==='Woodworking Shelter'){
+   assert.match(await $('geographic-details').innerText(),/Materials to build[\s\S]*Construction labour/);
+   assert.equal(await $('geographic-survey').isVisible(),false);
+  }
+  if(name==='Farm'){
+   assert.match(await $('geographic-details').innerText(),/suitability[\s\S]*Expected harvest[\s\S]*Seed needed/);
+   assert.equal(await $('geographic-survey').isVisible(),false);
+  }
   if(target){
    await $('geographic-radius').fill('900');
    await page.locator('#geographic-resources summary').click();

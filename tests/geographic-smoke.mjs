@@ -277,6 +277,17 @@ export async function checkGeographic(browser,url){
   await page.setViewportSize({width:1600,height:900});
 
   await department('development');
+  const buildMenu=$('management-pages');
+  assert.deepEqual(await buildMenu.locator('button').allTextContents(),[
+   'All options','Settlements & Camps','Storage','Workshops','Worksites','Infrastructure'
+  ]);
+  await buildMenu.getByRole('button',{name:'Infrastructure',exact:true}).click();
+  await action('Road').waitFor();
+  assert.ok(await action('Road').isDisabled());
+  await buildMenu.getByRole('button',{name:'Storage',exact:true}).click();
+  await action('Warehouse').waitFor();
+  assert.equal(await $('development-catalogue').getByRole('button',{name:'Road',exact:true}).count(),0);
+  await buildMenu.getByRole('button',{name:'All options',exact:true}).click();
   await $('development-upcoming').check();
   await $('development-search').fill('road');
   assert.ok(await action('Road').isDisabled());
@@ -286,6 +297,8 @@ export async function checkGeographic(browser,url){
   await $('geographic-name').fill('Harbour Warehouse');
   await mapClick(34,0);
   await assertValid();
+  assert.match(await $('geographic-details').innerText(),/Dry land[\s\S]*Associated settlement/);
+  assert.equal(await $('geographic-survey').isVisible(),false);
   await click('geographic-confirm');
   assert.equal(await $('entity-name').innerText(),'Harbour Warehouse');
   assert.match(await $('entity-content').innerText(),/Planned/);
@@ -298,6 +311,10 @@ export async function checkGeographic(browser,url){
   assert.match(await $('geographic-details').innerText(),/Excess area/);
   await $('geographic-radius').fill('150');
   await assertValid();
+  await page.waitForFunction(()=>!document.querySelector('#geographic-survey-results').textContent.includes('Updating'));
+  const survey=$('geographic-survey-results');
+  assert.match(await survey.innerText(),/estimated remaining stock|No (eligible resources|remaining stock) found/);
+  assert.ok(await survey.locator('li').count()<=4);
   await page.locator('#geographic-resources summary').click();
   await page.getByText(/Blueberries ·/).locator('input').check();
   await page.getByText(/Apples ·/).locator('input').check();
@@ -313,8 +330,10 @@ export async function checkGeographic(browser,url){
   await page.waitForFunction(()=>document.querySelector('#geographic-details').textContent.includes('Selected area'));
   await mapClick(-45,36);
   assert.ok(await $('geographic-confirm').isDisabled());
+  assert.match(await $('geographic-survey-results').innerText(),/Finish the polygon/);
   await click('geographic-complete');
   await assertValid();
+  assert.doesNotMatch(await $('geographic-survey-results').innerText(),/Finish the polygon/);
   await click('geographic-remove');
   await click('geographic-undo');
   await assertValid();
@@ -349,6 +368,13 @@ export async function checkGeographic(browser,url){
   assert.match(await $('entity-content').innerText(),/Fully staffed/);
   await click('entity-close');
   await department('development');
+  await buildMenu.getByRole('button',{name:'Worksites',exact:true}).click();
+  await action('Fishing ground').click();
+  await mapClick(0,0);
+  assert.ok(await $('geographic-confirm').isDisabled());
+  assert.match(await $('geographic-validation').innerText(),/accessible water/);
+  await click('geographic-cancel');
+  await buildMenu.getByRole('button',{name:'All options',exact:true}).click();
   await $('development-search').fill('hunting');
   await action('Hunting ground').click();
   await mapClick(105,58);

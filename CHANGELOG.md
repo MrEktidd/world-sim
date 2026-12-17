@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.67 · Build & Survey
+
+- Organize the Build department into searchable All options, Settlements & Camps, Storage, Workshops, Worksites, and Infrastructure. Cards distinguish available, research-locked, and planned options.
+- Separate building site checks from worksite surveys. Completed operating areas show estimated resources and existing delivery warnings. Farms retain crop suitability and expected harvest.
+- Keep confirmation visible while editing, with technical map details available on demand. No changes to placement rules or inventory.
+
 ## 0.3.66 · Sidebar Fit
 
 - Widen the department rail so longer labels like Government fit without clipping. Use a slim, trackless scrollbar and keep wheel, touch, and keyboard scrolling available.
