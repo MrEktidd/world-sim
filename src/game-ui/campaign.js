@@ -1,3 +1,4 @@
+import {settlementOutlook,settlementOutlookPanel} from './settlement-outlook.js';
 import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
 import {cargoByGood,logisticsPanel} from './logistics.js';
@@ -21,6 +22,17 @@ export class Campaign {
    if(api.layout.mobile())api.layout.collapse();
    api.selectSettlement(town,tab);
   };
+  this.outlook=settlementOutlookPanel((action,town)=>{
+   if(action.type==='site'){
+    const site=this.state.facilities.find(site=>site.id===action.id);
+    if(site){if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);}
+   }else if(action.type==='inventory'||action.type==='workforce'){
+    openSettlement(town,action.type==='inventory'?'storage':'workforce');
+   }else api.layout.openPage(action.type==='build'?'development':action.type);
+  });
+  $('capital-outlook').append(this.outlook.root);
+  const refresh=()=>this.refreshOutlook();
+  new MutationObserver(refresh).observe($('nation-page'),{attributes:true,attributeFilter:['hidden']});
   this.logistics=logisticsPanel({
    openOrigin:town=>openSettlement(town,'supply'),
    openFood:town=>openSettlement(town,'storage'),
@@ -82,6 +94,7 @@ export class Campaign {
   this.api.projects.update({simulation:this.state});
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);
+  this.refreshOutlook();
   if(previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements||
     previous.transportRoutes!==this.state.transportRoutes)this.refreshEconomy();
   this.debug();
@@ -196,9 +209,17 @@ export class Campaign {
   $('nation-title').style.borderLeft='6px solid '+nation.color;
   $('nation-title').textContent=nation.name;
   $('capital-focus').textContent='Capital · '+capital.name;
+  this.refreshOutlook();
   renderStats($('statistics'),[['Population',stats.population],['Workforce',stats.available],
    ['Territory (km²)',stats.area],['Settlements',stats.count]]);
   renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
+ }
+ refreshOutlook(){
+  const state=this.state;
+  if(!state?.playerId||$('nation-page').hidden)return;
+  const owner=state.nations.find(n=>n.id===state.playerId);
+  const capital=state.settlements.find(town=>town.id===owner?.capitalId);
+  if(capital)this.outlook.update(settlementOutlook(state,this.record.world,capital),state.id,capital);
  }
  refreshEconomy(){
   const state=this.state;

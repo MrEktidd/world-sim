@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {settlementOutlook} from '../src/game-ui/settlement-outlook.js';
+import {foodOutlook,sampleFoodOutlook} from '../src/simulation/food-outlook.js';
+import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {foundation} from '../src/simulation/foundation.js';
+import {inventoryId} from '../src/simulation/inventory.js';
+import {buildCellData} from '../src/world/cell-data.js';
+import {destination} from '../src/world/operating-region.js';
+
+function fixture(){
+ const world=foundation(buildCellData({features:[0,1].map(id=>({properties:{id,type:'land',neighbors:[1-id]},geometry:{
+  type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]
+ }}))}),1180);
+ let s=command(null,{type:'initialize',id:'outlook',seed:22},world);
+ const run=(type,opts)=>s=command(s,{type,...opts},world);
+ run('found',{nation:'Kestrel',capital:'Fieldside',color:'#778899',cell:0});
+ const town=s.settlements[0],bin=inventoryId(town.id);
+ return {world,town,bin,get state(){return s},run,
+  at:distance=>destination(town.position,distance,0,world.radius),step:days=>s=advanceCampaign(s,days,world),
+  report:()=>settlementOutlook(s,world,town)};
+}
+
+test('outlook reports baseline food runway and a bounded end-of-day net trend',()=>{
+ const f=fixture();
+ assert.equal(f.report().food.days,30);
+ assert.equal(f.report().food.net,null);
+ f.step(3);
+ assert.equal(f.report().food.net,null);
+ f.step(1);
+ assert.equal(f.report().food.net,-120);
+ assert.equal(f.report().food.days,26);
+ f.step(10);
+ assert.equal(f.state.foodOutlook[f.town.id].samples.length,7);
+ assert.deepEqual(restore(structuredClone(f.state),f.world),f.state);
+ const broken=structuredClone(f.state);
+ broken.foodOutlook[f.town.id].samples[0].rations=-1;
+ assert.throws(()=>restore(broken,f.world),/Invalid campaign/);
+});
+
+test('reserved provisions, uncooked grain and inbound cargo never count as food in storage',()=>{
+ const f=fixture();
+ f.run('reserve-goods',{inventoryId:f.bin,resourceId:'dried-apples',amount:240,purpose:'Reserved shipment',requester:{type:'project',id:'reserve'}});
+ f.run('deposit-goods',{inventoryId:f.bin,resourceId:'barley-crop',amount:8});
+ const state={...f.state,transportRoutes:[{originId:'other-town',destinationId:f.town.id,resourceId:'dried-apples',
+  trip:{phase:'outbound',cargo:6,remainingHours:16},workers:2,travelHours:16}]};
+ const report=settlementOutlook(state,f.world,f.town);
+ assert.equal(report.food.days,6);
+ assert.equal(report.barleyKg,8);
+ assert.equal(report.inCargo,72);
+ assert.equal(report.eta,2);
+ assert.equal(report.issues[0].key,'low-food');
+ assert.ok(report.issues.some(issue=>issue.key==='uncooked'&&issue.action.type==='build'));
+});
+
+test('food delivery is an enduring milestone and starvation points to town storage',()=>{
+ const f=fixture();
+ f.run('withdraw-goods',{inventoryId:f.bin,resourceId:'dried-apples',amount:300});
+ f.step(1);
+ const report=f.report();
+ assert.equal(report.food.days,0);
+ assert.equal(report.issues[0].action.type,'inventory');
+ assert.equal(report.guide[1].done,false);
+ const positive={...f.state,meals:{[f.town.id]:{...f.state.meals[f.town.id],delivered:{'dried-apples':1}}}};
+ const measured=sampleFoodOutlook(positive,f.world.radius);
+ assert.equal(foodOutlook(measured,f.town,f.world.radius).everDelivered,true);
+ const later=advanceCampaign(measured,8,f.world);
+ assert.equal(foodOutlook(later,f.town,f.world.radius).everDelivered,true);
+});

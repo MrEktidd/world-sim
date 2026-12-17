@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.61 · Settlement Outlook
+
+- The capital Overview shows food on hand, daily demand, unassigned workers, and a bounded, observed stock trend. Standing crops, uncooked grain and incoming cargo do not count as food on hand.
+- Show the highest-priority food and farming blockers with shortcuts to stock, workforce, worksites, construction or supply. The quiet list replaces itself when conditions change; it does not emit daily notices.
+- Add an optional, dismissible First Settlement guide that checks actual campaign progress and links to the appropriate controls.
+
 ## 0.3.6 · The First Harvest
 
 - Research Cultivation when you choose, claim starter barley once, and plant on suitable land. Workers plant and harvest; spring barley grows for 90 calendar days.

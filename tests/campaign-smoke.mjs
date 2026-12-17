@@ -374,6 +374,19 @@ export async function checkCampaign(browser,url){
   await page.locator('[data-mode="0"]').click();
   await click('found');
   assert.equal(await page.isVisible('#founding-guide'),false);
+  const outlook=page.locator('#capital-outlook');
+  await outlook.getByText('30 days of food on hand',{exact:true}).waitFor();
+  const guide=outlook.locator('.settlement-outlook-guide');
+  await guide.getByText('Find a reliable food source',{exact:true}).first().waitFor();
+  await outlook.getByRole('button',{name:'Hide First Settlement guide'}).press('Enter');
+  await guide.waitFor({state:'hidden'});
+  await outlook.getByRole('button',{name:'Show First Settlement guide'}).press('Enter');
+  await guide.waitFor({state:'visible'});
+  await guide.getByRole('button',{name:'Open construction'}).press('Enter');
+  await page.locator('#development-page:not([hidden])').waitFor();
+  await page.locator('[data-workspace="atlas"]').click();
+  await page.getByRole('button',{name:'Overview',exact:true}).click();
+
   assert.equal(await text('mode-label'),'SATELLITE');
   assert.equal(await page.isChecked('#cell-boundaries'),false);
   await page.selectOption('#atlas-thematic-mode','4');
