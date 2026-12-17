@@ -1,3 +1,4 @@
+import {geographicDefinitions} from '../definitions/geographic.js';
 import {hauling} from '../definitions/extraction.js';
 import {landTrail} from '../world/land-trail.js';
 import {distanceM} from '../world/operating-region.js';
@@ -14,8 +15,14 @@ export function supportedWorksite(site,town){
   !town.placementWarning&&site.ownerId===town.ownerId&&site.settlementId===town.id;
 }
 
+// Some crews travel on longer expeditions; their daily labour and cargo
+// still use the same hauling budget and accumulate over multiple days.
+export function worksiteDeliveryRange(state,site){
+ return Math.max(state.logistics.worksiteDeliveryM,geographicDefinitions.get(site.definitionId)?.expeditionDeliveryM??0);
+}
+
 export function deliveryRoute(state,site,town,radius){
- return supportedWorksite(site,town)&&storageReach(town,site.position,radius)<=state.logistics.worksiteDeliveryM;
+ return supportedWorksite(site,town)&&storageReach(town,site.position,radius)<=worksiteDeliveryRange(state,site);
 }
 
 // One route summary per worksite and world. Position, map surface, and
@@ -31,7 +38,8 @@ export function worksiteDeliveryPlan(state,world,site,town){
   cache={cells,surface:cells?.placementSurface,hydrology:cells?.hydrology,radius,entries:new Map()};
   fieldTrails.set(world,cache);
  }
- const key=[town.id,...site.position,...town.position,site.definitionId,state.logistics.worksiteDeliveryM].join('/');
+ const maxDistanceM=worksiteDeliveryRange(state,site);
+ const key=[town.id,...site.position,...town.position,site.definitionId,maxDistanceM].join('/');
  const found=cache.entries.get(site.id);
  if(found?.key===key){
   // Touch on use so an abandoned worksite is evicted before an active one.
@@ -42,7 +50,7 @@ export function worksiteDeliveryPlan(state,world,site,town){
  // shoreline delivery until the game can model the water-to-land handoff.
  const aquatic=site.definitionId==='fishing';
  const trail=aquatic?null:landTrail(world,site.position,town.position,{maxNodes:192,maxSamples:12000,
-  maxDistanceM:state.logistics.worksiteDeliveryM});
+  maxDistanceM});
  const effortM=aquatic?distanceM(site.position,town.position,radius):trail?.effortM;
  const plan=Object.freeze(effortM===undefined?{hours:0,kind:'no-land-trail'}:{
   hours:hauling.loadingHours+2*effortM/1000/hauling.speedKmH,

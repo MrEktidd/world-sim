@@ -166,6 +166,8 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await place('Farm',45,0);
    const farm=building(await read(),'farm');
    assert.match(await inspector.innerText(),/Town seed reserve/);
+   assert.match(await inspector.locator('#farm-sow-note').innerText(),/needed.*available in/);
+   assert.match(await inspector.innerText(),/Not edible as harvested.*Make barley porridge/);
    await activate(inspector.locator('.crop-picker-trigger'));
    const barleyOption=inspector.locator('[data-crop=barley]'),carrotOption=inspector.locator('[data-crop=carrots]');
    await page.waitForFunction(()=>document.querySelector('[data-crop=barley]')?.getAttribute('aria-disabled')==='false');

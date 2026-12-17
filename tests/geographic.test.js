@@ -2,7 +2,7 @@ import {geographicDefinitions} from '../src/definitions/geographic.js';
 import {splitResourceRules} from '../src/resource-rules.js';
 import {foundingBoundaries} from '../src/game-ui/map-preferences.js';
 import {ResourceQuery} from '../src/resources/query.js';
-import {splitRegionArea} from '../src/world/operating-region.js';
+import {circleRadiusForArea,splitRegionArea} from '../src/world/operating-region.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {geoPoint,makeRiver} from '../src/river-model.js';
@@ -10,7 +10,7 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {indexLakes} from '../src/world/hydrology.js';
 import {foundation,settlementPosition} from '../src/simulation/foundation.js';
 import {command,restore,SIMULATION_VERSION,totals} from '../src/simulation/engine.js';
-import {inspectPlacement,worksiteResources,worksiteSpatial} from '../src/simulation/geographic.js';
+import {distanceOutsideTerritory,inspectPlacement,worksiteResources,worksiteSpatial} from '../src/simulation/geographic.js';
 import {projection} from '../src/projects/campaign.js';
 import {WorldEntities} from '../src/world-entities.js';
 import {placementTerrain} from '../src/world/geographic-terrain.js';
@@ -360,4 +360,25 @@ test('unmapped water still uses one shared physical stock subdivision',()=>{
   hit=>hit.cell===null?1000:0);
  assert.deepEqual(report.siteIds,['fish-a','fish-b']);
  closeTo(report.quantity,Math.PI*20**2/1000,.001);
+});
+
+
+test('circle limit inverts the physical area used for validation at different planet scales',()=>{
+ for(const radius of [10,1180,10800])for(const area of [1e4,2e6,5e6,20e6]){
+  const max=circleRadiusForArea(area,radius);
+  const inside=regionGeometry([0,0],{type:'circle',radiusM:max},radius);
+  closeTo(inside.areaM2,area,1e-7);
+  assert.ok(regionGeometry([0,0],{type:'circle',radiusM:max+.01},radius).areaM2>area);
+ }
+});
+
+
+test('outside-border distance uses the nearest owned edge, not the town or cell centre',()=>{
+ const {state,world}=fixture();
+ const owner=state.playerId;
+ const left={...state,owners:{0:owner}};
+ const at=[.1,.05];
+ assert.equal(distanceOutsideTerritory(left,world,owner,[-.1,.05]),0);
+ closeTo(distanceOutsideTerritory(left,world,owner,at),distanceM(at,[0,.05],world.radius),2);
+ assert.equal(distanceOutsideTerritory(left,world,owner,[20,0]),null);
 });

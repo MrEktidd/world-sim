@@ -212,6 +212,24 @@ test('tiny streams can sustain freshwater harvest without exposing land or marin
  assert.ok(Object.values(after.stocks).every(tile=>Object.keys(tile).every(id=>id==='trout')));
 });
 
+test('a 100 km hunting expedition returns deer through multi-day, terrain-aware hauling',()=>{
+ const {world,state,town,add}=fixture({radius:60000,resolution:200,densities:{deer:180}});
+ const at=destination(town.position,98000,Math.PI/2,world.radius);
+ const hunting=add(state,'hunting',['deer'],{at,region:1500,workers:6}),site=hunting.facilities.at(-1);
+ const plan=worksiteDeliveryPlan(hunting,world,site,town);
+ assert.equal(plan.kind,'land');
+ assert.ok(plan.hours>6*hauling.hoursPerWorker,'the entire crew cannot finish the trip in one day');
+ let current=advanceCampaign(hunting,1,world);
+ assert.equal(current.worksiteActivity[site.id].delivered['deer-meat'],undefined);
+ let delivered=0;
+ for(let day=0;day<40&&!delivered;day++){
+  current=advanceCampaign(current,1,world);
+  delivered=current.worksiteActivity[site.id].delivered['deer-meat']??0;
+ }
+ assert.ok(delivered>0,'the deer eventually arrive at the settlement');
+ assert.ok(current.meals[town.id].delivered['deer-meat']>0,'actual deliveries become meal inputs');
+});
+
 test('portable campaigns preserve production, renewal, reservations and pre-extraction history',async()=>{
  const {defaultEdits,newProject,sourceFoundation}=await import('../src/projects/project-schema.js');
  const {exportArchive,importArchive}=await import('../src/projects/project-archive.js');

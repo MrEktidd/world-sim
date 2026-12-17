@@ -9,8 +9,8 @@ import {extractionRecipes} from '../definitions/extraction.js';
 import {catalogueLink,catalogueMaterials,cataloguePreview,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {facilityPhase} from './economy.js';
-import {geographicEntities,inspectPlacement,removalLabel,worksiteResources} from '../simulation/geographic.js';
-import {distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
+import {borderReportingRangeM,distanceOutsideTerritory,geographicEntities,inspectPlacement,operatingLimits,removalLabel,worksiteResources} from '../simulation/geographic.js';
+import {circleRadiusForArea,distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
 import {button,element,progress} from './ui.js';
 import {renderBuildCatalogue} from './build-catalogue.js';
 
@@ -18,10 +18,14 @@ const $=id=>document.getElementById(id);
 const format=(value,digits=2)=>value.toLocaleString(undefined,{maximumFractionDigits:digits});
 const area=value=>value==null?'—':value>=1e6?format(value/1e6,6)+' km²':format(value,3)+' m²';
 const length=value=>value==null?'—':value>=1000?format(value/1000,3)+' km':format(value,2)+' m';
+const surveyAmount=row=>row.quantity<=0?'None here':row.unit==='animals'&&row.quantity<1?'Less than 1 animal':
+ format(row.quantity,row.unit==='animals'?1:3)+' '+row.unit;
+const borderLabel=value=>value===null?'More than '+length(borderReportingRangeM)+' outside owned territory':
+ value===0?'Centre inside owned territory':length(value)+' outside owned territory';
 const coordinate=p=>validPosition(p)?p.map(n=>n.toFixed(6)).join(', ') :'—';
 const option=(value,label)=>Object.assign(element('option',label),{value});
 const HOVER_SURVEY_DELAY_MS=500;
-const defaultRadius=id=>geographicDefinitions.get(id)?.cultivation?50:300;
+
 
 function stats(container,rows){
  const list=element('dl',undefined,'entity-stats');
@@ -88,6 +92,15 @@ export class GeographicEdit {
    this.surveyTimer=setTimeout(()=>{this.surveyTimer=null;this.preview();},120);
    this.preview();
   };
+  $('geographic-fit-radius').onclick=()=>{
+   this.clearSurveyHover();
+   clearTimeout(this.surveyTimer);this.surveyTimer=null;
+   this.remember();
+   const radiusM=this.radiusLimit(this.current.input.definitionId,this.current.original).maxRadiusM;
+   this.current.input.region={type:'circle',radiusM};
+   this.current.initialRadius=radiusM;
+   this.controls();this.preview();
+  };
   $('geographic-radius').onchange=()=>{
    if($('geographic-radius').valueAsNumber!==this.current.initialRadius){
     const prior={...this.current.input.region,radiusM:this.current.initialRadius};
@@ -98,9 +111,9 @@ export class GeographicEdit {
   $('geographic-shape').onchange=event=>{
    this.clearSurveyHover();
    this.remember();
-   this.current.input.region=event.target.value==='circle'?{type:'circle',radiusM:defaultRadius(this.current.input.definitionId)}:{type:'polygon',vertices:[]};
+   this.current.input.region=event.target.value==='circle'?{type:'circle',radiusM:this.defaultRadius(this.current.input.definitionId,this.current.original)}:{type:'polygon',vertices:[]};
    this.current.closed=false;
-   this.current.initialRadius=defaultRadius(this.current.input.definitionId);
+   this.current.initialRadius=this.defaultRadius(this.current.input.definitionId,this.current.original);
    this.current.activeVertex=null;
    this.controls();this.preview();
   };
@@ -129,8 +142,8 @@ export class GeographicEdit {
    this.clearSurveyHover();
    this.remember();
    const {input}=this.current;
-   input.region=input.region.type==='circle'?{type:'circle',radiusM:defaultRadius(this.current.input.definitionId)}:{type:'polygon',vertices:[]};
-   this.current.initialRadius=defaultRadius(this.current.input.definitionId);
+   input.region=input.region.type==='circle'?{type:'circle',radiusM:this.defaultRadius(this.current.input.definitionId,this.current.original)}:{type:'polygon',vertices:[]};
+   this.current.initialRadius=this.defaultRadius(this.current.input.definitionId,this.current.original);
    this.current.closed=false;this.current.activeVertex=null;
    this.controls();this.preview();
   };
@@ -176,6 +189,30 @@ export class GeographicEdit {
   });
  }
 
+ radiusLimit(id,existing){
+  const definition=geographicDefinitions.get(id);
+  const {maxAreaM2,maxDistanceM}=operatingLimits(this.world,definition,existing?.ownerId??this.state.playerId,existing);
+  // Round down to the centimetre so the displayed maximum is always legal.
+  const exactRadiusM=circleRadiusForArea(maxAreaM2,this.world.radius);
+  return {maxAreaM2,maxDistanceM,exactRadiusM,maxRadiusM:Math.floor(exactRadiusM*100)/100};
+ }
+
+ defaultRadius(id,existing){
+  return Math.min(geographicDefinitions.get(id).cultivation?50:1500,this.radiusLimit(id,existing).maxRadiusM);
+ }
+
+ updateAreaSize(limits){
+  if($('geographic-area-size').hidden)return;
+  const {input,original}=this.current;
+  const circle=input.region.type==='circle';
+  const {maxAreaM2,maxDistanceM,maxRadiusM,exactRadiusM}=limits??this.radiusLimit(input.definitionId,original);
+  $('geographic-area-limit').textContent=(circle?'Max radius: '+format(maxRadiusM)+' m · ':'')+'Max area: '+area(maxAreaM2)+
+   ' · Reach: '+length(maxDistanceM)+' from support (including the area’s edge)';
+  const oversized=circle&&input.region.radiusM>exactRadiusM;
+  $('geographic-fit-radius').hidden=!oversized;
+  $('geographic-area-over').hidden=!oversized;
+ }
+
  start(definitionId,position,existing=null,action){
   if(!this.state?.playerId)return;
   const definition=geographicDefinitions.get(definitionId);
@@ -189,7 +226,7 @@ export class GeographicEdit {
   clearTimeout(this.surveyTimer);
   this.surveyTimer=null;
   const type=action??(existing?'correct-entity':'place-entity');
-  const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:defaultRadius(definitionId)}:undefined;
+  const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:this.defaultRadius(definitionId,existing)}:undefined;
   $('geographic-resource-list').replaceChildren();
   $('geographic-resources').open=false;
   $('geographic-position-details').open=false;
@@ -241,6 +278,9 @@ export class GeographicEdit {
   const check=$('geographic-site-check'),hint=$('geographic-hint');
   if(definition.category==='worksite'&&!definition.cultivation){
    if(hint.nextElementSibling!==check)hint.after(check);
+  }else if(region){
+   const size=$('geographic-area-size');
+   if(size.nextElementSibling!==check)size.after(check);
   }else if(check.parentElement.firstElementChild!==check)check.parentElement.prepend(check);
   $('geographic-title').textContent=association?'Reassign facility':original?
    (region?'Edit operating region':'Correct position'):'Place '+definition.name.toLowerCase();
@@ -252,8 +292,13 @@ export class GeographicEdit {
   $('geographic-region').hidden=!region;
   $('geographic-association').hidden=definition.category==='settlement';
   $('geographic-shape').value=region?.type??'circle';
+  $('geographic-area-size').hidden=!region;
   $('geographic-radius-label').hidden=region?.type!=='circle';
-  $('geographic-radius').value=region?.radiusM??300;
+  $('geographic-radius-label').parentElement.hidden=region?.type!=='circle';
+  $('geographic-radius').value=region?.radiusM??'';
+  const limits=region?this.radiusLimit(input.definitionId,original):null;
+  this.current.exactRadiusM=limits?.exactRadiusM;
+  this.updateAreaSize(limits);
   $('geographic-complete').hidden=!polygon||closed;
   $('geographic-complete').disabled=!polygon||region.vertices.length<3;
   $('geographic-vertex-label').hidden=!polygon||!region.vertices.length;
@@ -447,6 +492,7 @@ export class GeographicEdit {
   if(!this.current)return;
   const {input,original,closed}=this.current;
   const proposed=this.draft();
+  this.updateAreaSize();
   const transient=proposed.region!==input.region||Boolean(this.dragging)||this.positionPicking;
   this.result=inspectPlacement(this.state,proposed,this.world,{geometryOnly:transient});
   const definition=geographicDefinitions.get(input.definitionId);
@@ -480,6 +526,16 @@ export class GeographicEdit {
   if(region)rows.push(['Selected area',area(result.areaM2)],['Permitted area',area(result.permittedM2)],
    ['Excess area',area(result.excessM2)],['Productive area estimate',area(result.productiveM2)],
    ['Farthest point',length(result.farthestM)],['Distance limit',length(result.maxDistanceM)]);
+  if(region&&!transient&&result.extraterritorial&&validPosition(position)){
+   const owner=original?.ownerId??this.state.playerId;
+   const key=[owner,...position].join('/');
+   let cached=this.current.borderDistance;
+   if(cached?.key!==key||cached.owners!==this.state.owners){
+    cached={key,owners:this.state.owners,value:distanceOutsideTerritory(this.state,this.world,owner,position)};
+    this.current.borderDistance=cached;
+   }
+   rows.push(['Territory',borderLabel(cached.value)]);
+  }
   if(result.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);
   else if(result.jurisdictionId)rows.push(['Jurisdiction',this.state.nations.find(n=>n.id===result.jurisdictionId)?.name]);
   const target=$('geographic-details');
@@ -529,21 +585,22 @@ export class GeographicEdit {
   const rows=worksiteResources(this.state,this.world,definition,input.position,input.region);
   if(rows!==this.current.surveyRows){
    this.current.surveyRows=rows;
-   this.renderWorksiteSurvey(summary,definition,rows);
+   this.renderWorksiteSurvey(summary,definition,rows,null,input.resourceTargets);
   }
   if(full.open)this.resourceList(target,rows,input.resourceTargets,id=>{
    const next=new Set(input.resourceTargets);
    if(next.has(id))next.delete(id);else next.add(id);
    input.resourceTargets=[...next];
+   this.renderWorksiteSurvey(summary,definition,rows,null,input.resourceTargets);
    if(definition.requiresDeposit)this.preview();
   },definition.id);
  }
 
- renderWorksiteSurvey(summary,definition,rows,targets=null){
+ renderWorksiteSurvey(summary,definition,rows,targets=null,chosen=targets){
   const recipe=extractionRecipes.get(definition.id);
   const suitable=rows.filter(row=>!recipe||recipe.has(row.id));
   const found=suitable.filter(row=>row.quantity>0);
-  const selected=new Set(targets);
+  const selected=new Set(chosen);
   const visible=suitable.filter(row=>row.quantity>0||selected.has(row.id)).sort((a,b)=>
    Number(selected.has(b.id))-Number(selected.has(a.id))||
    Number(b.status==='Abundant')-Number(a.status==='Abundant')||a.name.localeCompare(b.name)
@@ -555,6 +612,11 @@ export class GeographicEdit {
    summary.append(element('p',copy,'muted'));
    return;
   }
+  if(targets===null){
+   const text=selected.size?selected.size+' harvest target'+(selected.size===1?'':'s')+' selected.':
+    'Choose what the crew will harvest in the list below.';
+   summary.append(element('p',text,'geographic-target-note muted'));
+  }
   const list=element('ul',undefined,'geographic-survey-list');
   for(const row of visible.slice(0,4)){
    const item=element('li');
@@ -565,7 +627,7 @@ export class GeographicEdit {
     name.append(label);
     bindCatalogueReference(name,row.id,'natural');
    }else label.style.color=cataloguePreview(row.id,'natural')?.color??'';
-   const amount=element('span',row.quantity>0?format(row.quantity,3)+' '+row.unit:'None here','geographic-survey-amount');
+   const amount=element('span',surveyAmount(row),'geographic-survey-amount');
    item.append(name,amount);
    list.append(item);
   }
@@ -594,7 +656,7 @@ export class GeographicEdit {
  }
 
  resourceList(root,rows,selected,change,definitionId){
-  const key=JSON.stringify(rows);
+  const key=JSON.stringify([rows,selected]);
   if(root.dataset.survey===key&&root.firstChild)return;
   root.dataset.survey=key;
   root.replaceChildren();
@@ -613,7 +675,7 @@ export class GeographicEdit {
    const term=button(null,null,'catalogue-inline');
    term.append(illustratedLabel(row.id,row.name));
    bindCatalogueReference(term,row.id,'natural');
-   label.append(term,' · '+row.status+(row.quantity>0?' · '+format(row.quantity,3)+' '+row.unit:''));
+   label.append(term,' · '+row.status+(row.quantity>0?' · '+surveyAmount(row):''));
    if(recipe&&!recipe.has(row.id))label.append(' · No harvest recipe');
    entry.append(label);
    if(row.status!=='Absent'&&row.status!=='Unsuitable')entry.append(button('Layer',()=>this.api.resource(row.id),'entity-action'));
@@ -626,7 +688,7 @@ export class GeographicEdit {
   const {input,original,closed,activeVertex}=this.current;
   const proposed=this.draft();
   return {revision:this.revision,id:original?.id,original:input.type==='correct-entity'?original.position:null,
-   position:proposed.position??original?.position,region:proposed.region,surveyCursor:this.surveyCursor,
+   position:proposed.position??original?.position,region:proposed.region,surveyCursor:this.surveyCursor,maxRadiusM:this.current.exactRadiusM,
    category:geographicDefinitions.get(input.definitionId).category,closed,cursor:this.cursor,activeVertex,
    anchor:this.result.anchor,result:this.result};
  }
@@ -650,6 +712,8 @@ export class GeographicEdit {
    ['World cell',entity.cell?.toString()??'Unmapped']];
   if(entity.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);
   if(entity.establishedDay!==null)rows.push(['Established','Campaign day '+(entity.establishedDay+1)]);
+  if(entity.region&&entity.extraterritorial)rows.push(['Territory',borderLabel(
+   distanceOutsideTerritory(this.state,this.world,entity.ownerId,entity.position))]);
   if(town)rows.push(['Associated settlement',button(town.name,()=>this.api.select(town),'entity-action')],
    ['Association',entity.associationMode],['Distance to settlement',length(distanceM(entity.position,town.position,this.world.radius))]);
   const support=state.facilities.find(record=>record.id===entity.supportId);
