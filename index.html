@@ -342,6 +342,11 @@
 <main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="geographic-overlay" aria-hidden="true"></canvas><canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="geographic-editor" hidden aria-labelledby="geographic-title">
  <header><h2 id="geographic-title"></h2><button type="button" id="geographic-cancel" aria-label="Cancel placement">×</button></header>
  <div class="geographic-form">
+  <section id="geographic-survey" class="geographic-summary" aria-labelledby="geographic-survey-title" hidden>
+   <h3 id="geographic-survey-title">Inside this worksite</h3>
+   <div id="geographic-survey-results"></div>
+  </section>
+  <details id="geographic-resources" hidden><summary>All resources and harvest targets</summary><div id="geographic-resource-list"></div></details>
   <label>Definition <select id="geographic-definition"></select></label>
   <label>Name <input id="geographic-name" maxlength="60"></label>
   <div class="geographic-actions"><button type="button" id="geographic-pick">Pick position</button><button type="button" id="geographic-focus">Focus position</button></div>
@@ -363,14 +368,9 @@
    <label id="geographic-support-label" hidden>Supporting building <select id="geographic-support"></select></label>
   </fieldset>
   <p class="quality-note" id="geographic-hint"></p>
-  <section class="geographic-summary" aria-label="Placement check">
+  <section id="geographic-site-check" class="geographic-summary" aria-label="Placement check">
    <div id="geographic-details"></div>
   </section>
-  <section id="geographic-survey" class="geographic-summary" aria-labelledby="geographic-survey-title" hidden>
-   <h3 id="geographic-survey-title">Inside this worksite</h3>
-   <div id="geographic-survey-results"></div>
-  </section>
-  <details id="geographic-resources" hidden><summary>All resources and harvest targets</summary><div id="geographic-resource-list"></div></details>
   <details id="geographic-position-details"><summary>Map details</summary><div id="geographic-position-data"></div></details>
  </div>
  <div class="geographic-actions geographic-confirm-bar">

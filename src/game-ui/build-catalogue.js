@@ -9,7 +9,7 @@ import {button,element} from './ui.js';
 const intros={
  settlements:'Found a settlement or place camps to support nearby work.',
  storage:'Place stockpiles and storehouses for goods and provisions.',
- workshops:'Plan buildings that turn raw goods into tools, materials, or meals.',
+ workshops:'Plan buildings that turn raw goods into materials or meals.',
  worksites:'Choose what to gather, fish, hunt, or cultivate, then mark its operating area.',
  infrastructure:'Browse planned roads and other infrastructure as they become available.'
 };

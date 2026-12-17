@@ -315,6 +315,13 @@ export async function checkGeographic(browser,url){
   const survey=$('geographic-survey-results');
   assert.match(await survey.innerText(),/estimated remaining stock|No (eligible resources|remaining stock) found/);
   assert.ok(await survey.locator('li').count()<=4);
+  const surveyBeforeControls=await $('geographic-editor').evaluate(editor=>{
+   editor.scrollTop=0;
+   const survey=editor.querySelector('#geographic-survey').getBoundingClientRect();
+   const control=editor.querySelector('#geographic-name').getBoundingClientRect();
+   return survey.top<control.top&&survey.bottom<editor.getBoundingClientRect().bottom;
+  });
+  assert.ok(surveyBeforeControls,'The site survey is visible without scrolling through the controls');
   await page.locator('#geographic-resources summary').click();
   await page.getByText(/Blueberries ·/).locator('input').check();
   await page.getByText(/Apples ·/).locator('input').check();

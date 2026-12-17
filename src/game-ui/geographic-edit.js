@@ -128,7 +128,8 @@ export class GeographicEdit {
    this.current.closed=false;this.current.activeVertex=null;
    this.controls();this.preview();
   };
-  $('geographic-resource-list').parentElement.ontoggle=()=>{if(this.current)this.preview();};
+  $('geographic-resource-list').parentElement.ontoggle=()=>{if(this.current&&$('geographic-resources').open)this.preview();};
+  $('geographic-position-details').ontoggle=()=>{if(this.current&&$('geographic-position-details').open)this.preview();};
   $('geographic-confirm').onclick=()=>this.confirm();
   this.catalogue();
  }
@@ -177,12 +178,13 @@ export class GeographicEdit {
    this.api.notify('Research Cultivation in the Research department first.');return;
   }
   this.api.activate();
+  clearTimeout(this.surveyTimer);
+  this.surveyTimer=null;
   const type=action??(existing?'correct-entity':'place-entity');
   const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:defaultRadius(definitionId)}:undefined;
   $('geographic-resource-list').replaceChildren();
   $('geographic-resources').open=false;
   $('geographic-position-details').open=false;
-  this.panel.scrollTop=0;
   this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
    name:existing?.name??definition.name,position:position??existing?.position,region,
    settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null,resourceTargets:[...(existing?.resourceTargets??[])]},
@@ -194,6 +196,7 @@ export class GeographicEdit {
   }
   this.positionPicking=type==='correct-entity'||!this.current.input.position&&type!=='associate-entity';
   this.panel.hidden=false;
+  this.panel.scrollTop=0;
   $('geographic-name').value=this.current.input.name;
   const selector=$('geographic-definition');
   selector.replaceChildren(...[...geographicDefinitions.values()].filter(def=>!def.upcoming).map(def=>option(def.id,def.name)));
@@ -226,7 +229,10 @@ export class GeographicEdit {
   const definition=geographicDefinitions.get(input.definitionId);
   const association=input.type==='associate-entity',region=input.region;
   const polygon=region?.type==='polygon';
-  this.panel.dataset.placementKind=definition.category;
+  const check=$('geographic-site-check'),hint=$('geographic-hint');
+  if(definition.category==='worksite'&&!definition.cultivation){
+   if(hint.nextElementSibling!==check)hint.after(check);
+  }else if(check.parentElement.firstElementChild!==check)check.parentElement.prepend(check);
   $('geographic-title').textContent=association?'Reassign facility':original?
    (region?'Edit operating region':'Correct position'):'Place '+definition.name.toLowerCase();
   $('geographic-name').disabled=association;
@@ -424,7 +430,6 @@ export class GeographicEdit {
    mapDetails.replaceChildren();
    stats(mapDetails,technical);
   }
-  $('geographic-position-details').ontoggle=()=>{if(this.current&&$('geographic-position-details').open)this.preview();};
   const incomplete=region?.type==='polygon'&&!closed;
   const message=$('geographic-validation');
   const errors=incomplete?result.errors.filter(error=>!error.startsWith('Complete a polygon')):result.errors;

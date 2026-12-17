@@ -164,7 +164,8 @@
 }
 .geographic-confirm-bar p {flex:1 1 130px;margin:0;font-size:11px;line-height:1.35}
 .geographic-confirm-bar #geographic-confirm {flex:none}
-.geographic-summary:has(> #geographic-details:empty) {display:none}
+#geographic-site-check:has(> #geographic-details:empty) {display:none}
+#geographic-resource-list {max-height:160px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .geographic-summary {
  min-width:0;display:grid;gap:7px;padding:9px 10px;background:var(--wash);border:1px solid var(--line);
 }
