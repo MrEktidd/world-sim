@@ -1,3 +1,4 @@
+import {routeCrews} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
 import {supplyPanel} from './game-ui/supply.js';
 import {landTrail} from './world/land-trail.js';
@@ -49,10 +50,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.722'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.73'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.722'){
-  current.searchParams.set('release','0.3.722');
+ if(current.searchParams.get('release')!=='0.3.73'){
+  current.searchParams.set('release','0.3.73');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -146,6 +147,7 @@ const entityInspector = new WorldInspector({
    showTrail:showSupplyTrail
   }):settlementPanel(game.state,record,tab,{
   assign:(holderId,workers)=>game.economic({type:'assign-workers',holderId,workers}),
+  retain:(holderId,retention)=>game.economic({type:'set-retention',holderId,retention}),
   reassign:(fromHolderId,holderId,workers)=>game.economic({type:'reassign-workers',fromHolderId,holderId,workers}),
   radius:game.record.world.radius,
   forecastFor:(site,workers,onUpdate)=>worksiteFoodForecast(game.state,game.record.world,
@@ -292,7 +294,19 @@ function projectCampaign(record){
   }
   const tab=entityInspector.entry?.tab,type=entityInspector.selection?.type;
   const facility=type==='worksite'||type==='building';
-  if(previous.assignments!==state.assignments&&(tab==='workforce'||facility)||
+  const rosterChanged=()=>{
+   const id=entityInspector.selection?.record.id;
+   const local=snapshot=>routeCrews(snapshot).byOrigin.get(id)??[];
+   const before=local(previous),after=local(state);
+   return before.length!==after.length||after.some((r,i)=>{
+    const old=before[i];
+    return old.id!==r.id||old.workers!==r.workers||old.retention!==r.retention||
+     old.destinationId!==r.destinationId||old.resourceId!==r.resourceId||
+     Boolean(old.trip)!==Boolean(r.trip)||!r.trip&&old.status!==r.status;
+   });
+  };
+  if(tab==='workforce'&&previous.transportRoutes!==state.transportRoutes&&rosterChanged()||
+    previous.assignments!==state.assignments&&(tab==='workforce'||facility)||
     previous.logistics!==state.logistics&&tab==='storage'||
     demographicsChanged&&(tab==='workforce'||type==='burg'&&tab==='overview'||type==='state'&&['overview','settlements'].includes(tab)))
    entityInspector.refreshSelection();

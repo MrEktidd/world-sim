@@ -182,17 +182,36 @@ export function inventoryPanel(inventories,{capacity=false,name,transit}={}){
  return root;
 }
 
-export function workforcePanel(report,assign,reassign,forecastFor){
+const categoryGlyph={food:'❧',materials:'◆',processing:'⚙',construction:'⚒',logistics:'⇄',services:'⌂'};
+function labourMeter(workers,report){
+ const meter=element('span',undefined,'labour-meter');
+ meter.style.setProperty('--share',100*workers/Math.max(1,report.eligible,report.assigned)+'%');
+ return meter;
+}
+
+export function workforcePanel(report,assign,reassign,forecastFor,retain){
  const root=element('section',undefined,'economic-panel'),summary=element('dl');
  stats(summary,[['Population',report.population],['Eligible workers',report.eligible],
-  ['Assigned',report.assigned],['Unassigned',report.unassigned]]);
+  ['Assigned',report.assigned],['Free · unassigned',report.unassigned],
+  ['Committed · included in assigned',report.activeCarriers]]);
  root.append(summary);
+ if(report.overcommitted)root.append(element('p',report.overcommitted+' more carriers committed than locally eligible. Free labour elsewhere cannot cover this shortfall.','geographic-warning'));
  const jobs=report.workplaces;
  if(!jobs)return root;
  if(!jobs.length){
   root.append(element('p','No active workplaces in this settlement.'));
   return root;
  }
+ const distribution=element('div',undefined,'labour-distribution');
+ for(const group of [...report.categories,{id:'free',label:'Free',workers:report.unassigned}]){
+  const item=element('span',(categoryGlyph[group.id]??'○')+' '+group.label+' · '+group.workers);
+  item.append(labourMeter(group.workers,report));
+  distribution.append(item);
+ }
+ root.append(distribution);
+ const names=new Map();
+ for(const {site} of jobs)names.set(site.name,(names.get(site.name)??0)+1);
+ const displayName=site=>names.get(site.name)>1?site.name+' · '+site.id.slice(-8):site.name;
  const pageSize=30;
  const search=element('input'),staffing=element('select'),list=element('div');
  search.type='search';search.placeholder='Search workplaces';search.setAttribute('aria-label','Search workplaces');
@@ -215,7 +234,7 @@ export function workforcePanel(report,assign,reassign,forecastFor){
   moveForecast.update(enabled?forecastFor(target.site,target.workers+count,refreshMoveForecast):null);
  }
  const refreshMoveForecast=()=>{if(move.isConnected)previewMove();};
- const candidates=jobs.filter(job=>job.workers>0);
+ const candidates=jobs.filter(job=>job.workers>0&&!job.committed);
  const byId=new Map(candidates.map(job=>[job.site.id,job]));
  let target;
  function updateLimits(){
@@ -227,13 +246,13 @@ export function workforcePanel(report,assign,reassign,forecastFor){
  }
  function updateSources(){
   const query=sourceSearch.value.trim().toLowerCase();
-  from.replaceChildren(...candidates.filter(job=>job.site.id!==target.site.id&&job.site.name.toLowerCase().includes(query))
-   .slice(0,100).map(job=>new Option(job.site.name+' · '+job.workers+' assigned',job.site.id)));
+  from.replaceChildren(...candidates.filter(job=>job.site.id!==target.site.id&&displayName(job.site).toLowerCase().includes(query))
+   .slice(0,100).map(job=>new Option(displayName(job.site)+' · '+job.workers+' assigned',job.site.id)));
   updateLimits();
  }
  function chooseTarget(job){
   target=job;
-  heading.textContent='Reassign to '+job.site.name;
+  heading.textContent='Reassign to '+displayName(job.site);
   sourceSearch.value='';amount.value=1;
   updateSources();
   move.hidden=false;
@@ -253,20 +272,49 @@ export function workforcePanel(report,assign,reassign,forecastFor){
  let page=0;
  function render(){
   const query=search.value.trim().toLowerCase();
-  const matches=jobs.filter(job=>job.site.name.toLowerCase().includes(query)&&
+  const matches=jobs.filter(job=>displayName(job.site).toLowerCase().includes(query)&&
    (!staffing.value||(staffing.value==='empty'?job.workers===0:staffing.value==='under'?job.workers<job.required:job.workers>=job.required)));
   const start=page*pageSize;
-  list.replaceChildren(...matches.slice(start,start+pageSize).map(job=>{
+  const visible=new Set(matches.slice(start,start+pageSize));
+  list.replaceChildren();
+  for(const group of report.categories){
+   const rows=group.jobs.filter(job=>visible.has(job));
+   if(!rows.length)continue;
+   const section=element('details',undefined,'labour-group');
+   const title=element('summary',group.label+' · '+group.workers);
+   section.append(title);
+   const populate=()=>{
+    if(section.open&&section.childElementCount===1)section.append(...rows.map(jobForm));
+   };
+   section.ontoggle=populate;
+   section.open=jobs.length<=10||Boolean(query||staffing.value);
+   populate();
+   list.append(section);
+  }
+  function jobForm(job){
    const {site,workers,required,maximum,status}=job;
-   const form=element('form',undefined,'staffing-form'),label=element('label',site.name);
+   const form=element('form',undefined,'staffing-form'),label=element('label',displayName(site));
    const number=element('input');
    number.type='number';number.min=0;number.max=Math.min(maximum,workers+report.unassigned);number.step=1;number.value=workers;number.required=true;
    number.title='Enter 0–'+number.max+' workers using this settlement’s unassigned labour pool.';
    label.append(number);
    const save=element('button','Assign');save.type='submit';
-   number.disabled=save.disabled=Boolean(job.planningOnly&&!workers);
+   number.disabled=save.disabled=Boolean(job.committed||job.planningOnly&&!workers);
+   const priority=element('select');
+   priority.setAttribute('aria-label','Retention for '+displayName(site));
+   for(const level of ['low','normal','high'])priority.append(new Option(level,level));
+   priority.value=site.retention??'normal';
+   priority.onchange=()=>retain(site.id,priority.value);
+   const retention=element('label','Retention ');
+   retention.append(priority);
    form.append(label,save,element('small',job.planningOnly?status:status+' · '+required+' needed · '+maximum+' maximum',
     !job.planningOnly&&workers<required?'geographic-warning':undefined));
+   if(workers&&!job.committed)form.append(button('Release all',()=>assign(site.id,0)));
+   if(retain)form.append(retention);
+   if(job.embedded)form.append(element('small','Includes worksite hauling'));
+   if(site.lifecycle==='planned')form.append(element('small',site.construction.phase==='plan'?
+    'Queue construction at this site to begin.':'Construction · '+site.construction.phase));
+   if(!report.unassigned&&workers<maximum)form.append(element('small','No free workers here'));
    if(forecastFor&&!job.planningOnly&&selectsFoodWorksite(site)){
     const preview=foodForecastCard({title:'If assigned',compact:true,showActual:false});
     form.append(preview.root);
@@ -284,20 +332,20 @@ export function workforcePanel(report,assign,reassign,forecastFor){
    if(reassign&&workers<maximum&&candidates.length>Number(workers>0))
     form.append(button('Move workers here',()=>chooseTarget(job)));
    return form;
-  }));
+  }
   count.textContent=matches.length?String(start+1)+'–'+Math.min(start+pageSize,matches.length)+' of '+matches.length:'No matching workplaces';
   previous.disabled=!page;next.disabled=start+pageSize>=matches.length;
   previous.hidden=next.hidden=matches.length<=pageSize;
  }
  search.oninput=staffing.onchange=()=>{page=0;render();};
- root.append(filters,move,list,pagination);
+ root.append(element('small','Retention applies only when labour falls. Active trips and food protection come first.'),filters,move,list,pagination);
  render();
  return root;
 }
 
-export function settlementPanel(state,town,tab,{assign,reassign,select,radius,forecastFor}){
+export function settlementPanel(state,town,tab,{assign,reassign,select,radius,forecastFor,retain}){
  if(tab==='population')return populationPanel(state,town,demographicChart);
- if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign,forecastFor);
+ if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign,forecastFor,retain);
  if(tab==='storage'){
   const panel=inventoryPanel(localInventories(state,town.id,radius),{capacity:true,name:id=>economicIndex(state).holders.get(id)?.name});
   panel.dataset.settlementInventory=town.id;
@@ -345,7 +393,7 @@ export function settlementPanel(state,town,tab,{assign,reassign,select,radius,fo
  return element('p',tab==='worksites'?'No associated worksites.':'No associated buildings.');
 }
 
-export function nationalPanels(state,{assign,select},changed,report=nationalEconomy(state),transit=new Map()){
+export function nationalPanels(state,{select},changed,report=nationalEconomy(state),transit=new Map()){
  const panels={};
  if(changed.inventory)panels.inventory=inventoryPanel(report.inventories,{transit});
  if(changed.demographics){
@@ -361,7 +409,7 @@ export function nationalPanels(state,{assign,select},changed,report=nationalEcon
   panels.demographics=demographics;
  }
  if(!changed.workforce)return panels;
- const workforce=workforcePanel(report,assign),towns=element('ul',undefined,'economic-entities');
+ const workforce=workforcePanel(report),towns=element('ul',undefined,'economic-entities');
  const search=element('input');
  search.type='search';search.placeholder='Find a settlement';search.setAttribute('aria-label','Find a settlement labour pool');
  const controls=element('div',undefined,'inventory-filters');
@@ -372,7 +420,8 @@ export function nationalPanels(state,{assign,select},changed,report=nationalEcon
   towns.replaceChildren(...filtered.slice(page*40,page*40+40).map(town=>{
    const detail=workforceSummary(state,town),item=element('li');
    item.append(button(town.name,()=>select(town,'workforce'),'entity-action'),
-    element('small',detail.unassigned+' eligible workers unassigned'));
+    element('small',detail.unassigned+' free · '+detail.assigned+' assigned · '+detail.activeCarriers+' committed'+
+     (detail.overcommitted?' · short '+detail.overcommitted:'')));
    return item;
   }));
   previous.disabled=!page;next.disabled=(page+1)*40>=filtered.length;
@@ -380,7 +429,7 @@ export function nationalPanels(state,{assign,select},changed,report=nationalEcon
  }
  search.oninput=()=>{page=0;renderTowns();};
  controls.append(search,previous,next);
- workforce.append(controls,towns);
+ workforce.append(element('p','Workers stay in their settlement. Select a town to manage its jobs.'),controls,towns);
  renderTowns();
  panels.workforce=workforce;
  return panels;

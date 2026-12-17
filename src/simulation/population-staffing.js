@@ -96,10 +96,12 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
    cut(site.id,'workplace',site.name,removed);
    shortage-=removed;
   };
-  idle.filter(route=>!food(route.resourceId)).forEach(reduceIdle);
-  workplaces.filter(site=>!foodWorkplace(site)).forEach(reduceWorkplace);
-  idle.filter(route=>food(route.resourceId)).forEach(reduceIdle);
-  workplaces.filter(foodWorkplace).forEach(reduceWorkplace);
+  // Stable ties retain the original route-first, dispatch and id ordering.
+  const jobs=[...idle.map(row=>({row,protectedFood:food(row.resourceId),reduce:reduceIdle})),
+   ...workplaces.map(row=>({row,protectedFood:foodWorkplace(row),reduce:reduceWorkplace}))];
+  jobs.sort((a,b)=>Number(a.protectedFood)-Number(b.protectedFood)||
+   priority[a.row.retention??'normal']-priority[b.row.retention??'normal']);
+  for(const {row,reduce} of jobs)reduce(row);
   if(report.lostShipments)chronicle.push({day:state.day,type:'transport-loss',entityId:town.id,ownerId:town.ownerId,
    text:town.name+' lost some cargo on '+report.lostShipments+' supply '+(report.lostShipments===1?'route':'routes')+
     ' because too few carriers survived to move the load.'});

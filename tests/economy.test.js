@@ -6,7 +6,7 @@ import {scenarioSettings,defaultLaborPolicy} from '../src/definitions/scenarios.
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts} from '../src/simulation/demographics.js';
 import {economicActivity,inventoryTotals,localInventories,nationalEconomy,workforceReport} from '../src/simulation/economy.js';
 import {availableQuantity,changeInventory,inventoryId,inventoryUsage,makeInventory,reservedTotals,validInventory} from '../src/simulation/inventory.js';
-import {command,restore} from '../src/simulation/engine.js';
+import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {advance} from '../src/simulation/clock.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {buildCellData} from '../src/world/cell-data.js';
@@ -283,4 +283,24 @@ test('age curves are deterministic, configurable and preserve exact totals',()=>
  assert.deepEqual(young,seedCohorts(500,weights,[90,90,90,90]));
  assert.deepEqual(Object.keys(young).every(age=>Number.isInteger(Number(age))),true);
  assert.ok(defaultLaborPolicy.militaryMaximumAge>defaultLaborPolicy.militaryMinimumAge);
+});
+
+test('two gatherers build a shelter and become its operators at completion',()=>{
+ let state=place(place(start(),'food-gathering',160,80),'woodworking-shelter',350);
+ const [gather,build]=state.facilities;
+ state=run(state,{type:'queue-construction',id:build.id});
+ state=run(state,{type:'assign-workers',holderId:gather.id,workers:6});
+ const move={type:'reassign-workers',fromHolderId:gather.id,holderId:build.id,workers:2};
+ const before=structuredClone(state);
+ assert.throws(()=>run(state,{...move,workers:5}),/limit/);
+ assert.deepEqual(state,before);
+ state=run(state,move);
+ state=run(state,{type:'set-retention',holderId:build.id,retention:'high'});
+ state=restore(JSON.parse(JSON.stringify(state)),world);
+ const distribution=()=>workforceReport(state,capital(state)).categories.map(c=>[c.id,c.workers]);
+ assert.deepEqual(distribution(),[['food',4],['construction',2]]);
+ state=advanceCampaign(state,2,world);
+ assert.deepEqual(distribution(),[['food',4],['processing',2]]);
+ assert.equal(state.assignments[build.id].workers,2);
+ assert.equal(state.facilities[1].retention,'high');
 });
