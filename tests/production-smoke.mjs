@@ -21,6 +21,12 @@ export async function checkProduction(browser,url){
   const control=page.locator('[data-workspace="'+id+'"]');
   if(await control.getAttribute('aria-pressed')!=='true')await activate(control);
  };
+ const placementPage=async()=>{
+  await department('development');
+  if(!await $('development-page').isVisible())
+   await activate(action('Placement'));
+  await $('development-page').waitFor({state:'visible'});
+ };
  const inspector=$('entity-content');
  const read=async()=>JSON.parse(await $('snapshot').textContent());
  const diagnostics=()=>$('developer').evaluate(box=>{box.checked=true;box.dispatchEvent(new Event('change'));});
@@ -36,13 +42,19 @@ export async function checkProduction(browser,url){
   try{
    await $('speed').evaluate((el,next)=>{el.value=String(next);el.dispatchEvent(new Event('change'));},speed);
    await $('pause').evaluate(button=>button.click());
-   for(let simulated=0;simulated<days;simulated+=speed){
-    await page.clock.fastForward(1000*Math.min(speed,days-simulated)/speed);
+   if(speed===1){
+    for(let simulated=0;simulated<days;simulated++)await page.clock.fastForward(1000);
+   }else{
+    // Drive the 100ms UI timer without skipping callbacks. The game can carry
+    // a fractional day over from prior steps or a final pause poll.
+    await page.clock.runFor(1000*days/speed);
+    for(let i=0;i<2&&(await read()).day<start+days;i++)await page.clock.runFor(100);
    }
    await $('pause').evaluate(button=>button.click());
    await $('speed').evaluate(el=>{el.value='1';el.dispatchEvent(new Event('change'));});
    const current=await read();
-   assert.equal(current.day,start+days);
+   if(speed===1)assert.equal(current.day,start+days);
+   else assert.ok(current.day>=start+days&&current.day<=start+days+1,'Unexpected accelerated day count: '+current.day+' (start '+start+', expected '+days+' days)');
    return current;
   }finally{await page.clock.resume();}
  };
@@ -55,7 +67,7 @@ export async function checkProduction(browser,url){
   assert.equal(await input.inputValue(),String(count));
  };
  const inspect=async(name,{keyboard=false}={})=>{
-  await department('development');
+  await placementPage();
   await $('development-search').fill(name);
   const list=$('development-entities');
   if(!await list.isVisible())await activate(page.locator('#development-page details summary'));
@@ -71,7 +83,7 @@ export async function checkProduction(browser,url){
  const place=async(name,dx,dy,target)=>{
   // The normal map placement commands use the capital's camera as the starting point.
   await staffView();
-  await department('development');
+  await placementPage();
   await $('development-search').fill(name);
   await activate($('development-catalogue').getByRole('button',{name,exact:true}));
   const {x,y,width,height}=await $('globe').boundingBox();
