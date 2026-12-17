@@ -1,0 +1,35 @@
+name: World Sim Windows preview
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'forge.config.cjs'
+      - 'tests/desktop*'
+      - 'package*.json'
+      - '.github/workflows/windows-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run make
+      - name: Smoke test packaged app with public network blocked
+        env:
+          WORLD_SIM_DESKTOP_EXE: out/World Sim-win32-x64/World Sim.exe
+        run: npm run test:desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: World-Sim-Windows-x64-preview
+          path: out/make/zip/win32/x64/*.zip
+          if-no-files-found: error
+          retention-days: 14
