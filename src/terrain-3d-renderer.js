@@ -2,7 +2,7 @@ import {POOL_UNIT} from './drainage-pools.js?v=0.1.69';
 import {ForestRenderer} from './forest-renderer.js';
 import {treeCandidates} from './local-vegetation.js';
 import {ringGrid,lodPlan,localGain} from './terrain-lod.js';
-import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,heightProbeVertex,localTreeVertex,localTreeFragment,forestPlacementVertex} from './terrain-3d-shader.js?v=0.3.7';
+import {meshVertex,meshFragment,skyVertex,skyFragment,shadowVertex,shadowFragment,heightProbeVertex,localTreeVertex,localTreeFragment,forestPlacementVertex} from './terrain-3d-shader.js?v=0.3.71';
 import {terrainFrame,meshGrid,estimateTarget,terrainPatch,cameraInPatch} from './terrain-camera.js';
 import {renderDimensions} from './render-quality.js';
 import {clamp} from './geo.js';

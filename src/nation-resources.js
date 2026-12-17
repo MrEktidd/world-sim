@@ -59,7 +59,7 @@ export class NationResources {
   if(!slot||!model?.ownership.length)return Promise.resolve(null);
   if(this.requests.has(slot))return this.requests.get(slot).promise;
   if(!this.worker){
-   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.7',import.meta.url),{type:'module'});
+   const worker=new Worker(new URL('./nation-resource-worker.js?v=0.3.71',import.meta.url),{type:'module'});
    this.worker=worker;
    worker.onmessage=({data})=>{
     if(this.worker!==worker)return;

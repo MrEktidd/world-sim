@@ -3,6 +3,7 @@ import {wrap} from '../geo.js';
 import {riversNear,riverAt} from '../resources/waterways.js';
 import {extractionRecipes,hauling,recoveryDays,renewableProducts,productionBalance} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
+import {foodSecurity} from '../definitions/food-security.js';
 import {registry} from '../resources/registry.js';
 import {stockKey,stockTile,stockFraction,accessibleFraction} from '../resources/stocks.js';
 import {productiveArea,productionSamples} from '../world/geographic-terrain.js';
@@ -206,13 +207,15 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   const tiles=footprints.get(id);
   if(!tiles)continue;
   const resource=registry.definitions.get(id),productKey=renewableProducts.get(id);
-  let density=0,weight=0;
+  const normal=accessibleFraction(resource,1);
+  let density=0,original=0,weight=0;
   for(const tile of tiles){
    const natural=stocks.fraction(tile,id);
    density+=tile.amount*accessibleFraction(resource,natural,productKey?stocks.fraction(tile,productKey):1);
+   original+=tile.amount*normal;
    weight+=tile.area;
   }
-  const normal=accessibleFraction(resource,1);
+  if(original>0)target.reserveShare=Math.max(0,Math.min(1,density/original));
   const richness=Math.min(1,density/(weight*normal*resource.components.quantity.density*productionBalance.abundanceShare));
   target.abundance=report.abundance[id]=richness;
   const rate=recipe.rate*report.efficiency*richness/(hauling.hoursPerWorker*lot);
@@ -375,7 +378,7 @@ function haul(site,town,ledger,budget,deliveryPlan,previous,request){
 
 export const productionStatus={
  fallow:'Fallow · sow a crop to begin',planting:'Planting',growing:'Growing',harvest:'Harvesting',
- idle:'Idle · no workers assigned',ready:'Ready for the next day',producing:'Producing',accumulating:'Accumulating progress toward the next harvest',staffing:'Insufficient workforce',
+ idle:'Idle · no workers assigned',ready:'Ready for the next day',producing:'Producing',accumulating:'Harvest not ready · progress carries forward',staffing:'Insufficient workforce',
  storage:'Field storage is full or cannot fit the harvest',depleted:'No accessible harvestable reserves',
  unsupported:'No usable supporting settlement',targets:'Select a resource with an implemented harvest',
  knowledge:'Missing required knowledge',locked:'Production is technology-locked',unavailable:'No generated resource data'
@@ -384,6 +387,25 @@ export const deliveryStatus={delivered:'Delivered',empty:'No goods awaiting deli
  'no-land-trail':'No usable land trail to the supporting settlement',
  blocked:'Destination has insufficient compatible storage or goods are reserved',staffing:'No hauling hours available',
  capacity:'The available hauling hours cannot carry one unit', 'in-transit':'Labour committed toward the next delivery'};
+
+export function worksiteReserveSignals(state,site){
+ const targets=state.worksiteActivity[site.id]?.calculation?.targets??{};
+ return Object.entries(targets).flatMap(([id,target])=>{
+  const share=target.reserveShare;
+  if(share===undefined||share>foodSecurity.lowReserveShare)return [];
+  return [{id,share,depleted:target.status==='depleted'}];
+ });
+}
+
+export function worksiteFoodTrip(state,site){
+ const activity=state.worksiteActivity[site.id],trip=activity?.trip;
+ const workers=state.assignments[site.id]?.workers??0;
+ const hunger=registry.definitions.get(trip?.good)?.components.food?.hunger;
+ if(!workers||!hunger||!trip.ticks||!['in-transit','delivered'].includes(activity.delivery))return null;
+ const remaining=loadSize(trip.good).crew*trip.duration-trip.hours;
+ return {rations:quantityFromTicks(trip.good,trip.ticks)*hunger,
+  days:Math.max(1,Math.ceil(remaining/(workers*hauling.hoursPerWorker)))};
+}
 
 export function worksiteProductionReport(state,id){
  const lastWorkDay=state.worksiteActivity[id];
@@ -564,6 +586,7 @@ function validCalculation(report,site){
   record(report.targets)&&Object.entries(report.targets).every(([id,target])=>
    site.resourceTargets.includes(id)&&record(target)&&typeof target.unit==='string'&&
    [target.baseRate,target.lot,target.abundance,target.hours,target.limits?.fieldLots,target.limits?.reserveLots].every(nonnegative)&&
+   (target.reserveShare===undefined||nonnegative(target.reserveShare)&&target.reserveShare<=1)&&
    Object.hasOwn(productionStatus,target.status)&&quantities(target.expected)&&quantities(target.actual));
 }
 

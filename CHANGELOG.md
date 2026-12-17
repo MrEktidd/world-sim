@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.71 · First-Year Survival
+
+- Auto-pause once per serious food crisis while there is still time to act. Open the affected settlement's food stores directly, or turn the pause off in Settings → Gameplay.
+- Outlook and settlement food stores compare recent physical deliveries with meals and show the next food already on its way. Worksites distinguish dwindling reserves from harvest progress and slow deliveries.
+- The warning does not change meals, harvests or population rules. Previous saves keep their pantry history and fill in delivery and meal totals as new days run.
+- Keep the Build menu’s upcoming-options checkbox next to its label.
+
 ## 0.3.7 · The Living Settlement
 
 - Track births, natural deaths, and birthdays in staggered age cohorts. Existing campaigns retain their exact residents and age counts; newly calculated history starts with the next monthly census.

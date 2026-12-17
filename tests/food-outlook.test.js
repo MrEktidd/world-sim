@@ -49,8 +49,8 @@ test('reserved provisions, uncooked grain and inbound cargo never count as food 
  const report=settlementOutlook(state,f.world,f.town);
  assert.equal(report.food.days,6);
  assert.equal(report.stored.find(row=>row.id==='barley-crop').stock,8);
- assert.equal(report.inCargo,72);
- assert.equal(report.eta,2);
+ assert.equal(report.nextDelivery.rations,72);
+ assert.equal(report.nextDelivery.days,2);
  assert.equal(report.issues[0].key,'low-food');
  assert.ok(report.issues.some(issue=>issue.key==='uncooked:barley-crop'&&issue.action.type==='build-workshops'));
 });

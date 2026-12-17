@@ -210,7 +210,7 @@
 .development-controls {padding:4px 0 0;gap:7px}
 .development-controls #development-intro {color:var(--secondary)}
 .development-controls .development-upcoming {margin:0;display:flex;align-items:center;gap:6px;justify-content:flex-start}
-.development-controls .development-upcoming input {margin:0;accent-color:var(--focus)}
+.development-controls .development-upcoming input {width:auto;flex:0 0 auto;margin:0;accent-color:var(--focus)}
 .development-group {margin-top:10px;padding:8px 0 0;border-top:1px solid var(--line)}
 #development-catalogue .development-group:first-child {border-top:0;padding-top:0}
 .development-group h3 {margin:0 0 8px;color:var(--secondary)}
@@ -428,3 +428,11 @@
 .population-history[open] > summary,.population-staffing[open] > summary {margin-bottom:7px}
 .settlement-outlook-population h4 {margin-bottom:5px}
 .settlement-outlook-population button {margin-top:6px}
+
+#food-crisis {border-block-start:3px solid var(--warning,var(--focus))}
+#food-crisis h2 {margin:4px 0 12px}
+#food-crisis-towns {list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#food-crisis-towns li {border:1px solid var(--line);border-inline-start:2px solid var(--warning,var(--focus));padding:9px;background:var(--surface-inset)}
+#food-crisis-towns p {margin:4px 0 6px}
+#food-crisis form {display:flex;justify-content:flex-end}
+.settlement-outlook-heading .muted + .muted {margin-top:4px}

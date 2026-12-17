@@ -1,3 +1,5 @@
+import {foodCrisisMonitor} from '../simulation/food-security.js';
+import {foodAlertPanel} from './food-alert.js';
 import {settlementOutlook,settlementOutlookPanel} from './settlement-outlook.js';
 import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
@@ -23,6 +25,7 @@ export class Campaign {
    if(api.layout.mobile())api.layout.collapse();
    api.selectSettlement(town,tab);
   };
+  this.foodAlert=foodAlertPanel(openSettlement);
   this.outlook=settlementOutlookPanel((action,town)=>{
    if(action.type==='site'){
     const site=this.state.facilities.find(site=>site.id===action.id);
@@ -50,6 +53,7 @@ export class Campaign {
   $('founding-open').onclick=()=>{api.layout.openPage('overview');$('nation').focus();};
   $('found-suggest').onclick=()=>this.suggest();
   $('developer').onchange=()=>this.debug();
+  $('pause-food-crisis').addEventListener('change',()=>{this.checkFoodCrisis=foodCrisisMonitor();});
   $('speed').onchange=()=>{
    this.tick();
    this.clock.setSpeed(Number($('speed').value));
@@ -64,6 +68,8 @@ export class Campaign {
  }
  mount(record){
   this.economicPaint=null;
+  this.foodAlert.close();
+  this.checkFoodCrisis=foodCrisisMonitor();
   this.logistics.resetLogistics();
   $('inventory').replaceChildren();
   this.record=record;
@@ -80,7 +86,7 @@ export class Campaign {
   this.render();
   if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
- close(){this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
+ close(){this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
  pause(){
   clearInterval(this.timer);
   this.clock?.pause();
@@ -91,7 +97,13 @@ export class Campaign {
   const days=this.clock.poll(performance.now());
   if(!days)return;
   const previous=this.state;
-  this.state=advanceCampaign(this.state,days,this.record.world);
+  let alerts;
+  const stopAfterDay=this.foodAlert.enabled()?next=>(alerts=this.checkFoodCrisis(next)).length>0:undefined;
+  this.state=advanceCampaign(this.state,days,this.record.world,{stopAfterDay});
+  if(alerts?.length){
+   this.pause();
+   this.foodAlert.show(alerts);
+  }
   this.api.projects.update({simulation:this.state});
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);

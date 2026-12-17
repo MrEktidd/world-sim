@@ -59,6 +59,7 @@ export const departments = [
  ]},
  {id:'settings', label:'Settings', order:60, utility:'after-search', pages:[
   {id:'appearance', label:'Appearance', component:'appearance-page', keywords:'theme transparency opacity blur highlight color'},
+  {id:'gameplay', label:'Gameplay', component:'gameplay-page', keywords:'auto-pause hunger food shortage warnings simulation'},
   {id:'graphics', label:'Graphics', width:460, component:'graphics-page', keywords:'terrain rendering resolution orbital background'},
   {id:'environment', parent:'graphics', label:'Environment', width:440, component:'environment-page', keywords:'shadows canopy water fog sunlight day night'},
   {id:'storage', label:'Storage', component:'storage-page', keywords:'portable backup developer debug planet'}

@@ -23,7 +23,7 @@ export async function checkPopulation(browser,url){
   await page.locator('#campaign-setup[open]').waitFor();
   await $('setup-lakes-enabled').uncheck();
   for(let i=0;i<3;i++)await click('setup-next');
-  await $('start-foodDays').fill('0');
+  await $('start-foodDays').fill('4');
   await click('setup-next');
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
@@ -44,7 +44,20 @@ export async function checkPopulation(browser,url){
   try{
    await $('speed').evaluate(control=>{control.value='10';control.dispatchEvent(new Event('change'));});
    await $('pause').evaluate(button=>button.click());
+   await page.clock.runFor(1300);
+   const foodAlert=page.locator('#food-crisis[open]');
+   assert.equal(await foodAlert.count(),1);
+   assert.match(await foodAlert.innerText(),/Haven.*current rate/s);
+   const stopped=await read();
+   assert.ok(stopped.day>0&&stopped.day<4);
+   assert.equal(stopped.meals[id].shortfall,0,'warn before anyone misses a meal');
+   assert.equal(await $('pause').textContent(),'Resume');
+   await foodAlert.getByRole('button',{name:'Open food stores'}).evaluate(button=>button.click());
+   assert.equal(await foodAlert.count(),0);
+   assert.match(await page.locator('#entity-content').innerText(),/Food supply.*Recent supply.*Next expected delivery/is);
+   await $('pause').evaluate(button=>button.click());
    await page.clock.runFor(6500);
+   assert.equal(await foodAlert.count(),0,'the same crisis must not halt a second time');
    await $('pause').evaluate(button=>button.click());
   }finally{await page.clock.resume();}
   const advanced=await read();
@@ -68,6 +81,11 @@ export async function checkPopulation(browser,url){
   const settlement=$('entity-content').locator('.population-insight[data-population-insight]');
   await settlement.getByText('Population change',{exact:true}).waitFor();
   assert.match(await settlement.innerText(),/deaths? from hunger/);
+  await page.locator('[data-workspace=settings]').click();
+  await action('Gameplay').click();
+  await $('pause-food-crisis').uncheck();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('world-sim-food-alert-settings')).autoPause),false);
+  await $('pause-food-crisis').check();
   assert.deepEqual(errors,[]);
   console.log('Population browser flow passed: months, recorded chart, hunger and capital inspector.');
  }finally{
