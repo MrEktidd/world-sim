@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.64 · Sidebar Refresh
+
+- Replace sidebar glyphs with a matched set of Game-icons silhouettes that use the player’s chosen highlight when active.
+- Group the World Catalogue with Search and Settings at the bottom. Remove the dedicated Help button; contextual tooltips and the First Settlement guide remain. Keep utilities visible on narrow portrait screens while departments scroll independently.
+
 ## 0.3.63 · Seeds of the World
 
 - Register all 15 existing plant crops with distinct growing periods, climate suitability, and input and yield values. Gather separate planting stock from wild plants and recover it when harvesting cultivated crops.

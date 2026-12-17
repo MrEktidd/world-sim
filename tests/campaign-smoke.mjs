@@ -629,6 +629,51 @@ export async function checkCampaign(browser,url){
   assert.ok(iconOffsets.every(offset=>offset<1));
   for(const selector of ['#atlas-app .top','#atlas-app .rail','#atlas-app footer'])
    assert.match((await surface(selector))[0],/0\.97/);
+  const utilities=page.locator('#utility-navigation > button');
+  assert.deepEqual(await utilities.allTextContents(),['Catalogue','Search','Settings']);
+  assert.equal(await page.locator('.rail #help').count(),0);
+  assert.equal(await page.locator('#department-navigation > button').count(),6);
+  const railAssets=()=>page.locator('.rail-icon').evaluateAll(nodes=>Promise.all(nodes.map(async glyph=>{
+   const mask=getComputedStyle(glyph).maskImage;
+   const url=mask.match(/url\("(.+)"\)/)?.[1];
+   if(!url)return false;
+   const result=await fetch(url);
+   return result.ok&&result.headers.get('content-type')?.includes('image/svg+xml');
+  })));
+  assert.deepEqual(await railAssets(),Array(9).fill(true));
+  await click('global-search-open');
+  assert.equal(await page.locator('#global-search-query').evaluate(el=>document.activeElement===el),true);
+  await page.keyboard.press('Escape');
+  await page.locator('#utility-navigation [data-workspace=catalogue]').click();
+  assert.equal(await page.locator('#catalogue-page').isVisible(),true);
+  const activeGlyph=page.locator('[data-workspace=catalogue] .rail-icon');
+  assert.ok(await activeGlyph.evaluate(el=>{
+   const current=getComputedStyle(el).backgroundColor;
+   const root=document.documentElement.style;
+   const original=root.getPropertyValue('--highlight');
+   root.setProperty('--highlight','#4477bb');
+   const changed=getComputedStyle(el).backgroundColor!==current;
+   if(original)root.setProperty('--highlight',original);
+   else root.removeProperty('--highlight');
+   return changed;
+  }), 'The active glyph follows the player highlight');
+  if(process.env.WORLDSIM_RAIL_SCREENSHOT){
+   await page.mouse.move(720,540);
+   await page.screenshot({path:process.env.WORLDSIM_RAIL_SCREENSHOT});
+  }
+  await page.setViewportSize({width:320,height:820});
+  await page.waitForFunction(()=>{
+   const last=document.querySelector('#utility-navigation [data-workspace=settings]').getBoundingClientRect();
+   return last.width>0&&last.right<=innerWidth;
+  });
+  assert.ok(await page.locator('#department-navigation').evaluate(el=>el.scrollWidth>el.clientWidth));
+  for(const control of await utilities.all()){
+   const box=await control.boundingBox();
+   assert.ok(box.x>=0&&box.x+box.width<=320);
+  }
+  await page.locator('#utility-navigation [data-workspace=catalogue]').click();
+  assert.equal(await page.locator('#catalogue-page').isVisible(),true);
+  await page.setViewportSize({width:1140,height:760});
   await page.click('[data-workspace=territory]');
   await click('show-layers');
   await page.locator('#map-overlay-opacity').fill('65');
@@ -648,6 +693,7 @@ export async function checkCampaign(browser,url){
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
   await ready();
   assert.equal(await page.locator('#source-page').isVisible(),true);
+  assert.deepEqual(await railAssets(),Array(9).fill(true));
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
