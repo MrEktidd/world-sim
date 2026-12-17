@@ -429,8 +429,8 @@ export async function checkGeographic(browser,url){
   await action('Assign').click();
   assert.match(await $('entity-content').innerText(),/Fully staffed/);
   await click('entity-close');
-  await department('atlas');
-  await action('Overview').click();
+  if(await page.locator('[data-workspace="atlas"]').getAttribute('aria-pressed')!=='true')await department('atlas');
+  if(!await $('nation-page').isVisible())await action('Overview').click();
   const townPlan=page.locator('#capital-outlook .provisioning-plan');
   await townPlan.getByText('4 workers · 1 staffed ground',{exact:true}).waitFor();
   await townPlan.getByText(/rations\/day · .*% of need/).waitFor();
