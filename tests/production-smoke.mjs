@@ -41,12 +41,19 @@ export async function checkProduction(browser,url){
   await input.locator('xpath=ancestor::form').getByRole('button',{name:'Assign',exact:true}).click();
   assert.equal(await input.inputValue(),String(count));
  };
- const inspect=async name=>{
+ const inspect=async(name,{keyboard=false}={})=>{
   await department('development');
   await $('development-search').fill(name);
   const list=$('development-entities');
   if(!await list.isVisible())await page.locator('#development-page details summary').click();
-  await list.getByRole('button',{name,exact:true}).click();
+  const entry=list.getByRole('button',{name,exact:true});
+  if(keyboard){
+   // After repeated fake-clock steps, pointer actionability can stall waiting
+   // for animation frames under software rendering. Use the actual keyboard
+   // interaction here and verify that it opened the expected inspector.
+   await entry.waitFor({state:'visible'});
+   await entry.press('Enter');
+  }else await entry.click();
  };
  const place=async(name,dx,dy,target)=>{
   // The normal map placement commands use the capital's camera as the starting point.
@@ -195,7 +202,8 @@ export async function checkProduction(browser,url){
    }
   }
   assert.ok(shortage,'The hearth did not take raw food or use fuel during the shortage.');
-  await inspect(hearth);
+  await inspect(hearth,{keyboard:true});
+  assert.equal(await $('entity-name').innerText(),hearth);
   assert.match(await inspector.innerText(),/Missing inputs/);
   assert.deepEqual(errors,[]);
   console.log('Fresh production campaign passed: harvest and haul oak, build and reopen, saw boards, spend boards on storage, cook delivered game, feed residents first.');
