@@ -594,7 +594,8 @@ test('food projection follows a slow hunt through harvest and delivery without w
  assert.ok(estimate.firstCatchDays>14);
  assert.ok(estimate.firstDeliveryDays>=estimate.firstCatchDays);
  assert.ok(estimate.settled>0);
- assert.equal(estimate.shortfallBeforeDelivery,estimate.firstDeliveryDays-1>estimate.pantryDays);
+ assert.ok(estimate.firstDeliveryDays-1>estimate.pantryDays);
+ assert.equal(estimate.shortfallBeforeDelivery,true);
  let played=ready,firstCatch=null,firstDelivery=null;
  for(let i=1;i<=estimate.firstDeliveryDays;i++){
   played=advanceCampaign(played,1,world);
@@ -639,4 +640,12 @@ test('interactive food forecasts yield, then show the same figures as the benchm
  const expected=worksiteFoodForecast(first,world,{...site},6,{compareStaffing:false});
  assert.equal(report.settled,expected.settled);
  assert.equal(report.firstDeliveryDays,expected.firstDeliveryDays);
+});
+
+test('the crew preview flags diminishing returns on a slow-recovering ground',()=>{
+ const {world,state,add}=fixture({densities:{bison:5}});
+ const ready=add(state,'hunting',['bison'],{workers:8,region:600});
+ const report=worksiteFoodForecast(ready,world,ready.facilities[0]);
+ assert.ok(report.settled>0);
+ assert.deepEqual(report.diminishingReturns,{workers:10,settled:report.settled});
 });

@@ -231,7 +231,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await staff('Farm',6);
    current=await step(1);
    assert.ok(current.farmCycles[farm.id].maturesDay>current.day);
-   await click('entity-overview-tab');
+   await inspect('Farm',{keyboard:true});
    const progress=inspector.locator('.worksite-delivery-progress');
    assert.match(await progress.innerText(),/Next delivery[\s\S]*Growing[\s\S]*Day [0-9]+ of [0-9]+[\s\S]*to maturity[\s\S]*Harvest[\s\S]*Haul/i);
    const growthBar=progress.getByRole('progressbar',{name:'Growing progress'});
@@ -327,7 +327,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
 
   await place(hunt,78,35,'Deer');
   await staff(hunt,8);
-  await click('entity-overview-tab');
+  await inspect(hunt,{keyboard:true});
   const huntProgress=inspector.locator('.worksite-delivery-progress');
   const catchStage=huntProgress.locator('li').filter({hasText:'Next catch'});
   await catchStage.getByText(/^In ~[0-9.,]+ days?$/).waitFor();
