@@ -212,8 +212,9 @@ export function workforcePanel(report,assign,reassign,forecastFor){
  function previewMove(){
   const count=amount.valueAsNumber;
   const enabled=target&&!amount.disabled&&amount.validity.valid&&Number.isSafeInteger(count)&&selectsFoodWorksite(target.site)&&forecastFor;
-  moveForecast.update(enabled?forecastFor(target.site,target.workers+count):null);
+  moveForecast.update(enabled?forecastFor(target.site,target.workers+count,refreshMoveForecast):null);
  }
+ const refreshMoveForecast=()=>{if(move.isConnected)previewMove();};
  const candidates=jobs.filter(job=>job.workers>0);
  const byId=new Map(candidates.map(job=>[job.site.id,job]));
  let target;
@@ -271,7 +272,8 @@ export function workforcePanel(report,assign,reassign,forecastFor){
     form.append(preview.root);
     let timer;
     const refresh=()=>preview.update(number.validity.valid&&Number.isSafeInteger(number.valueAsNumber)?
-     forecastFor(site,number.valueAsNumber):null);
+     forecastFor(site,number.valueAsNumber,refreshAssignedForecast):null);
+    const refreshAssignedForecast=()=>{if(form.isConnected)refresh();};
     number.addEventListener('focus',refresh);
     number.addEventListener('input',()=>{
      clearTimeout(timer);

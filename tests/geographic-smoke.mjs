@@ -363,7 +363,7 @@ export async function checkGeographic(browser,url){
   const placementForecast=$('geographic-editor').locator('.worksite-food-forecast');
   const previewCrew=placementForecast.getByRole('spinbutton',{name:'Preview crew (not assigned)'});
   await placementForecast.getByText('Food forecast',{exact:true}).waitFor();
-  assert.match(await placementForecast.innerText(),/Estimated deliveries[\s\S]*rations\/day[\s\S]*Harbour needs/);
+  assert.match(await placementForecast.innerText(),/At first[\s\S]*rations\/day[\s\S]*Long-run estimate[\s\S]*Harbour needs/);
   await previewCrew.fill('0');
   await placementForecast.getByText(/crew is too small/i).waitFor();
   await previewCrew.fill('6');
@@ -371,7 +371,10 @@ export async function checkGeographic(browser,url){
   await click('geographic-confirm');
   assert.match(await $('entity-content').innerText(),/Harvest targets[\s\S]*Blueberries[\s\S]*Apples[\s\S]*Delivers to[\s\S]*Harbour/);
   const activeForecast=$('entity-content').locator('.worksite-food-forecast');
-  assert.match(await activeForecast.innerText(),/Estimated deliveries[\s\S]*Observed deliveries[\s\S]*Harbour needs/);
+  assert.match(await activeForecast.innerText(),/Current estimate[\s\S]*Long-run estimate[\s\S]*Harbour needs[\s\S]*Observed deliveries/);
+  const progress=$('entity-content').locator('.worksite-delivery-progress');
+  assert.match(await progress.innerText(),/Next delivery[\s\S]*Next harvest[\s\S]*Haul[\s\S]*At Harbour/i);
+  assert.equal(await progress.locator('progress').count(),0,'An unstaffed worksite should show blockers rather than a running progress bar');
   assert.match(await $('entity-content').innerText(),/Productive area estimate/);
   await action('Edit operating region').click();
   await click('geographic-focus');
@@ -422,7 +425,7 @@ export async function checkGeographic(browser,url){
   await crewForecast.getByText(/crew is too small/i).waitFor();
   await crewInput.fill('4');
   await crewForecast.getByText(/crew is too small/i).waitFor({state:'hidden'});
-  assert.match(await crewForecast.innerText(),/If assigned[\s\S]*Estimated at this staffing[\s\S]*Settlement needs/);
+  assert.match(await crewForecast.innerText(),/If assigned[\s\S]*At first[\s\S]*Long-run estimate[\s\S]*Settlement needs/);
   await action('Assign').click();
   assert.match(await $('entity-content').innerText(),/Fully staffed/);
   await click('entity-close');

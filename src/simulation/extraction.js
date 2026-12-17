@@ -1,4 +1,6 @@
 import {foodLabour} from '../definitions/food-labour.js';
+import {daysPerMonth,monthsPerYear} from './clock.js';
+import {foodOutlook} from './food-outlook.js';
 import {cohortTotal} from './demographics.js';
 import {farmWork} from './cultivation.js';
 import {wrap} from '../geo.js';
@@ -7,17 +9,17 @@ import {extractionRecipes,hauling,recoveryDays,renewableProducts,productionBalan
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {registry} from '../resources/registry.js';
-import {stockKey,stockTile,stockFraction,accessibleFraction} from '../resources/stocks.js';
+import {stockKey,stockTile,stockFraction,recoveredFraction,accessibleFraction} from '../resources/stocks.js';
 import {productiveArea,productionSamples} from '../world/geographic-terrain.js';
 import {distanceM} from '../world/operating-region.js';
 import {worksiteDeliveryPlan} from './worksite-route.js';
 export {worksiteDeliveryPlan} from './worksite-route.js';
 import {worksiteSpatial} from './geographic.js';
 import {economicIndex,supportedWorksite,workforceSummary,worksiteLedger} from './economy.js';
-import {availableQuantity,depositCapacityTicks,inventoryUsage} from './inventory.js';
+import {availableQuantity,changeInventory,depositCapacityTicks,inventoryId,inventoryUsage,makeInventory} from './inventory.js';
 import {addQuantity,measurement,quantityTicks,quantityFromTicks,validInventoryQuantity} from './quantity.js';
 
-const foodForecasts=new WeakMap();
+const foodForecasts=new WeakMap(), settledForecasts=new WeakMap();
 const EPS=1e-9, footprints=new WeakMap(), activeCache=new WeakMap(), reserves=new WeakMap(), loads=new Map();
 const scale=id=>10**measurement(id).precision;
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -199,7 +201,7 @@ function targetRichness(id,tiles,stocks,site){
  return {richness,reserveShare:original>0?Math.max(0,Math.min(1,density/original)):undefined};
 }
 
-function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks,resources){
+function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks,resources,priorGeometry){
  const recipes=extractionRecipes.get(site.definitionId);
  const targets=recipes?site.resourceTargets.map(id=>recipes.get(id)).filter(Boolean):[];
  const report={progress:{...prior},output:{},abundance:{},efficiency:0,hours:0,
@@ -220,7 +222,7 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
  const def=geographicDefinitions.get(site.definitionId);
  if(workers<def.staffing.required)return finish('staffing');
  if(!resources)return finish('unavailable');
- const geometry=productionGeometry(state,world,site,town,resources);
+ const geometry=priorGeometry??productionGeometry(state,world,site,town,resources);
  report.modifiers=geometry.modifiers;
  report.efficiency=geometry.efficiency;
  let status='depleted';
@@ -353,14 +355,157 @@ function rationRate(candidates,workers,tripHours){
 
 function observedFood(activity,day){
  const samples=(activity?.foodSupply?.samples??[]).filter(point=>point.day>day-foodLabour.deliveryHistoryDays);
- return {readings:samples.length,actual:samples.length?samples.reduce((total,point)=>total+point.rations,0)/samples.length:null};
+ const lastDelivery=activity?.foodSupply?.lastDelivery??samples.findLast(point=>point.rations>0)??null;
+ return {readings:samples.length,lastDelivery,actual:samples.length?samples.reduce((total,point)=>total+point.rations,0)/samples.length:null};
 }
 function foodRecipesAt(site){
  const recipes=extractionRecipes.get(site.definitionId);
  return recipes?(site.resourceTargets??[]).map(id=>recipes.get(id)).filter(Boolean):[];
 }
 
-export function worksiteFoodForecast(state,world,site,workers=state.assignments[site.id]?.workers??0){
+// Replay only this site's stock, field inventory and crew; no world ticks,
+// transactions, construction, demographic churn or simulation-state writes.
+// Fixed crew and room at town are explicit assumptions, not guaranteed supply.
+function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{settled=false}={}){
+ const year=daysPerMonth*monthsPerYear;
+ const horizon=settled?2*year:foodLabour.firstDeliveryHorizon;
+ const start=settled?0:state.day;
+ const goods=state.inventories[inventoryId(site.id)];
+ let inventory=settled||!goods?makeInventory(site,'field'):goods;
+ const liveLedger=settled?null:worksiteLedger(state,world.radius);
+ const capacity=new Map();
+ const baseCapacity=id=>{
+  if(!capacity.has(id))capacity.set(id,liveLedger.deliveryCapacity(site,id,Number.MAX_SAFE_INTEGER));
+  return capacity.get(id);
+ };
+ const ledger={
+  inventory:()=>inventory,
+  harvest:(_site,id,amount)=>{inventory=changeInventory(inventory,'deposit',id,amount);},
+  deliveryCapacity:(_site,id,ticks)=>settled?ticks:Math.min(baseCapacity(id),ticks),
+  deliver:(_site,id,ticks)=>{
+   const amount=quantityFromTicks(id,ticks);
+   inventory=changeInventory(inventory,'withdraw',id,amount);
+   return amount;
+  }
+ };
+ let day=start;
+ const edits=new Map();
+ const key=(tile,id)=>tile.key+'/'+id;
+ const stocks={
+  fraction(tile,id){
+   const edit=edits.get(key(tile,id));
+   if(edit)return recoveredFraction(id,edit.fraction,edit.day,day);
+   return settled?1:stockFraction(state.stocks,state.stockRecovery,day,tile.key,id,tile.legacy);
+  },
+  take(tile,id,fraction){edits.set(key(tile,id),{fraction:Math.max(0,fraction),day});}
+ };
+ const activity=settled?null:state.worksiteActivity[site.id];
+ let progress=activity?.progress??{},trip=activity?.trip,firstCatchDays=null,firstDeliveryDays=null,catchProgress=null;
+ let deliveries=0;
+ const hours=crew*hauling.hoursPerWorker;
+ for(let elapsed=1;elapsed<=horizon;elapsed++){
+  day=start+elapsed;
+  const before=haul(site,town,ledger,hours,route,trip);
+  const available=hours-before.hours;
+  const plan=productionPlan(state,world,site,town,crew,available,progress,ledger,stocks,resources,geometry);
+  const allocated=extractionBudget(site,ledger,plan.candidates,available,route.hours);
+  const work=extract(site,ledger,stocks,plan,allocated);
+  if(firstCatchDays===null&&rationsIn(work.output)>0){
+   firstCatchDays=elapsed;
+   const target=plan.candidates.find(candidate=>Object.values(candidate.target.actual).some(n=>n>0)&&
+    rationsIn(candidate.target.actual)>0);
+   catchProgress=target?(activity?.progress?.[target.recipe.resourceId]??0):null;
+  }
+  progress=work.progress;
+  const after=haul(site,town,ledger,Math.max(0,available-work.hours),route,before.trip);
+  trip=after.trip;
+  const delivered=rationsIn(before.output)+rationsIn(after.output);
+  if(delivered>EPS){
+   firstDeliveryDays??=elapsed;
+   if(!settled)break;
+  }
+  if(settled&&elapsed>year)deliveries+=delivered;
+  yield;
+ }
+ return {settled:deliveries/year,firstCatchDays,firstDeliveryDays,catchProgress};
+}
+
+// Keep an unusually wide or multi-target survey off the input/render path.
+// Browser callers opt in to short slices; benchmarks use the same replay
+// synchronously. A superseded draft/state does not replace current numbers.
+const projectionQueue=[], projectionSubscriptions=new WeakMap();
+let projectionTimer=null;
+function runProjectionQueue(){
+ projectionTimer=null;
+ const deadline=performance.now()+6;
+ while(projectionQueue.length&&performance.now()<deadline){
+  const job=projectionQueue.at(-1);
+  if(!job.listeners.size||!job.current()){
+   projectionQueue.pop();job.cancelled=true;job.listeners.clear();continue;
+  }
+  const next=job.iterator.next();
+  if(!next.done)continue;
+  projectionQueue.pop();
+  job.value=next.value;job.iterator=null;job.current=null;
+  for(const notify of job.listeners)notify();
+  job.listeners.clear();
+ }
+ if(projectionQueue.length&&projectionTimer===null)projectionTimer=setTimeout(runProjectionQueue,12);
+}
+function projectedReplay(values,key,create,{onUpdate,current=()=>true,slot='settled'}={}){
+ let job=values.get(key);
+ const priority=slot==='timing';
+ let subscriptions;
+ if(onUpdate){
+  subscriptions=projectionSubscriptions.get(onUpdate);
+  if(!subscriptions){subscriptions=new Map();projectionSubscriptions.set(onUpdate,subscriptions);}
+  const previous=subscriptions.get(slot);
+  if(previous!==job){previous?.listeners.delete(onUpdate);subscriptions.delete(slot);}
+ }
+ if(job?.value)return job.value;
+ if(!onUpdate){
+  const iterator=create();
+  let step;
+  do{step=iterator.next();}while(!step.done);
+  if(job){job.cancelled=true;job.listeners.clear();}
+  values.set(key,{value:step.value});
+  return step.value;
+ }
+ if(!job||job.cancelled){
+  if(projectionQueue.length>=16){
+   const discarded=projectionQueue.shift();
+   discarded.cancelled=true;discarded.listeners.clear();
+  }
+  job={iterator:create(),current:()=>!job.cancelled&&current(),listeners:new Set(),priority};
+  values.set(key,job);
+  if(priority)projectionQueue.push(job);
+  else {
+   const firstTiming=projectionQueue.findIndex(candidate=>candidate.priority);
+   projectionQueue.splice(firstTiming===-1?projectionQueue.length:firstTiming,0,job);
+  }
+  projectionTimer??=setTimeout(runProjectionQueue,0);
+ }
+ job.listeners.add(onUpdate);
+ subscriptions.set(slot,job);
+ return null;
+}
+
+function settledFoodForecast(state,world,site,town,crew,route,resources,geometry,{compareStaffing,onUpdate}){
+ const footprintKey=footprint(state,world,site,resources);
+ // Fixed baseline ecology makes this independent of the current day/save
+ // stock. Crew changes reuse results; geometry or route changes invalidate.
+ let cache=settledForecasts.get(footprintKey);
+ const key=[town.id,route.hours,geometry.efficiency].join('/');
+ if(cache?.key!==key){cache={key,values:new Map()};settledForecasts.set(footprintKey,cache);}
+ const at=(workers,slot)=>projectedReplay(cache.values,workers,
+  ()=>forecastReplay(state,world,site,town,workers,route,geometry,resources,{settled:true}),{onUpdate,slot})?.settled??null;
+ const settled=at(crew),more=Math.min(crew+2,geographicDefinitions.get(site.definitionId).staffing.maximum);
+ const extra=compareStaffing&&settled>0&&more>crew?at(more,'comparison'):null;
+ const diminishingReturns=extra!==null&&extra>=settled*.9&&extra<=settled*1.08?{workers:more,settled:extra}:null;
+ return {settled,settledPending:settled===null,diminishingReturns};
+}
+
+export function worksiteFoodForecast(state,world,site,workers=state.assignments[site.id]?.workers??0,{compareStaffing=true,onUpdate}={}){
  const recipes=foodRecipesAt(site);
  if(!recipes.some(recipe=>foodRecipes.has(recipe.id))||!site.region)return null;
  const town=state.settlements.find(town=>town.id===site.settlementId);
@@ -369,15 +514,14 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
  const activity=state.worksiteActivity[site.id],supply=activity?.foodSupply;
  const falling=supply?.workers===crew&&supply.samples.length>=foodLabour.comparisonMinimumDays&&
   supply.peak>0&&supply.expected<=supply.peak*(1-foodLabour.declineFraction);
- const base={expected:null,demand:town?cohortTotal(town.cohorts):0,workers:crew,falling,...observedFood(activity,state.day)};
+ const base={expected:null,settled:null,firstCatchDays:null,firstDeliveryDays:null,catchProgress:null,
+  demand:town?cohortTotal(town.cohorts):0,workers:crew,falling,...observedFood(activity,state.day)};
  const route=worksiteDeliveryPlan(state,world,site,town);
- if(!route.hours)return {...base,expected:0,reason:'no-route'};
- if(crew<def.staffing.required)return {...base,expected:0,reason:'no-crew'};
+ if(!route.hours)return {...base,expected:0,settled:0,reason:'no-route'};
+ if(crew<def.staffing.required)return {...base,expected:0,settled:0,reason:'no-crew'};
  const resources=world.geography?.resources?.(state);
  const nation=state.nations.find(nation=>nation.id===site.ownerId);
  if(!resources||recipes.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return {...base,reason:'unavailable'};
- if(activity?.day===state.day&&supply?.workers===crew)
-  return {...base,expected:supply.expected,...(!supply.expected?{reason:'no-stock'}:{})};
  let cache=foodForecasts.get(site);
  if(cache?.state!==state||cache.world!==world||cache.radius!==world.radius){
   const geometry=productionGeometry(state,world,site,town,resources),stocks=stockDraft(state);
@@ -385,24 +529,37 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
    const tiles=geometry.targets.get(recipe.resourceId);
    if(!tiles)return [];
    const {richness}=targetRichness(recipe.resourceId,tiles,stocks,site.definitionId);
-   // Whole animals and minimum harvest lots must physically exist. Don't scan
-   // beyond the first lot; the UI estimates throughput, not a depletion date.
    const rate=recipe.rate*geometry.efficiency*richness/(hauling.hoursPerWorker*recipe.lot);
    if(rate<=EPS||harvestPlan(resources,tiles,recipe.resourceId,recipe.lot,stocks).amount+EPS<recipe.lot)return [];
    return [{recipe,rate}];
   });
-  cache={state,world,radius:world.radius,candidates};
+  cache={state,world,radius:world.radius,candidates,geometry,crew:new Map()};
   foodForecasts.set(site,cache);
  }
- return {...base,expected:rationRate(cache.candidates,crew,route.hours),...(cache.candidates.length?{}:{reason:'no-stock'})};
+ const timing=projectedReplay(cache.crew,crew,
+  ()=>forecastReplay(state,world,site,town,crew,route,cache.geometry,resources),{
+   onUpdate,current:()=>foodForecasts.get(site)===cache,slot:'timing'});
+ const {firstCatchDays=null,firstDeliveryDays=null,catchProgress=null}=timing??{};
+ const expected=activity?.day===state.day&&supply?.workers===crew?supply.expected: rationRate(cache.candidates,crew,route.hours);
+ const outlook=foodOutlook(state,town,world.radius);
+ const pantryDays=outlook.days;
+ return {...base,expected,...settledFoodForecast(state,world,site,town,crew,route,resources,cache.geometry,{compareStaffing,onUpdate}),
+  firstCatchDays,firstDeliveryDays,catchProgress,pantryDays,timingPending:!timing,
+  firstDeliveryHorizon:foodLabour.firstDeliveryHorizon,
+  shortfallBeforeDelivery:firstDeliveryDays!==null&&pantryDays!==null&&firstDeliveryDays-1>pantryDays+EPS,
+  ...(!expected?{reason:'no-stock'}:{})};
 }
 
 function foodSupplyDay(previous,day,workers,expected,delivered){
  const prior=previous?.foodSupply;
  const peak=prior?.workers===workers?Math.max(prior.peak,expected):expected;
  const samples=(prior?.samples??[]).filter(point=>point.day<day&&point.day>day-foodLabour.deliveryHistoryDays);
- samples.push({day,rations:rationsIn(delivered)});
- return {peak,expected,workers,samples};
+ const rations=rationsIn(delivered);
+ const sameDay=prior?.samples?.at(-1);
+ const total=rations+(sameDay?.day===day?sameDay.rations:0);
+ samples.push({day,rations:total});
+ const lastDelivery=total>0?{day,rations:total}:prior?.lastDelivery??prior?.samples?.findLast(point=>point.rations>0);
+ return {peak,expected,workers,samples,...(lastDelivery?{lastDelivery}:{})};
 }
 
 export function worksiteFoodDecline(state,town){
@@ -497,6 +654,22 @@ export function worksiteReserveSignals(state,site){
   if(share===undefined||share>foodSecurity.lowReserveShare)return [];
   return [{id,share,depleted:target.status==='depleted'}];
  });
+}
+
+export function worksiteLoadHours(good,tripHours){
+ return loadSize(good).crew*tripHours;
+}
+
+// Physical load already committed by the simulation; gives no arrival date
+// when paused or blocked. This is also used by the farm inspector.
+export function worksiteTransitProgress(state,site,workers=state.assignments[site.id]?.workers??0){
+ const activity=state.worksiteActivity[site.id],trip=activity?.trip;
+ if(!trip)return null;
+ const duration=worksiteLoadHours(trip.good,trip.duration);
+ const blocked=!workers||!['in-transit','delivered'].includes(activity.delivery);
+ const quantity=quantityFromTicks(trip.good,trip.ticks??0);
+ return {good:trip.good,quantity,progress:trip.hours/duration,blocked,
+  days:blocked?null:Math.max(1,Math.ceil((duration-trip.hours)/(workers*hauling.hoursPerWorker)))};
 }
 
 export function worksiteFoodTrip(state,site){
@@ -661,7 +834,7 @@ export function manualWorksiteDelivery(state,input,world){
  spend(labour,site,town,result.hours);
  const prior=sameDay?previous.calculation:null;
  const foodSupply=previous?.foodSupply;
- const observed=foodSupply?foodSupplyDay(previous,state.day,foodSupply.workers,foodSupply.expected,delivered):undefined;
+ const observed=foodSupply?foodSupplyDay(previous,state.day,foodSupply.workers,foodSupply.expected,result.output):undefined;
  const calculation={...prior,availableHours:hoursUsed+budget,extractionHours:prior?.extractionHours??0,
   haulingHours:(prior?.haulingHours??0)+result.hours,unusedHours:Math.max(0,budget-result.hours),
   production:sameDay?previous.status:'ready',delivery:result.status,tripHours,targets:prior?.targets??{},modifiers:prior?.modifiers??null};
@@ -705,6 +878,9 @@ function validFoodSupply(supply,day){
  if(!record(supply)||!quantity(supply.expected)||!quantity(supply.peak)||supply.peak<supply.expected||
     !Number.isSafeInteger(supply.workers)||supply.workers<1||!Array.isArray(supply.samples)||
     supply.samples.length>foodLabour.deliveryHistoryDays)return false;
+ const last=supply.lastDelivery;
+ if(last!==undefined&&(!record(last)||!Number.isSafeInteger(last.day)||last.day<0||last.day>day||
+   !Number.isFinite(last.rations)||last.rations<=0))return false;
  let prior=day-foodLabour.deliveryHistoryDays;
  return supply.samples.every(point=>{
   if(!record(point)||!Number.isSafeInteger(point.day)||point.day<=prior||point.day>day||!quantity(point.rations))return false;

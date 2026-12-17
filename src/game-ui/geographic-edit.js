@@ -152,6 +152,7 @@ export class GeographicEdit {
   $('geographic-resource-list').parentElement.ontoggle=()=>{if(this.current&&$('geographic-resources').open)this.preview();};
   $('geographic-position-details').ontoggle=()=>{if(this.current&&$('geographic-position-details').open)this.preview();};
   this.foodPreview=foodForecastCard({title:'Food forecast',showActual:false});
+  this.refreshFoodForecast=()=>{if(this.current)this.updateFoodPreview();};
   const label=element('label','Preview crew (not assigned)');
   this.foodCrew=element('input');
   this.foodCrew.type='number';this.foodCrew.min='0';this.foodCrew.step='1';
@@ -597,7 +598,7 @@ export class GeographicEdit {
   const workers=this.foodCrew.valueAsNumber;
   const message=!selectsFoodWorksite(site)?'Select a food harvest target above to estimate this worksite’s contribution.':
    !Number.isSafeInteger(workers)||workers<0||workers>Number(this.foodCrew.max)?'Enter a valid crew size for this worksite.':null;
-  this.foodPreview.update(message?null:worksiteFoodForecast(this.state,this.world,site,workers),{message,settlement});
+  this.foodPreview.update(message?null:worksiteFoodForecast(this.state,this.world,site,workers,{onUpdate:this.refreshFoodForecast}),{message,settlement});
  }
 
  previewWorksite(definition,input,transient,closed){

@@ -1,5 +1,5 @@
-// Reproducible World Sim first-year provisioning scenarios. Run from a checkout:
-// node /path/to/benchmark-food-labour.mjs [--repo path] [--crews 3,6,9,12,18,24,30,36] [--json]
+// Reproducible World Sim provisioning scenarios. Run from a checkout:
+// node /path/to/benchmark-food-labour.mjs [--repo path] [--crews 3,6,9,12,18,24,30,36] [--years 2] [--spread] [--verify] [--json]
 // Geography is generated here, but ecology, placement, harvest, hauling, and
 // feeding are production game logic. These are representative cases, not a
 // random survey of playable worlds or an economic balance target.
@@ -11,6 +11,10 @@ const args=process.argv.slice(2);
 const arg=(name,fallback)=>{const i=args.indexOf(name);return i<0?fallback:args[i+1];};
 const repo=resolve(arg('--repo',process.cwd()));
 const crews=arg('--crews','3,6,9,12').split(',').map(Number);
+const years=Number(arg('--years','1'));
+const spread=args.includes('--spread');
+const checkForecasts=args.includes('--verify')||args.includes('--check-forecasts');
+if(!Number.isInteger(years)||years<1||years>10)throw Error('Expected --years to be an integer from 1–10.');
 const caseFilter=arg('--cases','').split(',').filter(Boolean);
 if(crews.some(n=>!Number.isInteger(n)||n<1||n>36))throw Error('Expected a comma-separated list of total crew sizes from 1–36.');
 
@@ -27,6 +31,8 @@ const {worksiteDeliveryPlan,worksiteFoodForecast}=await load('simulation/extract
 const {fromGeoJSON}=await load('river-model');
 const {daysPerMonth,monthsPerYear}=await load('simulation/clock');
 const year=daysPerMonth*monthsPerYear;
+const duration=years*year;
+const yearBuckets=make=>Array.from({length:years},make);
 
 const size=24,side=20,radius=1180;
 const idx=(x,y)=>y*size+x,v=(x,y)=>y*(size+1)+x;
@@ -111,12 +117,13 @@ cases.push(
  {name:'mixed orchard stretch',cell:130,mixture:[apple,deer,plot('apples','food-gathering',790,1900,Math.PI/2)]}
 );
 
-function runCase(plan,workers){
+function runCase(plan,workers,spreadOut=false){
  if(!Number.isSafeInteger(plan.cell))return null;
  const record=plan.record??landRecord,{world}=record;
  let s=found(record,plan.cell,plan.townPos);
  const town=s.settlements[0],initialPopulation=cohortTotal(town.cohorts);
- const nSites=plan.mixture?.length??Math.ceil(workers/12),sites=[];
+ const nSites=plan.mixture?.length??Math.ceil(workers/12)+(spreadOut?1:0),sites=[];
+ if(nSites>workers)return null;
  if(plan.mixture&&workers/nSites<3)return null;
  const q=world.geography.resources(s);
  function density(p,entry){
@@ -161,50 +168,77 @@ function runCase(plan,workers){
   if(!(tripHours>0))continue;
   s=command(place,{type:'assign-workers',holderId:site.id,workers:staff},world);
   sites.push({site,staff,id:entry.id,radiusM:entry.radiusM,tripHours,sourceDensity:sampleDensity(position,entry),harvest:0,delivered:0,
-   harvestHours:0,haulHours:0,lateRations:0,firstDepleted:null,depletedDays:0,blockedDays:0,groundLow:null,groundEnd:null});
+   annual:yearBuckets(()=>({delivered:0,staffedDays:0,blockedDays:0,groundEnd:null})),
+   firstDeliveryDay:null,harvestHours:0,haulHours:0,lateRations:0,firstDepleted:null,depletedDays:0,blockedDays:0,groundLow:null,groundEnd:null});
  }
 
  if(sites.length!==nSites)throw Error('Only '+sites.length+' of '+nSites+' disjoint reachable grounds found within 12 km.');
  const forecasts=[],alerts=[],detectCrisis=foodCrisisMonitor();
+ const annual=yearBuckets(()=>({delivered:0,demand:0,firstMiss:null,hungryDays:0}));
  function gatherForecast(){
   if(typeof worksiteFoodForecast!=='function')return;
   const items=sites.map(stat=>worksiteFoodForecast(s,world,stat.site));
+  const settled=items.every(item=>Number.isFinite(item.settled))?items.reduce((n,item)=>n+item.settled,0):null;
+  const arrivalDays=items.map(item=>item.firstDeliveryDays).filter(Number.isFinite);
+  if(s.day===0)sites.forEach((stat,i)=>{stat.initialForecast=items[i];});
   forecasts.push({day:s.day,expected:rounded(items.reduce((n,item)=>n+(item.expected??0),0)),
+   settled:rounded(settled),firstDeliveryDays:arrivalDays.length?Math.min(...arrivalDays):null,
+   lowReturnSites:items.filter(item=>item.diminishingReturns).length,
    observed:items.some(item=>Number.isFinite(item.actual))?rounded(items.reduce((n,item)=>n+(item.actual??0),0)):null,falling:items.filter(item=>item.falling).length});
  }
  gatherForecast();
  let firstMiss=null,hungryDays=0,demand=0,delivered=0;
- for(let day=1;day<=year;day++){
+ for(let day=1;day<=duration;day++){
+  const yearIndex=Math.floor((day-1)/year),annualTotals=annual[yearIndex];
   s=advanceCampaign(s,1,world);
   const meal=s.meals[town.id];
   // The real in-game monitor sees every simulated day. Keep advancing, as
   // though each alert was dismissed and the player resumed without changes.
   for(const signal of detectCrisis(s))alerts.push({day,kind:signal.kind,estimatedDays:rounded(signal.days),
    missedRations:rounded(signal.shortfall),site:signal.site?.name??null});
-  if(meal.shortfall>0){firstMiss??=day;hungryDays++;}
+  if(meal.shortfall>0){firstMiss??=day;hungryDays++;annualTotals.firstMiss??=day;annualTotals.hungryDays++;}
   demand+=meal.demand;
-  delivered+=flow(meal.delivered);
-  if(day===30||day===180||day===year)gatherForecast();
+  annualTotals.demand+=meal.demand;
+  const mealDelivery=flow(meal.delivered);
+  delivered+=mealDelivery;
+  annualTotals.delivered+=mealDelivery;
+  if(day===30||(day%year===180)||(day%year===0))gatherForecast();
   for(const stat of sites){
-   const activity=s.worksiteActivity[stat.site.id],calc=activity?.calculation;
+   const report=s.worksiteActivity[stat.site.id];
+   const activity=report?.day===s.day?report:null,calc=activity?.calculation;
    const ground=calc?.targets?.[stat.id]?.reserveShare??null;
    stat.harvest+=flow(activity?.output);
-   stat.delivered+=flow(activity?.delivered);
+   const delivery=flow(activity?.delivered),siteYear=stat.annual[yearIndex];
+   stat.delivered+=delivery;
+   siteYear.delivered+=delivery;
+   if(delivery>0)stat.firstDeliveryDay??=day;
+   if((s.assignments[stat.site.id]?.workers??0)===stat.staff)siteYear.staffedDays++;
    stat.haulHours+=calc?.haulingHours??0;
    stat.harvestHours+=calc?.extractionHours??0;
-   if(day>year-90)stat.lateRations+=flow(activity?.delivered);
-   if(day===year)stat.groundEnd=ground;
+   if(day>duration-90)stat.lateRations+=delivery;
+   if(day%year===0)siteYear.groundEnd=ground;
+   if(day===duration)stat.groundEnd=ground;
    if(ground!==null)stat.groundLow=Math.min(stat.groundLow??Infinity,ground);
    if(activity?.status==='depleted'){stat.firstDepleted??=day;stat.depletedDays++;}
-   if(activity?.status==='storage'||activity?.delivery==='blocked')stat.blockedDays++;
+   if(activity?.status==='storage'||activity?.delivery==='blocked'){stat.blockedDays++;siteYear.blockedDays++;}
   }
  }
  const finalTown=s.settlements.find(t=>t.id===town.id),pantry=settlementFood(s,finalTown,radius);
+ const deviation=(estimated,actual)=>Number.isFinite(estimated)&&actual>0?rounded(100*(estimated-actual)/actual,2):null;
  const rows=sites.map(stat=>({resource:stat.id,radiusM:stat.radiusM,workers:stat.staff,distanceKm:rounded(distanceM(town.position,stat.site.position,radius)/1000,2),
   tripHours:rounded(stat.tripHours,2),initialDensity:rounded(stat.sourceDensity,3),
-  deliveredDaily:rounded(stat.delivered/year),harvestedDaily:rounded(stat.harvest/year),
+  firstDeliveryDay:stat.firstDeliveryDay,initialDeliveryDays:stat.initialForecast?.firstDeliveryDays??null,
+  initialExpectedDaily:rounded(stat.initialForecast?.expected),settledExpectedDaily:rounded(stat.initialForecast?.settled),
+  diminishingReturns:stat.initialForecast?.diminishingReturns?{
+   workers:stat.initialForecast.diminishingReturns.workers,
+   settledDaily:rounded(stat.initialForecast.diminishingReturns.settled)
+  }:null,
+  yearTwoErrorPct:stat.annual[1]?deviation(stat.initialForecast?.settled,stat.annual[1].delivered/year):null,
+  annual:stat.annual.map((entry,i)=>({year:i+1,deliveredDaily:rounded(entry.delivered/year),
+   staffedDays:entry.staffedDays,blockedDays:entry.blockedDays,groundFinalPct:entry.groundEnd===null?null:rounded(100*entry.groundEnd)})),
+  deliveredDaily:rounded(stat.delivered/duration),harvestedDaily:rounded(stat.harvest/duration),
   last90DeliveredDaily:rounded(stat.lateRations/90),
-  harvestHoursDaily:rounded(stat.harvestHours/year,2),haulHoursDaily:rounded(stat.haulHours/year,2),
+  harvestHoursDaily:rounded(stat.harvestHours/duration,2),haulHoursDaily:rounded(stat.haulHours/duration,2),
   firstDepleted:stat.firstDepleted,depletedDays:stat.depletedDays,blockedDays:stat.blockedDays,
   groundFinalPct:stat.groundEnd===null?null:rounded(100*stat.groundEnd),groundLowPct:stat.groundLow===null?null:rounded(100*stat.groundLow)}));
  const sum=key=>rows.reduce((total,row)=>total+(row[key]??0),0);
@@ -212,32 +246,72 @@ function runCase(plan,workers){
   const real=rows.filter(row=>row[key]!==null);
   return real.length?rounded(sum(key)/real.length):null;
  };
- return {case:plan.name,resource:plan.id??plan.mixture.map(x=>x.id).join('+'),cell:plan.cell,workers,initialPopulation,siteCount:nSites,radiusM:plan.radiusM,
-  distanceKm:mean('distanceKm'),tripHours:mean('tripHours'),firstAlert:alerts[0]?.day??null,firstMiss,
+ const deliveries=sites.map(stat=>stat.firstDeliveryDay).filter(Number.isFinite);
+ const initialSettled=sites.every(stat=>Number.isFinite(stat.initialForecast?.settled))?
+  sites.reduce((total,stat)=>total+stat.initialForecast.settled,0):null;
+ return {case:plan.name+(spreadOut?' (spread)':''),allocation:plan.mixture?'mixed':spreadOut?'spread':'concentrated',years,resource:plan.id??plan.mixture.map(x=>x.id).join('+'),cell:plan.cell,workers,initialPopulation,siteCount:nSites,radiusM:plan.radiusM,
+  distanceKm:mean('distanceKm'),tripHours:mean('tripHours'),
+  firstDeliveryDay:deliveries.length?Math.min(...deliveries):null,firstAlert:alerts[0]?.day??null,firstMiss,
   alertLeadDays:firstMiss!==null&&alerts[0]?firstMiss-alerts[0].day:null,hungryDays,finalPopulation:cohortTotal(finalTown.cohorts),
-  deliveredDaily:rounded(delivered/year),harvestedDaily:rounded(sum('harvestedDaily')),last90DeliveredDaily:rounded(sum('last90DeliveredDaily')),
-  demandDaily:rounded(demand/year),shareOfDemand:rounded(ratio(delivered,demand),3),shareOfStartingDemand:rounded(delivered/year/initialPopulation,3),
+  deliveredDaily:rounded(delivered/duration),harvestedDaily:rounded(sum('harvestedDaily')),last90DeliveredDaily:rounded(sum('last90DeliveredDaily')),
+  demandDaily:rounded(demand/duration),shareOfDemand:rounded(ratio(delivered,demand),3),shareOfStartingDemand:rounded(delivered/duration/initialPopulation,3),
+  settledExpectedDaily:rounded(initialSettled),yearTwoErrorPct:annual[1]?deviation(initialSettled,annual[1].delivered/year):null,
+  annual:annual.map((entry,i)=>({year:i+1,firstMiss:entry.firstMiss,hungryDays:entry.hungryDays,
+   deliveredDaily:rounded(entry.delivered/year),demandDaily:rounded(entry.demand/year)})),
   pantryDays:rounded(pantry.days),harvestHoursDaily:rounded(sum('harvestHoursDaily'),2),haulHoursDaily:rounded(sum('haulHoursDaily'),2),
   groundFinalPct:mean('groundFinalPct'),groundLowPct:mean('groundLowPct'),sites:rows,forecasts,alerts};
 }
 
 const start=performance.now(),model=[];
+if(checkForecasts&&(years!==2||caseFilter.length||!crews.includes(12)))throw Error('Use --verify with --years 2 --crews 12 and no --cases filter.');
 for(const plan of cases){
  if(caseFilter.length&&!caseFilter.some(term=>plan.name.includes(term)))continue;
  for(const workers of crews){
-  try{const result=runCase(plan,workers);if(result)model.push(result);}
-  catch(error){model.push({case:plan.name,resource:plan.id,workers,error:error.message});}
+  for(const spreadOut of (spread&&!plan.mixture)?[false,true]:[false]){
+   try{const result=runCase(plan,workers,spreadOut);if(result)model.push(result);}
+   catch(error){model.push({case:plan.name+(spreadOut?' (spread)':''),resource:plan.id,workers,error:error.message});}
+  }
  }
 }
 if(!model.length)throw Error('No matching food benchmark scenarios.');
+if(checkForecasts){
+ // Test the fixed 12-worker plans, plus the same crews split over two
+ // grounds with --spread. Compare predictions with actual Year 2 deliveries.
+ const required=cases.filter(plan=>!plan.mixture).flatMap(plan=>spread?[plan.name,plan.name+' (spread)']:[plan.name]);
+ const checked=required.map(name=>model.find(row=>row.case===name&&row.workers===12));
+ const errors=checked.flatMap((row,i)=>{
+  const name=required[i];
+  if(!row?.sites?.length)return [name+': fixture did not run'];
+  return row.sites.flatMap((stat,j)=>{
+   const label=name+' · ground '+(j+1);
+   if(stat.annual[1].staffedDays!==year||stat.annual[1].blockedDays)
+    return [label+': fixture did not remain fully staffed with room to deliver'];
+   if(!Number.isFinite(stat.yearTwoErrorPct)||Math.abs(stat.yearTwoErrorPct)>20.5)
+    return [label+': starting settled estimate vs Year 2 error '+(stat.yearTwoErrorPct??'unavailable')+'%'];
+   if(!Number.isFinite(stat.initialDeliveryDays)||!Number.isFinite(stat.firstDeliveryDay)||
+     Math.abs(stat.initialDeliveryDays-stat.firstDeliveryDay)>Math.max(2,.20*stat.firstDeliveryDay))
+    return [label+': first-delivery estimate '+(stat.initialDeliveryDays??'unavailable')+
+     ' days vs observed day '+(stat.firstDeliveryDay??'never')];
+   return [];
+  });
+ });
+ if(errors.length){console.error('Forecast checks failed:\n'+errors.join('\n'));process.exitCode=1;}
+ else console.error('Forecast checks passed for all '+checked.length+' fixed provisioning plans.');
+}
 if(args.includes('--json'))console.log(JSON.stringify(model,null,2));
 else{
  const cols=['case','resource','workers','siteCount','distanceKm','tripHours','deliveredDaily','demandDaily','harvestHoursDaily','haulHoursDaily','groundFinalPct','firstAlert','firstMiss','hungryDays','finalPopulation','pantryDays'];
  console.table(model.map(row=>Object.fromEntries(cols.concat(row.error?'error':[]).map(k=>[k,row[k]]))));
+ if(years>1)console.table(model.filter(row=>row.annual).map(row=>({
+  case:row.case,workers:row.workers,sites:row.siteCount,firstYear:row.annual[0].deliveredDaily,
+  yearTwo:row.annual[1].deliveredDaily,settled:row.settledExpectedDaily,errorPct:row.yearTwoErrorPct,
+  estimatedArrival:row.forecasts[0]?.firstDeliveryDays,firstDelivery:row.firstDeliveryDay,
+  yearTwoHungryDays:row.annual[1].hungryDays
+ })));
  const summary=Object.groupBy(model,r=>r.case);
  for(const [name,runs] of Object.entries(summary)){
-  const enough=runs.filter(o=>o.hungryDays===0).sort((a,b)=>a.workers-b.workers)[0];
-  console.log(name+': '+(enough?'first year sustained by '+enough.workers+' of '+enough.initialPopulation+' residents in these crew sizes':'no tested single-site crew covered the first year'));
+  const enough=runs.filter(o=>o.annual?.[0].hungryDays===0).sort((a,b)=>a.workers-b.workers)[0];
+  console.log(name+': '+(enough?'first year sustained by '+enough.workers+' of '+enough.initialPopulation+' residents in these crew sizes':'no tested crew covered the first year'));
  }
  console.log('Completed '+model.length+' simulations in '+rounded((performance.now()-start)/1000,2)+' s.');
 }

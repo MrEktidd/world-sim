@@ -7,6 +7,7 @@ export const foodLabour=Object.freeze({
  gathering:{grossRationsPerDay:18,abundanceShare:.24},
  fishing:{catchKgPerDay:1.35,productiveAreaShare:.035,freshwaterRecoveryDays:14},
  deliveryHistoryDays:14,
+ firstDeliveryHorizon:180,
  declineFraction:.2,
  earlyWarningDays:10,
  comparisonMinimumDays:4

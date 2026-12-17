@@ -1,6 +1,7 @@
 import {extractionRecipes} from '../definitions/extraction.js';
 import {registry} from '../resources/registry.js';
 import {element} from './ui.js';
+import {foodDays,rationCount} from './food-alert.js';
 
 const local=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
 const percent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:0});
@@ -38,28 +39,75 @@ export function foodForecastCard({title='Food contribution',compact=false,showAc
  if(compact||!showActual){rows.setAttribute('aria-live','polite');note.setAttribute('aria-live','polite');}
  root.append(caption,rows,note);
  let prior;
- function update(report,{message,settlement}={}){
-  const expected=report?.expected,demand=report?.demand,actual=report?.actual;
-  const readings=report?.readings;
+ function update(report,{message,settlement,day}={}){
+  const {expected,demand,actual,settled,readings,firstDeliveryDays,lastDelivery,diminishingReturns,shortfallBeforeDelivery}=report??{};
   const falling=showActual&&(report?.falling===true||report?.trend==='falling');
-  const details=message??[blockers[report?.reason],falling?
-   'The estimated food contribution is below this worksite’s earlier level. Check local reserves, haulers and storage.':
-   Number.isFinite(expected)?'Current stock and crew, including hauling. Output can fall as grounds are harvested. Assumes room to unload.':null].filter(Boolean).join(' ');
-  const key=JSON.stringify([expected,demand,actual,readings,report?.workers,details,falling,settlement]);
+  const blocker=report?.reason==='no-stock'&&Number.isFinite(report.firstCatchDays)
+   ?'There is not enough accessible stock to harvest today. The estimate allows time for recovery.':blockers[report?.reason];
+  const details=message??[blocker,falling?
+   'Deliveries may fall below this worksite’s earlier estimate. Check local reserves, crew and storage.':
+   Number.isFinite(settled)?'The long-run estimate allows for regrowth. Assumes the same crew, room to unload and no other sites drawing on this ground.':null,
+   diminishingReturns?diminishingReturns.workers+' workers would deliver about the same in the long run. Consider opening another ground.':null,
+   !showActual&&shortfallBeforeDelivery?'The pantry holds '+foodDays(report.pantryDays)+' of meals and could run out before this site’s first delivery.':null,
+  ].filter(Boolean).join(' ');
+  const daysAgo=lastDelivery&&Number.isFinite(day)?Math.max(0,day-lastDelivery.day):null;
+  const last=lastDelivery&&daysAgo!==null
+   ?rationCount(lastDelivery.rations)+' · '+(daysAgo===0?'Today':foodDays(daysAgo)+' ago'):null;
+  const key=JSON.stringify([expected,demand,settled,actual,readings,report?.firstCatchDays,firstDeliveryDays,last,details,falling,settlement,report?.settledPending,report?.timingPending]);
   root.hidden=!report&&!message;
   if(root.hidden||key===prior)return;
   prior=key;
-  root.classList.toggle('is-falling',Boolean(falling));
+  root.classList.toggle('is-falling',Boolean(falling||(!showActual&&shortfallBeforeDelivery)));
   rows.replaceChildren(...(report?[
-   metric(compact?'Estimated at this staffing':'Estimated deliveries',Number.isFinite(expected)?
+   metric(showActual?'Current estimate':'At first',Number.isFinite(expected)?
     units(expected)+relation(expected,demand):'Not available'),
-   ...(showActual?[metric('Observed deliveries',Number.isFinite(actual)?
-    units(actual)+relation(actual,demand)+(readings>0?' · '+readings+(readings===1?' day':' days')+' observed':''):'Not enough delivery history yet')]:[]),
+   metric('Long-run estimate',Number.isFinite(settled)?units(settled)+relation(settled,demand):report.settledPending?'Calculating…':'Not available'),
    ...(Number.isFinite(demand)?[metric(settlement?settlement+' needs':'Settlement needs',units(demand))]:[]),
+   ...(!showActual&&report?.timingPending?[metric('First delivery','Calculating…')]:[]),
+   ...(!showActual&&Number.isFinite(firstDeliveryDays)?[
+    ...(Number.isFinite(report.firstCatchDays)?[metric('First harvest','~'+foodDays(report.firstCatchDays))]:[]),
+    metric('First delivery','~'+foodDays(firstDeliveryDays)),
+   ]:[]),
+   ...(!showActual&&!report?.timingPending&&!Number.isFinite(firstDeliveryDays)&&report?.firstDeliveryHorizon?
+    [metric('First delivery','None forecast within '+foodDays(report.firstDeliveryHorizon))]:[]),
+   ...(showActual?[metric('Observed deliveries',Number.isFinite(actual)?
+    units(actual)+relation(actual,demand)+(readings>0?' · '+foodDays(readings)+' observed':''):'Not enough delivery history yet')]:[]),
+   ...(showActual&&last?[metric('Last delivery',last)]:[]),
   ]:[]));
   rows.hidden=!report;
   note.textContent=details;
   note.hidden=!details;
+ }
+ return {root,update};
+}
+
+export function deliveryProgressCard(){
+ const root=element('section',undefined,'worksite-delivery-progress');
+ const title=element('h3','Next delivery'),stages=element('ol'),notice=element('p',undefined,'muted');
+ root.hidden=true;
+ root.append(title,stages,notice);
+ let prior;
+ function update(report){
+  root.hidden=!report;
+  if(!report)return;
+  const key=JSON.stringify(report);
+  if(key===prior)return;
+  prior=key;
+  root.classList.toggle('has-warning',Boolean(report.warning));
+  stages.replaceChildren(...report.stages.map(({label,detail,status='pending',progress})=>{
+   const stage=element('li',undefined,'is-'+status);
+   stage.append(element('strong',label),element('span',detail,'delivery-stage-detail'));
+   if(Number.isFinite(progress)){
+    const bar=element('progress');
+    bar.max=1;
+    bar.value=Math.max(0,Math.min(1,progress));
+    bar.setAttribute('aria-label',label+' progress');
+    stage.append(bar);
+   }
+   return stage;
+  }));
+  notice.textContent=report.warning??report.note??'';
+  notice.hidden=!notice.textContent;
  }
  return {root,update};
 }

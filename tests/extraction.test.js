@@ -13,7 +13,7 @@ import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
 import {ResourceQuery} from '../src/resources/query.js';
-import {worksiteDeliveryPlan,worksiteProductionReport,worksiteFoodForecast} from '../src/simulation/extraction.js';
+import {worksiteDeliveryPlan,worksiteProductionReport,worksiteFoodForecast,worksiteTransitProgress} from '../src/simulation/extraction.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination,distanceM} from '../src/world/operating-region.js';
@@ -451,6 +451,12 @@ test('a storage blockage preserves the same unfinished load without charging hou
  assert.deepEqual(blocked.worksiteActivity[site.id].trip,previous);
  assert.equal(blocked.worksiteActivity[site.id].hoursUsed,0);
  assert.equal(blocked.worksiteActivity[site.id].delivery,'blocked');
+ const shipment=worksiteTransitProgress(blocked,site);
+ assert.equal(shipment.good,'oak-logs');
+ assert.equal(shipment.quantity,1);
+ assert.ok(shipment.progress>0&&shipment.progress<1);
+ assert.equal(shipment.blocked,true);
+ assert.equal(shipment.days,null);
  assert.equal(blocked.inventories[field].goods['oak-logs'],1);
 
  const reopened=capacity(restore(JSON.parse(JSON.stringify(blocked)),world),original);
@@ -577,4 +583,60 @@ test('older saves retain previous recovery already accrued for wildlife and fres
  assert.equal(renewed.stocks[key].rabbits,recoveredFraction('rabbits',.4,10,20,720));
  assert.equal(renewed.stocks[key].trout,recoveredFraction('trout',.3,10,20,40));
  assert.deepEqual(renewed.stockRecovery[key],{rabbits:20,trout:20});
+});
+
+test('food projection follows a slow hunt through harvest and delivery without writing campaign stock',()=>{
+ const {world,state,add}=fixture({densities:{bison:1200}});
+ const ready=add(state,'hunting',['bison'],{workers:3,region:1100});
+ const site=ready.facilities[0],snapshot=JSON.stringify(ready);
+ const estimate=worksiteFoodForecast(ready,world,site);
+ assert.equal(JSON.stringify(ready),snapshot);
+ assert.ok(estimate.firstCatchDays>14);
+ assert.ok(estimate.firstDeliveryDays>=estimate.firstCatchDays);
+ assert.ok(estimate.settled>0);
+ assert.equal(estimate.shortfallBeforeDelivery,estimate.firstDeliveryDays-1>estimate.pantryDays);
+ let played=ready,firstCatch=null,firstDelivery=null;
+ for(let i=1;i<=estimate.firstDeliveryDays;i++){
+  played=advanceCampaign(played,1,world);
+  const activity=played.worksiteActivity[site.id];
+  if(activity.output['bison-meat'])firstCatch??=i;
+  if(activity.delivered['bison-meat'])firstDelivery??=i;
+ }
+ assert.equal(firstCatch,estimate.firstCatchDays);
+ assert.equal(firstDelivery,estimate.firstDeliveryDays);
+ const delivery=worksiteFoodForecast(played,world,played.facilities[0]).lastDelivery;
+ assert.equal(delivery.day,firstDelivery);
+ assert.ok(delivery.rations>0);
+ const saved=restore(JSON.parse(JSON.stringify(played)),world);
+ assert.deepEqual(worksiteFoodForecast(saved,world,saved.facilities[0]).lastDelivery,delivery);
+ const afterHaul=advanceCampaign(saved,3,world);
+ const latest=worksiteFoodForecast(afterHaul,world,afterHaul.facilities[0]).lastDelivery;
+ const waiting=advanceCampaign(afterHaul,17,world);
+ const report=worksiteFoodForecast(waiting,world,waiting.facilities[0]);
+ // Past the rolling average, the most recent positive delivery is not lost.
+ assert.equal(report.actual,0);
+ assert.deepEqual(report.lastDelivery,latest);
+});
+
+
+test('interactive food forecasts yield, then show the same figures as the benchmark',async()=>{
+ const {world,state,add}=fixture({densities:{apples:6000}});
+ // A distinct site object ensures the sliced path has to do the replay.
+ const first=add(state,'food-gathering',['apples'],{workers:6,region:400});
+ const site=first.facilities[0];
+ let report;
+ await new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>reject(Error('Interactive forecast did not settle')),5000);
+  const read=()=>{
+   report=worksiteFoodForecast(first,world,site,6,{onUpdate:read,compareStaffing:false});
+   if(!report.timingPending&&!report.settledPending){clearTimeout(timeout);resolve();}
+  };
+  read();
+  assert.equal(report.timingPending,true);
+  assert.equal(report.settledPending,true);
+  assert.ok(report.expected>0,'the light current estimate is available immediately');
+ });
+ const expected=worksiteFoodForecast(first,world,{...site},6,{compareStaffing:false});
+ assert.equal(report.settled,expected.settled);
+ assert.equal(report.firstDeliveryDays,expected.firstDeliveryDays);
 });
