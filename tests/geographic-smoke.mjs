@@ -432,8 +432,10 @@ export async function checkGeographic(browser,url){
   if(await page.locator('[data-workspace="atlas"]').getAttribute('aria-pressed')!=='true')await department('atlas');
   if(!await $('nation-page').isVisible())await action('Overview').click();
   const townPlan=page.locator('#capital-outlook .provisioning-plan');
-  await townPlan.getByText('4 workers · 1 staffed ground',{exact:true}).waitFor();
-  await townPlan.getByText(/rations\/day · .*% of need/).waitFor();
+  // The campaign walkthrough verifies visible layout. Here the chance to
+  // verify async data does not depend on the resizable dock being expanded.
+  await townPlan.getByText('4 workers · 1 staffed ground',{exact:true}).waitFor({state:'attached'});
+  await townPlan.getByText(/rations\/day · .*% of need/).waitFor({state:'attached'});
   await department('development');
   await buildMenu.getByRole('button',{name:'Worksites',exact:true}).click();
   assert.equal(await action('Fishing ground').isDisabled(),true);
