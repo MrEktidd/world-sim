@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.68 · Hover Survey
+
+- Circle worksites preview resources after hovering over a spot for half a second. The outline follows the pointer without redrawing the globe; clicking still selects the spot and runs the full placement check.
+- Highlight selected harvest targets in hover estimates, including when none is present. Completed polygon and farm previews are unchanged.
+
 ## 0.3.67 · Build & Survey
 
 - Organize the Build department into searchable All options, Settlements & Camps, Storage, Workshops, Worksites, and Infrastructure. Cards distinguish available, research-locked, and planned options.

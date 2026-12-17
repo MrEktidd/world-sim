@@ -173,7 +173,15 @@ export class GeographicOverlay {
   }
   if(selected&&this.byId.has(selected.id))drawEntity(selected,true);
   if(!editor)return;
-  const {position,anchor,original,region,closed,cursor,category,result,activeVertex}=editor;
+  const {position,anchor,original,region,closed,cursor,category,result,activeVertex,surveyCursor}=editor;
+  if(surveyCursor&&region?.type==='circle'){
+   const color='#d8e7eb';
+   context.save();
+   context.setLineDash([5,4]);
+   path(regionOutline(surveyCursor,region,this.radius),true,color);
+   context.restore();
+   marker(project(...surveyCursor),color,category,true);
+  }
   const color=result.errors.some(e=>e.includes('territory'))?'#d8a0ef':
    result.errors.some(e=>e.includes('distance'))?'#f0c283':result.errors.length?'#ff8f87':'#8fe3ab';
   if(anchor&&position)path([anchor.position,position],false,'#e9d4a6');

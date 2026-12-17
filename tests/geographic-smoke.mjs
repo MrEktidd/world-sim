@@ -305,6 +305,19 @@ export async function checkGeographic(browser,url){
 
   await department('economy');
   await action('Designate gathering ground').click();
+  const hoverSurvey=$('geographic-hover-survey'), hoverTitle=$('geographic-survey-title');
+  const surveyed=()=>page.waitForFunction(()=>document.querySelector('#geographic-hover-survey li'));
+  await page.mouse.move(...await mapPoint(72,0));
+  await hoverSurvey.waitFor();
+  await surveyed();
+  assert.equal(await hoverTitle.innerText(),'Hover survey');
+  assert.ok(await $('geographic-confirm').isDisabled(),'Hover alone must not pick a spot');
+  const initialHover=await hoverSurvey.innerText();
+  await page.mouse.move(...await mapPoint(80,9),{steps:3});
+  await page.waitForFunction(previous=>{
+   const survey=document.querySelector('#geographic-hover-survey');
+   return survey.querySelector('li')&&survey.innerText!==previous;
+  },initialHover);
   await mapClick(72,0);
   await $('geographic-radius').fill('6000');
   assert.ok(await $('geographic-confirm').isDisabled());
@@ -315,6 +328,16 @@ export async function checkGeographic(browser,url){
   const survey=$('geographic-survey-results');
   assert.match(await survey.innerText(),/estimated remaining stock|No (eligible resources|remaining stock) found/);
   assert.ok(await survey.locator('li').count()<=4);
+  const selectedSurvey=await survey.innerText();
+  const chosenValidation=await $('geographic-validation').innerText();
+  await page.mouse.move(...await mapPoint(86,12));
+  await surveyed();
+  assert.equal(await $('geographic-validation').innerText(),chosenValidation);
+  assert.equal(await $('geographic-confirm').isEnabled(),true);
+  const cancelBox=await $('geographic-cancel').boundingBox();
+  await page.mouse.move(cancelBox.x+cancelBox.width/2,cancelBox.y+cancelBox.height/2);
+  await hoverSurvey.waitFor({state:'hidden'});
+  assert.equal(await survey.innerText(),selectedSurvey,'Leaving the map restores the selected site’s survey');
   const surveyBeforeControls=await $('geographic-editor').evaluate(editor=>{
    editor.scrollTop=0;
    const survey=editor.querySelector('#geographic-survey').getBoundingClientRect();
@@ -377,6 +400,9 @@ export async function checkGeographic(browser,url){
   await department('development');
   await buildMenu.getByRole('button',{name:'Worksites',exact:true}).click();
   await action('Fishing ground').click();
+  await page.mouse.move(...await mapPoint(0,0));
+  await hoverSurvey.getByText(/accessible water/).waitFor();
+  assert.ok(await $('geographic-confirm').isDisabled());
   await mapClick(0,0);
   assert.ok(await $('geographic-confirm').isDisabled());
   assert.match(await $('geographic-validation').innerText(),/accessible water/);
