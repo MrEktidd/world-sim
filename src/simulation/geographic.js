@@ -1,4 +1,5 @@
 import {cropKnows,cropSeed,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
+import {learnedKnowledge} from '../definitions/scenarios.js';
 import {cropPlot,overlapFarm} from './crop-plot.js';
 import {inventoryContainsGoods,inventoryId,inventoryRelocationError} from './inventory.js';
 import {storageReach,worksiteDeliveryPlan} from './worksite-route.js';
@@ -202,8 +203,9 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
  if(input.type==='correct-entity'&&definition?.category==='worksite')errors.push('Use Edit operating region to move a worksite.');
  if(!validPosition(position))errors.push('Select a position on the globe.');
  if(input.name!==undefined&&!isName(input.name))errors.push('Enter a name of 1–60 characters.');
- if(definition?.cultivation&&input.type==='place-entity'&&!nation?.knowledge.includes('cultivation'))
-  errors.push('Research Cultivation before placing a farm.');
+ const gate=definition?.placementKnowledge;
+ if(gate&&input.type==='place-entity'&&!nation?.knowledge.includes(gate))
+  errors.push('Research '+learnedKnowledge.get(gate).name+' before placing '+(definition.cultivation?'a farm':'a '+definition.name.toLowerCase())+'.');
  if(definition?.construction&&definition.technology.some(id=>!nation?.knowledge.includes(id)))
   errors.push('The owner is missing required building knowledge.');
  if(!definition||errors.length)return result;

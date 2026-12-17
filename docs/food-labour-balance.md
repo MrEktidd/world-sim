@@ -27,6 +27,8 @@ Run `npm run benchmark:food -- --crews 3,6,9,12,18,24,30,36` to replay the contr
 - An early warning needs a materially weakened source, falling pantry stock, and an imminent projected shortage that a known delivery cannot cover. A high-quality nearby source can compensate. Ordinary shortfalls and the standard four-day warning still work.
 - Version 14 saves retain physical stocks. Before new recovery rates apply, older saves settle regeneration owed under their old rate up to the current date.
 
+The fish-based scenarios begin with Fishing Methods already known, so they measure extraction and delivery rather than research timing. For a fresh tribe without Fishing Methods or Cultivation, see the [first-year playtest](first-year-playtest.md).
+
 ## 0.3.721 two-year forecast checks
 
 ```sh

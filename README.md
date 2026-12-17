@@ -1,4 +1,6 @@
-# World Sim — Alpha 0.3.721 — Food Forecasts
+# World Sim — Alpha 0.3.722 — First-Year Provisioning
+
+[First-year playtest and results](docs/first-year-playtest.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 

@@ -376,6 +376,9 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#founding-guide'),false);
   const outlook=page.locator('#capital-outlook');
   await outlook.getByText('30 days of food on hand',{exact:true}).waitFor();
+  const foodPlan=outlook.locator('.provisioning-plan');
+  await foodPlan.getByRole('heading',{name:'Food plan'}).waitFor();
+  assert.match(await foodPlan.innerText(),/Sustained worksite supply[\s\S]*0 rations\/day[\s\S]*Next food at town[\s\S]*No arrival forecast/);
   const guide=outlook.locator('.settlement-outlook-guide');
   await guide.getByText('Find a reliable food source',{exact:true}).first().waitFor();
   await outlook.getByRole('button',{name:'Hide First Settlement guide'}).press('Enter');

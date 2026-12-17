@@ -1,6 +1,7 @@
 import {foodCrisisMonitor} from '../simulation/food-security.js';
 import {foodAlertPanel} from './food-alert.js';
 import {settlementOutlook,settlementOutlookPanel} from './settlement-outlook.js';
+import {createProvisioningOutlook} from './provisioning-outlook.js';
 import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
 import {cargoByGood,logisticsPanel} from './logistics.js';
@@ -35,6 +36,12 @@ export class Campaign {
    }else api.layout.openPage(action.type==='build'?'development':action.type);
   });
   $('capital-outlook').append(this.outlook.root);
+  this.provisioning=createProvisioningOutlook(()=>{
+   this.provisioningTimer??=setTimeout(()=>{
+    this.provisioningTimer=null;
+    this.refreshOutlook();
+   },25);
+  });
   const refresh=()=>this.refreshOutlook();
   new MutationObserver(refresh).observe($('nation-page'),{attributes:true,attributeFilter:['hidden']});
   this.logistics=logisticsPanel({
@@ -241,7 +248,11 @@ export class Campaign {
   if(!state?.playerId||$('nation-page').hidden)return;
   const owner=state.nations.find(n=>n.id===state.playerId);
   const capital=state.settlements.find(town=>town.id===owner?.capitalId);
-  if(capital)this.outlook.update(settlementOutlook(state,this.record.world,capital),state.id,capital);
+  if(capital){
+   const world=this.record.world;
+   const provisioning=this.provisioning(state,world,capital);
+   this.outlook.update(settlementOutlook(state,world,capital,provisioning),state.id,capital);
+  }
  }
  refreshEconomy(){
   const state=this.state;

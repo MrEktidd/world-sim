@@ -4,7 +4,7 @@
 // feeding are production game logic. These are representative cases, not a
 // random survey of playable worlds or an economic balance target.
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 
 const args=process.argv.slice(2);
@@ -121,6 +121,10 @@ function runCase(plan,workers,spreadOut=false){
  if(!Number.isSafeInteger(plan.cell))return null;
  const record=plan.record??landRecord,{world}=record;
  let s=found(record,plan.cell,plan.townPos);
+ // Compare ecology and hauling from the same day-zero staffed baseline.
+ // These fishing trials explicitly assume the placement technology is known.
+ if([plan,...(plan.mixture??[])].some(entry=>entry.definitionId==='fishing'))
+  s={...s,nations:s.nations.map(n=>({...n,knowledge:[...n.knowledge,'fishing']}))};
  const town=s.settlements[0],initialPopulation=cohortTotal(town.cohorts);
  const nSites=plan.mixture?.length??Math.ceil(workers/12)+(spreadOut?1:0),sites=[];
  if(nSites>workers)return null;
@@ -262,6 +266,9 @@ function runCase(plan,workers,spreadOut=false){
   groundFinalPct:mean('groundFinalPct'),groundLowPct:mean('groundLowPct'),sites:rows,forecasts,alerts};
 }
 
+export {landRecord,found,plot,year};
+
+function benchmark(){
 const start=performance.now(),model=[];
 if(checkForecasts&&(years!==2||caseFilter.length||!crews.includes(12)))throw Error('Use --verify with --years 2 --crews 12 and no --cases filter.');
 for(const plan of cases){
@@ -315,3 +322,6 @@ else{
  }
  console.log('Completed '+model.length+' simulations in '+rounded((performance.now()-start)/1000,2)+' s.');
 }
+}
+
+if(resolve(process.argv[1]??'')===fileURLToPath(import.meta.url))benchmark();

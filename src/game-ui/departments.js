@@ -39,7 +39,7 @@ export const departments = [
   planned('trade-history','Trade history','Review completed exchanges and their value.')
  ]},
  {id:'research',label:'Research',order:46,pages:[
-  {id:'research',width:460,label:'Research agenda',component:'research-page',keywords:'technology knowledge cultivation barley unlock research',available:founded}
+  {id:'research',width:460,label:'Research agenda',component:'research-page',keywords:'technology knowledge fishing cultivation barley unlock research',available:founded}
  ]},
  {id:'diplomacy',label:'Diplomacy',order:47,pages:[
   planned('diplomacy-relations','Relations','Review the nations you know and your standing with them.'),

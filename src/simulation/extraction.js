@@ -505,7 +505,7 @@ function settledFoodForecast(state,world,site,town,crew,route,resources,geometry
  return {settled,settledPending:settled===null,diminishingReturns};
 }
 
-export function worksiteFoodForecast(state,world,site,workers=state.assignments[site.id]?.workers??0,{compareStaffing=true,onUpdate}={}){
+export function worksiteFoodForecast(state,world,site,workers=state.assignments[site.id]?.workers??0,{compareStaffing=true,onUpdate,localOutlook}={}){
  const recipes=foodRecipesAt(site);
  if(!recipes.some(recipe=>foodRecipes.has(recipe.id))||!site.region)return null;
  const town=state.settlements.find(town=>town.id===site.settlementId);
@@ -541,8 +541,7 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
    onUpdate,current:()=>foodForecasts.get(site)===cache,slot:'timing'});
  const {firstCatchDays=null,firstDeliveryDays=null,catchProgress=null}=timing??{};
  const expected=activity?.day===state.day&&supply?.workers===crew?supply.expected: rationRate(cache.candidates,crew,route.hours);
- const outlook=foodOutlook(state,town,world.radius);
- const pantryDays=outlook.days;
+ const pantryDays=(localOutlook??foodOutlook(state,town,world.radius)).days;
  return {...base,expected,...settledFoodForecast(state,world,site,town,crew,route,resources,cache.geometry,{compareStaffing,onUpdate}),
   firstCatchDays,firstDeliveryDays,catchProgress,pantryDays,timingPending:!timing,
   firstDeliveryHorizon:foodLabour.firstDeliveryHorizon,

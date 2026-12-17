@@ -15,7 +15,12 @@ export const scenarios=new Map([[earlyTribe.id,earlyTribe]]);
 export const inheritedKnowledge=new Map(earlyTribe.knowledge.map(id=>[id,{
  id,name:id.replaceAll('-',' '),prerequisites:[],unlocks:[{type:'capability',id}]
 }]));
-export const learnedKnowledge=new Map([[cultivationKnowledge.id,cultivationKnowledge]]);
+export const fishingKnowledge=Object.freeze({
+ id:'fishing',name:'Fishing Methods',prerequisites:['gathering'],researchDays:7,
+ description:'Learn to provision the settlement from rivers and coasts. Survey the water and compare hauling time before committing a crew.',
+ unlocks:[{type:'place',id:'fishing'}]
+});
+export const learnedKnowledge=new Map([fishingKnowledge,cultivationKnowledge].map(def=>[def.id,def]));
 export const futureTechnologies=new Map([
  {id:'permanent-storage',name:'Permanent storage',prerequisites:['primitive-shelter'],description:'Purpose-built storage for larger reserves.'},
  {id:'stone-extraction',name:'Stone extraction',prerequisites:['stone-tools'],description:'Removing material from a deposit below the loose surface layer.'},

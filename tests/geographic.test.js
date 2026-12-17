@@ -9,7 +9,7 @@ import {geoPoint,makeRiver} from '../src/river-model.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {indexLakes} from '../src/world/hydrology.js';
 import {foundation,settlementPosition} from '../src/simulation/foundation.js';
-import {command,restore,SIMULATION_VERSION,totals} from '../src/simulation/engine.js';
+import {advanceCampaign,command,restore,SIMULATION_VERSION,totals} from '../src/simulation/engine.js';
 import {distanceOutsideTerritory,inspectPlacement,worksiteResources,worksiteSpatial} from '../src/simulation/geographic.js';
 import {projection} from '../src/projects/campaign.js';
 import {WorldEntities} from '../src/world-entities.js';
@@ -166,7 +166,9 @@ test('worksites validate self-intersections, water habitat, deposits and manual 
  assert.deepEqual(entity.region.vertices,vertices);
  assert.throws(()=>command(state,{...input,region:{type,vertices:[vertices[0],vertices[2],vertices[1],vertices[3]]}},world),/crosses itself/);
  assert.throws(()=>command(state,{...input,region:{type,vertices:[vertices[0],vertices[0],vertices[1]]}},world),/duplicate/);
- assert.throws(()=>command(state,site('fishing',center,{region:circle(120)}),world),/accessible water/);
+ const fishingStarted=command(state,{type:'start-research',id:'fishing'},world);
+ const fishingKnown=advanceCampaign(fishingStarted,7,world);
+ assert.throws(()=>command(fishingKnown,site('fishing',center,{region:circle(120)}),world),/accessible water/);
  assert.throws(()=>command(state,site('quarry',center,{region:circle(100)}),world),/accessible stone deposit/);
  world.geography={hasDeposit:(id,position)=>id==='limestone'&&position===center};
  assert.doesNotThrow(()=>command(state,site('quarry',center,{region:circle(100)}),world));
@@ -179,11 +181,17 @@ test('fishing measures generated water inside a land cell',()=>{
  const surface={width:1,height:1,data:Uint8Array.of(36,4,1,0),hydrology};
  const {state,world}=fixture(1180,{surface,hydrology});
  const input=site('fishing',[lake.lon,lake.lat],{region:circle(160)});
- const result=inspectPlacement(state,input,world);
+ assert.throws(()=>command(state,input,world),/Research Fishing Methods/);
+ const started=command(state,{type:'start-research',id:'fishing'},world);
+ const waiting=advanceCampaign(started,6,world);
+ assert.throws(()=>command(waiting,input,world),/Research Fishing Methods/);
+ const known=advanceCampaign(waiting,1,world);
+ const result=inspectPlacement(known,input,world);
  assert.deepEqual(result.errors,[]);
  assert.ok(result.productiveM2>10000&&result.productiveM2<result.areaM2);
- const next=command(state,input,world);
+ const next=command(known,input,world);
  assert.equal(next.facilities[0].cell,0);
+ assert.ok(!next.nations[0].knowledge.includes('cultivation'));
 });
 
 test('dateline and polar polygons use physical area and dateline cells intersect once',()=>{
