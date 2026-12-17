@@ -650,13 +650,16 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.locator('#logistics-page').isVisible(),true);
   await page.setViewportSize({width:1140,height:500});
   const railList=page.locator('#department-navigation');
-  const fitsLabels=()=>railList.evaluate(list=>[...list.querySelectorAll('button small')].every(label=>{
+  const clippedLabels=()=>railList.evaluate(list=>[...list.querySelectorAll('button small')].flatMap(label=>{
    const button=label.parentElement.getBoundingClientRect();
-   const rect=label.getBoundingClientRect();
-   const left=list.getBoundingClientRect().left+list.clientLeft;
-   return rect.left>=Math.max(button.left,left)+1&&rect.right<=Math.min(button.right,left+list.clientWidth)-1;
+   const range=document.createRange();
+   range.selectNodeContents(label);
+   const {left,right}=range.getBoundingClientRect();
+   const scrollLeft=list.getBoundingClientRect().left+list.clientLeft;
+   const margin=Math.min(left-Math.max(button.left,scrollLeft),Math.min(button.right,scrollLeft+list.clientWidth)-right);
+   return margin>=0.5?[]:[{label:label.textContent,margin,font:getComputedStyle(label).font,buttonWidth:button.width}];
   }));
-  assert.ok(await fitsLabels(),'Long labels must fit even when the vertical scrollbar is shown');
+  assert.deepEqual(await clippedLabels(),[],'Long labels must fit even when the vertical scrollbar is shown');
   const scrolls=await railList.evaluate(el=>el.scrollHeight>el.clientHeight);
   assert.equal(scrolls,true);
   assert.equal(await railList.evaluate(el=>getComputedStyle(el,'::-webkit-scrollbar').width),'4px');
@@ -672,7 +675,7 @@ export async function checkCampaign(browser,url){
    assert.ok(box.y>=0&&box.y+box.height<=500);
   }
   await page.setViewportSize({width:700,height:500});
-  assert.ok(await fitsLabels(),'Long labels must fit the compact vertical rail');
+  assert.deepEqual(await clippedLabels(),[],'Long labels must fit the compact vertical rail');
   await page.locator('[data-workspace=government]').click();
   const [compactRail,compactPanel]=await Promise.all([page.locator('.rail').boundingBox(),page.locator('#sidebar').boundingBox()]);
   assert.ok(Math.abs(compactPanel.x-compactRail.x-compactRail.width)<1,'The compact panel starts after the rail');

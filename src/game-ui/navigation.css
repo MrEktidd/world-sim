@@ -1,5 +1,5 @@
 #atlas-app {
- --studio-rail-width:80px;
+ --studio-rail-width:86px;
  grid-template-columns:var(--studio-rail-width) var(--studio-sidebar-width) minmax(0,1fr) auto;
 }
 #atlas-app.collapsed {
@@ -31,7 +31,7 @@
 #department-navigation .rail-btn {max-width:100%}
 #atlas-app .rail-bottom {margin-top:auto;padding-top:7px;border-top:1px solid var(--line)}
 #atlas-app .rail-btn {
- position:relative;width:64px;flex:none;height:var(--rail-button-height);border-radius:0;
+ position:relative;width:70px;flex:none;height:var(--rail-button-height);border-radius:0;
  color:var(--secondary);gap:4px;
 }
 #atlas-app .rail-btn small {font-size:9px;font-weight:600;white-space:nowrap}
@@ -160,7 +160,7 @@
 @media(max-width:760px) {
  #atlas-app,#atlas-app.collapsed {grid-template-columns:var(--studio-rail-width) 0 minmax(0,1fr)}
  #atlas-app .rail {padding-inline:2px}
- #atlas-app .rail-btn {width:58px}
+ #atlas-app .rail-btn {width:66px}
  #atlas-app:not(.sidebar-open) #sidebar {display:none}
  #atlas-app #sidebar {width:min(var(--studio-sidebar-width),calc(100% - var(--studio-rail-width)))}
  #management-content {padding-inline:var(--gap)}
@@ -296,7 +296,7 @@
  #atlas-app #viewport .view-header {top:calc(var(--dock-strip-size) + 6px)}
 }
 @media(max-width:760px){
- #atlas-app {--studio-rail-width:72px}
+ #atlas-app {--studio-rail-width:78px}
  #atlas-app #entity-toolbar.is-collapsed {flex-direction:row}
  #atlas-app #sidebar {
   grid-area:auto;padding-top:0;left:var(--studio-rail-width);top:calc(var(--studio-top) + var(--dock-strip-size));
