@@ -36,6 +36,17 @@ function position(tip){
  bubble.style.maxWidth=Math.max(1,right-left-EDGE*2)+'px';
  bubble.style.maxHeight=Math.max(1,bottom-top-EDGE*2)+'px';
  const {width,height}=bubble.getBoundingClientRect();
+ if(tip.side){
+  const panel=trigger.closest(tip.side)?.getBoundingClientRect()??anchor;
+  const leftRoom=panel.left-left-EDGE-GAP,rightRoom=right-panel.right-EDGE-GAP;
+  if(Math.max(leftRoom,rightRoom)>=width){
+   const x=leftRoom>=width?panel.left-GAP-width:panel.right+GAP;
+   const y=Math.max(top+EDGE,Math.min(bottom-height-EDGE,anchor.top));
+   bubble.style.left=(x-originX)+'px';
+   bubble.style.top=(y-originY)+'px';
+   return;
+  }
+ }
  const below=bottom-anchor.bottom-GAP-EDGE,above=anchor.top-top-GAP-EDGE;
  const placeAbove=height>below&&above>below;
  const room=Math.max(1,placeAbove?above:below);
@@ -142,8 +153,8 @@ function bindTip(tip){
 }
 
 /** Hover or keyboard-focus explanation for an existing action. Lazily mounted. */
-export function addHelpPreview(trigger,{title,text,hint,color,content,inspect=false}){
- bindTip({trigger,title,text,hint,color,content,inspect,preview:true,pinned:false});
+export function addHelpPreview(trigger,{title,text,hint,color,content,side,inspect=false}){
+ bindTip({trigger,title,text,hint,color,content,side,inspect,preview:true,pinned:false});
 }
 
 /** Insert a separate help button beside a setting/action, not inside it. */

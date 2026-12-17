@@ -82,7 +82,7 @@ export function farmCropPicker(getState,getFarm,world,choose){
   info.setAttribute('aria-label','Seed locations for '+def.name);
   pick.dataset.crop=def.id;
   const color=colour(def);if(color)pick.style.setProperty('--crop-color',color);
-  const tip={title:def.name+' · Seed sources',color,content:()=>details(def)};
+  const tip={title:def.name+' · Seed sources',color,side:'.crop-picker',content:()=>details(def)};
   addHelpPreview(pick,tip);
   addHelpPreview(info,{...tip,inspect:true});
   pick.append(name,count);row.append(pick,info);entries.append(row);

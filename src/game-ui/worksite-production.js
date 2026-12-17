@@ -53,7 +53,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  const repeat=button('Repeat sowing: Off',()=>configure({repeat:!liveFarm()?.farming?.repeat}),'entity-action');
  const policyNote=element('p',undefined,'muted');
  repeat.title='Start another crop automatically when the field is fallow, staffed, connected and has local seed.';
- if(picker)policy.append(picker.root);
+ if(picker)section.insertBefore(picker.root,rows);
  policy.append(protect,repeat,policyNote);
  if(definition.cultivation){farmActions.append(sow,clear);section.append(farmActions,policy);}
  if(selected.length){
@@ -119,6 +119,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
    sow.title=sow.disabled?'Choose suitable land and keep enough unreserved seed in the supporting settlement.':'Use local seed now. Assign workers to start planting.';
    clear.hidden=!cycle||site.ownerId!==state.playerId;
    policy.hidden=site.ownerId!==state.playerId||!learned;
+   picker.root.hidden=policy.hidden;
    protect.textContent=protectedSeed?'Release seed reserve':'Protect seed';
    repeat.textContent='Repeat sowing: '+(repeats?'On':'Off');
    repeat.setAttribute('aria-pressed',String(repeats));
