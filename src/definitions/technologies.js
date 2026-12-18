@@ -37,7 +37,7 @@ const definitions=[
   ['fishing'],3200,'fishing',.15,practice(3200,'fishing')),
  improvement('wedges','Splitting wedges','materials','Use wedges to free workable surface rock.',
   ['stone-tools','woodworking'],3500,'stone-gathering',.15),
- {id:'axes',name:'Hafted Axes',category:'industry',description:'Build a Toolmaker’s Workshop to turn wood and stone into axes. Equip them at a wood gathering area.',
+ {id:'axes',name:'Hafted Axes',category:'industry',description:'Build a Toolmaker’s Workshop to turn timber billets and stone into axes. Equip them at a wood gathering area.',
   prerequisites:['wedges'],rp:4200,...practice(3900,'wood-gathering'),recipes:['toolmaker'],unlocks:[place('toolmaker'),grant('hafted-cutting')]},
  improvement('beats','Coordinated drives','military','Coordinate teams to steer game toward waiting hunters.',
   ['hunting','seasonal-rounds'],4800,'hunting',.12),

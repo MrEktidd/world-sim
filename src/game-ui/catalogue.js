@@ -1,7 +1,7 @@
 import {capabilities,effectText,categories as techCategories,requiredCount} from '../definitions/technologies.js';
 import {crops,cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {processingRecipes,siteRecipes} from '../definitions/production.js';
+import {processingRecipes,recipeMaterials,recipeInputGoods,siteRecipes} from '../definitions/production.js';
 import {formatQuantity,measurement} from '../simulation/quantity.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {futureTechnologies,inheritedKnowledge,learnedKnowledge,scenarios} from '../definitions/scenarios.js';
@@ -82,7 +82,7 @@ for(const entry of entries.values()){
  const {type,definition}=entry;
  if(type==='recipe'){
   indexUses(madeBy,Object.keys(definition.outputs),entry);
-  indexUses(usedIn,Object.keys(definition.inputs??{}),entry);
+  indexUses(usedIn,recipeInputGoods(definition),entry);
  }else if(type==='place'&&definition.construction){
   indexUses(builtWith,definition.construction.materials.flatMap(req=>
    [...req.goods,...(req.alternative?.goods??[])]),entry);
@@ -122,8 +122,15 @@ function relationshipSection(id,label,group){
 
 export function catalogueMaterials(requirements){
  const result=element('span');
- function addOption({goods,amount}){
+ function addOption({goods,amount,label}){
   result.append(formatQuantity(goods[0],amount)+' · ');
+  if(label&&goods.length>1){
+   const info=button(label,null,'catalogue-inline catalogue-compatible-material');
+   addHelpPreview(info,{title:label,text:'Accepts a mix of these local materials: '+goods.map(id=>
+    registry.definitions.get(id)?.name??pretty(id)).join(', ')+'.'});
+   result.append(info);
+   return;
+  }
   goods.forEach((id,i)=>{
    if(i)result.append(', ');
    result.append(catalogueLink(id,null,'good'));
@@ -498,7 +505,8 @@ export class Catalogue {
   }
   if(type==='scenario'){
    rows.push(['Functionality','Playable'],['Default population',def.defaults.population],
-    ['Default food provisions',def.defaults.foodDays+' days'],['Default shelter',def.defaults.shelterPercent+'% of population']);
+    ['Default food provisions',def.defaults.foodDays+' days'],['Default shelter',def.defaults.shelterPercent+'% of population'],
+    ['Default timber',catalogueMaterials([{goods:[def.defaults.timberLog],amount:def.defaults.logs}])]);
    for(const id of def.knowledge)add(id,pretty(id),'knowledge');
   }
   if(type==='recipe'){
@@ -510,7 +518,7 @@ export class Catalogue {
    }else if(entry.processing){
     rows.push(['Facility',catalogueLink(def.site,null,'place')],['Requirement',catalogueLink(def.knowledge,null,'knowledge')],
      ['Labour',text(def.hours)+' worker-hours'],['Minimum time',text(def.days)+(def.days===1?' day':' days')],
-     ['Inputs',this.amounts(def.inputs)]);
+     ['Inputs',catalogueMaterials(recipeMaterials(def))]);
     add(def.site,null,'place');
     add(def.knowledge,null,'knowledge');
    }else if(entry.active){

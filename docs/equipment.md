@@ -1,8 +1,8 @@
 # The Age of Tools
 
-A staffed wood gathering area produces wood and logs. A surface stone gathering area can supply raw limestone, obsidian or gypsum. Allow the crews to haul these goods home. Primitive tool sets (`tools`) are general inventory. They remain transportable and do not count toward specialized coverage.
+A staffed wood gathering area produces whole logs of the targeted species. A surface stone gathering area can supply raw limestone, obsidian or gypsum. Allow the crews to haul these goods home. Primitive tool sets (`tools`) are general inventory. They remain transportable and do not count toward specialized coverage.
 
-The Toolmaker’s Workshop needs 8 kg of wood, 2 stone blocks (or 0.02 t of one compatible raw rock) and 16 worker-hours. Keep it within local storage reach. After construction, one or two workers can operate it. Select the matching recipe for your stock. One batch uses 2 kg of wood and one block or 0.001 t of the selected rock. It yields one hafted stone axe after 12 worker-hours and at least two days. Hunger can extend this time. Release staff to stop repeat production. A paid batch waits if output storage fills.
+The Toolmaker’s Workshop needs 2 logs of any species, 2 stone blocks (or 0.02 t of one compatible raw rock) and 16 worker-hours. Keep it within local storage reach. After construction, one or two workers can operate it. Select the matching recipe for your stock. Split a log at a Woodworking Shelter to make more billets. One batch uses 2 kg of billets from any species and one block or 0.001 t of the selected rock. It yields one hafted stone axe after 12 worker-hours and at least two days. Hunger can extend this time. Release staff to stop repeat production. A paid batch waits if output storage fills.
 
 ## Allocation and output
 
@@ -16,11 +16,11 @@ The worksite shows the date, destination, and goods from its most recent day of 
 
 When the two harvest estimates tie, check the bottleneck before making more axes. Field storage may not fit another lot (including logs), the town may not have compatible space for what is ready to move, or available hauling time may limit extraction. Where the two forecasts leave different partial progress, the readout can show how far each would get toward the next lot.
 
-In an equal-labour inland comparison, six axes first overtook direct gathering after 61 days at a compact site 250 m from town with enough stockpile space. At day 90 they delivered 34 kg more net wood and 27 more spruce logs. Default storage erased the advantage; at 10 km direct labour delivered 206 vs. 160 kg net. These are scenario results, not a fixed payoff promise.
+Before 0.3.833 changed timber materials, an equal-labour inland comparison found that six axes first overtook direct gathering after 61 days at a compact site 250 m from town with enough stockpile space. At day 90 they delivered 34 kg more net wood and 27 more spruce logs. Default storage erased the advantage; at 10 km direct labour delivered 206 vs. 160 kg net. These are scenario results, not a fixed payoff promise.
 
 ## Extending the definitions
 
-Register a counted good and storage dimensions in `src/resources`, a workshop recipe in `definitions/production.js`, and the knowledge, placement and capability grants in `definitions/technologies.js`. Register compatibility, displayed harvest good, workers per unit and rate bonus in `definitions/equipment.js`. The simulation indexes reservations by site. Restore rejects orphan, duplicate, remote and excess holds.
+Register a counted good and storage dimensions in `src/resources`, a workshop recipe in `definitions/production.js`, and the knowledge, placement and capability grants in `definitions/technologies.js`. Register compatibility, displayed compatible harvest goods and label, workers per unit and rate bonus in `definitions/equipment.js`. The simulation indexes reservations by site. Restore rejects orphan, duplicate, remote and excess holds.
 
 Run `npm test` for the two fresh campaign sizes and shipment checks. With the server running and Playwright installed, set `WORLD_SIM_TOOLS=/tmp/equipped.png` when running `npm run test:browser -- production` to play the equipment walkthrough and capture the inspector. See [testing](testing.md).
 

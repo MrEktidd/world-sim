@@ -187,9 +187,9 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await step(2);
    const delivered=inspector.locator('.worksite-last-delivery');
    await delivered.getByText('Last delivery to Millbank',{exact:true}).waitFor();
-   await delivered.getByRole('button',{name:'Wood',exact:true}).waitFor();
+   await delivered.getByRole('button',{name:'oak logs',exact:true}).waitFor();
    assert.match(await delivered.innerText(),/Month [0-9]+ · Year [0-9]+/);
-   await panel.getByText('Wood next harvest',{exact:true}).waitFor();
+   await panel.getByText('Logs next harvest',{exact:true}).waitFor();
    await save();
    await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
    await page.screenshot({path:process.env.WORLD_SIM_TOOLS});
@@ -550,7 +550,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    const prior=current;
    current=await step(1);
    if(current.meals[town].shortfall){
-    assert.equal(inventory(current).wood,inventory(prior).wood);
+    assert.equal(inventory(current)['pine-billets'],inventory(prior)['pine-billets']);
     assert.ok(building(current,'communal-hearth').lastBatchDay<current.day);
     shortage=current;
     break;

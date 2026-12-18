@@ -179,7 +179,7 @@ export async function checkSupply(browser,url){
   await page.getByText('Load too heavy for this crew · assign more carriers',{exact:false}).waitFor();
   assert.equal((await read()).transportRoutes.find(r=>r.resourceId==='oak-logs').status,'no-capacity');
   await page.locator('.supply-editor > summary').click();
-  await page.getByRole('combobox',{name:'Goods',exact:true}).selectOption('wood');
+  await page.getByRole('combobox',{name:'Goods',exact:true}).selectOption('pine-billets');
   await page.getByRole('spinbutton',{name:/Maximum load/}).fill('50');
   await page.getByText('Optional load rules',{exact:true}).click();
   await page.getByRole('spinbutton',{name:/Minimum load/}).fill('50');
@@ -188,10 +188,10 @@ export async function checkSupply(browser,url){
   await page.getByRole('combobox',{name:'Shipment priority'}).selectOption('high');
   await button('Create route').click();
   await page.locator('.supply-route').getByText(/Minimum load exceeds this crew/).waitFor();
-  const woodRoute=(await read()).transportRoutes.find(r=>r.resourceId==='wood');
-  assert.equal(woodRoute.status,'minimum-over-capacity');
-  assert.equal(woodRoute.originReserve,18);
-  assert.equal(woodRoute.priority,'high');
+  const billetRoute=(await read()).transportRoutes.find(r=>r.resourceId==='pine-billets');
+  assert.equal(billetRoute.status,'minimum-over-capacity');
+  assert.equal(billetRoute.originReserve,18);
+  assert.equal(billetRoute.priority,'high');
   assert.deepEqual(errors,[]);
   console.log('Supply campaign: 120-person founding, real stock shipment, land preview, save/reopen in transit, same-day meals, load controls, and cargo recall passed.');
  }finally{await page.close();}

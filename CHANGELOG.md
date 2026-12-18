@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.833 · Local Timber
+
+- Removed generic Wood. Forest crews now harvest only species-specific whole logs. Harvest lot sizes account for the mass formerly gathered as generic Wood, without doubling the number of logs in a load.
+- Founding supplies let players choose a timber species and a log count, including a small bundle of matching billets for the first recipes.
+- Primitive construction accepts any mix of logs. Woodworking can make matching planks or split logs into smaller billets; Hearth and Toolmaker recipes accept billets from any species.
+- Catalogue links list compatible inputs and uses. Equipment previews compare actual whole logs. Old generic stock and in-flight cargo convert kilogram-for-kilogram to pine billets; unfinished construction reserves that used Wood are released and re-queued to use logs.
+
 ## 0.3.832 · What Slows the Crew
 
 - Worksites show the last day goods actually reached their supporting settlement, separately from next-shift harvest estimates. Idle days no longer erase that delivery.

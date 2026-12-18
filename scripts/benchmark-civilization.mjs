@@ -164,7 +164,7 @@ const cohorts=seedCohorts(200000,founded.scenario.weights);
 const towns=Array.from({length:2500},(_,i)=>({...capital,id:'economy-town-'+i,cohorts,housing:200000}));
 const inventories=Object.fromEntries(towns.map(town=>{
  const inventory=makeInventory(town,'settlement');
- return [inventory.id,{...inventory,goods:{food:3600,wood:150,stone:40}}];
+ return [inventory.id,{...inventory,goods:{food:3600,'pine-billets':150,stone:40}}];
 }));
 const economicState={...founded,settlements:towns,facilities:[],inventories};
 const economicReady=performance.now();

@@ -1,3 +1,4 @@
+import {migrateTimber} from './timber-migration.js';
 import {equip,reconcileEquipment,validEquipment} from './equipment.js';
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
 import {researchActions,researchCommand,researchDay,validResearch,migrateResearch,activityLog} from './research.js';
@@ -133,15 +134,15 @@ function applyCommand(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement));
 }
 
-export const SIMULATION_VERSION=15;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,SIMULATION_VERSION];
+export const SIMULATION_VERSION=16;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<11)state={...state,farmCycles:{}};
@@ -215,6 +216,7 @@ export function restore(saved,world){
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
  if(saved.version<15)state=migrateResearch(state);
+ if(saved.version<16)state=migrateTimber(state);
  if(!validTransport(state)||!validEconomy(state)||!validEquipment(state,world)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state))fail();

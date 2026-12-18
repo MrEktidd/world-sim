@@ -3,7 +3,7 @@ const equipmentRoot=new URL('../../assets/icons/equipment/',import.meta.url);
 const nodeRoot=new URL('../../assets/icons/map-nodes/',import.meta.url);
 const files={
  amethyst:'amethyst',diamonds:'diamond',emeralds:'emerald',rubies:'ruby',sapphires:'sapphire',
- coal:'coal',wood:'sticks',stone:'stone',water:'water',cotton:'raw_cotton',
+ coal:'coal',stone:'stone',water:'water',cotton:'raw_cotton',
  iron:'iron_chunk',copper:'copper_chunk',gold:'gold_chunk',silver:'silver_chunk',
  'iron-refined':'iron_bar','copper-refined':'copper_bar','gold-refined':'gold_bar','silver-refined':'silver_bar',
  oak:'oak_logs',birch:'birch_logs',spruce:'spruce_logs','cotton-crop':'raw_cotton'
@@ -25,7 +25,7 @@ export function mapIconManifest(){
 
 export function resolveItemIcon({id,group,category,icon,iconFile}){
  const base=id?.replace(/-(logs|ore|raw|planks)$/,'');
- const file=files[id]??files[base]??(id?.endsWith('-feathers')?'feather':fallbackAssets[group]);
+ const file=files[id]??(id?.endsWith('-billets')?'sticks':null)??files[base]??(id?.endsWith('-feathers')?'feather':fallbackAssets[group]);
  return {src:iconFile?new URL(iconFile,equipmentRoot).href:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
 }
 

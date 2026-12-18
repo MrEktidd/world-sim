@@ -1,6 +1,7 @@
 import {graph} from './technologies.js';
 import {farmAreaLimitM2} from './cultivation.js';
 import {registry} from '../resources/registry.js';
+import {logGoods} from '../resources/timber.js';
 import {plankGoods} from './production.js';
 export const buildGroups=Object.freeze([
  {id:'settlements',label:'Settlements & Camps'},
@@ -17,6 +18,7 @@ const building=(id,labourCategory,name,buildGroup,department,capabilities,extra)
  capabilities:['Construction',...capabilities],staffing:{required:2,maximum:8},...extra
 });
 
+const constructionLogs=amount=>({goods:logGoods,amount,label:'Any timber logs'});
 const constructionStone=blocks=>({
  goods:['stone'],amount:blocks,
  alternative:{goods:['limestone-raw','obsidian-raw','gypsum-raw'],amount:blocks/100}
@@ -35,14 +37,14 @@ export const geographicDefinitions=new Map([
  building('stockpile','logistics','Basic stockpile','storage','stockpile',['Storage','Worksite support'],{storageProfile:'stockpile',activation:'immediate'}),
  building('warehouse','logistics','Warehouse','storage','stockpile',['Storage','Worksite support'],{significance:1,storageProfile:'warehouse'}),
  building('toolmaker','processing','Toolmaker’s Workshop','workshops','stockpile',['Processing'],{
-  construction:{materials:[{goods:['wood'],amount:8},constructionStone(2)],hours:16},staffing:{required:1,maximum:2}
+  construction:{materials:[constructionLogs(2),constructionStone(2)],hours:16},staffing:{required:1,maximum:2}
  }),
  building('woodworking-shelter','processing','Woodworking Shelter','workshops','stockpile',['Processing'],{
-  construction:{materials:[{goods:['wood'],amount:12},constructionStone(4)],hours:24},
+  construction:{materials:[constructionLogs(2),constructionStone(4)],hours:24},
   staffing:{required:1,maximum:2}
  }),
  building('communal-hearth','processing','Communal Hearth','workshops','stockpile',['Cooking'],{
-  construction:{materials:[{goods:['wood'],amount:4},constructionStone(8)],hours:16},
+  construction:{materials:[constructionLogs(1),constructionStone(8)],hours:16},
   staffing:{required:1,maximum:2}
  }),
  building('plank-storehouse','logistics','Plank Storehouse','storage','stockpile',['Storage'],{

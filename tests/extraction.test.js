@@ -1,3 +1,4 @@
+import {logGoods} from '../src/resources/timber.js';
 import {equipmentIndex,equipmentBySite} from '../src/definitions/equipment.js';
 import {equipmentFactor} from '../src/simulation/equipment.js';
 import {shiftForecast} from '../src/simulation/extraction.js';
@@ -476,7 +477,7 @@ test('removing goods from an unfinished haul frees the route for another good',(
  assert.equal(next.worksiteActivity[site.id].trip.good,'pine-logs');
  assert.equal(next.inventories[field].goods['pine-logs'],1);
  const finished=advanceCampaign(next,1,world);
- assert.equal(finished.inventories[inventoryId(town.id)].goods['pine-logs'],1);
+ assert.equal(finished.inventories[inventoryId(town.id)].goods['pine-logs'],state.inventories[inventoryId(town.id)].goods['pine-logs']+1);
 });
 
 test('a storage blockage preserves the same unfinished load without charging hours',()=>{
@@ -730,16 +731,26 @@ for(const region of [180,800])test('Age of Tools from founding to return · radi
  }
  assert.equal(free(),0);
  assert.equal(productivity(s.nations[0],'wood-gathering'),1);
- for(const resourceId of ['wood','stone'])act('withdraw-goods',{inventoryId:store,resourceId,amount:stock()[resourceId]});
+ for(const resourceId of ['pine-logs','pine-billets','stone'])act('withdraw-goods',{inventoryId:store,resourceId,amount:stock()[resourceId]});
  s=add(s,'wood-gathering',['oak'],{workers:6,region});
  s=add(s,'stone-gathering',['limestone'],{region:400});
  const [site,quarry]=s.facilities;
  const equip=(units,id=site.id)=>act('set-equipment',{id,good,units});
  assert.throws(()=>equip(1));
  assert.equal(equipmentFactor(s,site,6),1);
- tick(5);
- assert.ok(stock().wood>=20&&stock()['limestone-raw']>=.026,JSON.stringify(stock()));
+ tick(12);
+ assert.ok(stock()['oak-logs']>=5&&stock()['limestone-raw']>=.066,JSON.stringify(stock()));
  staff(quarry.id,0);
+ act('place-entity',{definitionId:'woodworking-shelter',position:destination(town.position,120,180,world.radius)});
+ const shelter=s.facilities.at(-1).id;
+ act('queue-construction',{id:shelter});
+ staff(shelter,2);
+ tick(2);
+ act('set-facility-recipe',{id:shelter,recipeId:'split-oak'});
+ tick(1);
+ assert.ok(stock()['oak-billets']>=4);
+ assert.equal(stock().wood,undefined);
+ staff(shelter,0);
  build();
  const id=s.facilities.at(-1).id;
  act('queue-construction',{id});
@@ -773,11 +784,11 @@ for(const region of [180,800])test('Age of Tools from founding to return · radi
   equip(units);
   assert.equal(equipmentFactor(s,site,6),1+.18*units/6);
   for(let i=0;i<5;i++){
-   const {baseline,expected}=shiftForecast(s,world,site,'wood');
+   const {baseline,expected}=shiftForecast(s,world,site,logGoods);
    if(!units)assert.equal(expected,baseline);
    if(expected>baseline)gain=true;
    tick(1);
-   assert.equal(s.worksiteActivity[site.id].output.wood??0,expected);
+   assert.equal(s.worksiteActivity[site.id].output['oak-logs']??0,expected);
   }
  }
  // The larger area saturates field capacity even without equipment.
@@ -785,7 +796,7 @@ for(const region of [180,800])test('Age of Tools from founding to return · radi
  s={...s,inventories:{...s.inventories,[store]:{...s.inventories[store],capacity:{massKg:1}}}};
  staff(site.id,2);
  assert.equal(free(),4);
- assert.equal(shiftForecast(s,world,site,'wood').expected,0);
+ assert.equal(shiftForecast(s,world,site,logGoods).expected,0);
  equip(0);
  assert.equal(free(),6);
  staff(other.id,3);
@@ -797,7 +808,7 @@ for(const region of [180,800])test('Age of Tools from founding to return · radi
 
 test('equipment definitions require an existing producer, grant and compatible harvest',()=>{
  const rule=equipmentBySite.get('wood-gathering').get('hafted-stone-axe');
- for(const invalid of [{good:'tools'},{output:'stone'},{site:'toolmaker'},{capability:'missing'},
+ for(const invalid of [{good:'tools'},{outputGoods:['stone']},{site:'toolmaker'},{capability:'missing'},
   {workersPerUnit:0},{workersPerUnit:.5},{bonus:Infinity}]){
   assert.throws(()=>equipmentIndex([{...rule,...invalid}]),/Invalid equipment/);
  }
@@ -810,22 +821,22 @@ test('crew forecast only names field and town storage with evidence on the local
  const site=full.facilities[0],store=inventoryId(town.id);
  const moreRoom={...full,inventories:{...full.inventories,
   [store]:{...full.inventories[store],capacity:{massKg:null,volumeM3:null}}}};
- const first=shiftForecast(moreRoom,world,site,'wood');
+ const first=shiftForecast(moreRoom,world,site,logGoods);
  assert.equal(first.diagnostic.kind,'field-storage');
- assert.equal(first.expected,advanceCampaign(moreRoom,1,world).worksiteActivity[site.id].output.wood);
+ assert.equal(first.expected,advanceCampaign(moreRoom,1,world).worksiteActivity[site.id].output['oak-logs']);
  const packed={...full,inventories:{...full.inventories,
   [store]:{...full.inventories[store],capacity:{massKg:0}}}};
- const second=shiftForecast(packed,world,site,'wood');
+ const second=shiftForecast(packed,world,site,logGoods);
  assert.equal(second.diagnostic.kind,'town-storage');
- assert.ok(['oak-logs','wood'].includes(second.diagnostic.good));
- assert.equal(second.expected,advanceCampaign(packed,1,world).worksiteActivity[site.id].output.wood);
+ assert.equal(second.diagnostic.good,'oak-logs');
+ assert.equal(second.expected,advanceCampaign(packed,1,world).worksiteActivity[site.id].output['oak-logs']);
  assert.deepEqual(packed.stocks,{},'Preview did not consume real stock');
 });
 
 test('a tied forecast does not blame hauling or storage without a planner constraint',()=>{
  const {state,world,add}=fixture({densities:{oak:9000}});
  const ready=add(state,'wood-gathering',['oak'],{workers:3,region:100});
- const site=ready.facilities[0],forecast=shiftForecast(ready,world,site,'wood');
+ const site=ready.facilities[0],forecast=shiftForecast(ready,world,site,logGoods);
  assert.equal(forecast.baseline,forecast.expected);
  assert.equal(forecast.diagnostic,null);
  assert.equal(forecast.partial,null);
@@ -839,7 +850,7 @@ test('haul-constrained forecast preserves a measured gain in progress when compl
  const site=ready.facilities[0],good='hafted-stone-axe';
  const stocked=run(ready,{type:'deposit-goods',inventoryId:inventoryId(town.id),resourceId:good,amount:2});
  const equipped=run(stocked,{type:'set-equipment',id:site.id,good,units:2});
- const forecast=shiftForecast(equipped,world,site,'wood');
+ const forecast=shiftForecast(equipped,world,site,logGoods);
  assert.equal(forecast.baseline,forecast.expected);
  assert.ok(forecast.expected>0);
  assert.equal(forecast.diagnostic.kind,'hauling');
@@ -847,6 +858,6 @@ test('haul-constrained forecast preserves a measured gain in progress when compl
  assert.equal(forecast.partial.resourceId,'oak');
  assert.ok(forecast.partial.expected>forecast.partial.baseline);
  const day=advanceCampaign(equipped,1,world).worksiteActivity[site.id];
- assert.equal(day.output.wood,forecast.expected);
+ assert.equal(day.output['oak-logs'],forecast.expected);
  assert.ok(Math.abs(day.progress.oak-forecast.partial.expected)<1e-9);
 });

@@ -7,7 +7,7 @@ import {quantityTicks} from '../src/simulation/quantity.js';
 
 const world={radius:6371};
 const days=60;
-const resource='oak-logs';
+const resource='oak-logs',cargo='pine-billets';
 function scenario(size,sitesPerTown,routeCount){
  const settlements=Array.from({length:size},(_,i)=>({
   id:'town-'+i,definitionId:'settlement',ownerId:'player',name:'Town '+i,cohorts:{30:120},
@@ -17,7 +17,7 @@ function scenario(size,sitesPerTown,routeCount){
  for(const [i,town] of settlements.entries()){
   const inventory=makeInventory(town,'settlement');
   inventories[inventory.id]={...inventory,capacity:{massKg:30000,volumeM3:100},
-   goods:{wood:400,stone:100,'dried-apples':1200,[resource]:60}};
+   goods:{[cargo]:400,stone:100,'dried-apples':1200,[resource]:60}};
   for(let k=0;k<sitesPerTown;k++){
    const definitionId=k%3===0?'plank-storehouse':'woodworking-shelter';
    const build=geographicDefinitions.get(definitionId).construction;
@@ -35,7 +35,7 @@ function scenario(size,sitesPerTown,routeCount){
    const destination=settlements[(i+1+k) % size===i?(i+1) % size:(i+1+k)%size];
    const distance=1112*Math.abs(i-settlements.indexOf(destination));
    transportRoutes.push({
-    id:town.id+'/route-'+k,originId:town.id,destinationId:destination.id,resourceId:'wood',
+    id:town.id+'/route-'+k,originId:town.id,destinationId:destination.id,resourceId:cargo,
     workers:2,targetLoad:22,minLoad:5,stockTarget:k%2?400:null,originReserve:20,priority:k===0?'high':'normal',
     waypoint:null,trail:{points:[town.position,destination.position],distanceM:distance,effortM:distance*1.5},
     travelHours:Math.max(1,Math.ceil(distance*1.5/3000)),paused:false,status:'ready',lastDelivery:null,trip:null
@@ -54,7 +54,7 @@ for(const [label,size,facilities,routes] of [['Early civilization',3,10,5],['Reg
  const start=performance.now();
  const final=advanceCampaign(warmed,days,world);
  const elapsed=performance.now()-start;
- assert.equal(total(final,'wood'),total(initial,'wood'),'Stored and in-transit wood must balance');
+ assert.equal(total(final,cargo),total(initial,cargo),'Stored and in-transit pine billets must balance');
  assert.ok(final.facilities.some(site=>site.lastBatchDay>5),'no manufacturing completed');
  assert.ok(final.facilities.some(site=>site.definitionId==='plank-storehouse'&&site.lifecycle==='established'),'no construction completed');
  assert.ok(final.transportRoutes.some(route=>route.lastDelivery?.day>5),'no recent shipments delivered');
