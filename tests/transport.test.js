@@ -276,3 +276,19 @@ test('origin reserve and priority reject invalid values before dispatch',()=>{
  assert.throws(()=>command(setup(),{...config,originReserve:-10}),/origin reserve/);
  assert.throws(()=>command(setup(),{...config,priority:'urgent'}),/priority/);
 });
+
+test('only unallocated axes can leave, and become available after unloading',()=>{
+ const resourceId='hafted-stone-axe';
+ let state=setup({[resourceId]:3});
+ state.inventories[aid]=reserveInventory(state.inventories[aid],{
+  id:'reservation:1',inventoryId:aid,resourceId,amount:2,purpose:'Crew equipment',requester:{type:'project',id:'equipment:forest'}
+ });
+ state=depart(command(state,{...config,resourceId,targetLoad:1}));
+ assert.equal(state.inventories[aid].goods[resourceId],2);
+ assert.equal(state.transportRoutes[0].trip.cargo,1);
+ state=tick(state);
+ assert.equal(state.inventories[bid].goods[resourceId],undefined);
+ state=tick(state);
+ assert.equal(state.inventories[bid].goods[resourceId],1);
+ assert.equal(depart(tick(tick(state))).inventories[aid].goods[resourceId],2);
+});

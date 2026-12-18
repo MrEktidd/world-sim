@@ -1,5 +1,6 @@
 // Stable IDs describe what a nation can do, independent of how it learned it.
 const rows=[
+ {id:'hafted-cutting',label:'Equip wood gatherers',description:'Reserve local hafted stone axes for wood gathering. Each equipped worker gathers 18% faster.'},
  {id:'settlement-records',label:'Settlement trends',
   description:'Compare recorded population, workforce, births and deaths over time.'}
 ];

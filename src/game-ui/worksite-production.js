@@ -1,3 +1,7 @@
+import {addHelpPreview} from './help-tooltip.js';
+import {equipmentBySite} from '../definitions/equipment.js';
+import {equipmentReport} from '../simulation/equipment.js';
+import {shiftForecast} from '../simulation/extraction.js';
 import {productivity} from '../definitions/technologies.js';
 import {deliveryProgressCard,foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
@@ -141,6 +145,40 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
  const forecast=foodForecastCard(),delivery=deliveryProgressCard();
  section.append(element('h3',definition.cultivation?'Cultivation':'Production and delivery'),delivery.root,forecast.root,rows);
+ const equipment=[];
+ for(const rule of equipmentBySite.get(site.definitionId)?.values()??[]){
+  const panel=element('div',undefined,'crew-equipment');
+  const summary=element('strong'),note=element('div'),estimate=element('div');
+  const adjust=delta=>{
+   const state=getState(),live=economicIndex(state).holders.get(site.id);
+   const {units}=equipmentReport(state,live,rule,world.radius);
+   economic({type:'set-equipment',id:site.id,good:rule.good,units:units+delta});
+  };
+  const add=button('Equip',()=>adjust(1),'entity-action'),remove=button('Return',()=>adjust(-1),'entity-action');
+  addHelpPreview(add,{title:'Equip',text:'Reserve one available unit in local storage for this crew.'});
+  addHelpPreview(remove,{title:'Return',text:'Release one unit back into local supply, even when storage is full.'});
+  estimate.title='Next shift, before other crews compete for resources or space. Includes hauling and whole harvest lots.';
+  panel.append(catalogueLink(rule.good,null,'good'),summary,estimate,note,add,remove);
+  section.append(panel);
+  let last;
+  equipment.push((state,live)=>{
+   if(last===state)return;
+   last=state;
+   const {workers,units,available,equipped,maximum,unlocked}=equipmentReport(state,live,rule,world.radius);
+   panel.hidden=!unlocked;
+   if(!unlocked)return;
+   summary.textContent=equipped+' of '+workers+' equipped · '+available+' available locally';
+   add.disabled=!available||units>=maximum;
+   remove.disabled=!units;
+   const {baseline,expected}=shiftForecast(state,world,live,rule.output);
+   estimate.textContent=registry.definitions.get(rule.output).name+' next shift ≈ '+formatQuantity(rule.output,expected)+
+    ' vs '+formatQuantity(rule.output,baseline)+' unequipped';
+   note.textContent=workers<definition.staffing.required?'Assign at least '+definition.staffing.required+' workers.':
+    '+'+number.format(rule.bonus*100)+'% per equipped worker. Hauling and whole lots limit gains.';
+   if(workers>=definition.staffing.required&&!available&&units<maximum)
+    note.append(' Make more at the ',catalogueLink(rule.producer,null,'place'),' or ship them here.');
+  });
+ }
  const farmActions=element('div',undefined,'geographic-actions farm-actions');
  const sowNote=element('p',undefined,'farm-sow-note muted');
  const sow=button('Sow crop',()=>economic?.({type:'sow-farm',id:site.id}),'entity-action');
@@ -196,6 +234,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  section.refresh=()=>{
   const state=getState();
   const current=economicIndex(state).holders.get(site.id)??site;
+  for(const update of equipment)update(state,current);
   const workers=state.assignments[site.id]?.workers??0;
   const town=economicIndex(state).holders.get(current.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
   const siteActivity=state.worksiteActivity[site.id];

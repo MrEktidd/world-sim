@@ -34,6 +34,9 @@ export const geographicDefinitions=new Map([
  building('worker-camp','services','Worker camp','settlements','workforce',['Accommodation','Worksite support']),
  building('stockpile','logistics','Basic stockpile','storage','stockpile',['Storage','Worksite support'],{storageProfile:'stockpile',activation:'immediate'}),
  building('warehouse','logistics','Warehouse','storage','stockpile',['Storage','Worksite support'],{significance:1,storageProfile:'warehouse'}),
+ building('toolmaker','processing','Toolmaker’s Workshop','workshops','stockpile',['Processing'],{
+  construction:{materials:[{goods:['wood'],amount:8},constructionStone(2)],hours:16},staffing:{required:1,maximum:2}
+ }),
  building('woodworking-shelter','processing','Woodworking Shelter','workshops','stockpile',['Processing'],{
   construction:{materials:[{goods:['wood'],amount:12},constructionStone(4)],hours:24},
   staffing:{required:1,maximum:2}

@@ -1,3 +1,8 @@
+import {equipmentIndex,equipmentBySite} from '../src/definitions/equipment.js';
+import {equipmentFactor} from '../src/simulation/equipment.js';
+import {shiftForecast} from '../src/simulation/extraction.js';
+import {productivity} from '../src/definitions/technologies.js';
+
 import {withRemainingResearch} from './research-fixture.js';
 import {inspectPlacement} from '../src/simulation/geographic.js';
 import {fromGeoJSON} from '../src/river-model.js';
@@ -11,7 +16,7 @@ import {registry} from '../src/resources/registry.js';
 import {recoveredFraction,stockKey,stockResolution,stockTile} from '../src/resources/stocks.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
-import {inventoryId} from '../src/simulation/inventory.js';
+import {inventoryId,availableQuantity,makeInventory} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
 import {ResourceQuery} from '../src/resources/query.js';
 import {worksiteDeliveryPlan,worksiteProductionReport,worksiteFoodForecast,worksiteTransitProgress} from '../src/simulation/extraction.js';
@@ -671,4 +676,97 @@ test('settled food forecasts refresh when research improves a worksite',()=>{
  assert.ok(after.expected>before.expected);
  assert.ok(after.settled>before.settled);
  assert.equal(after.settled,cold.settled);
+});
+
+for(const region of [180,800])test('Age of Tools from founding to return · radius '+region,()=>{
+ const {state,world,run,add,town,position}=fixture({densities:{oak:9000,limestone:60000}});
+ const store=inventoryId(town.id),good='hafted-stone-axe';
+ let s=state;
+ const act=(type,data)=>s=run(s,{type,...data});
+ const tick=days=>s=advanceCampaign(s,days,world);
+ const stock=()=>s.inventories[store].goods;
+ const free=()=>availableQuantity(s.inventories[store],good);
+ const staff=(holderId,workers)=>act('assign-workers',{holderId,workers});
+ const build=()=>act('place-entity',{definitionId:'toolmaker',position:destination(town.position,110,0,world.radius)});
+ assert.throws(build);
+ assert.equal(stock().tools,20);
+ for(const [id,days] of [['wedges',55],['axes',66]]){
+  act('start-research',{id,workers:8});
+  tick(days);
+  assert.ok(s.nations[0].knowledge.includes(id));
+ }
+ assert.equal(free(),0);
+ assert.equal(productivity(s.nations[0],'wood-gathering'),1);
+ for(const resourceId of ['wood','stone'])act('withdraw-goods',{inventoryId:store,resourceId,amount:stock()[resourceId]});
+ s=add(s,'wood-gathering',['oak'],{workers:6,region});
+ s=add(s,'stone-gathering',['limestone'],{region:400});
+ const [site,quarry]=s.facilities;
+ const equip=(units,id=site.id)=>act('set-equipment',{id,good,units});
+ assert.throws(()=>equip(1));
+ assert.equal(equipmentFactor(s,site,6),1);
+ tick(5);
+ assert.ok(stock().wood>=20&&stock()['limestone-raw']>=.026,JSON.stringify(stock()));
+ staff(quarry.id,0);
+ build();
+ const id=s.facilities.at(-1).id;
+ act('queue-construction',{id});
+ staff(id,2);
+ tick(1);
+ act('set-facility-recipe',{id,recipeId:'haft-limestone-raw'});
+ tick(6);
+ assert.equal(free(),2);
+ equip(2);
+ assert.equal(free(),0);
+ assert.equal(equipmentFactor(s,site,6),1.06);
+ assert.throws(()=>act('withdraw-goods',{inventoryId:store,resourceId:good,amount:1}));
+ s=restore(JSON.parse(JSON.stringify(s)),world);
+ const corrupt=structuredClone(s);
+ corrupt.equipment[site.id].push(corrupt.equipment[site.id][0]);
+ assert.throws(()=>restore(corrupt,world));
+ assert.throws(()=>act('cancel-reservation',{...s.equipment[site.id][0],requester:{type:'project',id:'equipment:'+site.id}}));
+ s=add(s,'wood-gathering',['oak'],{workers:3,at:destination(position,150,0,world.radius)});
+ const other=s.facilities.at(-1);
+ assert.throws(()=>equip(1,other.id));
+ const remote={...town,id:'remote'};
+ const inventory={...makeInventory(remote,'settlement'),goods:{[good]:10}};
+ assert.throws(()=>run({...s,settlements:[town,remote],inventories:{...s.inventories,[inventory.id]:inventory}},
+  {type:'set-equipment',id:other.id,good,units:1}));
+ staff(other.id,0);
+ for(let i=0;i<20&&stock()[good]<6;i++)tick(1);
+ act('withdraw-goods',{inventoryId:store,resourceId:'oak-logs',amount:stock()['oak-logs']});
+ staff(id,0);
+ let gain=false;
+ for(const units of [0,2,6]){
+  equip(units);
+  assert.equal(equipmentFactor(s,site,6),1+.18*units/6);
+  for(let i=0;i<5;i++){
+   const {baseline,expected}=shiftForecast(s,world,site,'wood');
+   if(!units)assert.equal(expected,baseline);
+   if(expected>baseline)gain=true;
+   tick(1);
+   assert.equal(s.worksiteActivity[site.id].output.wood??0,expected);
+  }
+ }
+ // The larger area saturates field capacity even without equipment.
+ assert.equal(gain,region===180);
+ s={...s,inventories:{...s.inventories,[store]:{...s.inventories[store],capacity:{massKg:1}}}};
+ staff(site.id,2);
+ assert.equal(free(),4);
+ assert.equal(shiftForecast(s,world,site,'wood').expected,0);
+ equip(0);
+ assert.equal(free(),6);
+ staff(other.id,3);
+ equip(3,other.id);
+ act('remove-entity',{id:other.id});
+ assert.equal(free(),6);
+ assert.equal(stock().tools,20);
+});
+
+test('equipment definitions require an existing producer, grant and compatible harvest',()=>{
+ const rule=equipmentBySite.get('wood-gathering').get('hafted-stone-axe');
+ for(const invalid of [{good:'tools'},{output:'stone'},{site:'toolmaker'},{capability:'missing'},
+  {workersPerUnit:0},{workersPerUnit:.5},{bonus:Infinity}]){
+  assert.throws(()=>equipmentIndex([{...rule,...invalid}]),/Invalid equipment/);
+ }
+ assert.throws(()=>equipmentIndex([rule,rule]),/Duplicate equipment/);
 });

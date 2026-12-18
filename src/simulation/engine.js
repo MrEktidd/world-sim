@@ -1,3 +1,4 @@
+import {equip,reconcileEquipment,validEquipment} from './equipment.js';
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
 import {researchActions,researchCommand,researchDay,validResearch,migrateResearch,activityLog} from './research.js';
 import {cultivationActions,cultivationCommand,repeatFarmDay,validFarmCycles} from './cultivation.js';
@@ -59,6 +60,11 @@ function abandonWorksite(state,input,world){
 }
 
 export function command(state,input,world){
+ if(input?.type==='set-equipment')return equip(state,input,world);
+ if(input?.requester?.type==='project'&&String(input.requester.id).startsWith('equipment:'))throw Error('Return equipment at its worksite.');
+ return reconcileEquipment(state,applyCommand(state,input,world),world,geographicActions.has(input?.type));
+}
+function applyCommand(state,input,world){
  if(input?.type==='initialize'){
   const stockResolutionM=input.stockResolutionM??DEFAULT_STOCK_RESOLUTION_M;
   if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM)||input.logistics!==undefined&&!validLogistics(input.logistics))throw Error('Invalid campaign initialization.');
@@ -209,7 +215,7 @@ export function restore(saved,world){
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
  if(saved.version<15)state=migrateResearch(state);
- if(!validTransport(state)||!validEconomy(state)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
+ if(!validTransport(state)||!validEconomy(state)||!validEquipment(state,world)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state))fail();
  if(saved.version<8)state=upgradeAquaticRecovery(state);
@@ -234,6 +240,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
     }else produced=aged;
     produced=compactStockRecovery(produced,world.radius);
    }
+   produced=reconcileEquipment(next,produced,world);
    return sampleFoodOutlook(dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius)),world.radius);
   }
  },stopAfterDay);
