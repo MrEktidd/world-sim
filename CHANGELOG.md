@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.834 · Keep Crews Equipped
+
+- A wood crew can opt into a local axe target. It fills from physically available unreserved tools after deliveries or manufacturing, up to its actual crew size. Shrinking or lowering the target releases excess, and turning it off keeps tools already assigned. A move to another settlement requires a new opt-in.
+- Worksites show local spares, target status, and actual cutting hours. No orders, routes, workers or tool durability are created automatically.
+- Rechecked axe payoff using actual delivered logs, equal assigned labour, and split-billet costs. The compact nearby site benefited; the long-haul site did better with direct labour.
+
 ## 0.3.833 · Local Timber
 
 - Removed generic Wood. Forest crews now harvest only species-specific whole logs. Harvest lot sizes account for the mass formerly gathered as generic Wood, without doubling the number of logs in a load.

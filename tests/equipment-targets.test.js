@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {equipmentBySite} from '../src/definitions/equipment.js';
+import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {equipmentFactor,equipmentReport} from '../src/simulation/equipment.js';
+import {availableQuantity,inventoryId} from '../src/simulation/inventory.js';
+import {foundation} from '../src/simulation/foundation.js';
+import {buildCellData} from '../src/world/cell-data.js';
+import {destination} from '../src/world/operating-region.js';
+
+const good='hafted-stone-axe';
+const rule=equipmentBySite.get('wood-gathering').get(good);
+
+function fixture(){
+ const data=buildCellData({features:[0,1].map(id=>({
+  properties:{id,type:'land',neighbors:[1-id]},
+  geometry:{type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]}
+ }))});
+ const world=foundation(data,1180);
+ world.geography={resources:()=>({radius:world.radius,point(){return [];}})};
+ let state=command(null,{type:'initialize',id:'equipment-targets',seed:83},world);
+ const run=(type,extra={})=>state=command(state,{type,...extra},world);
+ run('found',{cell:0,nation:'Banks',capital:'Haven',color:'#79ac91'});
+ // Keep the test local to equipment and transport instead of replaying research.
+ const [nation]=state.nations;
+ state={...state,nations:[{...nation,knowledge:[...nation.knowledge,'wedges','axes']}]};
+ const town=state.settlements[0],point=(from,dist,bearing=90)=>destination(from.position,dist,bearing,world.radius);
+ const forest=(support,dist=220)=>{
+  run('place-entity',{definitionId:'wood-gathering',settlementId:support.id,
+   position:point(support,dist),region:{type:'circle',radiusM:160},resourceTargets:['oak']});
+  const site=state.facilities.at(-1);
+  run('assign-workers',{holderId:site.id,workers:6});
+  return site;
+ };
+ return {run,town,forest,point,world,
+  advance:(days=1)=>state=advanceCampaign(state,days,world),
+  reload:()=>state=restore(JSON.parse(JSON.stringify(state)),world),
+  deposit:(town,amount)=>run('deposit-goods',{resourceId:good,inventoryId:inventoryId(town.id),amount}),
+  free:town=>availableQuantity(state.inventories[inventoryId(town.id)],good),
+  report:site=>equipmentReport(state,site,rule,world.radius),
+  target:(site,units)=>run('set-equipment-target',{id:site.id,good,units}),
+  equip:(site,units)=>run('set-equipment',{id:site.id,good,units}),
+  get state(){return state;}
+ };
+}
+
+test('opt-in target respects local spares, crew changes, and the disabled policy',()=>{
+ const f=fixture(),site=f.forest(f.town);
+ assert.equal(f.report(site).target,null);
+ f.deposit(f.town,5);
+ f.advance();
+ assert.equal(f.report(site).units,0,'Never equip a crew that has not opted in');
+ f.target(site,4);
+ assert.equal(f.report(site).units,4);
+ assert.equal(f.free(f.town),1);
+ f.run('assign-workers',{holderId:site.id,workers:2});
+ assert.equal(f.report(site).target,4);
+ assert.equal(f.report(site).units,2);
+ assert.equal(f.free(f.town),3);
+ f.run('assign-workers',{holderId:site.id,workers:6});
+ f.advance();
+ assert.equal(f.report(site).units,4);
+ f.target(site,3);
+ assert.equal(f.report(site).units,3,'Turning the target down releases physical axes');
+ assert.equal(f.free(f.town),2);
+ f.target(site,null);
+ assert.equal(f.report(site).units,3,'Stopping automation does not unequip the crew');
+ f.equip(site,1);
+ f.advance();
+ assert.equal(f.report(site).units,1);
+ assert.equal(f.free(f.town),4);
+ f.reload();
+ assert.equal(f.report(site).target,null);
+});
+
+test('two opted-in crews share newly available axes without touching other holds',()=>{
+ const f=fixture(),a=f.forest(f.town),b=f.forest(f.town,500);
+ f.target(a,3);f.target(b,3);
+ f.deposit(f.town,3);
+ f.run('reserve-goods',{inventoryId:inventoryId(f.town.id),resourceId:good,amount:1,
+  requester:{type:'project',id:'other-project'},purpose:'Held for another job'});
+ f.advance();
+ assert.equal(f.report(a).units,1);
+ assert.equal(f.report(b).units,1);
+ assert.equal(f.free(f.town),0);
+ assert.equal(f.state.inventories[inventoryId(f.town.id)].goods[good],3);
+ f.reload();
+ assert.equal(f.report(b).target,3);
+ assert.throws(()=>f.target(a,100),/valid local equipment target/);
+ const corrupt=structuredClone(f.state);
+ corrupt.equipmentTargets[a.id][good]=100;
+ assert.throws(()=>restore(corrupt,f.world));
+ // Removing a site clears its automatic target as well as its stock hold.
+ f.run('assign-workers',{holderId:a.id,workers:0});
+ f.run('remove-entity',{id:a.id});
+ assert.equal(f.state.equipmentTargets[a.id],undefined);
+ f.reload();
+});
+
+test('remote spares fill a target only after physically unloading and survive reload',()=>{
+ const f=fixture(),origin=f.town;
+ f.run('place-entity',{definitionId:'settlement',position:f.point(origin,7000),name:'Upland'});
+ const outpost=f.state.settlements[1];
+ f.run('send-founders',{originId:origin.id,destinationId:outpost.id,population:22,foodDays:7});
+ const remote=f.forest(outpost);
+ f.deposit(origin,2);
+ f.target(remote,2);
+ assert.equal(equipmentFactor(f.state,remote,6),1);
+ f.run('configure-route',{originId:origin.id,destinationId:outpost.id,resourceId:good,targetLoad:2,workers:1});
+ f.advance();
+ assert.equal(f.state.transportRoutes[0].trip.cargo,2);
+ assert.equal(f.report(remote).units,0);
+ f.reload();
+ f.advance();
+ assert.equal(f.report(remote).units,2);
+ assert.equal(f.free(outpost),0);
+ assert.equal(f.state.inventories[inventoryId(outpost.id)].goods[good],2);
+ assert.equal(f.free(origin),0);
+ assert.equal(equipmentFactor(f.state,remote,6),1.06);
+ f.reload();
+ assert.equal(f.report(remote).target,2);
+ f.run('assign-workers',{holderId:remote.id,workers:0});
+ f.run('associate-entity',{id:remote.id,associationMode:'manual',settlementId:origin.id});
+ assert.equal(f.state.equipmentTargets[remote.id],undefined,'Changing supporting town clears opt-in');
+ assert.equal(f.free(outpost),2,'Returning axes never ships them to a new town');
+});

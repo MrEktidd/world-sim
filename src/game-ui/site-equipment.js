@@ -13,6 +13,7 @@ import {formatQuantity} from '../simulation/quantity.js';
 // coverage at a glance without adding a DOM node for every worker.
 const slotLimit=24;
 const percent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
+const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
 
 function coverageStrip(icon){
  const root=element('div',undefined,'equipment-slots');
@@ -72,6 +73,42 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   const controls=element('div',undefined,'equipment-actions');
   controls.append(add,remove);
   allocation.append(summary,supply,controls);
+  const policy=element('div',undefined,'equipment-policy');
+  const choice=element('label',undefined,'equipment-policy-toggle');
+  const auto=element('input');
+  auto.type='checkbox';
+  choice.append(auto,element('span','Keep this crew equipped'));
+  const targetHelp=helpTrigger('About local equipment targets');
+  addHelpPreview(targetHelp,{title:'Local equipment target',text:'Reserve up to this many tools from free local stock. This does not order or ship tools.'});
+  const stepper=element('div',undefined,'equipment-target');
+  stepper.setAttribute('role','group');
+  stepper.setAttribute('aria-label','Equipment target');
+  const targetCount=element('output');
+  const commandTarget=units=>economic?.({type:'set-equipment-target',id:site.id,good:rule.good,units});
+  const current=()=>{
+   const state=getState(),live=economicIndex(state).holders.get(site.id);
+   return live?equipmentReport(state,live,rule,world.radius):null;
+  };
+  auto.addEventListener('change',()=>{
+   const live=current();
+   if(!live)return;
+   if(!auto.checked)commandTarget(null);
+   else if(live.maximum)commandTarget(Math.min(live.maximum,Math.max(1,live.units)));
+  });
+  const adjustTarget=delta=>{
+   const live=current();
+   if(live?.target==null)return;
+   const units=delta<0?Math.max(1,live.target-1):Math.min(live.maximum,live.target+1);
+   if(delta>0&&units<=live.target)return;
+   if(units!==live.target)commandTarget(units);
+  };
+  const less=button('−',()=>adjustTarget(-1),'entity-action');
+  less.setAttribute('aria-label','Lower equipment target');
+  const more=button('+',()=>adjustTarget(1),'entity-action');
+  more.setAttribute('aria-label','Raise equipment target');
+  stepper.append(less,targetCount,more);
+  const policyStatus=element('p',undefined,'equipment-policy-status');
+  policy.append(choice,targetHelp,stepper,policyStatus);
   const next=element('dl',undefined,'equipment-metrics');
   const metric=(name)=>{
    const group=element('div'),value=element('dd');
@@ -87,19 +124,39 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   },'entity-action');
   const move=button('Haul now',()=>deliver?.run(),'entity-action');
   insight.append(finding,advice,partialCaption,partial,inspect,move);
+  const lastUse=element('p',undefined,'equipment-last-use');
   const note=element('div',undefined,'equipment-note');
   const producer=catalogueLink(rule.producer,null,'place');
-  panel.append(header,allocation,icons.root,next,insight,note);
+  panel.append(header,allocation,icons.root,policy,next,lastUse,insight,note);
   root.append(panel);
   let last;
   updates.push((state,live)=>{
    if(last===state)return;
    last=state;
-   const {workers,units,available,equipped,maximum,unlocked}=equipmentReport(state,live,rule,world.radius);
+   const {workers,units,available,equipped,maximum,unlocked,target}=equipmentReport(state,live,rule,world.radius);
    panel.hidden=!unlocked;
    if(!unlocked)return;
    summary.textContent=equipped+' of '+workers+' equipped';
-   supply.textContent=available+' available locally';
+   supply.textContent=number.format(available)+' local '+(available===1?'spare':'spares');
+   const automatic=target!=null;
+   controls.hidden=automatic;
+   auto.checked=automatic;
+   auto.disabled=!maximum&&!automatic;
+   stepper.hidden=!automatic;
+   less.disabled=!automatic||target<=1;
+   more.disabled=!maximum||target>=maximum;
+   const effective=automatic?Math.min(target,maximum):0;
+   targetCount.textContent='Target '+(target??0);
+   policyStatus.hidden=!automatic;
+   const readiness=units<effective?(available?'Ready to top up':'Waiting for local spares'):'Target met';
+   policyStatus.textContent=!maximum?'Waiting for assigned workers':
+    target>maximum?'Crew limit: '+maximum+' · '+readiness:readiness;
+   policyStatus.classList.toggle('is-short',automatic&&units<effective&&!available);
+   const activity=state.worksiteActivity?.[live.id];
+   const hours=activity?.calculation?.extractionHours;
+   lastUse.hidden=!Number.isFinite(hours);
+   if(!lastUse.hidden)lastUse.textContent=(activity.day===state.day?'Last shift':'Last recorded shift')+
+    ': '+number.format(hours)+' '+(hours===1?'worker-hour':'worker-hours')+' cutting';
    add.disabled=!available||units>=maximum;
    remove.disabled=!units;
    icons.update(equipped,workers);
@@ -126,7 +183,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
     partial.value=carry.expected;
     partial.setAttribute('aria-label','Projected progress toward the next harvest lot');
    }
-   const short=staffed&&!available&&units<maximum;
+   const short=staffed&&!available&&(automatic?units<effective:units<maximum);
    note.replaceChildren();
    if(!staffed)note.append('Needs at least '+definition.staffing.required+' workers to harvest.');
    else if(!hint&&!carry&&equipped&&expected===without)note.append('Same whole harvest in this estimate.');

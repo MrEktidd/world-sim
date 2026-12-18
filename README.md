@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.833 — Local Timber
+# World Sim — Alpha 0.3.834 — Keep Crews Equipped
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
@@ -10,7 +10,7 @@ World Sim is a local-first ancient civilization strategy game built on the World
 
 Research **Splitting wedges**, then **Hafted Axes**, or discover the latter through productive wood gathering. Build a **Toolmaker’s Workshop** near your settlement, queue construction and assign two workers. Choose a recipe matching your local stone and press **Set recipe**. Any species of split billets works for axe handles. The workshop repeats the batch while staffed and supplied.
 
-Open a wood gathering area with at least three workers. Choose **Equip** once per axe. Compare next shift’s expected harvest with the unequipped estimate. A small productive patch is a good place to see the difference. On a busy site, hauling or storage may already limit production. [Equipment rules and example](docs/equipment.md)
+Open a wood gathering area with at least three workers. Choose **Equip** once per axe or turn on **Keep this crew equipped** and set the desired tool count. The site can only take unreserved tools from local storage. Compare next shift’s expected harvest with the unequipped estimate. A small productive patch is a good place to see the difference. On a busy site, hauling or storage may already limit production. [Equipment rules and example](docs/equipment.md)
 
 ## Develop knowledge
 

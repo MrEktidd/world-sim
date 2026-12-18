@@ -6,7 +6,7 @@ The Toolmaker’s Workshop needs 2 logs of any species, 2 stone blocks (or 0.02 
 
 ## Allocation and output
 
-An axe is reserved in the supporting settlement’s local inventory. The quantity stays in storage and becomes unavailable for other jobs and shipments. Return releases the hold in place, even in full storage. Shrinking a crew releases excess units. Closing a site, changing supporting settlement or disconnecting its equipment supply releases the affected crew’s allocation. Use a supply route and wait for unloading to equip a crew in another town. There is no automatic refill.
+An axe is reserved in the supporting settlement’s local inventory. The quantity stays in storage and becomes unavailable for other jobs and shipments. Return releases the hold in place, even in full storage. Shrinking a crew releases excess units. Closing a site, changing supporting settlement or disconnecting its equipment supply releases the affected crew’s allocation. Use a supply route and wait for unloading to equip a crew in another town. Enable **Keep this crew equipped** to set a tool count. The worksite takes only available, unreserved tools from its local storage network. It can fill when supplies unload or tools finish manufacturing; neither remote stock nor cargo still in transit counts. An enabled crew will reserve needed local spares before exports depart. The goal is capped by actual crew size, and lowering it returns excess. Turning it off retains current equipment. Changing supporting towns clears the goal. Tool wear is not implemented.
 
 Two axes for six workers raise the crew’s gathering rate by 6% (18% × 2/6). The inspector compares whole goods harvested next shift with and without equipment, starting with the same partial lots. It accounts for minimum staffing, outstanding hauling, field space, resources and haul time. It assumes this crew acts first. Other crews using the same reserves or storage can change the result. Equal estimates can mean the crew saves labour or makes partial progress without completing another lot.
 
@@ -17,6 +17,20 @@ The worksite shows the date, destination, and goods from its most recent day of 
 When the two harvest estimates tie, check the bottleneck before making more axes. Field storage may not fit another lot (including logs), the town may not have compatible space for what is ready to move, or available hauling time may limit extraction. Where the two forecasts leave different partial progress, the readout can show how far each would get toward the next lot.
 
 Before 0.3.833 changed timber materials, an equal-labour inland comparison found that six axes first overtook direct gathering after 61 days at a compact site 250 m from town with enough stockpile space. At day 90 they delivered 34 kg more net wood and 27 more spruce logs. Default storage erased the advantage; at 10 km direct labour delivered 206 vs. 160 kg net. These are scenario results, not a fixed payoff promise.
+
+### Timber-era payoff check
+
+Replayed the ordinary generated inland start (seed 6, cell 130; `plans[1]` in `scripts/playtest-first-year.mjs`) with its original four food sites. Started wedges then axes with eight researchers and branched at the unlock on day 121. Both branches had eight standard stockpiles and six permanent spruce cutters. The tool branch built and staffed a Woodworking Shelter and Toolmaker with two workers each when needed, split one actual spruce log, and equipped each axe as it finished. The comparison assigned the same number of worker-days to the wood crew and skipped the buildings. Costs deduct four actual construction logs and one split log; unused billets are not credited, and stone is tracked separately.
+
+| Ground | Six axes, net delivered logs (30 / 90 days) | Direct labour (30 / 90 days) |
+|---|---:|---:|
+| Compact nearby, 250 m away, 180 m radius | 147 / 467 | 164 / 442 |
+| Wide nearby, 250 m away, 800 m radius | 265 / 805 | 270 / 810 |
+| Long haul, 10 km away, 800 m radius | 25 / 85 | 46 / 106 |
+
+The compact branch spent 12 stone blocks on the two buildings and six axes. Food outcomes were unchanged in this run; the pantry had roughly 107 days left at the 90-day checkpoint. On the wide nearby ground, both branches grossed 810 logs despite the axe branch spending 292 fewer cutting worker-hours. Cutting faster isn't useful if storage or delivery is the real limit.
+
+Before adding wear, condition needs to follow reserved tools, local transfers, shipments, recalls, and saves. A counter that disappears on Return would let players restore tools for free.
 
 ## Extending the definitions
 

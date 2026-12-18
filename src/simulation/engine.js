@@ -1,5 +1,5 @@
 import {migrateTimber} from './timber-migration.js';
-import {equip,reconcileEquipment,validEquipment} from './equipment.js';
+import {equip,reconcileEquipment,replenishEquipment,setEquipmentTarget,validEquipment} from './equipment.js';
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
 import {researchActions,researchCommand,researchDay,validResearch,migrateResearch,activityLog} from './research.js';
 import {cultivationActions,cultivationCommand,repeatFarmDay,validFarmCycles} from './cultivation.js';
@@ -62,8 +62,10 @@ function abandonWorksite(state,input,world){
 
 export function command(state,input,world){
  if(input?.type==='set-equipment')return equip(state,input,world);
+ if(input?.type==='set-equipment-target')return setEquipmentTarget(state,input,world);
  if(input?.requester?.type==='project'&&String(input.requester.id).startsWith('equipment:'))throw Error('Return equipment at its worksite.');
- return reconcileEquipment(state,applyCommand(state,input,world),world,geographicActions.has(input?.type));
+ const geographyChanged=geographicActions.has(input?.type)||['remove-entity','abandon-worksite'].includes(input?.type);
+ return reconcileEquipment(state,applyCommand(state,input,world),world,geographyChanged);
 }
 function applyCommand(state,input,world){
  if(input?.type==='initialize'){
@@ -242,7 +244,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
     }else produced=aged;
     produced=compactStockRecovery(produced,world.radius);
    }
-   produced=reconcileEquipment(next,produced,world);
+   produced=replenishEquipment(reconcileEquipment(next,produced,world),world);
    return sampleFoodOutlook(dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius)),world.radius);
   }
  },stopAfterDay);
