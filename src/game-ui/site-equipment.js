@@ -39,9 +39,16 @@ function coverageStrip(icon){
  }};
 }
 
-export function siteEquipment(site,definition,getState,world,economic){
+export function siteEquipment(site,definition,getState,world,economic,{openStorage,deliver}={}){
  const root=element('div',undefined,'worksite-equipment');
  const updates=[];
+ const hints={
+  'town-storage':['Town storage cannot take everything','Free compatible space at the receiving settlement.'],
+  'field-storage':['Field storage limits harvest','Clear a load before the crew can harvest another.'],
+  hauling:['Hauling limits the next harvest','A shorter trail or nearer ground can leave more time for harvesting.'],
+  'no-trail':['No usable delivery trail','Check the supporting settlement and land route before adding tools.'],
+  depleted:['No full harvest remains','Change the harvest target or rest this ground.']
+ };
  for(const rule of equipmentBySite.get(site.definitionId)?.values()??[]){
   const good=registry.definitions.get(rule.good);
   const icons=coverageStrip(resolveItemIcon(good));
@@ -70,10 +77,19 @@ export function siteEquipment(site,definition,getState,world,economic){
    const group=element('div'),value=element('dd');
    group.append(element('dt',name),value);next.append(group);return value;
   };
-  const boost=metric('Crew harvest rate'),estimate=metric('Next shift'),baseline=metric('Without equipment');
+  const boost=metric('Crew harvest rate'),estimate=metric(registry.definitions.get(rule.output).name+' next harvest'),baseline=metric('Without equipment');
+  const insight=element('div',undefined,'equipment-insight'),finding=element('strong');
+  const advice=element('p'),partialCaption=element('p'),partial=element('progress');
+  partial.max=1;
+  const inspect=button('Inspect town storage',()=>{
+   const {holders}=economicIndex(getState());
+   openStorage?.(holders.get(holders.get(site.id)?.settlementId));
+  },'entity-action');
+  const move=button('Haul now',()=>deliver?.run(),'entity-action');
+  insight.append(finding,advice,partialCaption,partial,inspect,move);
   const note=element('div',undefined,'equipment-note');
   const producer=catalogueLink(rule.producer,null,'place');
-  panel.append(header,allocation,icons.root,next,note);
+  panel.append(header,allocation,icons.root,next,insight,note);
   root.append(panel);
   let last;
   updates.push((state,live)=>{
@@ -90,15 +106,30 @@ export function siteEquipment(site,definition,getState,world,economic){
    const impact=rule.bonus*equipped/(workers||1);
    boost.textContent=(impact?'+':'')+percent.format(impact);
    boost.classList.toggle('is-gain',impact>0);
-   const {baseline:without,expected}=shiftForecast(state,world,live,rule.output);
+   const {baseline:without,expected,diagnostic,partial:carry}=shiftForecast(state,world,live,rule.output);
    estimate.textContent='≈ '+formatQuantity(rule.output,expected);
    baseline.textContent='≈ '+formatQuantity(rule.output,without);
    estimate.classList.toggle('is-gain',expected>without);
-   const equal=equipped&&expected===without;
-   const short=workers>=definition.staffing.required&&!available&&units<maximum;
+   const staffed=workers>=definition.staffing.required;
+   const hint=staffed&&hints[diagnostic?.kind];
+   insight.hidden=!hint&&!(staffed&&carry);
+   insight.dataset.limit=hint?diagnostic.kind:carry?'partial':'';
+   finding.textContent=hint?.[0]??'More progress, same whole harvest';
+   advice.textContent=hint?.[1]??'';
+   advice.hidden=!hint;
+   inspect.hidden=diagnostic?.kind!=='town-storage'||!openStorage;
+   move.hidden=diagnostic?.kind!=='field-storage'||!deliver?.ready();
+   partial.hidden=partialCaption.hidden=!carry||Boolean(hint)&&diagnostic.kind!=='hauling';
+   if(carry&&!partial.hidden){
+    partialCaption.textContent='Next '+(registry.definitions.get(carry.resourceId)?.name??'resource').toLowerCase()+
+     ' lot: '+percent.format(carry.expected)+' with equipment vs '+percent.format(carry.baseline)+' without.';
+    partial.value=carry.expected;
+    partial.setAttribute('aria-label','Projected progress toward the next harvest lot');
+   }
+   const short=staffed&&!available&&units<maximum;
    note.replaceChildren();
-   if(workers<definition.staffing.required)note.append('Needs at least '+definition.staffing.required+' workers to harvest.');
-   else if(equal)note.append('Same whole harvest this shift. Faster work does not always finish another load.');
+   if(!staffed)note.append('Needs at least '+definition.staffing.required+' workers to harvest.');
+   else if(!hint&&!carry&&equipped&&expected===without)note.append('Same whole harvest in this estimate.');
    if(short){
     if(note.childNodes.length)note.append(' ');
     note.append('Make more at the ',producer,' or send some here.');

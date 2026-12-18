@@ -161,6 +161,39 @@ test('full storage stops extraction, deliveries respect reservations and manual 
  assert.equal(advanceCampaign(remote,1,world).worksiteActivity[site.id].delivery,'disconnected');
 });
 
+test('last worksite delivery records real unloads, survives idle days and clears on new support',()=>{
+ const {world,state,run,add,town}=fixture({densities:{}});
+ let next=add(state,'stone-gathering',['limestone'],{region:120});
+ const site=next.facilities[0],field=inventoryId(site.id),good='limestone-raw';
+ const unload=()=>next=run(next,{type:'deliver-worksite-goods',inventoryId:field,
+  settlementId:town.id,resourceId:good,amount:.001});
+ next=run(next,{type:'deposit-goods',inventoryId:field,resourceId:good,amount:.002});
+ unload();
+ assert.deepEqual(next.worksiteActivity[site.id].lastDelivery,{day:0,settlementId:town.id,goods:{[good]:.001}});
+ unload();
+ const delivered={day:0,settlementId:town.id,goods:{[good]:.002}};
+ assert.deepEqual(next.worksiteActivity[site.id].lastDelivery,delivered);
+ next=advanceCampaign(next,1,world);
+ assert.deepEqual(next.worksiteActivity[site.id].delivered,{});
+ assert.deepEqual(next.worksiteActivity[site.id].lastDelivery,delivered);
+ next=run(next,{type:'assign-workers',holderId:site.id,workers:0});
+ next=advanceCampaign(next,1,world);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(next)),world),next);
+ const legacy=structuredClone(next);
+ delete legacy.worksiteActivity[site.id].lastDelivery;
+ assert.deepEqual(restore(legacy,world),legacy);
+ for(const update of [{day:next.day+1},{goods:{}},{goods:{[good]:.0000001}},{settlementId:'other'}]){
+  const bad=structuredClone(next);
+  Object.assign(bad.worksiteActivity[site.id].lastDelivery,update);
+  assert.throws(()=>restore(bad,world));
+ }
+ next=run(next,{type:'place-entity',definitionId:'settlement',position:site.position,name:'Nearer'});
+ assert.equal(next.facilities[0].settlementId,next.settlements[1].id);
+ assert.equal(next.worksiteActivity[site.id].lastDelivery,undefined);
+ assert.deepEqual(next.worksiteActivity[site.id].delivered,{});
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(next)),world),next);
+});
+
 test('renewal is sparse, time-aware and specific to ecosystems',()=>{
  const {world,state,add}=fixture({densities:{blueberries:3000,limestone:60000}});
  const ready=add(add(state,'food-gathering',['blueberries'],{region:400}),'stone-gathering',['limestone'],{region:400});
@@ -769,4 +802,51 @@ test('equipment definitions require an existing producer, grant and compatible h
   assert.throws(()=>equipmentIndex([{...rule,...invalid}]),/Invalid equipment/);
  }
  assert.throws(()=>equipmentIndex([rule,rule]),/Duplicate equipment/);
+});
+
+test('crew forecast only names field and town storage with evidence on the local draft',()=>{
+ const {state,world,add,town}=fixture({densities:{oak:9000}});
+ const full=add(state,'wood-gathering',['oak'],{workers:8,region:800});
+ const site=full.facilities[0],store=inventoryId(town.id);
+ const moreRoom={...full,inventories:{...full.inventories,
+  [store]:{...full.inventories[store],capacity:{massKg:null,volumeM3:null}}}};
+ const first=shiftForecast(moreRoom,world,site,'wood');
+ assert.equal(first.diagnostic.kind,'field-storage');
+ assert.equal(first.expected,advanceCampaign(moreRoom,1,world).worksiteActivity[site.id].output.wood);
+ const packed={...full,inventories:{...full.inventories,
+  [store]:{...full.inventories[store],capacity:{massKg:0}}}};
+ const second=shiftForecast(packed,world,site,'wood');
+ assert.equal(second.diagnostic.kind,'town-storage');
+ assert.ok(['oak-logs','wood'].includes(second.diagnostic.good));
+ assert.equal(second.expected,advanceCampaign(packed,1,world).worksiteActivity[site.id].output.wood);
+ assert.deepEqual(packed.stocks,{},'Preview did not consume real stock');
+});
+
+test('a tied forecast does not blame hauling or storage without a planner constraint',()=>{
+ const {state,world,add}=fixture({densities:{oak:9000}});
+ const ready=add(state,'wood-gathering',['oak'],{workers:3,region:100});
+ const site=ready.facilities[0],forecast=shiftForecast(ready,world,site,'wood');
+ assert.equal(forecast.baseline,forecast.expected);
+ assert.equal(forecast.diagnostic,null);
+ assert.equal(forecast.partial,null);
+});
+
+test('haul-constrained forecast preserves a measured gain in progress when completed lots tie',()=>{
+ const {state,world,add,town,run}=fixture({densities:{oak:9000}});
+ const unlocked={...state,nations:[{...state.nations[0],knowledge:[...state.nations[0].knowledge,'axes']}]};
+ const ready=add(unlocked,'wood-gathering',['oak'],{workers:6,region:180,
+  at:destination(town.position,3000,90,world.radius)});
+ const site=ready.facilities[0],good='hafted-stone-axe';
+ const stocked=run(ready,{type:'deposit-goods',inventoryId:inventoryId(town.id),resourceId:good,amount:2});
+ const equipped=run(stocked,{type:'set-equipment',id:site.id,good,units:2});
+ const forecast=shiftForecast(equipped,world,site,'wood');
+ assert.equal(forecast.baseline,forecast.expected);
+ assert.ok(forecast.expected>0);
+ assert.equal(forecast.diagnostic.kind,'hauling');
+ assert.ok(forecast.diagnostic.tripHours>2);
+ assert.equal(forecast.partial.resourceId,'oak');
+ assert.ok(forecast.partial.expected>forecast.partial.baseline);
+ const day=advanceCampaign(equipped,1,world).worksiteActivity[site.id];
+ assert.equal(day.output.wood,forecast.expected);
+ assert.ok(Math.abs(day.progress.oak-forecast.partial.expected)<1e-9);
 });
