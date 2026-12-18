@@ -90,7 +90,7 @@ export async function checkPopulation(browser,url){
   await action('Gameplay').click();
   await $('pause-food-crisis').uncheck();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('world-sim-food-alert-settings')).autoPause),false);
-  await $('pause-food-crisis').check();
+  // Re-enabling now would reset the crisis monitor and pause the already hungry fixture.
   const activate=async control=>{
    await control.waitFor({state:'visible'});
    assert.ok(await control.isEnabled());
@@ -109,7 +109,7 @@ export async function checkPopulation(browser,url){
    await page.clock.runFor(4900);
    await $('pause').evaluate(button=>button.click());
    const unlocked=await read();
-   assert.ok(unlocked.nations[0].knowledge.includes('record-keeping'));
+   assert.ok(unlocked.nations[0].knowledge.includes('record-keeping'),JSON.stringify({day:unlocked.day,started:advanced.day,project:unlocked.research[unlocked.playerId],assignments:unlocked.assignments}));
    await activate($('toast').getByRole('button',{name:'Open Settlement trends'}));
   }finally{await page.clock.resume();}
   const trends=$('settlement-trends-page');
@@ -122,6 +122,9 @@ export async function checkPopulation(browser,url){
   await $('global-search-query').fill('Settlement trends');
   await activate($('global-search-results').getByRole('button',{name:/Settlement trends/}));
   assert.equal(await trends.isVisible(),true);
+  await activate(page.locator('[data-workspace=settings]'));
+  await activate(action('Gameplay'));
+  await $('pause-food-crisis').check();
   assert.deepEqual(errors,[]);
   console.log('Population browser flow passed: monthly records, hunger, research-gated report and search.');
  }finally{
