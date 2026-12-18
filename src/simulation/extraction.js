@@ -989,7 +989,9 @@ function blockedTownGood(site,ledger){
 
 // Isolated next shift. Stage outstanding trips first, then run the same lot,
 // stock and hauling limits as extractDay without committing either draft.
-export function shiftForecast(current,world,site,good){
+export function shiftForecast(current,world,site,outputGoods){
+ const goods=Array.isArray(outputGoods)?outputGoods:[outputGoods];
+ const sum=output=>goods.reduce((total,id)=>total+(output[id]??0),0);
  const state={...current,day:current.day+1};
  const town=economicIndex(current).holders.get(site.settlementId);
  const workers=state.assignments[site.id]?.workers??0;
@@ -1024,11 +1026,11 @@ export function shiftForecast(current,world,site,good){
  };
  const factor=equipmentFactor(state,site,workers);
  const standard=simulate(1,factor===1),equipped=factor===1?standard:simulate(factor,true);
- const baseline=standard.report.output[good]??0,expected=equipped.report.output[good]??0;
+ const baseline=sum(standard.report.output),expected=sum(equipped.report.output);
  let partial=null;
  if(factor!==1&&expected===baseline)for(const [id,target] of Object.entries(equipped.report.targets)){
   const base=standard.report.targets[id];
-  if(!base||!Object.hasOwn(target.expected,good)||target.actual[good]!==base.actual[good])continue;
+  if(!base||!goods.some(id=>Object.hasOwn(target.expected,id))||sum(target.actual)!==sum(base.actual))continue;
   const before=standard.report.progress[id]??0,after=equipped.report.progress[id]??0;
   if(after>before+EPS){partial={resourceId:id,baseline:before,expected:after};break;}
  }

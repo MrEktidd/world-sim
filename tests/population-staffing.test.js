@@ -8,6 +8,7 @@ import {makeInventory,inventoryId} from '../src/simulation/inventory.js';
 import {reconcileArrivedStaffing,reconcilePopulationStaffing} from '../src/simulation/population-staffing.js';
 import {advanceTransport,dispatchTransport,transportCommand,validTransport} from '../src/simulation/transport.js';
 
+const billets='pine-billets';
 const world={radius:1000};
 const trail=(world,from,to)=>({points:[from,to],distanceM:12000,effortM:27000});
 const [a,b]=['a','b'].map((id,i)=>({id,name:id,definitionId:'settlement',ownerId:'owner',position:[i*.1,0],
@@ -15,9 +16,9 @@ const [a,b]=['a','b'].map((id,i)=>({id,name:id,definitionId:'settlement',ownerId
 const aid=inventoryId('a'),bid=inventoryId('b');
 const initial=()=>({...initialEconomy(),day:0,random:1,playerId:'owner',settlements:[a,b],
  laborPolicy:{...defaultLaborPolicy},nations:[{id:'owner',knowledge:[...earlyTribe.knowledge]}],facilities:[],transportRoutes:[],events:[],
- inventories:{[aid]:{...makeInventory(a,'settlement'),goods:{wood:100}},[bid]:makeInventory(b,'settlement')}});
+ inventories:{[aid]:{...makeInventory(a,'settlement'),goods:{[billets]:100}},[bid]:makeInventory(b,'settlement')}});
 const configure=(state,patch={})=>transportCommand(state,{type:'configure-route',originId:a.id,destinationId:b.id,
- resourceId:'wood',workers:2,targetLoad:50,...patch},world,n=>['r'+n,n+1],trail);
+ resourceId:billets,workers:2,targetLoad:50,...patch},world,n=>['r'+n,n+1],trail);
 const age=(state,cohorts)=>({...state,settlements:[{...state.settlements[0],cohorts},b]});
 const travel=state=>{
  const before={...state,day:state.day+1};
@@ -49,7 +50,7 @@ test('continued trips may exceed working-age pool but never expand or immediatel
  assert.equal(paused.transportRoutes[0].trip.cargo,loaded);
  let returning=travel(travel(cloned).state).state;
  assert.equal(returning.transportRoutes[0].trip.phase,'returning');
- assert.equal(returning.inventories[bid].goods.wood,loaded);
+ assert.equal(returning.inventories[bid].goods[billets],loaded);
  const home=travel(travel(returning).state);
  assert.equal(home.cuts.get('a').released,2);
  assert.equal(travel(home.state).cuts.size,0);
@@ -69,12 +70,12 @@ test('release non-food idle crews and jobs before farms, deterministically',()=>
  state={...state,facilities:[farm,lumber],assignments:{
   farm:{settlementId:'a',workers:4},lumber:{settlementId:'a',workers:4}}};
  const result=reconcilePopulationStaffing(age(state,{30:8}));
- assert.equal(result.state.transportRoutes.find(route=>route.resourceId==='wood').workers,0);
+ assert.equal(result.state.transportRoutes.find(route=>route.resourceId===billets).workers,0);
  assert.equal(result.state.transportRoutes.find(route=>route.resourceId==='dried-apples').workers,3);
  assert.equal(result.state.assignments.farm.workers,4);
  assert.equal(result.state.assignments.lumber.workers,1);
  assert.deepEqual(result.cuts.get('a'),{released:5,routes:1,workplaces:1,lostShipments:0,details:[
-  {id:'r1',type:'route',name:'Wood route',workers:2},{id:'lumber',type:'workplace',name:'lumber',workers:3}]});
+  {id:'r1',type:'route',name:'pine billets route',workers:2},{id:'lumber',type:'workplace',name:'lumber',workers:3}]});
  const reversed={...state,transportRoutes:state.transportRoutes.toReversed(),facilities:state.facilities.toReversed()};
  assert.deepEqual(reconcilePopulationStaffing(age(reversed,{30:8})).cuts,result.cuts);
 });
@@ -104,14 +105,14 @@ test('crew losses conserve cargo and route state, including total origin collaps
  assert.ok(validTransport(structuredClone(collapsed.state)));
  assert.ok(validEconomy(structuredClone(collapsed.state)));
  const after=travel(travel(collapsed.state).state).state;
- assert.equal(after.inventories[bid].goods.wood,undefined);
- assert.equal(after.inventories[aid].goods.wood+loaded,100);
+ assert.equal(after.inventories[bid].goods[billets],undefined);
+ assert.equal(after.inventories[aid].goods[billets]+loaded,100);
 });
 
 test('retention breaks ties after food protection and never affects shipment priority',()=>{
  const site=(id,definitionId,resourceTargets)=>({id,definitionId,resourceTargets,ownerId:'owner',settlementId:'a',lifecycle:'established'});
  const state={...configure(initial()),facilities:[site('x','wood-gathering',['oak']),site('y','food-gathering',['apples'])],
-  assignments:{x:{settlementId:'a',workers:2},y:{settlementId:'a',workers:2}},worksiteActivity:{x:{trip:{good:'wood'}}}};
+  assignments:{x:{settlementId:'a',workers:2},y:{settlementId:'a',workers:2}},worksiteActivity:{x:{trip:{good:billets}}}};
  const keep=economicCommand(state,{type:'set-retention',holderId:'r1',retention:'high'});
  const competition=configure(keep,{priority:'high',workers:3,targetLoad:75});
  const opposite=economicCommand(competition,{type:'set-retention',holderId:'r2',retention:'low'});

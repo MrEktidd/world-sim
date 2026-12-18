@@ -1,13 +1,12 @@
 import {cropContent} from '../definitions/crop-content.js';
 import {geology} from './geology.js';
 import {species} from './species.js';
+import {timberSpecies,logGood,plankGood,billetGood} from './timber.js';
 export const goods=[], recipes=[];
 function add(id,group,kind='harvest',unit='kg'){
  goods.push({id,group,kind,unit,name:id.replaceAll('-',' ')});
 }
-// Existing Dawn inventory IDs remain valid alongside specialized goods.
-goods.push({id:'wood',name:'Wood',kind:'harvest',group:'Materials',unit:'kg'},
- {id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
+goods.push({id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
  {id:'stone',name:'Stone',kind:'harvest',group:'Materials',unit:'blocks'},
  {id:'hafted-stone-axe',name:'Hafted stone axe',kind:'manufactured',group:'Equipment',unit:'axes',iconFile:'hafted-axe.svg'},
  {id:'tools',name:'Primitive tool sets',kind:'manufactured',group:'Equipment',unit:'sets'});
@@ -27,9 +26,9 @@ const edible={
 };
 for(const {id,group} of species){
  if(group==='Trees'){
-  add(id+'-logs','Timber','harvest','logs');
-  add(id+'-planks','Timber','processed','boards');
-  recipes.push({id:'saw-'+id,inputs:{[id+'-logs']:1},outputs:{[id+'-planks']:6,sawdust:2}});
+  add(logGood(id),'Timber','harvest','logs');
+  add(plankGood(id),'Timber','processed','boards');
+  recipes.push({id:'saw-'+id,inputs:{[logGood(id)]:1},outputs:{[plankGood(id)]:6,sawdust:2}});
  }
  if(group==='Plants')add(id+'-crop',['cotton','flax'].includes(id)?'Fibre':'Food');
 }
@@ -81,6 +80,12 @@ for(const crop of cropContent.values())if(crop.seedName)goods.push({
  id:crop.seedGood,name:crop.seedName,group:'Seeds and planting stock',kind:'harvest',unit:'kg',
  description:'Planting stock for '+crop.id+'. Collect it from wild stands or recover more at harvest.',
  tags:['seed'],components:{source:crop.id,measurement:{precision:4},storage:{massKg:1,volumeM3:.002}}
+});
+
+for(const id of timberSpecies)goods.push({
+ id:billetGood(id),name:id+' billets',group:'Timber',kind:'processed',unit:'kg',
+ description:'Small pieces split from '+id+' logs for hearth fuel and tool handles.',
+ tags:['timber-billet'],components:{storage:{massKg:1,volumeM3:.002}}
 });
 
 // Volumes are packed or loose bulk estimates. Livestock volumes represent

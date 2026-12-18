@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.832 — What Slows the Crew
+# World Sim — Alpha 0.3.833 — Local Timber
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
@@ -8,7 +8,7 @@ World Sim is a local-first ancient civilization strategy game built on the World
 
 ## Equip a wood gathering crew
 
-Research **Splitting wedges**, then **Hafted Axes**, or discover the latter through productive wood gathering. Build a **Toolmaker’s Workshop** near your settlement, queue construction and assign two workers. Choose a recipe matching your local stone and press **Set recipe**. The workshop repeats the batch while staffed and supplied.
+Research **Splitting wedges**, then **Hafted Axes**, or discover the latter through productive wood gathering. Build a **Toolmaker’s Workshop** near your settlement, queue construction and assign two workers. Choose a recipe matching your local stone and press **Set recipe**. Any species of split billets works for axe handles. The workshop repeats the batch while staffed and supplied.
 
 Open a wood gathering area with at least three workers. Choose **Equip** once per axe. Compare next shift’s expected harvest with the unequipped estimate. A small productive patch is a good place to see the difference. On a busy site, hauling or storage may already limit production. [Equipment rules and example](docs/equipment.md)
 
@@ -60,10 +60,10 @@ At a populated origin, open **Supply routes**, choose a destination, item, load 
 
 ## Production and construction
 
-Place a **Woodworking Shelter** and a **Communal Hearth** within 1 km of a settlement. In each building inspector, select **Queue construction**, then open the supporting settlement’s workforce to assign builders. Both buildings can be funded with the starting wood and stone. Wood gathering delivers logs and fuel, and gathered raw stone can substitute for starting blocks.
+Place a **Woodworking Shelter** and a **Communal Hearth** within 1 km of a settlement. In each building inspector, select **Queue construction**, then open the supporting settlement’s workforce to assign builders. Both buildings can be funded with starter logs and stone. Wood gathering supplies whole logs of the targeted species. Primitive buildings accept any mix of logs, and gathered raw stone can substitute for starting blocks.
 
-- At an operational **Woodworking Shelter**, select the recipe for a locally delivered log species and assign workers. One log produces six boards and sawdust. Queue a **Plank Storehouse** nearby and assign a building crew. It uses six boards of any species plus stone and adds 35 tonnes and 100 m³ of local capacity.
-- At an operational **Communal Hearth**, select a recipe for a locally delivered fish or game species and assign a worker. Each batch cooks 2 kg of raw food with 1 kg of wood. As usual, raw fish and game also feed residents directly. The hearth uses the surplus after meals and gives two extra rations per batch.
+- At an operational **Woodworking Shelter**, select the recipe for a locally delivered log species and assign workers. Saw a log into six boards and sawdust, or split it into small timber billets for Hearth fuel and axe handles. Queue a **Plank Storehouse** nearby and assign a building crew. It uses six boards of any species plus stone and adds 35 tonnes and 100 m³ of local capacity.
+- At an operational **Communal Hearth**, select a recipe for a locally delivered fish or game species and assign a worker. Each batch uses 1 kg of split billets, and the Hearth accepts a mix of species. As usual, raw fish and game also feed residents directly. The hearth uses the surplus after meals and gives two extra rations per batch.
 
 The inspector shows missing stock, crew, progress and available recipes. After local extraction and hauling, arriving shipments unload and residents eat. Queued construction gets first claim on its materials, even if another requirement is missing. Workshops can use surplus; active batches have already paid their costs. Local construction and workshops work before outbound shipments leave, and those shipments protect one day of local food. Three consecutive short meals slow non-food workshop work by up to 35% and can add a day to a two-day sawing batch. A full meal removes the penalty. Finished goods appear in local storage immediately and are available to the next day’s meals, recipes, and construction.
 

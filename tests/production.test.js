@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {processingRecipes} from '../src/definitions/production.js';
+import {processingRecipes,recipeInputGoods} from '../src/definitions/production.js';
 import {stockKey} from '../src/resources/stocks.js';
 import {catalogueEntries} from '../src/game-ui/catalogue.js';
 import {economicIndex} from '../src/simulation/economy.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {foundation} from '../src/simulation/foundation.js';
-import {availableQuantity,inventoryId} from '../src/simulation/inventory.js';
+import {availableQuantity,inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
 import {facilityReport} from '../src/simulation/production.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
@@ -49,24 +49,24 @@ test('funded plans hold real stock, release it on cancellation and spend it once
  assert.equal(f.site(id).construction.phase,'plan');
  assert.throws(()=>f.run('set-facility-recipe',{id,recipeId:'saw-oak'}),/current batch|available recipe/);
  f.tick();
- assert.equal(f.goods().wood,60);
+ assert.equal(f.goods()['pine-logs'],6);
  f.run('queue-construction',{id});
  f.tick();
  assert.equal(f.site(id).construction.phase,'waiting');
  assert.equal(f.site(id).construction.holds.length,2);
- assert.equal(availableQuantity(f.state.inventories[f.store],'wood'),48);
- assert.equal(f.goods().wood,60);
- assert.throws(()=>f.withdraw('wood',49),/Insufficient available/);
+ assert.equal(availableQuantity(f.state.inventories[f.store],'pine-logs'),4);
+ assert.equal(f.goods()['pine-logs'],6);
+ assert.throws(()=>f.withdraw('pine-logs',5),/Insufficient available/);
  const hold=f.site(id).construction.holds[0];
  assert.throws(()=>f.run('cancel-reservation',{...hold,reservationId:hold.id,requester:{type:'project',id:'construction:'+id}}),/manages/);
  f.roundTrip();
  f.run('remove-entity',{id});
- assert.equal(availableQuantity(f.state.inventories[f.store],'wood'),60);
+ assert.equal(availableQuantity(f.state.inventories[f.store],'pine-logs'),6);
  const next=f.queue('woodworking-shelter',150,1);
  f.tick();
  assert.equal(f.site(next).construction.phase,'building');
  assert.equal(f.site(next).construction.hours,8);
- assert.equal(f.goods().wood,48);
+ assert.equal(f.goods()['pine-logs'],4);
  assert.equal(f.goods().stone,36);
  f.roundTrip();
  f.staff(next,0);
@@ -75,7 +75,7 @@ test('funded plans hold real stock, release it on cancellation and spend it once
  f.staff(next,1);
  f.tick(2);
  assert.equal(f.site(next).construction.phase,'operational');
- assert.equal(f.goods().wood,48);
+ assert.equal(f.goods()['pine-logs'],4);
  assert.equal(f.state.transactions.filter(row=>row.operation==='consume-reservation').length,2);
 });
 
@@ -143,15 +143,15 @@ test('a finished batch waits for compatible output capacity and never spends its
  assert.throws(()=>f.run('set-facility-recipe',{id,recipeId:null}),/current batch/);
  // Maximize the mass used by a non-food good. Meals can free 10 kg a day,
  // still leaving insufficient room for even the six boards until emptied.
- f.deposit('wood',12000-Object.entries(f.goods()).reduce((sum,[good,amount])=>
-  sum+amount*({wood:1,stone:3,tools:1.5,'dried-apples':1}[good]),0));
+ const used=inventoryUsage(f.state.inventories[f.store]).massKg;
+ f.deposit('pine-billets',12000-used);
  f.tick();
  assert.equal(f.site(id).batch.hours,12);
  assert.equal(f.goods()['oak-planks'],undefined);
  assert.equal(f.goods().sawdust,undefined);
  assert.equal(facilityReport(f.state,f.site(id),f.world.radius).status,'Output storage is full');
  f.roundTrip();
- f.withdraw('wood',100);
+ f.withdraw('pine-billets',100);
  f.tick();
  assert.equal(f.site(id).batch,null);
  assert.equal(f.goods()['oak-planks'],6);
@@ -169,17 +169,17 @@ test('hearth uses surplus after meals and cooked food reaches residents the foll
  f.tick();
  assert.deepEqual(f.state.meals[f.town.id].eaten,{'trout-catch':.75});
  assert.equal(f.state.meals[f.town.id].shortfall,2.5);
- assert.equal(f.goods().wood,56);
+ assert.equal(f.goods()['pine-billets'],8);
  assert.equal(f.goods()['cooked-fish'],undefined);
  f.deposit('trout-catch',3);
  f.tick();
  assert.deepEqual(f.state.meals[f.town.id].eaten,{'trout-catch':1});
  assert.equal(f.goods()['cooked-fish'],2);
- assert.equal(f.goods().wood,55);
+ assert.equal(f.goods()['pine-billets'],7);
  assert.equal(f.goods()['trout-catch'],undefined);
  const today=f.state.transactions.filter(row=>row.day===f.state.day);
  assert.deepEqual(today.map(row=>[row.operation,row.resourceId,row.amount]),[
-  ['withdraw','trout-catch',1],['withdraw','trout-catch',2],['withdraw','wood',1],['deposit','cooked-fish',2]
+  ['withdraw','trout-catch',1],['withdraw','trout-catch',2],['withdraw','pine-billets',1],['deposit','cooked-fish',2]
  ]);
  f.tick();
  assert.deepEqual(f.state.meals[f.town.id].eaten,{'cooked-fish':.91});
@@ -188,7 +188,7 @@ test('hearth uses surplus after meals and cooked food reaches residents the foll
  for(const recipe of processingRecipes.values()){
   assert.ok(catalogueEntries().get('recipe/'+recipe.id).processing);
   assert.ok(catalogueEntries().has('place/'+recipe.site));
-  for(const id of [...Object.keys(recipe.inputs),...Object.keys(recipe.outputs)])assert.ok(catalogueEntries().has('good/'+id));
+  for(const id of [...recipeInputGoods(recipe),...Object.keys(recipe.outputs)])assert.ok(catalogueEntries().has('good/'+id));
  }
 });
 
@@ -202,7 +202,7 @@ test('funding stays local and can combine raw construction materials from connec
  f.tick();
  assert.equal(f.site(id).construction.phase,'waiting');
  assert.equal(f.site(id).construction.holds.length,0);
- assert.equal(f.goods().wood,60);
+ assert.equal(f.goods()['pine-logs'],6);
  f.deposit('limestone-raw',.05);
  f.deposit('obsidian-raw',.03,inventoryId(pile));
  f.tick();
@@ -233,17 +233,17 @@ test('sustained hunger slows non-food workshop hours and a full meal clears the 
  assert.equal(f.goods()['oak-planks'],6);
 });
 
-test('queued local construction has first claim on wood before routes dispatch',()=>{
+test('queued local construction has first claim on timber before routes dispatch',()=>{
  const f=fixture(),shelter=f.queue('woodworking-shelter',145,1);
  const origin=f.town.id;
  f.run('place-entity',{definitionId:'settlement',position:destination(f.town.position,480,0,f.world.radius),name:'Upland'});
  const dest=f.state.settlements.find(town=>town.id!==origin).id;
  f.run('send-founders',{originId:origin,destinationId:dest,population:8,foodDays:0});
- f.withdraw('wood',48);
- f.run('configure-route',{originId:origin,destinationId:dest,resourceId:'wood',targetLoad:5,workers:1});
+ f.withdraw('pine-logs',4);
+ f.run('configure-route',{originId:origin,destinationId:dest,resourceId:'pine-logs',targetLoad:1,workers:2});
  f.tick();
  assert.equal(f.site(shelter).construction.phase,'building');
- assert.equal(f.goods().wood,undefined);
+ assert.equal(f.goods()['pine-logs'],undefined);
  assert.equal(f.state.transportRoutes[0].trip,null);
 });
 
@@ -253,21 +253,21 @@ test('exports spare partially collected building materials but can carry the sur
  f.run('place-entity',{definitionId:'settlement',position:destination(f.town.position,480,0,f.world.radius),name:'Upland'});
  const dest=f.state.settlements.find(town=>town.id!==origin).id;
  f.run('send-founders',{originId:origin,destinationId:dest,population:8,foodDays:0});
- f.withdraw('wood',60);
+ f.withdraw('pine-logs',6);
  f.withdraw('stone',40);
- f.run('configure-route',{originId:origin,destinationId:dest,resourceId:'wood',targetLoad:10,workers:1});
- for(const [incoming,onHand] of [[4,4],[5,9],[7,12]]){
-  f.deposit('wood',incoming);
+ f.run('configure-route',{originId:origin,destinationId:dest,resourceId:'pine-logs',targetLoad:1,workers:2});
+ for(const [incoming,onHand] of [[1,1],[1,2],[1,2]]){
+  f.deposit('pine-logs',incoming);
   f.tick();
-  assert.equal(f.goods().wood,onHand);
+  assert.equal(f.goods()['pine-logs'],onHand);
   assert.equal(f.site(shelter).construction.holds.length,0);
   assert.equal(f.site(shelter).construction.phase,'waiting');
  }
- assert.equal(f.state.transportRoutes[0].trip.cargo,4);
+ assert.equal(f.state.transportRoutes[0].trip.cargo,1);
  f.deposit('stone',4);
  f.tick(3);
  assert.equal(f.site(shelter).lifecycle,'established');
- assert.equal(f.state.inventories[inventoryId(dest)].goods.wood,4);
+ assert.equal(f.state.inventories[inventoryId(dest)].goods['pine-logs'],1);
 });
 
 test('sustained severe hunger changes a saw batch from two to three days even with two workers',()=>{
@@ -292,32 +292,53 @@ test('sustained severe hunger changes a saw batch from two to three days even wi
  }
 });
 
-test('partly funded projects protect wood from hearths, which can still use any surplus',()=>{
- const f=fixture(),hearth=f.queue('communal-hearth',150,2);
- f.tick();
+test('partly funded projects protect logs from split recipes, which can still use any surplus',()=>{
+ const f=fixture(),shelter=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
  f.withdraw('stone',f.goods().stone);
- f.withdraw('wood',36);
+ f.withdraw('pine-logs',1);
  const first=f.queue('woodworking-shelter',180,3);
  const second=f.queue('woodworking-shelter',210,3);
- f.run('set-facility-recipe',{id:hearth,recipeId:'cook-trout'});
- f.deposit('trout-catch',6);
+ f.run('set-facility-recipe',{id:shelter,recipeId:'split-pine'});
  f.tick();
- assert.equal(f.goods().wood,20);
- assert.equal(f.goods()['cooked-fish'],undefined);
- assert.equal(facilityReport(f.state,f.site(hearth),f.world.radius).status,'Inputs held back for queued construction');
+ assert.equal(f.goods()['pine-logs'],3);
+ assert.equal(f.goods()['pine-billets'],8);
+ assert.equal(facilityReport(f.state,f.site(shelter),f.world.radius).status,'Inputs held back for queued construction');
  for(const id of [first,second])assert.deepEqual(f.site(id).construction.holds,[]);
 
- f.deposit('wood',5);
+ f.deposit('pine-logs',2);
  f.tick();
- assert.equal(f.goods().wood,24);
- assert.equal(f.goods()['cooked-fish'],2);
+ assert.equal(f.goods()['pine-logs'],4);
+ assert.ok(f.goods()['pine-billets']>8);
 
  f.deposit('stone',8);
  f.tick();
- assert.equal(f.goods().wood,undefined);
+ assert.equal(f.goods()['pine-logs'],undefined);
  for(const id of [first,second])assert.equal(f.site(id).construction.phase,'operational');
- assert.equal(facilityReport(f.state,f.site(hearth),f.world.radius).status,'Missing inputs');
+ assert.equal(facilityReport(f.state,f.site(shelter),f.world.radius).status,'Missing inputs');
  f.roundTrip();
+});
+
+test('construction can mix timber species and Hearth works without any pine billets',()=>{
+ const f=fixture();
+ f.withdraw('pine-logs',5);
+ f.withdraw('pine-billets',8);
+ f.deposit('birch-logs',2);
+ const shelter=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ assert.equal(f.site(shelter).lifecycle,'established');
+ assert.equal(f.goods()['pine-logs'],undefined);
+ assert.equal(f.goods()['birch-logs'],1);
+ const hearth=f.queue('communal-hearth',200,2);
+ f.tick();
+ assert.equal(f.site(hearth).lifecycle,'established');
+ assert.equal(f.goods()['birch-logs'],undefined);
+ f.deposit('birch-billets',2);
+ f.deposit('trout-catch',3);
+ f.run('set-facility-recipe',{id:hearth,recipeId:'cook-trout'});
+ f.tick();
+ assert.equal(f.goods()['birch-billets'],1);
+ assert.equal(f.goods()['cooked-fish'],2);
 });
 
 test('production outlook distinguishes the crew work rate from the recipe time floor',()=>{

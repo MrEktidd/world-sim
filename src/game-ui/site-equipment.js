@@ -58,7 +58,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   header.append(label);
   const help=helpTrigger('Help: '+good.name);
   header.append(help);
-  addHelpPreview(help,{title:good.name,text:percent.format(rule.bonus)+' faster gathering per equipped worker. Shift estimates compare '+registry.definitions.get(rule.output).name.toLowerCase()+' before other crews compete for stock or unloading space. Tools remain reserved locally until returned.'});
+  addHelpPreview(help,{title:good.name,text:percent.format(rule.bonus)+' faster gathering per equipped worker. Shift estimates compare '+rule.outputLabel.toLowerCase()+' before other crews compete for stock or unloading space. Tools remain reserved locally until returned.'});
   const summary=element('strong',undefined,'equipment-coverage');
   const supply=element('span',undefined,'equipment-supply');
   const allocation=element('div',undefined,'equipment-allocation');
@@ -77,7 +77,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    const group=element('div'),value=element('dd');
    group.append(element('dt',name),value);next.append(group);return value;
   };
-  const boost=metric('Crew harvest rate'),estimate=metric(registry.definitions.get(rule.output).name+' next harvest'),baseline=metric('Without equipment');
+  const boost=metric('Crew harvest rate'),estimate=metric(rule.outputLabel+' next harvest'),baseline=metric('Without equipment');
   const insight=element('div',undefined,'equipment-insight'),finding=element('strong');
   const advice=element('p'),partialCaption=element('p'),partial=element('progress');
   partial.max=1;
@@ -106,9 +106,9 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    const impact=rule.bonus*equipped/(workers||1);
    boost.textContent=(impact?'+':'')+percent.format(impact);
    boost.classList.toggle('is-gain',impact>0);
-   const {baseline:without,expected,diagnostic,partial:carry}=shiftForecast(state,world,live,rule.output);
-   estimate.textContent='≈ '+formatQuantity(rule.output,expected);
-   baseline.textContent='≈ '+formatQuantity(rule.output,without);
+   const {baseline:without,expected,diagnostic,partial:carry}=shiftForecast(state,world,live,rule.outputGoods);
+   estimate.textContent='≈ '+formatQuantity(rule.outputGoods[0],expected);
+   baseline.textContent='≈ '+formatQuantity(rule.outputGoods[0],without);
    estimate.classList.toggle('is-gain',expected>without);
    const staffed=workers>=definition.staffing.required;
    const hint=staffed&&hints[diagnostic?.kind];

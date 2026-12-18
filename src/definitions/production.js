@@ -1,27 +1,58 @@
 import {recipeKnowledge} from './technologies.js';
 import {recipes} from '../resources/goods.js';
+import {billetGood,billetGoods,logGood,timberSpecies} from '../resources/timber.js';
+import {registry} from '../resources/registry.js';
 import {species} from '../resources/species.js';
+
+// Fixed and interchangeable inputs share the same planner representation.
+// Cache static definitions so planning and inspectors don't rebuild each list.
+const materialCache=new WeakMap();
+export function recipeMaterials(recipe){
+ let rows=materialCache.get(recipe);
+ if(!rows){
+  rows=Object.freeze([
+   ...Object.entries(recipe.inputs??{}).map(([id,amount])=>({goods:[id],amount})),
+   ...(recipe.ingredients??[])
+  ]);
+  materialCache.set(recipe,rows);
+ }
+ return rows;
+}
+export const recipeInputGoods=recipe=>[...new Set(recipeMaterials(recipe).flatMap(
+ row=>[...row.goods,...(row.alternative?.goods??[])]
+))];
+
+const timberBillets=amount=>({goods:billetGoods,amount,label:'Any timber billets'});
 
 // One batch at a time per facility. Elapsed days and worker-hours are independent:
 // extra workers can finish the labour sooner, but cannot skip the minimum time.
 const saw = recipes.filter(recipe=>recipe.id.startsWith('saw-')).map(recipe=>({
- ...recipe,name:'Saw '+recipe.id.slice(4),site:'woodworking-shelter',workClass:'manufacturing',knowledge:recipeKnowledge('woodworking-shelter'),hours:12,days:2
+ ...recipe,family:'Saw boards',name:'Saw '+recipe.id.slice(4),site:'woodworking-shelter',workClass:'manufacturing',knowledge:recipeKnowledge('woodworking-shelter'),hours:12,days:2
 }));
+// Split a whole log without creating more mass than the wood brought in.
+const split=timberSpecies.map(id=>{
+ const log=logGood(id);
+ const definition=registry.definitions.get(log);
+ const amount=Math.floor(definition.components.storage.massKg*.75);
+ return {id:'split-'+id,family:'Split billets',name:'Split '+definition.name,site:'woodworking-shelter',workClass:'manufacturing',
+  knowledge:recipeKnowledge('woodworking-shelter'),hours:6,days:1,inputs:{[log]:1},
+  outputs:{[billetGood(id)]:amount}};
+});
 const cook = species.flatMap(({id,group})=>{
  const fish=['Freshwater','Marine'].includes(group);
  if(!fish&&(group!=='Wildlife'||id==='bees'))return [];
  return [{
   id:'cook-'+id,name:'Cook '+id.replace(/^wild-/,'').replaceAll('-',' '),site:'communal-hearth',workClass:'food',
   knowledge:recipeKnowledge('communal-hearth'),hours:4,days:1,
-  inputs:{[id+(fish?'-catch':'-meat')]:2,wood:1},outputs:{[fish?'cooked-fish':'cooked-game']:2}
+  inputs:{[id+(fish?'-catch':'-meat')]:2},ingredients:[timberBillets(1)],outputs:{[fish?'cooked-fish':'cooked-game']:2}
  }];
 });
 const porridge={id:'make-barley-porridge',name:'Make barley porridge',site:'communal-hearth',workClass:'food',
- knowledge:recipeKnowledge('communal-hearth'),hours:5,days:1,inputs:{'barley-crop':6,wood:1},outputs:{'barley-porridge':6}};
+ knowledge:recipeKnowledge('communal-hearth'),hours:5,days:1,inputs:{'barley-crop':6},ingredients:[timberBillets(1)],outputs:{'barley-porridge':6}};
 const toolRecipes=[['stone',1],['limestone-raw',.001],['obsidian-raw',.001],['gypsum-raw',.001]].map(([material,amount])=>({
  id:'haft-'+material,name:'Hafted stone axe · '+material.replaceAll('-',' '),site:'toolmaker',workClass:'manufacturing',
- knowledge:recipeKnowledge('toolmaker'),hours:12,days:2,inputs:{wood:2,[material]:amount},outputs:{'hafted-stone-axe':1}
+ knowledge:recipeKnowledge('toolmaker'),hours:12,days:2,inputs:{[material]:amount},ingredients:[timberBillets(2)],outputs:{'hafted-stone-axe':1}
 }));
-export const processingRecipes=new Map([...saw,...cook,porridge,...toolRecipes].map(recipe=>[recipe.id,recipe]));
+export const processingRecipes=new Map([...saw,...split,...cook,porridge,...toolRecipes].map(recipe=>[recipe.id,recipe]));
 export const siteRecipes=Map.groupBy(processingRecipes.values(),recipe=>recipe.site);
 export const plankGoods=saw.map(recipe=>Object.keys(recipe.outputs)[0]);

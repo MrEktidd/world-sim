@@ -211,7 +211,7 @@ export async function checkGeographic(browser,url){
    await page.evaluate(()=>document.fonts.ready);
    await page.screenshot({clip:{x:0,y:0,width:900,height:900},path:process.env.WORLDBUILDER_VISUAL_DIR+'/world-sim-0.3.45-catalogue.png'});
   }
-  for(const name of ['Fish','Timber']){
+  for(const name of ['Fish','Timber','Wood']){
    await catalogueSearch.fill(name);
    assert.equal(await catalogue.getByRole('button',{name,exact:true}).count(),0);
   }
@@ -219,7 +219,7 @@ export async function checkGeographic(browser,url){
   await catalogue.getByRole('button',{name:'Salmon',exact:true}).waitFor();
   await page.route('**/assets/icons/01-materials/oak_logs.png',route=>route.abort());
   await page.getByRole('searchbox',{name:'Search the World Catalogue'}).fill('oak logs');
-  await page.locator('#catalogue-page').getByRole('button',{name:/oak logs/i}).click();
+  await page.locator('#catalogue-page').getByRole('button',{name:'oak logs',exact:true}).click();
   await page.locator('.catalogue-detail h2').filter({hasText:'oak logs'}).waitFor();
   assert.equal(await page.locator('.catalogue-detail h2 img').count(),0);
   assert.match(await page.locator('.catalogue-facts').innerText(),/Mass per unit/);
@@ -242,6 +242,7 @@ export async function checkGeographic(browser,url){
   await sawBirch.click();
   await catalogue.locator('.catalogue-facts').getByRole('button',{name:'birch logs',exact:true}).click();
   await relationship('used-in-recipes').getByRole('button',{name:'Saw birch',exact:true}).waitFor();
+  await relationship('used-in-recipes').getByRole('button',{name:'Split birch logs',exact:true}).waitFor();
   await action('Back to results').click();
   await openGood('flour');
   await relationship('made-by').getByRole('button',{name:'mill',exact:true}).waitFor();

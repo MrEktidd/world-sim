@@ -73,7 +73,9 @@ export function workplace(entity){
 export function startingSupplies(scenario){
  const hunger=registry.definitions.get(starterFood).components.food.hunger;
  const ticks=Math.ceil(scenario.foodDays*scenario.population*10**measurement(starterFood).precision/hunger);
- const goods={[starterFood]:quantityFromTicks(starterFood,ticks),wood:scenario.wood,stone:scenario.stone,tools:scenario.tools};
+ const billetId=scenario.timberLog.replace(/-logs$/,'-billets');
+ const goods={[starterFood]:quantityFromTicks(starterFood,ticks),[scenario.timberLog]:scenario.logs,
+  [billetId]:Math.min(8,scenario.logs*2),stone:scenario.stone,tools:scenario.tools};
  return Object.fromEntries(Object.entries(goods).filter(([,amount])=>amount));
 }
 export function validateStartingSupplies(scenario){

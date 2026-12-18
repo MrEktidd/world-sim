@@ -1,6 +1,7 @@
 import {foodLabour} from './food-labour.js';
 import {cropContent} from './crop-content.js';
 import {registry} from '../resources/registry.js';
+import {logGood} from '../resources/timber.js';
 
 // Work rates use natural resource units per worker day. Yields use the
 // inventory units of the output good per harvest lot.
@@ -28,7 +29,12 @@ function conversion(family,resource){
   if(crop.seedName)outputs[crop.seedGood]=.0001;
   return {lot:.001,rate,outputs};
  }
- if(group==='Trees')return {lot:.12,outputs:{[id+'-logs']:1,wood:2}};
+ if(group==='Trees'){
+  const log=logGood(id),massKg=registry.definitions.get(log).components.storage.massKg;
+  // Keep whole logs and compensate for the former 2 kg byproduct's mass
+  // with a small species-specific increase in logs per unit of forest stock.
+  return {lot:.12*massKg/(massKg+2),outputs:{[log]:1}};
+ }
  if(group==='Stone and soil')return {lot:.001,outputs:{[id+'-raw']:.001}};
  if(family.site==='fishing')return {lot:.001,outputs:{[id+'-catch']:.001}};
  if(id==='bees')return {lot:50,rate:240,outputs:{'bees-honey':.025,'bees-wax':.004}};

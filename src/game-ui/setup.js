@@ -1,7 +1,8 @@
-import {starterFood} from '../resources/goods.js';
+import {logGoods} from '../resources/timber.js';
+import {registry} from '../resources/registry.js';
 import {installCampaignHelp} from './setup-help.js';
 import {dismissHelpTip} from './help-tooltip.js';
-import {scenarioSettings,validScenario,earlyTribe} from '../definitions/scenarios.js';
+import {scenarioSettings,validScenario,earlyTribe,startingSupplyFields} from '../definitions/scenarios.js';
 import {seedCohorts} from '../simulation/demographics.js';
 import {startingSupplies,validateStartingSupplies} from '../simulation/economy.js';
 import {formatScaledQuantity} from '../simulation/quantity.js';
@@ -15,6 +16,7 @@ import {mappedBounds,minimumRadius,placementFor,landSolidAngle,resampleSurface} 
 export {landSolidAngle} from '../world/world-placement.js';
 
 const $=id=>document.getElementById(id);
+const goodName=id=>{const name=registry.definitions.get(id).name;return name[0].toUpperCase()+name.slice(1);};
 const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:1});
 function addReadout(list,label,value){
  const item=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -99,8 +101,11 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   this.demographicInputs=startingDemographicsControls($('setup-age-weights'),()=>this.previewCivilization());
   this.ageBiasInputs=startingDemographicsControls($('setup-age-bias'),()=>this.previewCivilization(),{min:-95,max:95});
   this.setupHelp=installCampaignHelp({weights:this.demographicInputs,bias:this.ageBiasInputs});
-  for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])
+  for(const key of startingSupplyFields)
    $('start-'+key).oninput=()=>this.previewCivilization();
+  $('start-timberLog').replaceChildren(...logGoods.map(id=>new Option(goodName(id).replace(/ logs$/i,''),id))
+   .sort((a,b)=>a.text.localeCompare(b.text)));
+  $('start-timberLog').onchange=()=>this.previewCivilization();
   $('setup-back').onclick=()=>this.show(this.step-1);
   $('setup-cancel').onclick=()=>this.finish(null);
   this.dialog.oncancel=e=>{e.preventDefault();this.finish(null);};
@@ -150,7 +155,8 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   $('setup-lakes-seed').value=hydrology.seed;
   this.refreshHydrologyControls();
   const starting=edits.simulation.scenario??scenarioSettings();
-  for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])$('start-'+key).value=starting[key];
+  for(const key of startingSupplyFields)$('start-'+key).value=starting[key];
+  $('start-timberLog').value=starting.timberLog;
   this.demographicInputs.forEach((input,i)=>{input.value=starting.weights[i];});
   this.ageBiasInputs.forEach((input,i)=>{input.value=starting.ageBias[i];});
   this.selections={};
@@ -221,8 +227,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  }
  startingCivilization(){
   const settings={id:earlyTribe.id,weights:this.demographicInputs.map(input=>input.valueAsNumber),ageBias:this.ageBiasInputs.map(input=>input.valueAsNumber)};
-  for(const key of ['population','foodDays','shelterPercent','wood','stone','tools'])
+  for(const key of startingSupplyFields)
    settings[key]=$('start-'+key).valueAsNumber;
+  settings.timberLog=$('start-timberLog').value;
   return settings;
  }
  previewCivilization(){
@@ -241,8 +248,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   supplies.className='setup-group setup-supplies';
   heading.textContent='Starting stock';
   const goods=startingSupplies(settings);
-  for(const [id,label] of [[starterFood,'Dried apples'],['wood','Wood'],['stone','Stone'],['tools','Primitive tools']])
-   addReadout(list,label,formatScaledQuantity(id,goods[id]??0));
+  for(const [id,amount] of Object.entries(goods))addReadout(list,goodName(id),formatScaledQuantity(id,amount));
   addReadout(list,'Food provisions',(settings.population*settings.foodDays).toLocaleString()+' rations');
   supplies.append(heading,list);
   summary.append(supplies);

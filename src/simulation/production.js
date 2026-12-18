@@ -2,7 +2,7 @@ import {afterSeedReserve} from './seed-reserves.js';
 import {foodWorkLoss} from './food.js';
 import {hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {processingRecipes,siteRecipes} from '../definitions/production.js';
+import {processingRecipes,siteRecipes,recipeMaterials} from '../definitions/production.js';
 import {economicIndex,localDepositPlan,localInventories,reconcileEconomy,storageReach,transaction} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {budgetFor,labourForDay,reconcileLabour,spend} from './extraction.js';
@@ -116,8 +116,6 @@ function reportedClaims(state,radius){
 }
 
 const holdsReachNetwork=(holds,network)=>holds.every(hold=>network.some(inventory=>inventory.id===hold.inventoryId));
-
-const recipeInputs=recipe=>Object.entries(recipe.inputs).map(([id,amount])=>({goods:[id],amount}));
 
 function afterWithdrawals(network,debits){
  const draft=new Map();
@@ -234,7 +232,7 @@ function process(site,ledger,network,budget,state,minimumDays,available){
  if(!recipe||!ownerKnows(state,site,recipe.knowledge))return {site,spent};
  if(!batch){
   if(!budget)return {site,spent};
-  const {debits,missing}=planInputs(network,recipeInputs(recipe),available);
+  const {debits,missing}=planInputs(network,recipeMaterials(recipe),available);
   if(missing.length)return {site,spent};
   network=afterWithdrawals(network,debits);
   if(!planOutputs(network,recipe.outputs))return {site,spent};
@@ -334,7 +332,7 @@ export function facilityReport(state,site,radius){
  else{
   let destination=network,constructionFirst=false,seedFirst=false;
   if(!site.batch){
-   const requirements=recipeInputs(recipe),claims=reportedClaims(state,radius);
+   const requirements=recipeMaterials(recipe),claims=reportedClaims(state,radius);
    const beforeSeed=afterClaims(availableQuantity,claims);
    const {debits,missing:lacking}=planInputs(network,requirements,afterSeedReserve(state,site.settlementId,network,beforeSeed));
    missing=lacking;

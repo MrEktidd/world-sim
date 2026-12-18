@@ -210,6 +210,17 @@ export async function checkCampaign(browser,url){
   await verifySetupStep('Civilization');
   assert.match(await page.locator('.setup-supplies').innerText(),/Food[\s\S]*3,600 rations/);
   assert.equal(await page.inputValue('#start-population'),'120');
+  assert.equal(await page.inputValue('#start-timberLog'),'pine-logs');
+  assert.equal(await page.inputValue('#start-logs'),'6');
+  const timberPreview=page.locator('.setup-supplies');
+  assert.match(await timberPreview.innerText(),/Pine logs\s+6 logs[\s\S]*Pine billets\s+8 kg/);
+  await page.selectOption('#start-timberLog','spruce-logs');
+  await page.fill('#start-logs','2');
+  assert.match(await timberPreview.innerText(),/Spruce logs\s+2 logs[\s\S]*Spruce billets\s+4 kg/);
+  await page.fill('#start-logs','0');
+  assert.doesNotMatch(await timberPreview.innerText(),/Spruce (logs|billets)/);
+  await page.selectOption('#start-timberLog','pine-logs');
+  await page.fill('#start-logs','6');
   await verifyAgeChart('#setup-civilization-preview',120);
   await page.fill('#start-population','130');
   const setupChart=await verifyAgeChart('#setup-civilization-preview',130);
@@ -434,7 +445,10 @@ export async function checkCampaign(browser,url){
   await inventorySearch.fill('nothing-matches');
   assert.match(await ledger.innerText(),/No goods match these filters/);
   await inventorySearch.clear();
-  assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),4);
+  assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),5);
+  assert.equal(await ledger.getByRole('table').getByText('Wood',{exact:true}).count(),0);
+  assert.equal(await ledger.getByRole('table').getByRole('button',{name:'pine logs',exact:true}).count(),1);
+  assert.equal(await ledger.getByRole('table').getByRole('button',{name:'pine billets',exact:true}).count(),1);
   const inventoryFrame=page.locator('#entity-content .content-icon--item').first();
   await inventoryFrame.waitFor();
   assert.ok(await inventoryFrame.evaluate(icon=>{

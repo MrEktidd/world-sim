@@ -150,6 +150,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/map-preferences.js",
  "./src/definitions/equipment.js",
  "./src/simulation/equipment.js",
+ "./src/simulation/timber-migration.js",
  "./src/definitions/geographic.js",
  "./src/simulation/geographic.js",
  "./src/world/geographic-terrain.js",
@@ -166,6 +167,7 @@ export const OFFLINE_FILES = [
  "./src/resources/noise.js",
  "./src/resources/species.js",
  "./src/resources/goods.js",
+ "./src/resources/timber.js",
  "./src/resources/registry.js",
  "./src/resources/ecology.js",
 

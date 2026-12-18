@@ -7,7 +7,7 @@ import {contentIcon} from './content-icons.js';
 import {dataChart} from './chart.js';
 import {populationPanel} from './population-panel.js';
 import {ageBands} from '../definitions/scenarios.js';
-import {siteRecipes} from '../definitions/production.js';
+import {recipeMaterials,siteRecipes} from '../definitions/production.js';
 import {facilityReport} from '../simulation/production.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {isPlayerResource,registry} from '../resources/registry.js';
@@ -456,8 +456,17 @@ export function facilityProduction(state,site,radius,command){
  if(owned&&!building&&recipes){
   const form=element('form',undefined,'staffing-form'),label=element('label','Assigned recipe'),select=element('select');
   const nation=state.nations.find(nation=>nation.id===site.ownerId);
-  select.append(new Option('No recipe',''),...recipes.filter(recipe=>nation.knowledge.includes(recipe.knowledge))
-   .map(recipe=>new Option(recipe.name,recipe.id)));
+  select.append(new Option('No recipe',''));
+  const groups=new Map();
+  for(const recipe of recipes.filter(row=>nation.knowledge.includes(row.knowledge))){
+   if(recipe.family&&!groups.has(recipe.family)){
+    const group=element('optgroup');
+    group.label=recipe.family;
+    groups.set(recipe.family,group);
+    select.append(group);
+   }
+   (groups.get(recipe.family)??select).append(new Option(recipe.name,recipe.id));
+  }
   select.value=site.recipeId??'';
   select.disabled=Boolean(site.batch);
   const submit=element('button','Set recipe');
@@ -494,7 +503,7 @@ export function facilityProduction(state,site,radius,command){
    if(workLoss)rows.push(['Hunger effect',numeric(workLoss*100)+'% fewer workshop hours'+(recipe&&minimumDays>recipe.days?' · at least '+minimumDays+' days per batch':'')]);
    if(recipe){
     const requirements=goods=>catalogueMaterials(Object.entries(goods).map(([id,amount])=>({goods:[id],amount})));
-    rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',requirements(recipe.inputs)],
+    rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',catalogueMaterials(recipeMaterials(recipe))],
      ['Outputs per batch',requirements(recipe.outputs)],
      ['Processing pace',expectedDays?('About '+expectedDays+(expectedDays===1?' day':' days')+' per batch · one batch at a time'):'One batch at a time · assign workers to begin'],
      ['Work done',numeric(live.batch?.hours??0)+' / '+recipe.hours+' worker-hours'],

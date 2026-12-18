@@ -154,7 +154,8 @@ test('a second settlement eats Hearth porridge made from shipped home-grown grai
  const hearth=f.state.facilities.at(-1).id;
  // Deliver construction starter materials explicitly in this fixture. The
  // grain itself must come from the farm and move along the supply route.
- f.run('deposit-goods',{inventoryId:inventoryId(remote.id),resourceId:'wood',amount:15});
+ f.run('deposit-goods',{inventoryId:inventoryId(remote.id),resourceId:'pine-logs',amount:1});
+ f.run('deposit-goods',{inventoryId:inventoryId(remote.id),resourceId:'pine-billets',amount:15});
  f.run('deposit-goods',{inventoryId:inventoryId(remote.id),resourceId:'stone',amount:8});
  f.run('queue-construction',{id:hearth});f.assign(hearth,2);
  f.tick(3);f.run('set-facility-recipe',{id:hearth,recipeId:'make-barley-porridge'});
