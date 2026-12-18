@@ -9,7 +9,8 @@ function add(id,group,kind='harvest',unit='kg'){
 goods.push({id:'wood',name:'Wood',kind:'harvest',group:'Materials',unit:'kg'},
  {id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
  {id:'stone',name:'Stone',kind:'harvest',group:'Materials',unit:'blocks'},
- {id:'tools',name:'Tools',kind:'manufactured',group:'Equipment',unit:'sets'});
+ {id:'hafted-stone-axe',name:'Hafted stone axe',kind:'manufactured',group:'Equipment',unit:'axes'},
+ {id:'tools',name:'Primitive tool sets',kind:'manufactured',group:'Equipment',unit:'sets'});
 goods.push({id:'dried-apples',name:'Dried apples',kind:'processed',group:'Food',unit:'kg'});
 add('cooked-fish','Food','processed');
 add('cooked-game','Food','processed');

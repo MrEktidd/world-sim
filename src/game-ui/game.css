@@ -480,3 +480,13 @@
 .labour-group form { border-top:1px solid var(--line); padding-top:8px; }
 .labour-group select { color:var(--text); background:var(--surface-inset); }
 .labour-distribution { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:10px; margin-block:12px; font-size:12px; }
+
+.crew-equipment {
+ border-inline-start:2px solid var(--highlight-rule);
+ background:var(--highlight-wash);
+ padding:8px 10px;
+ overflow-wrap:anywhere;
+ line-height:1.45;
+}
+.crew-equipment strong {display:block;color:var(--accent)}
+.crew-equipment .entity-action {margin:5px 6px 0 0}

@@ -3,7 +3,7 @@ import {inspectorFixture} from './world-inspector-smoke.mjs';
 
 export async function checkProduction(browser,url,{cultivation=false}={}){
  const page=await browser.newPage({viewport:{width:1600,height:900},reducedMotion:'reduce',serviceWorkers:'block'});
- page.setDefaultTimeout(20000);
+ page.setDefaultTimeout(process.env.WORLD_SIM_TOOLS?60000:20000);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  let afterClock=false;
@@ -115,7 +115,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
  const chooseRecipe=async(name,value)=>{
   await inspect(name);
   await inspector.getByRole('combobox',{name:'Assigned recipe'}).selectOption(value);
-  await action('Set recipe').click();
+  await activate(action('Set recipe'));
  };
  try{
   const fixture=structuredClone(inspectorFixture);
@@ -134,7 +134,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await $('setup-guarantee').check();
   await click('setup-next');
   await $('start-population').fill('25');
-  await $('start-foodDays').fill(cultivation?'205':'0');
+  await $('start-foodDays').fill(cultivation||process.env.WORLD_SIM_TOOLS?'205':'0');
   await click('setup-next');
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
@@ -154,6 +154,39 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   const inventory=state=>state.inventories[store].goods;
   const building=(state,id)=>state.facilities.find(site=>site.definitionId===id);
   const wood='Woodworking Shelter',hearth='Communal Hearth',storage='Plank Storehouse',forest='Wood gathering area',hunt='Hunting ground';
+  if(process.env.WORLD_SIM_TOOLS){
+   const shop='Toolmaker’s Workshop';
+   await place(forest,72,0,'Oak');
+   for(const [id,name,days] of [['wedges','Splitting wedges',55],['axes','Hafted Axes',66]]){
+    await department('research');
+    const research=$('research-page');
+    await activate(research.locator('[data-tech="'+id+'"]'));
+    await research.getByRole('spinbutton',{name:'Researchers for '+name}).fill('8');
+    await activate(action('Research '+name));
+    afterClock=true;
+    current=await step(days,10);
+    console.log('Researched',name,current.day);
+    assert.ok(current.nations[0].knowledge.includes(id));
+   }
+   await place(shop,53,0);
+   await activate(action('Queue construction'));
+   await staff(shop,2);
+   await step(1);
+   await chooseRecipe(shop,'haft-stone');
+   await step(4);
+   await staff(forest,6);
+   await inspect(forest);
+   const panel=inspector.locator('.crew-equipment');
+   for(let i=0;i<2;i++)await activate(panel.getByRole('button',{name:'Equip',exact:true}));
+   assert.match(await panel.innerText(),/2 of 6 equipped/);
+   await save();
+   await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
+   await page.screenshot({path:process.env.WORLD_SIM_TOOLS});
+   await activate(panel.getByRole('button',{name:'Return',exact:true}));
+   assert.match(await panel.innerText(),/1 of 6 equipped/);
+   assert.deepEqual(errors,[]);
+   return;
+  }
 
   if(cultivation){
    // The research and cultivation tests run in a fresh campaign, independently

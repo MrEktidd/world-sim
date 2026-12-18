@@ -1,10 +1,16 @@
-# World Sim — Alpha 0.3.824 — Research Decisions
+# World Sim — Alpha 0.3.83 — The Age of Tools
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Equip a wood gathering crew
+
+Research **Splitting wedges**, then **Hafted Axes**, or discover the latter through productive wood gathering. Build a **Toolmaker’s Workshop** near your settlement, queue construction and assign two workers. Choose a recipe matching your local stone and press **Set recipe**. The workshop repeats the batch while staffed and supplied.
+
+Open a wood gathering area with at least three workers. Choose **Equip** once per axe. Compare next shift’s expected harvest with the unequipped estimate. A small productive patch is a good place to see the difference. On a busy site, hauling or storage may already limit production. [Equipment rules and example](docs/equipment.md)
 
 ## Develop knowledge
 

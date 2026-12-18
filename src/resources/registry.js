@@ -8,7 +8,7 @@ const storageDefaults={
  kg:{massKg:1,volumeM3:.002},t:{massKg:1000,volumeM3:.625},
  L:{massKg:1,volumeM3:.001},'m³':{massKg:500,volumeM3:1},
  rations:{massKg:.65,volumeM3:.0015},blocks:{massKg:3,volumeM3:.0015},
- sets:{massKg:1.5,volumeM3:.004},logs:{massKg:55,volumeM3:.12},
+ axes:{massKg:1.2,volumeM3:.003},sets:{massKg:1.5,volumeM3:.004},logs:{massKg:55,volumeM3:.12},
  boards:{massKg:8,volumeM3:.018},head:{massKg:180,volumeM3:1.2},
  hides:{massKg:3,volumeM3:.018},units:{massKg:5,volumeM3:.012}
 };

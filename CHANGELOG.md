@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.83 · The Age of Tools
+
+- Hafted Axes unlocks the Toolmaker’s Workshop and crew equipment. This replaces the automatic wood gathering bonus, including in campaigns that already know the technology.
+- Manufacture counted axes from local wood and stone. Equip or return them at a wood gathering area and compare the next shift’s expected harvest with baseline.
+- Only equipped workers gain 18% gathering speed. The 20 starting primitive tool sets keep their own identity and inventory balance.
+
 ## 0.3.824 · Research Decisions
 
 - Select a supporting settlement and 1–8 researchers before starting or switching. The plan shows the completion date and free workers that would remain, and links to Workforce when short. Staff are never taken from other jobs automatically.

@@ -1,3 +1,4 @@
+import {equipmentFactor} from './equipment.js';
 import {productivity} from '../definitions/technologies.js';
 import {routeCrews} from './transport.js';
 import {foodLabour} from '../definitions/food-labour.js';
@@ -203,7 +204,7 @@ function targetRichness(id,tiles,stocks,site){
  return {richness,reserveShare:original>0?Math.max(0,Math.min(1,density/original)):undefined};
 }
 
-function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks,resources,priorGeometry){
+function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks,resources,priorGeometry,factor=equipmentFactor(state,site,workers)){
  const recipes=extractionRecipes.get(site.definitionId);
  const targets=recipes?site.resourceTargets.map(id=>recipes.get(id)).filter(Boolean):[];
  const report={progress:{...prior},output:{},abundance:{},efficiency:0,hours:0,
@@ -235,7 +236,7 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   const {richness,reserveShare}=targetRichness(id,tiles,stocks,site.definitionId);
   if(reserveShare!==undefined)target.reserveShare=reserveShare;
   target.abundance=report.abundance[id]=richness;
-  const rate=recipe.rate*productivity(nation,site.definitionId)*report.efficiency*richness/(hauling.hoursPerWorker*lot);
+  const rate=recipe.rate*productivity(nation,site.definitionId)*factor*report.efficiency*richness/(hauling.hoursPerWorker*lot);
   if(!(rate>EPS))continue;
   const progress=prior[id]??0;
   const wanted=Math.max(1,Math.floor(progress+budget*rate+EPS));
@@ -935,4 +936,26 @@ export function validWorksiteActivity(state){
    (row.foodSupply===undefined||validFoodSupply(row.foodSupply,row.day))&&
    amounts(row.output)&&amounts(row.delivered)&&fractions(row.progress,site,1)&&fractions(row.abundance,site,1);
  });
+}
+
+// Isolated next shift. Stage outstanding trips first, then run the same lot,
+// stock and hauling limits as extractDay without committing either draft.
+export function shiftForecast(current,world,site,good){
+ const state={...current,day:current.day+1};
+ const town=economicIndex(state).holders.get(site.settlementId);
+ const workers=state.assignments[site.id]?.workers??0;
+ if(!workers||!town)return {baseline:0,expected:0};
+ const resources=world.geography?.resources?.(state);
+ const geometry=resources&&productionGeometry(state,world,site,town,resources);
+ const previous=state.worksiteActivity[site.id],delivery=worksiteDeliveryPlan(state,world,site,town);
+ const budget=budgetFor(state,labourForDay(state),site,town,workers);
+ const simulate=factor=>{
+  const ledger=worksiteLedger(state,world.radius),stocks=stockDraft(state);
+  const available=budget-haul(site,town,ledger,budget,delivery,previous?.trip).hours;
+  const plan=productionPlan(state,world,site,town,workers,available,previous?.progress??{},ledger,stocks,resources,geometry,factor);
+  const hours=extractionBudget(site,ledger,plan.candidates,available,delivery.hours);
+  return extract(site,ledger,stocks,plan,hours).output[good]??0;
+ };
+ const baseline=simulate(1),factor=equipmentFactor(state,site,workers);
+ return {baseline,expected:factor===1?baseline:simulate(factor)};
 }

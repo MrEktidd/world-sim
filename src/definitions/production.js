@@ -18,6 +18,10 @@ const cook = species.flatMap(({id,group})=>{
 });
 const porridge={id:'make-barley-porridge',name:'Make barley porridge',site:'communal-hearth',workClass:'food',
  knowledge:recipeKnowledge('communal-hearth'),hours:5,days:1,inputs:{'barley-crop':6,wood:1},outputs:{'barley-porridge':6}};
-export const processingRecipes=new Map([...saw,...cook,porridge].map(recipe=>[recipe.id,recipe]));
+const toolRecipes=[['stone',1],['limestone-raw',.001],['obsidian-raw',.001],['gypsum-raw',.001]].map(([material,amount])=>({
+ id:'haft-'+material,name:'Hafted stone axe · '+material.replaceAll('-',' '),site:'toolmaker',workClass:'manufacturing',
+ knowledge:recipeKnowledge('toolmaker'),hours:12,days:2,inputs:{wood:2,[material]:amount},outputs:{'hafted-stone-axe':1}
+}));
+export const processingRecipes=new Map([...saw,...cook,porridge,...toolRecipes].map(recipe=>[recipe.id,recipe]));
 export const siteRecipes=Map.groupBy(processingRecipes.values(),recipe=>recipe.site);
 export const plankGoods=saw.map(recipe=>Object.keys(recipe.outputs)[0]);
