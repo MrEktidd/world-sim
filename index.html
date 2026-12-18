@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-world-sim-release="0.3.841"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.3.841</title><link rel="stylesheet" href="./src/theme.css?v=0.3.841"><link rel="stylesheet" href="./src/studio/studio.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.3.841"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.3.841"></head>
+<html lang="en" data-world-sim-release="0.3.842"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.3.842</title><link rel="stylesheet" href="./src/theme.css?v=0.3.842"><link rel="stylesheet" href="./src/studio/studio.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.3.842"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.3.842"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.3.841</p>
+  <p>Local library <span>·</span> Alpha 0.3.842</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -188,7 +188,7 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.3.841</small></span></div>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.3.842</small></span></div>
  <div id="hud" hidden><strong id="nation-summary"></strong><time id="date"></time>
  <button id="pause">Resume</button><select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></div>
  <strong id="world-name"></strong>
@@ -343,6 +343,9 @@
  <label class="toggle"><span>Settlements</span><input id="geographic-settlements" type="checkbox" checked><span class="switch"></span></label>
  <label class="toggle"><span>Buildings</span><input id="geographic-buildings" type="checkbox" checked><span class="switch"></span></label>
  <label class="toggle"><span>Worksites</span><input id="geographic-worksites" type="checkbox" checked><span class="switch"></span></label>
+ <label class="toggle"><span>Active supply crews</span><input id="layer-logistics-journeys" type="checkbox" aria-describedby="logistics-layer-hint"><span class="switch"></span></label>
+ <p class="quality-note" id="logistics-layer-hint">Zoom in to see nearby crews. Positions are estimated along their trails. ! means waiting to unload.</p>
+ <button id="clear-supply-trail" type="button" hidden>Clear tracked trail</button>
 </div>
 <label class="map-opacity"><span>Map overlay opacity</span><input id="map-overlay-opacity" type="range" min="20" max="100" value="100" step="5"></label>
 <div class="section" id="politics-controls">
@@ -358,7 +361,7 @@
  <div id="studio-tools" class="studio-popover" hidden><div class="studio-tool-list"><button type="button" id="studio-select-tool">Select</button><button type="button" class="studio-tool" id="show-info" title="World information" aria-label="World information">Surface inspector</button><button type="button" id="cell-inspect-mode" aria-pressed="false">Inspect cells</button></div></div>
  <div id="studio-resource-panel" class="studio-popover" hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter colors show greater procedural abundance or geological potential. Waterway markers reflect local stocks. Overlapping colors blend.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><input type="search" id="resource-search" placeholder="Find a resource" aria-label="Find a resource"><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
 </div></div>
-<main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="geographic-overlay" aria-hidden="true"></canvas><canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="geographic-editor" hidden aria-labelledby="geographic-title">
+<main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="geographic-overlay" aria-hidden="true"></canvas><canvas id="logistics-journey-overlay" aria-hidden="true" hidden></canvas><canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="geographic-editor" hidden aria-labelledby="geographic-title">
  <header><h2 id="geographic-title"></h2><button type="button" id="geographic-cancel" aria-label="Cancel placement">×</button></header>
  <div class="geographic-form">
   <section id="geographic-survey" class="geographic-summary" aria-labelledby="geographic-survey-title" hidden>

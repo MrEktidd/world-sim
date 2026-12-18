@@ -147,7 +147,7 @@
  #founding-guide{top:auto;bottom:92px;left:8px;right:8px;max-width:none;justify-content:space-between}
 }
 
-#geographic-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+:is(#geographic-overlay,#logistics-journey-overlay) { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 #geographic-editor {
  position:absolute; z-index:9; top:76px; right:12px; width:min(374px,calc(100% - 24px));
  max-height:calc(100% - 96px); overflow:auto; border:1px solid var(--line);
@@ -236,7 +236,7 @@
  #geographic-editor { inset:auto 8px 8px; width:auto; max-height:52%; }
 }
 
-#viewport :is(#politics-overlay,#geographic-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
+#viewport :is(#politics-overlay,#geographic-overlay,#logistics-journey-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
  opacity:var(--map-overlay-opacity,1);
 }
 .geographic-resource-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 0; }

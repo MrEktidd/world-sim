@@ -57,9 +57,9 @@ export class Campaign {
   this.logistics=logisticsPanel({
    openOrigin:town=>openSettlement(town,'supply'),
    openFood:town=>openSettlement(town,'storage'),
-   showTrail:trail=>{
+   showTrail:(trail,routeId)=>{
     if(api.layout.mobile())api.layout.collapse();
-    api.showSupplyTrail(trail);
+    api.showSupplyTrail(trail,routeId);
    },
   });
   logisticsHost.append(this.logistics);

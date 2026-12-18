@@ -16,6 +16,12 @@
 .logistics-card[data-tone=moving] .logistics-status {color:var(--accent)}
 .logistics-card[data-tone=attention] .logistics-status {color:#f1bb82}
 .logistics-load {font-size:12px}
+.logistics-journey {display:grid;gap:4px;padding:5px 7px;background:var(--wash);border-inline-start:2px solid var(--highlight-rule,var(--accent))}
+.logistics-journey:is([data-phase=blocked],[data-phase=recall-blocked]) {border-inline-start-color:#f1bb82}
+.logistics-leg-progress {display:block;width:100%;height:5px;appearance:none;border:0;background:var(--line);color:var(--accent)}
+.logistics-leg-progress::-webkit-progress-bar {background:var(--line)}
+.logistics-leg-progress::-webkit-progress-value {background:var(--accent)}
+.logistics-leg-progress::-moz-progress-bar {background:var(--accent)}
 .national-stock-ledger .ledger-table .ledger-goods-column {width:36%}
 .national-stock-ledger .ledger-table :is(.ledger-stored-column,.ledger-available-column,.ledger-reserved-column,.ledger-transit-column) {width:16%}
 .national-stock-ledger .ledger-table thead th {white-space:normal}

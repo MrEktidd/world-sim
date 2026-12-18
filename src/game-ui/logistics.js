@@ -6,7 +6,7 @@ import {button,element} from './ui.js';
 
 const labels={
  ready:'Ready to dispatch',paused:'Paused',outbound:'On the trail',returning:'Returning empty',
- recalling:'Returning with cargo',blocked:'Destination storage is full','recall-blocked':'Origin storage is full',
+ recalling:'Returning with cargo',blocked:'Waiting to unload','recall-blocked':'Waiting to unload at origin',
  'target-met':'Destination stock target covered','target-below-minimum':'Destination needs less than the minimum load',
  'no-stock':'Waiting for stock','no-crew':'No carriers assigned','no-capacity':'Crew cannot carry one unit',
  'minimum-over-capacity':'Minimum exceeds crew capacity','below-minimum':'Waiting for minimum load',
@@ -70,7 +70,8 @@ export function logisticsPanel({openOrigin,openFood,showTrail}){
   ];
   const key=JSON.stringify([metrics,matched.length,start,...visible.map(({route,origin,destination})=>[
    route.id,route.status,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
-   route.etaDays,route.recallDays,route.returnDays,route.oneWayDays,route.lastDelivery,origin.name,destination.name
+   route.etaDays,route.recallDays,route.returnDays,route.oneWayDays,route.trip?.phase,route.trip?.remainingHours,
+   route.travelHours,route.lastDelivery,origin.name,destination.name
   ])]);
   if(signature===key)return;
   signature=key;
@@ -110,15 +111,34 @@ export function logisticsPanel({openOrigin,openFood,showTrail}){
   if(route.priority==='high'||route.priority==='low')load.append(' · '+(route.priority==='high'?'High':'Low')+' priority');
   const eta=route.etaDays!=null?'Arrival in '+days(route.etaDays):route.recallDays!=null?'Back at origin in '+days(route.recallDays):
    route.returnDays!=null?'Crew home in '+days(route.returnDays):null;
-  const travelDetail=element('p',(eta??days(route.oneWayDays)+' one way')+(route.lastDelivery?
-   ' · Last delivered '+formatScaledQuantity(route.resourceId,route.lastDelivery.amount)+' on day '+count(route.lastDelivery.day+1):' · No deliveries yet'),'logistics-note');
+  const history=route.lastDelivery?
+   'Last delivered '+formatScaledQuantity(route.resourceId,route.lastDelivery.amount)+' on day '+count(route.lastDelivery.day+1):'No deliveries yet';
+  const travelDetail=element('p',route.trip?history:days(route.oneWayDays)+' one way · '+history,'logistics-note');
+  const journey=route.trip?element('div',null,'logistics-journey'):null;
+  if(journey){
+   const {phase,remainingHours}=route.trip;
+   journey.dataset.phase=phase;
+   const detail=phase==='blocked'?'Destination storage is full. Cargo still aboard.':phase==='recall-blocked'?
+    'Origin storage is full. Cargo still aboard.':eta;
+   if(detail)journey.append(element('p',detail,'logistics-note'));
+   // Returns can start partway down the trail, so only show outbound progress.
+   if(phase==='outbound'&&route.travelHours>0){
+    const progress=element('progress',null,'logistics-leg-progress');
+    progress.max=route.travelHours;
+    progress.value=route.travelHours-remainingHours;
+    progress.setAttribute('aria-label','Outbound leg progress');
+    journey.append(progress);
+   }
+  }
   const actions=element('div',null,'geographic-actions');
-  const trail=button('Show trail',()=>showTrail(models.find(model=>model.route.id===route.id)?.route.trail));
+  const trail=button('Show trail',()=>showTrail(models.find(model=>model.route.id===route.id)?.route.trail,route.id));
   trail.dataset.logisticsAction='trail';
   const manage=button('Manage at origin',()=>openOrigin(origin));
   manage.dataset.logisticsAction='manage';
   actions.append(trail,manage);
-  card.append(heading,load,travelDetail,actions);
+  card.append(heading,load);
+  if(journey)card.append(journey);
+  card.append(travelDetail,actions);
   return card;
  }
  function applyFilters(){page=0;render();}

@@ -283,7 +283,10 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   const line=element('p',status+leg+cargo+crossingText(report.trail),
    ['blocked','recall-blocked','below-minimum','minimum-over-capacity','construction-reserve','seed-reserve','origin-reserve','food-reserve','target-below-minimum','no-stock','no-crew','no-capacity','no-route','disconnected'].includes(report.status)?'geographic-warning':'supply-muted');
   const actions=element('div',null,'geographic-actions');
-  actions.append(button('Show trail',()=>showTrail?.(report.trail)));
+  actions.append(button('Show trail',()=>{
+   const current=transportReport(state,report.id);
+   showTrail?.(current?.trail,current?.id);
+  }));
   if(!inbound){
    actions.append(button('Edit route',()=>editRoute(report)));
    if(!['recalling','recall-blocked'].includes(report.trip?.phase))
