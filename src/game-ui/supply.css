@@ -22,3 +22,6 @@
 
 .supply-founding-shelter {grid-column:1 / -1;padding:5px 8px;border-inline-start:2px solid var(--line);background:var(--field);font-size:11px;color:var(--muted)}
 .supply-founding-shelter.is-short {border-inline-start-color:var(--warning,var(--line));color:var(--warning,var(--text))}
+
+.supply-founding-report {grid-column:1 / -1;display:grid;gap:5px;min-width:0}
+.supply-founding-report p {margin:0}

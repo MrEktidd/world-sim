@@ -143,12 +143,24 @@ function housingDemand(town){
  return {population,unhoused:Math.max(0,population-town.housing)};
 }
 
+function crowdingFertilityLoss(unhousedShare){
+ const points=housing.lossCurve;
+ if(unhousedShare<=points[0].unhousedShare)return points[0].loss;
+ for(let i=1;i<points.length;i++){
+  const lower=points[i-1],upper=points[i];
+  if(unhousedShare>upper.unhousedShare)continue;
+  const t=(unhousedShare-lower.unhousedShare)/(upper.unhousedShare-lower.unhousedShare);
+  return lower.loss+(upper.loss-lower.loss)*t;
+ }
+ return points.at(-1).loss;
+}
+
 export function housingPressure(state,town){
  const {population,unhoused}=housingDemand(town);
  const recent=state.populationDynamics?.[town.id]?.crowding;
  const days=unhoused&&recent?.sampledDay===state.day?recent.days:0;
  return {days,thresholdDays:housing.crowdingDays,unhoused,
-  fertilityLoss:days>=housing.crowdingDays?housing.maxFertilityLoss*unhoused/population:0};
+  fertilityLoss:days>=housing.crowdingDays?crowdingFertilityLoss(unhoused/population):0};
 }
 
 function sampleCrowding(entry,town,day){

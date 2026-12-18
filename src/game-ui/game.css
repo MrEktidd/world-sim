@@ -597,13 +597,27 @@
  font-size:11px;color:var(--muted)
 }
 .housing-overview p,.housing-project p {margin:0}
-.housing-space-status,.housing-project-status,.housing-effect,.outlook-shelter {font-size:12px}
-.housing-overview.is-crowded .housing-space-status,.housing-effect,.outlook-shelter.is-crowded > span {color:var(--warning,var(--text))}
+.housing-space-status,.housing-project-status,.housing-effect {font-size:12px}
+.housing-overview.is-crowded .housing-space-status,.housing-effect {color:var(--warning,var(--text))}
 .housing-pending {font-size:11px;color:var(--focus)}
-.housing-builders,.housing-actions,.outlook-shelter {display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px}
+.housing-builders,.housing-actions {display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px}
 .housing-builders label {display:inline-flex;align-items:center;gap:7px;font-size:12px}
 .housing-builders input {width:54px}
-.housing-builders .entity-action,.housing-actions .entity-action,.outlook-shelter .entity-action {margin:0}
-.outlook-shelter {padding:7px 8px;border:1px solid var(--line);background:var(--surface-inset)}
-.outlook-shelter > span {color:var(--muted)}
-.outlook-shelter > button {margin-inline-start:auto}
+.housing-builders .entity-action,.housing-actions .entity-action {margin:0}
+/* A small readout near pantry runway, with exact counts and at most one action. */
+.growth-headroom {
+ display:grid;justify-items:start;gap:6px;min-width:0;margin:4px 0;padding:9px;
+ border:1px solid var(--line);background:var(--surface-inset)
+}
+.growth-headroom h4 {margin:0;font-size:13px}
+.campaign-panel .growth-headroom dl {display:grid;width:100%;grid-template-columns:1fr;gap:0;margin:0}
+.growth-headroom-metric {
+ display:grid;grid-template-columns:minmax(70px,1fr) minmax(0,3fr);align-items:baseline;gap:6px 9px;
+ padding:5px 0;border-top:1px solid var(--line)
+}
+.growth-headroom-metric dt {font-size:11px;color:var(--muted)}
+.campaign-panel .growth-headroom-metric dd {min-width:0;margin:0;text-align:start;overflow-wrap:anywhere}
+.growth-headroom-metric strong {font-size:12px;font-variant-numeric:tabular-nums}
+.growth-headroom-metric span {display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.growth-headroom-metric.is-limited strong {color:var(--warning,var(--text))}
+.campaign-panel .growth-headroom .entity-action {width:auto;margin:0;min-height:30px}

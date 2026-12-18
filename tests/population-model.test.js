@@ -133,7 +133,7 @@ test('only observed days of unmet shelter count, even across a census or save',(
  const sustained=step(restored,limit-10);
  const report=crowding(sustained);
  assert.equal(report.days,limit);
- assert.equal(report.fertilityLoss,populationRules.housing.maxFertilityLoss*report.unhoused/total(sustained.settlements[0].cohorts));
+ assert.ok(report.fertilityLoss>0);
  assert.equal(crowding(step(sustained,50)).days,limit);
  const resolved=withHousing(sustained,200);
  assert.equal(crowding(resolved).fertilityLoss,0,'The completed capacity clears the effect immediately');
@@ -153,7 +153,7 @@ test('sustained crowding only changes expected births and never causes deaths or
  const housed=step(withHousing(before,2000));
  const fewer=populationSummary(crowded,'parent').latest;
  const normal=populationSummary(housed,'parent').latest;
- assert.equal(crowding(crowded).fertilityLoss,populationRules.housing.maxFertilityLoss);
+ assert.equal(crowding(crowded).fertilityLoss,populationRules.housing.lossCurve.at(-1).loss);
  assert.ok(fewer.births<normal.births);
  assert.equal(fewer.naturalDeaths,normal.naturalDeaths);
  assert.equal(fewer.hungerDeaths,normal.hungerDeaths);
@@ -161,4 +161,14 @@ test('sustained crowding only changes expected births and never causes deaths or
  assert.equal(fewer.workersLost,normal.workersLost);
  assert.equal(crowded.populationDynamics.parent.lastStaffing,null);
  assert.deepEqual(crowded.populationDynamics.parent.nutrition,housed.populationDynamics.parent.nutrition);
+});
+
+
+test('housing loss stays light through a quarter unhoused and ramps up smoothly for severe crowding',()=>{
+ const start=step(withHousing(fixture(),0),populationRules.housing.crowdingDays);
+ const town={...start.settlements[0],cohorts:{25:120}};
+ for(const [beds,expected] of [[120,0],[108,.02],[90,.05],[75,.095],[60,.14],[45,.19],[30,.24],[15,.27],[0,.30]]){
+  assert.ok(Math.abs(housingPressure(start,{...town,housing:beds}).fertilityLoss-expected)<1e-9,
+   'Unexpected fertility loss with '+beds+' places for 120 residents');
+ }
 });

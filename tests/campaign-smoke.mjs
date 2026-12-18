@@ -392,6 +392,11 @@ export async function checkCampaign(browser,url){
   await page.locator('#capital-outlook-page').waitFor();
   const outlook=page.locator('#capital-outlook');
   await outlook.getByText('30 days of food on hand',{exact:true}).waitFor();
+  const headroom=outlook.locator('.growth-headroom');
+  await headroom.getByRole('heading',{name:'Growth & headroom'}).waitFor();
+  assert.match(await headroom.innerText(),/completed places · [0-9]+ residents without shelter/);
+  assert.match(await headroom.innerText(),/Headroom not confirmed[\s\S]*No local food deliveries recorded yet/);
+  assert.match(await headroom.innerText(),/120 residents · [0-9]+ eligible workers/);
   const foodPlan=outlook.locator('.provisioning-plan');
   await foodPlan.getByRole('heading',{name:'Food plan'}).waitFor();
   assert.match(await foodPlan.innerText(),/Sustained worksite supply[\s\S]*0 rations\/day[\s\S]*Next food at town[\s\S]*No arrival forecast/);

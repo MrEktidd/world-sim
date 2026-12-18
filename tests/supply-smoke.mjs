@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
+import {eligibleWorkers} from '../src/simulation/demographics.js';
 
 export async function checkSupply(browser,url){
  const page=await browser.newPage({viewport:{width:1600,height:900},reducedMotion:'reduce',serviceWorkers:'block'});
@@ -73,12 +74,16 @@ export async function checkSupply(browser,url){
   assert.match(await page.locator('.supply-founding-shelter').innerText(),/6 of 6 covered · 2 places free/);
   await foundingSize.fill('12');
   assert.match(await page.locator('.supply-founding-shelter').innerText(),/8 of 12 covered · 4 without shelter/);
+  const workerPreview=await page.locator('.supply-founding-workers').innerText();
+  assert.match(workerPreview,/^\d+ eligible workers move · \d+ workers free at Harbour afterward\.$/);
+  assert.equal(await page.locator('.supply-founding-origin').innerText(),'Harbour after departure: 108 residents · 12 places free.');
   await page.getByRole('spinbutton',{name:'Days of carried food'}).fill('1');
   await button('Send founders').click();
   const founded=await read(),[origin,outpost]=founded.settlements;
   assert.equal(population(origin),108);
   assert.equal(population(outpost),12);
   assert.equal(outpost.housing,8);
+  assert.equal(Number.parseInt(workerPreview,10),eligibleWorkers(outpost.cohorts,founded.laborPolicy));
   assert.match(await page.locator('.supply-runway').innerText(),/1 day/);
   await click('entity-housing-tab');
   await page.locator('.housing-capacity').filter({hasText:/8 \/ 12 sheltered/}).waitFor();

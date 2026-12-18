@@ -6,6 +6,7 @@ import {formatScaledQuantity,measurement} from '../simulation/quantity.js';
 import {transportCapacity,transportReport,transportTrailDays} from '../simulation/transport.js';
 import {goods} from '../definitions/dawn.js';
 import {foundingShelterCapacity} from '../definitions/housing.js';
+import {foundingPartyPlan} from '../simulation/founders.js';
 import {registry} from '../resources/registry.js';
 import {catalogueLink} from './catalogue.js';
 import {button,element} from './ui.js';
@@ -81,7 +82,9 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
  const setup=element('div');
  root.append(forecast,setup,routeSection);
 
+ let refreshFounding;
  function makeFounding(){
+  refreshFounding=null;
   const block=section('Send a founding party','Move residents and carried provisions from an occupied settlement. Assigned crews stay behind.');
   const choices=inhabited();
   if(!choices.length){block.append(element('p','No populated settlement can send founders.'));return block;}
@@ -89,35 +92,52 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   const origin=field(form,'Origin',options(choices.map(other=>[other.id,other.name])));
   const population=field(form,'Residents to move',number(12,1,1));
   const provisions=field(form,'Days of carried food',number(7,0,7));
-  const feedback=element('p',null,'supply-muted');
+  const sizes=element('p',null,'supply-muted');
+  sizes.classList.add('supply-founding-workers');
+  const base=element('p',null,'supply-muted');
+  base.classList.add('supply-founding-origin');
+  const warning=element('p',null,'geographic-warning');
   const shelter=element('p',null,'supply-founding-shelter');
-  shelter.setAttribute('role','status');
-  const previewShelter=()=>{
-   const residents=population.valueAsNumber;
-   if(!Number.isSafeInteger(residents)||!population.validity.valid){
-    shelter.hidden=true;
-    return;
-   }
-   const capacity=foundingShelterCapacity(current());
-   const shortage=Math.max(0,residents-capacity);
-   shelter.hidden=false;
-   shelter.classList.toggle('is-short',shortage>0);
-   shelter.textContent='Shelter on arrival: '+numeric(Math.min(residents,capacity))+' of '+numeric(residents)+
-    ' covered · '+(shortage?numeric(shortage)+' without shelter':numeric(capacity-residents)+' places free')+'.';
-  };
-  const update=()=>{
+  const send=submit('Send founders');
+  const report=element('div',null,'supply-founding-report');
+  report.setAttribute('role','status');
+  report.append(sizes,base,shelter,warning);
+  const plural=(value,label)=>numeric(value)+' '+label+(value===1?'':'s');
+  const update=(clamp=false)=>{
    const other=inhabited().find(candidate=>candidate.id===origin.value);
    const max=other?Math.max(1,cohortTotal(other.cohorts)-1):1;
    population.max=max;
-   population.value=Math.min(population.valueAsNumber||1,max);
-   if(other)feedback.textContent=workforceSummary(state,other).unassigned+' unassigned workers at origin';
-   previewShelter();
+   if(clamp)population.value=Math.min(population.valueAsNumber||1,max);
+   const residents=population.valueAsNumber;
+   const plan=population.validity.valid?foundingPartyPlan(state,other,residents):null;
+   if(!plan){
+    report.hidden=true;
+    send.disabled=true;
+    return;
+   }
+   report.hidden=false;
+   const capacity=foundingShelterCapacity(current());
+   const shortage=Math.max(0,residents-capacity);
+   const originBeds=other.housing-plan.residentsRemaining;
+   const remainingJobs=plan.workersRemaining-plan.assigned;
+   sizes.textContent=plural(plan.workersMoving,'eligible worker')+' move'+(plan.workersMoving===1?'s':'')+
+    ' · '+plural(Math.max(0,remainingJobs),'worker')+' free at '+other.name+' afterward.';
+   base.textContent=other.name+' after departure: '+plural(plan.residentsRemaining,'resident')+' · '+
+    (originBeds<0?numeric(-originBeds)+' without shelter':plural(originBeds,'place')+' free')+'.';
+   shelter.classList.toggle('is-short',shortage>0);
+   shelter.textContent='Shelter on arrival: '+numeric(Math.min(residents,capacity))+' of '+numeric(residents)+
+    ' covered · '+(shortage?numeric(shortage)+' without shelter':plural(capacity-residents,'place')+' free')+'.';
+   const blocker=remainingJobs<0?'Too few workers would remain for current jobs. Send fewer people or free workers first.':
+    !plan.workersMoving?'This party needs at least one eligible worker.':'';
+   warning.hidden=!blocker;
+   warning.textContent=blocker;
+   send.disabled=Boolean(blocker);
   };
-  origin.onchange=update;
-  population.oninput=previewShelter;
-  update();
-  feedback.setAttribute('role','status');
-  form.append(feedback,shelter,submit('Send founders'));
+  origin.onchange=()=>update(true);
+  population.oninput=()=>update();
+  refreshFounding=update;
+  update(true);
+  form.append(report,send);
   form.onsubmit=event=>{
    event.preventDefault();
    act({type:'send-founders',originId:origin.value,destinationId:town.id,population:population.valueAsNumber,foodDays:provisions.valueAsNumber});
@@ -307,10 +327,12 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   const layoutKey=String(days!=null)+'/'+inhabited().map(other=>other.id+':'+other.name).join(',');
   if(layoutKey!==arrangement){
    arrangement=layoutKey;
+   refreshFounding=null;
    setup.replaceChildren(...(days==null?[makeFounding()]:[]));
    routeSection.hidden=days==null;
    if(days!=null){editRoute(null);routeEditor.open=!reports.length&&inhabited().length>0;}
   }
+  refreshFounding?.();
   refreshEditor?.();
   const signature=JSON.stringify(reports.map(report=>[report.id,report.status,report.paused,report.targetLoad,report.workers,report.resourceId,report.destinationId,report.originId,report.trip,report.etaDays,report.oneWayDays,report.returnDays,report.recallDays,report.capacity,report.minLoad,report.stockTarget,report.originReserve,report.priority,report.waitingQuantity,crossingText(report.trail),report.travelHours,report.waypoint, name(state,report.originId),name(state,report.destinationId)]));
   if(signature!==routeSignature){
