@@ -157,11 +157,18 @@ export function addHelpPreview(trigger,{title,text,hint,color,content,side,inspe
  bindTip({trigger,title,text,hint,color,content,side,inspect,preview:true,pinned:false});
 }
 
-/** Insert a separate help button beside a setting/action, not inside it. */
-export function addHelpTip(slot,{title,text,control}){
+/** The shared compact help control. Set a meaningful accessible name. */
+export function helpTrigger(label){
  const trigger=document.createElement('button'),icon=document.createElement('span');
  trigger.type='button';trigger.className='help-tip-trigger';
  icon.textContent='?';icon.setAttribute('aria-hidden','true');trigger.append(icon);
+ trigger.setAttribute('aria-label',label);
+ return trigger;
+}
+
+/** Insert a separate help button beside a setting/action, not inside it. */
+export function addHelpTip(slot,{title,text,control}){
+ const trigger=helpTrigger('Help: '+title);
  const tip={trigger,title,text,pinned:false};
  createBubble(tip,slot.closest('dialog')??document.body);
  const update=(label,message)=>{

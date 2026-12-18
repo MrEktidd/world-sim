@@ -1,7 +1,8 @@
 import {buildGroups,geographicDefinitions} from '../definitions/geographic.js';
 import {futureTechnologies,learnedKnowledge} from '../definitions/scenarios.js';
 import {geographicEntities} from '../simulation/geographic.js';
-import {catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
+import {bindCatalogueReference,catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
+import {helpTrigger} from './help-tooltip.js';
 import {facilityPhase} from './economy.js';
 import {button,element} from './ui.js';
 
@@ -56,7 +57,8 @@ export function renderBuildCatalogue(root,state,{start,openResearch,select}){
    action.disabled=status==='upcoming'||status==='locked';
    action.dataset.definition=def.id;
    const head=element('div',undefined,'build-choice-head');
-   head.append(action,catalogueLink(def.id,'About','place'));
+   const help=helpTrigger('Help: '+def.name);
+   head.append(action,bindCatalogueReference(help,def.id,'place'));
    const body=element('div',undefined,'build-choice-details');
    const badge=element('span',label,'build-choice-status');
    badge.dataset.status=status;

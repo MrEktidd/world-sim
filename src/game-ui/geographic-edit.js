@@ -628,7 +628,9 @@ export class GeographicEdit {
    summary.append(element('p',text,'geographic-target-note muted'));
   }
   const list=element('ul',undefined,'geographic-survey-list');
-  for(const row of visible.slice(0,4)){
+  list.tabIndex=0;
+  list.setAttribute('aria-label','Surveyed resources');
+  for(const row of visible){
    const item=element('li');
    const label=illustratedLabel(row.id,row.name);
    let name=label;
@@ -685,7 +687,7 @@ export class GeographicEdit {
    const term=button(null,null,'catalogue-inline');
    term.append(illustratedLabel(row.id,row.name));
    bindCatalogueReference(term,row.id,'natural');
-   label.append(term,' · '+row.status+(row.quantity>0?' · '+surveyAmount(row):''));
+   label.append(term,' · '+row.status+(!change&&row.quantity>0?' · '+surveyAmount(row):''));
    if(recipe&&!recipe.has(row.id))label.append(' · No harvest recipe');
    entry.append(label);
    if(row.status!=='Absent'&&row.status!=='Unsuitable')entry.append(button('Layer',()=>this.api.resource(row.id),'entity-action'));

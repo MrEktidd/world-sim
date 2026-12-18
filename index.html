@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-world-sim-release="0.3.83"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.3.83</title><link rel="stylesheet" href="./src/theme.css?v=0.3.83"><link rel="stylesheet" href="./src/studio/studio.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.3.83"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.3.83"></head>
+<html lang="en" data-world-sim-release="0.3.831"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.3.831</title><link rel="stylesheet" href="./src/theme.css?v=0.3.831"><link rel="stylesheet" href="./src/studio/studio.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.3.831"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.3.831"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.3.83</p>
+  <p>Local library <span>·</span> Alpha 0.3.831</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -187,7 +187,7 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.3.83</small></span></div>
+<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.3.831</small></span></div>
  <div id="hud" hidden><strong id="nation-summary"></strong><time id="date"></time>
  <button id="pause">Resume</button><select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></div>
  <strong id="world-name"></strong>
@@ -234,11 +234,14 @@
   </form>
   <section id="overview" class="campaign-panel" hidden>
    <h2 id="nation-title"></h2><button id="capital-focus"></button>
-   <div id="capital-outlook"></div><dl id="statistics"></dl>
+   <div id="capital-summary"></div><dl id="statistics"></dl>
    <nav class="management-links" aria-label="Related management pages">
     <button type="button" data-page-link="workforce">Workforce</button><button type="button" data-page-link="stockpile">Stockpile</button><button type="button" data-page-link="holdings">Holdings</button>
    </nav>
   </section>
+ </section>
+ <section id="capital-outlook-page" class="management-page campaign-panel" hidden>
+  <h2 id="outlook-capital-name"></h2><div id="capital-outlook"></div>
  </section>
  <section id="places-page" class="management-page" hidden>
   <div class="studio-side-section" id="studio-place-finder" hidden>  <form id="place-search-form" class="place-search" role="search" aria-label="Find a nation or settlement">
@@ -357,6 +360,11 @@
 <main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="geographic-overlay" aria-hidden="true"></canvas><canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="geographic-editor" hidden aria-labelledby="geographic-title">
  <header><h2 id="geographic-title"></h2><button type="button" id="geographic-cancel" aria-label="Cancel placement">×</button></header>
  <div class="geographic-form">
+  <section id="geographic-survey" class="geographic-summary" aria-labelledby="geographic-survey-title" hidden>
+   <h3 id="geographic-survey-title">Inside this worksite</h3>
+   <div id="geographic-survey-results"></div>
+   <div id="geographic-hover-survey" hidden></div>
+  </section>
   <section id="geographic-area-size" class="geographic-summary" aria-label="Worksite size" hidden>
    <div class="geographic-size-line">
     <label id="geographic-radius-label">Radius (m) <input type="number" id="geographic-radius" min="1" step="any" aria-describedby="geographic-area-limit"></label>
@@ -365,12 +373,7 @@
    <p id="geographic-area-limit" class="muted"></p>
    <p id="geographic-area-over" class="placement-caution" hidden>Red ring: outside the area limit.</p>
   </section>
-  <section id="geographic-survey" class="geographic-summary" aria-labelledby="geographic-survey-title" hidden>
-   <h3 id="geographic-survey-title">Inside this worksite</h3>
-   <div id="geographic-survey-results"></div>
-   <div id="geographic-hover-survey" hidden></div>
-  </section>
-  <details id="geographic-resources" hidden><summary>All resources and harvest targets</summary><div id="geographic-resource-list"></div></details>
+  <details id="geographic-resources" hidden><summary>Harvest targets and map layers</summary><div id="geographic-resource-list"></div></details>
   <label>Definition <select id="geographic-definition"></select></label>
   <label>Name <input id="geographic-name" maxlength="60"></label>
   <div class="geographic-actions"><button type="button" id="geographic-pick">Pick position</button><button type="button" id="geographic-focus">Focus position</button></div>

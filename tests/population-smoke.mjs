@@ -80,6 +80,8 @@ export async function checkPopulation(browser,url){
   assert.equal(await plot.getAttribute('aria-valuenow'),'0');
   await page.locator('[data-workspace=atlas]').evaluate(node=>node.click());
   await action('Overview').evaluate(node=>node.click());
+  await $('capital-summary').getByText('People went hungry',{exact:true}).waitFor();
+  await action('Capital outlook').evaluate(node=>node.click());
   const outlook=$('capital-outlook').locator('.settlement-outlook-population');
   await outlook.getByText('Population and workforce',{exact:true}).waitFor();
   await outlook.getByRole('button',{name:'Open population',exact:true}).evaluate(node=>node.click());

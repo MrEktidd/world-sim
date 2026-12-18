@@ -179,7 +179,10 @@
 .geographic-summary .entity-stats {margin:0}
 .geographic-summary .entity-stats div {gap:8px;align-items:baseline}
 .geographic-summary dd {min-width:0;text-align:right;overflow-wrap:anywhere}
-.geographic-survey-list {padding:0;margin:5px 0 0;list-style:none}
+.geographic-survey-list {
+ padding:0 4px 0 0;margin:5px 0 0;list-style:none;max-height:min(16rem,34vh);
+ overflow:auto;scrollbar-width:thin;
+}
 .geographic-survey-list li {
  display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;
  padding:4px 0;border-top:1px solid var(--line);
@@ -220,7 +223,7 @@
 }
 .build-choice-head {display:flex;gap:5px;align-items:flex-start;justify-content:space-between;min-width:0}
 .build-choice-head .build-choice {text-align:left;min-width:0;overflow-wrap:anywhere}
-.build-choice-head > .catalogue-inline {flex:none}
+.build-choice-head > .help-tip-trigger {align-self:center}
 .build-choice-details {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0}
 .build-choice-status {font-size:10px;color:var(--secondary)}
 .build-choice-status[data-status=available] {color:var(--accent)}
@@ -481,12 +484,40 @@
 .labour-group select { color:var(--text); background:var(--surface-inset); }
 .labour-distribution { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:10px; margin-block:12px; font-size:12px; }
 
-.crew-equipment {
- border-inline-start:2px solid var(--highlight-rule);
- background:var(--highlight-wash);
- padding:8px 10px;
- overflow-wrap:anywhere;
- line-height:1.45;
+/* Worksite readout: state, compact metrics, then visual equipment and detail. */
+.worksite-production {display:grid;gap:8px;min-width:0}
+.worksite-production > h3 {margin:0}
+.worksite-summary,.crew-equipment,.worksite-history {
+ min-width:0;padding:9px;background:var(--surface-inset);border:1px solid var(--line)
 }
-.crew-equipment strong {display:block;color:var(--accent)}
-.crew-equipment .entity-action {margin:5px 6px 0 0}
+.worksite-state {margin-bottom:8px;font-size:12px}
+.worksite-condition {display:block;border-inline-start:2px solid var(--highlight-rule);padding:4px 7px;background:var(--highlight-wash)}
+.worksite-condition.is-blocked {border-inline-start-color:var(--warning,var(--highlight-rule))}
+.worksite-metrics,.equipment-metrics {margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(106px,100%),1fr));gap:6px 9px}
+.worksite-metrics > div,.equipment-metrics > div {min-width:0;border-top:1px solid var(--line);padding-top:4px}
+.worksite-metrics dt,.equipment-metrics dt,.equipment-supply {font-size:11px;color:var(--muted)}
+.worksite-metrics dd,.equipment-metrics dd {margin:2px 0 0;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.worksite-history .worksite-metrics {display:block;margin-top:6px}
+.worksite-history dd {margin-bottom:6px}
+.worksite-equipment {display:grid;gap:8px}
+.crew-equipment {display:grid;gap:8px;--equipped-ink:#a6d9b1}
+.equipment-heading,.equipment-allocation,.equipment-actions {display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
+.equipment-heading h4 {font-size:13px;margin:0}
+.equipment-heading .help-tip-trigger {margin:0}
+.equipment-allocation {justify-content:space-between}
+.equipment-coverage {font-size:12px;font-variant-numeric:tabular-nums;color:var(--text)}
+.equipment-actions {margin-inline-start:auto}
+.equipment-actions .entity-action {margin:0;padding:4px 8px}
+.equipment-slots {display:flex;flex-wrap:wrap;gap:3px}
+.equipment-slots:empty,.equipment-note:empty {display:none}
+.equipment-slot {
+ display:grid;place-items:center;width:21px;height:21px;color:var(--muted);border:1px dashed var(--line);background:var(--field)
+}
+.equipment-slot.is-equipped {
+ color:var(--equipped-ink);border:1px solid color-mix(in srgb,var(--equipped-ink) 48%,var(--line));
+ background:color-mix(in srgb,var(--equipped-ink) 13%,var(--field))
+}
+.equipment-slot-icon {width:15px;height:15px;background:currentColor;mask:var(--tool-icon) center / contain no-repeat}
+.equipment-slot:not(.is-equipped) .equipment-slot-icon {opacity:.45}
+.equipment-metrics dd.is-gain {color:var(--equipped-ink)}
+.equipment-note {font-size:11px;color:var(--muted)}

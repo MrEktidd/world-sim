@@ -179,6 +179,11 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    const panel=inspector.locator('.crew-equipment');
    for(let i=0;i<2;i++)await activate(panel.getByRole('button',{name:'Equip',exact:true}));
    assert.match(await panel.innerText(),/2 of 6 equipped/);
+   assert.equal(await panel.locator('.equipment-slot').count(),6);
+   assert.equal(await panel.locator('.equipment-slot.is-equipped').count(),2);
+   assert.equal(await panel.locator('.equipment-slot-icon').first().evaluate(node=>
+    getComputedStyle(node).maskImage.includes('hafted-axe.svg')),true);
+   assert.match(await panel.innerText(),/Crew harvest rate\s*\+6%/);
    await save();
    await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
    await page.screenshot({path:process.env.WORLD_SIM_TOOLS});
@@ -223,8 +228,36 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
      return use?.getAttribute('href').endsWith('#'+node.dataset.tech)&&use.getBBox().width>0;
     });
    });
+   assert.equal(await viewport.evaluate(node=>getComputedStyle(node).overflowX),'hidden');
+   const originalZoom=Number.parseInt(await research.locator('.tech-zoom-label').innerText(),10);
+   await viewport.hover();
+   await page.mouse.wheel(0,-360);
+   await page.waitForFunction(zoom=>Number.parseInt(document.querySelector('.tech-zoom-label').textContent,10)>zoom,originalZoom);
+   const drag=await viewport.evaluate(node=>{
+    const frame=node.getBoundingClientRect();
+    for(const card of node.querySelectorAll('button[data-tech]')){
+     const rect=card.getBoundingClientRect();
+     const x=Math.max(rect.left+5,frame.left+85),y=Math.max(rect.top+5,frame.top+6);
+     if(x<Math.min(rect.right-5,frame.right-5)&&y<Math.min(rect.bottom-5,frame.bottom-10)&&document.elementFromPoint(x,y)?.closest('button')===card)
+      return {x,y,left:node.scrollLeft};
+    }
+    return null;
+   });
+   assert.ok(drag,'Technology card in the graph viewport');
+   const priorTitle=await dossier.locator('h3').first().textContent();
+   await page.mouse.move(drag.x,drag.y);
+   await page.mouse.down();
+   await page.mouse.move(drag.x-70,drag.y,{steps:7});
+   await page.mouse.up();
+   assert.ok(await viewport.evaluate(node=>node.scrollLeft)>drag.left,'Dragging a card pans the graph');
+   assert.equal(await dossier.locator('h3').first().textContent(),priorTitle,'Dragging does not select a new technology');
+   assert.equal(await page.evaluate(()=>window.getSelection().toString()),'');
+   assert.equal(await viewport.evaluate(node=>node.dispatchEvent(
+    new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))),false);
+   assert.equal(await $('globe-context-menu').isVisible(),false);
    await research.getByRole('button',{name:'Show technology list'}).click();
    assert.equal(await viewport.evaluate(node=>node.classList.contains('tech-list-view')),true);
+   assert.equal(await viewport.evaluate(node=>getComputedStyle(node).overflowX),'auto');
    await research.getByRole('button',{name:'Show technology tree'}).click();
    await research.getByRole('button',{name:'Fit technology tree'}).click();
    const techSearch=research.getByRole('searchbox',{name:'Find technology'});

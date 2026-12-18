@@ -1,4 +1,5 @@
 const itemRoot=new URL('../../assets/icons/01-materials/',import.meta.url);
+const equipmentRoot=new URL('../../assets/icons/equipment/',import.meta.url);
 const nodeRoot=new URL('../../assets/icons/map-nodes/',import.meta.url);
 const files={
  amethyst:'amethyst',diamonds:'diamond',emeralds:'emerald',rubies:'ruby',sapphires:'sapphire',
@@ -22,10 +23,10 @@ export function mapIconManifest(){
  return manifestPromise;
 }
 
-export function resolveItemIcon({id,group,category,icon}){
+export function resolveItemIcon({id,group,category,icon,iconFile}){
  const base=id?.replace(/-(logs|ore|raw|planks)$/,'');
  const file=files[id]??files[base]??(id?.endsWith('-feathers')?'feather':fallbackAssets[group]);
- return {src:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
+ return {src:iconFile?new URL(iconFile,equipmentRoot).href:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
 }
 
 export function contentIcon(definition,{item=Boolean(definition.kind)}={}){
