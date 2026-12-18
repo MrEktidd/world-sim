@@ -171,6 +171,13 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
     return app.classList.contains('research-workspace')&&Math.abs(app.getBoundingClientRect().right-sidebar.getBoundingClientRect().right)<2;
    });
    assert.equal(await $('studio-mapbar').isVisible(),false);
+   await page.waitForFunction(()=>{
+    const nodes=[...document.querySelectorAll('#research-page button[data-tech]')];
+    return nodes.length>0&&nodes.every(node=>{
+     const use=node.querySelector('.tech-node-icon svg use');
+     return use?.getAttribute('href').endsWith('#'+node.dataset.tech)&&use.getBBox().width>0;
+    });
+   });
    await research.getByRole('button',{name:'Show technology list'}).click();
    assert.equal(await viewport.evaluate(node=>node.classList.contains('tech-list-view')),true);
    await research.getByRole('button',{name:'Show technology tree'}).click();

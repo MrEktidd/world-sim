@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.821 — The Technology Atlas
+# World Sim — Alpha 0.3.822 — Research Icons
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
