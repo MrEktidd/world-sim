@@ -1,0 +1,114 @@
+import {registry} from '../resources/registry.js';
+
+export const categories=new Map([
+ ['food','Agriculture & Food'],['materials','Materials & Extraction'],['industry','Manufacturing & Industry'],
+ ['engineering','Construction & Engineering'],['transport','Transportation & Logistics'],['society','Society & Governance'],
+ ['science','Science & Education'],['exploration','Geography & Exploration'],['military','Military']
+]);
+const icons=['✿','◆','⚙','▥','⇄','⚖','✧','⌖','⚔'];
+const place=id=>({type:'place',id});
+const inherited=(id,name,category,description,recipes,...sites)=>({id,name,category,description,inherited:true,recipes,unlocks:sites.map(place)});
+const practice=(xp,...sites)=>({xp,sources:sites.map(id=>({event:'hours:'+id,weight:1})),scale:24});
+const improvement=(id,name,category,description,prerequisites,rp,target,bonus,options={})=>({
+ id,name,category,description,prerequisites,rp,effects:[{type:'productivity',target,bonus}],...options
+});
+const definitions=[
+ inherited('fire-making','Fire-making','industry','Cook food over a communal fire.',['communal-hearth'],'communal-hearth'),
+ inherited('stone-tools','Stone tools','materials','Gather surface stone and shape simple tools.',['stone-gathering'],'stone-gathering'),
+ inherited('hunting','Hunting','military','Track wildlife and hunt game.',['hunting'],'hunting'),
+ inherited('gathering','Gathering','food','Collect edible wild plants.',['food-gathering','fishing'],'food-gathering'),
+ inherited('woodworking','Woodworking','industry','Gather timber and saw planks.',['wood-gathering','woodworking-shelter'],'wood-gathering','woodworking-shelter','plank-storehouse'),
+ inherited('primitive-shelter','Primitive shelter','engineering','Build covered work and storage spaces.',[],'woodworking-shelter','plank-storehouse'),
+ {id:'fishing',name:'Fishing Methods',category:'food',prerequisites:['gathering'],rp:56,
+  description:'Provision the settlement from rivers and coasts. Compare hauling time before committing a crew.',unlocks:[place('fishing')]},
+ {id:'cultivation',name:'Cultivation',category:'food',rp:96,prerequisites:['gathering'],
+  description:'Learn to sow and harvest crops in designated fields.',starterGoods:{'barley-crop':4},recipes:['farm'],unlocks:[place('farm')]},
+ improvement('field-notes','Field notes','science','Record planting and harvest observations for future studies.',
+  ['cultivation'],null,'research',.1,practice(7,'farm')),
+ improvement('seasonal-rounds','Seasonal rounds','food','Revisit productive patches as plants ripen.',
+  ['gathering'],120,'food-gathering',.12,practice(320,'food-gathering')),
+ improvement('shoals','Shoal tracking','exploration','Chart recurrent feeding grounds.',
+  ['fishing'],160,'fishing',.15,practice(240,'fishing')),
+ improvement('wedges','Splitting wedges','materials','Use wedges to free workable surface rock.',
+  ['stone-tools','woodworking'],112,'stone-gathering',.15),
+ improvement('axes','Hafted axes','industry','Fit interchangeable stone blades to wooden shafts.',
+  ['wedges'],144,'wood-gathering',.18,practice(300,'wood-gathering')),
+ improvement('beats','Coordinated drives','military','Coordinate teams to steer game toward waiting hunters.',
+  ['hunting','seasonal-rounds'],192,'hunting',.12),
+ improvement('signals','Signal codes','society','Share observations across work parties.',
+  ['beats','shoals'],208,'research',.12,{condition:'any'}),
+ improvement('apprentices','Apprenticeship','science','Pass on techniques in organized lessons.',
+  ['signals','axes','field-notes'],320,'research',.18,{condition:'atLeast',minimum:2}),
+ {id:'permanent-storage',plans:['warehouse'],category:'engineering',name:'Permanent storage',prerequisites:['primitive-shelter'],description:'Purpose-built storage for larger reserves.',planned:true},
+ {id:'stone-extraction',plans:['quarry'],category:'materials',name:'Stone extraction',prerequisites:['stone-tools'],description:'Removing material below the surface.',planned:true},
+ {id:'route-surveying',plans:['road'],category:'exploration',name:'Route surveying',description:'Planning dependable routes.',planned:true},
+ {id:'road-construction',plans:['road'],category:'transport',name:'Road construction',prerequisites:['route-surveying'],description:'Building maintained routes.',planned:true}
+];
+
+export const requiredCount=d=>d.condition==='any'?1:d.condition==='atLeast'?d.minimum:d.prerequisites.length;
+export function meets(d,known){
+ return d.prerequisites.filter(id=>known.has(id)).length>=requiredCount(d);
+}
+const positive=n=>Number.isFinite(n)&&n>0;
+const targets=new Set(['research','food-gathering','stone-gathering','wood-gathering','hunting','fishing']);
+export function compileGraph(rows){
+ const recipeGates=new Map(),graph=new Map(),children=new Map(),sources=new Map(),degrees=new Map();
+ for(const row of rows){
+  const d={prerequisites:[],condition:'all',effects:[],unlocks:[],sources:[],icon:icons[[...categories.keys()].indexOf(row.category)],...row};
+  if(!d.id||graph.has(d.id)||!categories.has(d.category))throw Error('Duplicate or invalid technology: '+d.id);
+  if(!['all','any','atLeast'].includes(d.condition)||!Number.isInteger(requiredCount(d))||
+   requiredCount(d)<(d.condition==='all'?0:1)||requiredCount(d)>d.prerequisites.length||
+   new Set(d.prerequisites).size!==d.prerequisites.length)throw Error('Impossible prerequisites: '+d.id);
+  if(!d.planned&&!d.inherited&&!d.rp&&!d.xp||d.rp!=null&&!positive(d.rp)||
+   d.xp!=null&&(!positive(d.xp)||!positive(d.scale)||!d.sources.length))throw Error('Invalid cost: '+d.id);
+  for(const table of [d.materials,d.starterGoods])for(const [key,value] of Object.entries(table??{})){
+   if(!registry.definitions.has(key)||!positive(value))throw Error('Invalid material: '+key);
+  }
+  for(const site of d.recipes??[]){
+   if(recipeGates.has(site))throw Error('Duplicate recipe requirement: '+site);
+   recipeGates.set(site,d.id);
+  }
+  for(const effect of d.effects)if(effect.type!=='productivity'||!targets.has(effect.target)||!positive(effect.bonus))
+   throw Error('Unsupported effect: '+d.id);
+  for(const unlock of d.unlocks)if(unlock.type!=='place'||!unlock.id)throw Error('Unsupported unlock: '+d.id);
+  for(const source of d.sources){
+   if(!d.xp||!positive(source.weight)||!/^(hours|output|completed|milestone):.+/.test(source.event))throw Error('Invalid source: '+d.id);
+   if(!sources.has(source.event))sources.set(source.event,[]);
+   sources.get(source.event).push({d,weight:source.weight});
+  }
+  graph.set(d.id,d);children.set(d.id,[]);degrees.set(d.id,d.prerequisites.length);
+ }
+ for(const d of graph.values())for(const id of d.prerequisites){
+  if(!graph.has(id)||graph.get(id).planned&&!d.planned)throw Error('Invalid prerequisite: '+id);
+  children.get(id).push(d.id);
+ }
+ const order=[...graph.keys()].filter(id=>!degrees.get(id));
+ for(const id of order)for(const child of children.get(id)){
+  degrees.set(child,degrees.get(child)-1);
+  if(!degrees.get(child))order.push(child);
+ }
+ if(order.length!==graph.size)throw Error('Circular technology prerequisites');
+ return {graph,children,sources,order,recipeGates};
+}
+export const {graph,children,sources,order,recipeGates}=compileGraph(definitions);
+export function recipeKnowledge(site){
+ if(!recipeGates.has(site))throw Error('Missing recipe requirement: '+site);
+ return recipeGates.get(site);
+}
+const subset=test=>new Map([...graph].filter(([,d])=>test(d)));
+export const inheritedKnowledge=subset(d=>d.inherited);
+export const learnedKnowledge=subset(d=>!d.planned&&!d.inherited);
+export const futureTechnologies=subset(d=>d.planned);
+export const fishingKnowledge=graph.get('fishing');
+const modifiers=new WeakMap();
+export function productivity(nation,target){
+ if(!nation)return 1;
+ if(!modifiers.has(nation.knowledge)){
+  const rates=new Map();
+  for(const id of new Set(nation.knowledge))for(const e of graph.get(id)?.effects??[])
+   rates.set(e.target,(rates.get(e.target)??1)+e.bonus);
+  modifiers.set(nation.knowledge,rates);
+ }
+ return modifiers.get(nation.knowledge).get(target)??1;
+}
+export const effectText=e=>'+'+Math.round(e.bonus*100)+'% '+e.target.replaceAll('-',' ')+' productivity';

@@ -29,9 +29,12 @@ export const initialEconomy=(logistics=defaultLogistics)=>({
  scenario:scenarioSettings(),laborPolicy:{...defaultLaborPolicy},logistics:{...logistics},
  inventories:{},assignments:{},nextReservationId:1,transactions:[],economicHistory:emptyEconomicHistory(),meals:{},foodDeliveries:{}
 });
+export const researchId=owner=>'research:'+owner;
+const researchJob={labourCategory:'research',staffing:{required:1,maximum:8}};
 export function economicIndex(state){
  const key=state.facilities,cached=indexes.get(key);
- if(cached?.settlements===state.settlements)return cached;
+ if(cached?.settlements===state.settlements&&(cached.research===state.research||
+  state.nations.every(n=>cached.research?.[n.id]?.project===state.research?.[n.id]?.project)))return cached;
  const holders=new Map([...state.settlements,...key].map(entity=>[entity.id,entity])),bySettlement=new Map();
  for(const site of key){
   if(!bySettlement.has(site.settlementId))bySettlement.set(site.settlementId,[]);
@@ -39,12 +42,22 @@ export function economicIndex(state){
  }
  const jobSites=key.filter(site=>site.construction).sort((a,b)=>a.id.localeCompare(b.id));
  const farmSites=key.filter(site=>site.definitionId==='farm');
- const next={holders,bySettlement,jobSites,farmSites,settlements:state.settlements};
+ const jobs=new Map(bySettlement);
+ for(const [ownerId,row] of Object.entries(state.research??{})){
+  const project=row?.project;
+  if(!project||project.paused)continue;
+  const {settlementId,retention}=project;
+  const site={id:researchId(ownerId),definitionId:'research',ownerId,settlementId,retention,
+   name:'Research · '+learnedKnowledge.get(project.id)?.name,lifecycle:'established'};
+  holders.set(site.id,site);
+  jobs.set(settlementId,[...(jobs.get(settlementId)??[]),site]);
+ }
+ const next={holders,bySettlement,jobs,research:state.research,jobSites,farmSites,settlements:state.settlements};
  indexes.set(key,next);
  return next;
 }
 const builderStaffing=Object.freeze({required:1,maximum:4});
-const definition=entity=>geographicDefinitions.get(entity?.definitionId);
+const definition=entity=>entity?.definitionId==='research'?researchJob:geographicDefinitions.get(entity?.definitionId);
 export function holderProfile(holder){
  if(holder?.definitionId==='settlement')return 'settlement';
  if(holder?.lifecycle!=='established')return null;
@@ -160,7 +173,7 @@ export function workforceReport(state,town){
   if(!groups.has(job.category))groups.set(job.category,[]);
   groups.get(job.category).push(job);
  }
- for(const site of index.bySettlement.get(town.id)??[]){
+ for(const site of index.jobs.get(town.id)??[]){
   const job=workplaceReport(state,site);
   if(!job)continue;
   const configured=definition(site)?.labourCategory;
@@ -391,6 +404,10 @@ export function economicCommand(state,input,world){
    return {route,site,town,count:route?route.workers:state.assignments[id]?.workers??0};
   }
   function replace(current,entry,next){
+   if(entry.site.definitionId==='research'){
+    const row=current.research[owner];
+    return {...current,research:{...current.research,[owner]:{...row,project:{...row.project,retention:next.retention}}}};
+   }
    const key=entry.route?'transportRoutes':'facilities';
    return {...current,[key]:current[key].map(row=>row===entry.site?next:row)};
   }

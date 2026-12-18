@@ -1,16 +1,12 @@
+import {graph,recipeKnowledge} from './technologies.js';
 import {cropContent} from './crop-content.js';
 import {species} from '../resources/species.js';
 
-export const cultivationKnowledge=Object.freeze({
- id:'cultivation',name:'Cultivation',prerequisites:['gathering'],
- description:'Learn to sow and harvest crops in designated fields.',researchDays:12,
- starterGoods:{'barley-crop':4},unlocks:[{type:'place',id:'farm'}]
-});
-
+export const cultivationKnowledge=graph.get('cultivation');
 export const crops=new Map(species.filter(row=>row.tags.includes('cultivable')).map(species=>{
  const content=cropContent.get(species.id);
  if(!content)throw Error('Missing cultivation definition for '+species.id);
- return [species.id,Object.freeze({...content,name:species.name,resourceId:species.id,knowledge:'cultivation',
+ return [species.id,Object.freeze({...content,name:species.name,resourceId:species.id,knowledge:recipeKnowledge('farm'),
   maxAreaM2:10000,minAreaM2:400,minPlantHours:4,minHarvestHours:5,
   unknownBiome:.75,unmappedFertility:.85,elevationPenalty:{start:65,scale:100,max:.3}})];
 }));

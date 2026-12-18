@@ -1,3 +1,4 @@
+import {recipeKnowledge} from './technologies.js';
 import {foodLabour} from './food-labour.js';
 import {cropContent} from './crop-content.js';
 import {registry} from '../resources/registry.js';
@@ -5,12 +6,12 @@ import {registry} from '../resources/registry.js';
 // Work rates use natural resource units per worker day. Yields use the
 // inventory units of the output good per harvest lot.
 const families=[
- {site:'food-gathering',groups:['Plants'],knowledge:'gathering',rate:6,recoveryDays:100},
- {site:'hunting',groups:['Wildlife'],knowledge:'hunting',recoveryDays:720},
+ {site:'food-gathering',groups:['Plants'],rate:6,recoveryDays:100},
+ {site:'hunting',groups:['Wildlife'],recoveryDays:720},
  // New fishing placements require Fishing Methods; established grounds from earlier saves keep working.
- {site:'fishing',groups:['Freshwater','Marine'],knowledge:'gathering',rate:foodLabour.fishing.catchKgPerDay,recoveryDays:40},
- {site:'wood-gathering',groups:['Trees'],knowledge:'woodworking',rate:.36,recoveryDays:2400},
- {site:'stone-gathering',groups:['Stone and soil'],knowledge:'stone-tools',rate:.028,recoveryDays:0}
+ {site:'fishing',groups:['Freshwater','Marine'],rate:foodLabour.fishing.catchKgPerDay,recoveryDays:40},
+ {site:'wood-gathering',groups:['Trees'],rate:.36,recoveryDays:2400},
+ {site:'stone-gathering',groups:['Stone and soil'],rate:.028,recoveryDays:0}
 ];
 const productRecoveryDays=new Map([
  ['blueberries',100],['strawberries',100],['apples',100],['grapes',100],
@@ -56,7 +57,7 @@ export const extractionRecipes=new Map(families.map(family=>[family.site,
    recoveryDays.set(key,productRecovery);
   }
   return [resource.id,{stock:productRecovery?'product':resource.kind==='deposit'?'deposit':'population',id:family.site+'-'+resource.id,site:family.site,resourceId:resource.id,
-   name:'Harvest '+resource.name.toLowerCase(),unit:resource.components.quantity.unit,knowledge:family.knowledge,
+   name:'Harvest '+resource.name.toLowerCase(),unit:resource.components.quantity.unit,knowledge:recipeKnowledge(family.site),
    rate:family.rate,...details}];
  }))
 ]));

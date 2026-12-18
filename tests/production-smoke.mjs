@@ -162,6 +162,11 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await staff(hearth,2);
    await department('research');
    await page.locator('#research-page:not([hidden])').waitFor();
+   const research=$('research-page');
+   await activate($('management-pages').getByRole('button',{name:'Science & Education'}));
+   await activate(research.locator('[data-tech="field-notes"]'));
+   await activate(research.locator('section').getByRole('button',{name:'Cultivation',exact:true}));
+   await page.waitForFunction(()=>document.getElementById('research-page').dataset.category==='food');
    await activate(action('Research Cultivation'));
    afterClock=true;
    current=await step(12,10);
@@ -261,7 +266,15 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
     if(current.meals[town]?.eaten['barley-porridge']){meals=current.meals[town].eaten;break;}
    }
    assert.ok(meals,'A fresh farm supplied barley that the Hearth cooked and residents ate.');
-   console.log('Fresh cultivation campaign passed: learn, place, sow, save growing crop, harvest, haul and eat porridge.');
+   assert.ok(current.nations[0].knowledge.includes('field-notes'));
+   assert.equal(current.events.filter(e=>e.type==='discovery'&&e.technology==='field-notes').length,1);
+   await staff('Farm',0);
+   await department('research');
+   await activate(research.locator('[data-tech="fishing"]'));
+   await activate(action('Research Fishing Methods'));
+   current=await step(1);
+   assert.equal(current.research[current.playerId].progress.fishing.rp,8.8);
+   console.log('Fresh campaign grew and ate barley, discovered Field notes and earned 8.8 RP per researcher.');
    assert.deepEqual(errors,[]);
    return;
   }

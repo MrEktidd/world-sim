@@ -1,3 +1,4 @@
+import {categories,graph} from '../definitions/technologies.js';
 import {buildGroups} from '../definitions/geographic.js';
 
 // A page owns its component and availability. Departments with no available
@@ -39,7 +40,9 @@ export const departments = [
   planned('trade-history','Trade history','Review completed exchanges and their value.')
  ]},
  {id:'research',label:'Research',order:46,pages:[
-  {id:'research',width:460,label:'Research agenda',component:'research-page',keywords:'technology knowledge fishing cultivation barley unlock research',available:founded}
+  {id:'research',width:580,label:'Research overview',component:'research-page',keywords:'technology knowledge fishing cultivation barley unlock research',available:founded},
+  ...[...categories].map(([category,label])=>({id:'research-'+category,category,label,width:580,
+   keywords:[...graph.values()].filter(d=>d.category===category).map(d=>d.name).join(' '),component:'research-page',available:founded}))
  ]},
  {id:'diplomacy',label:'Diplomacy',order:47,pages:[
   planned('diplomacy-relations','Relations','Review the nations you know and your standing with them.'),

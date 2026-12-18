@@ -1,3 +1,4 @@
+import {productivity} from '../definitions/technologies.js';
 import {routeCrews} from './transport.js';
 import {foodLabour} from '../definitions/food-labour.js';
 import {daysPerMonth,monthsPerYear} from './clock.js';
@@ -234,7 +235,7 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   const {richness,reserveShare}=targetRichness(id,tiles,stocks,site.definitionId);
   if(reserveShare!==undefined)target.reserveShare=reserveShare;
   target.abundance=report.abundance[id]=richness;
-  const rate=recipe.rate*report.efficiency*richness/(hauling.hoursPerWorker*lot);
+  const rate=recipe.rate*productivity(nation,site.definitionId)*report.efficiency*richness/(hauling.hoursPerWorker*lot);
   if(!(rate>EPS))continue;
   const progress=prior[id]??0;
   const wanted=Math.max(1,Math.floor(progress+budget*rate+EPS));
@@ -530,7 +531,7 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
    const tiles=geometry.targets.get(recipe.resourceId);
    if(!tiles)return [];
    const {richness}=targetRichness(recipe.resourceId,tiles,stocks,site.definitionId);
-   const rate=recipe.rate*geometry.efficiency*richness/(hauling.hoursPerWorker*recipe.lot);
+   const rate=recipe.rate*productivity(nation,site.definitionId)*geometry.efficiency*richness/(hauling.hoursPerWorker*recipe.lot);
    if(rate<=EPS||harvestPlan(resources,tiles,recipe.resourceId,recipe.lot,stocks).amount+EPS<recipe.lot)return [];
    return [{recipe,rate}];
   });
@@ -760,7 +761,7 @@ export function reconcileLabour(previous,state,input){
  return {...state,worksiteLabour:labour};
 }
 
-export function extractDay(state,world){
+export function extractDay(state,world,recordActivity){
  const index=economicIndex(state),sites=activeWorksites(state,index);
  if(!sites.length)return state;
  const resources=world.geography?.resources?.(state);
@@ -797,6 +798,11 @@ export function extractDay(state,world){
    work=extract(site,ledger,stocks,plan,allocated);
   }
   const {hours:extractionHours,targets,modifiers,...report}=work;
+  if(recordActivity&&extractionHours>0&&report.status!=='storage'){
+   recordActivity(site.ownerId,'hours:'+site.definitionId,extractionHours);
+   for(const [id,amount] of Object.entries(report.output))recordActivity(site.ownerId,'output:'+id,amount);
+   if(Object.keys(report.output).length)recordActivity(site.ownerId,'completed:'+site.definitionId,1);
+  }
   const later=haul(site,town,ledger,Math.max(0,available-extractionHours),deliveryPlan,earlier.trip);
   const delivered=mergeDelivered(earlier.output,later.output);
   const haulingHours=earlier.hours+later.hours,hoursUsed=extractionHours+haulingHours;
