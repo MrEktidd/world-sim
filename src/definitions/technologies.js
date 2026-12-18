@@ -1,4 +1,6 @@
 import {registry} from '../resources/registry.js';
+import {extractionRecipeContent} from './extraction-content.js';
+import {cropContent} from './crop-content.js';
 
 export const categories=new Map([
  ['food','Agriculture & Food'],['materials','Materials & Extraction'],['industry','Manufacturing & Industry'],
@@ -19,26 +21,26 @@ const definitions=[
  inherited('gathering','Gathering','food','Collect edible wild plants.',['food-gathering','fishing'],'food-gathering'),
  inherited('woodworking','Woodworking','industry','Gather timber and saw planks.',['wood-gathering','woodworking-shelter'],'wood-gathering','woodworking-shelter','plank-storehouse'),
  inherited('primitive-shelter','Primitive shelter','engineering','Build covered work and storage spaces.',[],'woodworking-shelter','plank-storehouse'),
- {id:'fishing',name:'Fishing Methods',category:'food',prerequisites:['gathering'],rp:56,
+ {id:'fishing',name:'Fishing Methods',category:'food',prerequisites:['gathering'],rp:2400,
   description:'Provision the settlement from rivers and coasts. Compare hauling time before committing a crew.',unlocks:[place('fishing')]},
- {id:'cultivation',name:'Cultivation',category:'food',rp:96,prerequisites:['gathering'],
+ {id:'cultivation',name:'Cultivation',category:'food',rp:7600,prerequisites:['gathering'],
   description:'Learn to sow and harvest crops in designated fields.',starterGoods:{'barley-crop':4},recipes:['farm'],unlocks:[place('farm')]},
  improvement('field-notes','Field notes','science','Record planting and harvest observations for future studies.',
-  ['cultivation'],null,'research',.1,practice(7,'farm')),
+  ['cultivation'],null,'research',.1,practice(360,'farm')),
  improvement('seasonal-rounds','Seasonal rounds','food','Revisit productive patches as plants ripen.',
-  ['gathering'],120,'food-gathering',.12,practice(320,'food-gathering')),
+  ['gathering'],1800,'food-gathering',.12,practice(3000,'food-gathering')),
  improvement('shoals','Shoal tracking','exploration','Chart recurrent feeding grounds.',
-  ['fishing'],160,'fishing',.15,practice(240,'fishing')),
+  ['fishing'],3200,'fishing',.15,practice(3200,'fishing')),
  improvement('wedges','Splitting wedges','materials','Use wedges to free workable surface rock.',
-  ['stone-tools','woodworking'],112,'stone-gathering',.15),
+  ['stone-tools','woodworking'],3500,'stone-gathering',.15),
  improvement('axes','Hafted axes','industry','Fit interchangeable stone blades to wooden shafts.',
-  ['wedges'],144,'wood-gathering',.18,practice(300,'wood-gathering')),
+  ['wedges'],4200,'wood-gathering',.18,practice(3900,'wood-gathering')),
  improvement('beats','Coordinated drives','military','Coordinate teams to steer game toward waiting hunters.',
-  ['hunting','seasonal-rounds'],192,'hunting',.12),
+  ['hunting','seasonal-rounds'],4800,'hunting',.12),
  improvement('signals','Signal codes','society','Share observations across work parties.',
-  ['beats','shoals'],208,'research',.12,{condition:'any'}),
+  ['beats','shoals'],6800,'research',.12,{condition:'any'}),
  improvement('apprentices','Apprenticeship','science','Pass on techniques in organized lessons.',
-  ['signals','axes','field-notes'],320,'research',.18,{condition:'atLeast',minimum:2}),
+  ['signals','axes','field-notes'],10000,'research',.18,{condition:'atLeast',minimum:2}),
  {id:'permanent-storage',plans:['warehouse'],category:'engineering',name:'Permanent storage',prerequisites:['primitive-shelter'],description:'Purpose-built storage for larger reserves.',planned:true},
  {id:'stone-extraction',plans:['quarry'],category:'materials',name:'Stone extraction',prerequisites:['stone-tools'],description:'Removing material below the surface.',planned:true},
  {id:'route-surveying',plans:['road'],category:'exploration',name:'Route surveying',description:'Planning dependable routes.',planned:true},
@@ -51,7 +53,20 @@ export function meets(d,known){
 }
 const positive=n=>Number.isFinite(n)&&n>0;
 const targets=new Set(['research','food-gathering','stone-gathering','wood-gathering','hunting','fishing']);
+// These are the events emitted by the productive work in extractDay. A
+// registered good alone is not evidence: some goods have no producer there.
+const evidenceEvents=new Set();
+const registerWorksiteEvidence=(site,outputs)=>{
+ evidenceEvents.add('hours:'+site);
+ evidenceEvents.add('completed:'+site);
+ for(const id of outputs)if(registry.definitions.has(id))evidenceEvents.add('output:'+id);
+};
+for(const [site,recipes] of extractionRecipeContent)
+ registerWorksiteEvidence(site,[...recipes.values()].flatMap(recipe=>Object.keys(recipe.outputs)));
+registerWorksiteEvidence('farm',[...cropContent.values()].flatMap(crop=>[crop.harvestGood,crop.seedGood]));
+
 export function compileGraph(rows){
+ const placementGates=new Set();
  const recipeGates=new Map(),graph=new Map(),children=new Map(),sources=new Map(),degrees=new Map();
  for(const row of rows){
   const d={prerequisites:[],condition:'all',effects:[],unlocks:[],sources:[],icon:icons[[...categories.keys()].indexOf(row.category)],...row};
@@ -70,9 +85,15 @@ export function compileGraph(rows){
   }
   for(const effect of d.effects)if(effect.type!=='productivity'||!targets.has(effect.target)||!positive(effect.bonus))
    throw Error('Unsupported effect: '+d.id);
-  for(const unlock of d.unlocks)if(unlock.type!=='place'||!unlock.id)throw Error('Unsupported unlock: '+d.id);
+  for(const unlock of d.unlocks){
+   if(unlock.type!=='place'||!unlock.id)throw Error('Unsupported unlock: '+d.id);
+   if(d.inherited)continue;
+   if(placementGates.has(unlock.id))throw Error('Duplicate placement requirement: '+unlock.id);
+   placementGates.add(unlock.id);
+  }
   for(const source of d.sources){
-   if(!d.xp||!positive(source.weight)||!/^(hours|output|completed|milestone):.+/.test(source.event))throw Error('Invalid source: '+d.id);
+   if(!d.xp||!positive(source.weight)||!evidenceEvents.has(source.event))
+    throw Error('Invalid experience source for '+d.id+': '+source.event);
    if(!sources.has(source.event))sources.set(source.event,[]);
    sources.get(source.event).push({d,weight:source.weight});
   }
@@ -91,6 +112,16 @@ export function compileGraph(rows){
  return {graph,children,sources,order,recipeGates};
 }
 export const {graph,children,sources,order,recipeGates}=compileGraph(definitions);
+// Walk once in prerequisite order. Temporary shortages (goods, workers,
+// infrastructure) do not make a technology permanently unreachable.
+export function reachableTechnologies(known,compiled={graph,order}){
+ const reachable=new Set([...known].filter(id=>compiled.graph.has(id)&&!compiled.graph.get(id).planned));
+ for(const id of compiled.order){
+  const d=compiled.graph.get(id);
+  if(!d.planned&&(d.inherited||meets(d,reachable)))reachable.add(id);
+ }
+ return reachable;
+}
 export function recipeKnowledge(site){
  if(!recipeGates.has(site))throw Error('Missing recipe requirement: '+site);
  return recipeGates.get(site);

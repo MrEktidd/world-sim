@@ -1,6 +1,7 @@
+import {withRemainingResearch} from './research-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {barley,crops,cultivationKnowledge} from '../src/definitions/cultivation.js';
+import {barley,crops} from '../src/definitions/cultivation.js';
 import {catalogueEntries} from '../src/game-ui/catalogue.js';
 import {advanceCampaign,command,restore,SIMULATION_VERSION} from '../src/simulation/engine.js';
 import {inspectPlacement} from '../src/simulation/geographic.js';
@@ -27,14 +28,15 @@ function fixture(){
  const place=meters=>{state=command(state,plot(meters),world);return state.facilities.at(-1).id;};
  const unlock=()=>{
   run('start-research',{id:'cultivation'});
-  tick(cultivationKnowledge.rp/8);
+  state=withRemainingResearch(state,'cultivation',8);tick(1);
   run('claim-research-supplies',{id:'cultivation'});
  };
  const assign=(holderId,workers)=>run('assign-workers',{holderId,workers});
  const count=(id=storage,good=barley.harvestGood)=>state.inventories[id].goods[good]??0;
  const total=good=>Object.values(state.inventories).reduce((sum,inventory)=>sum+(inventory.goods[good]??0),0);
  const roundTrip=()=>{const json=JSON.parse(JSON.stringify(state));state=restore(json,world);assert.deepEqual(state,json);};
- return {world,run,tick,unlock,town,storage,plot,place,assign,count,total,point,roundTrip,get state(){return state;}};
+ const nearCompletion=(tech,rp)=>state=withRemainingResearch(state,tech,rp);
+ return {world,run,tick,unlock,nearCompletion,town,storage,plot,place,assign,count,total,point,roundTrip,get state(){return state;}};
 }
 
 test('cultivation unlock and sowing use a one-time allotment and never spend reserved seed',()=>{
@@ -47,7 +49,7 @@ test('cultivation unlock and sowing use a one-time allotment and never spend res
  f.tick(4);
  f.run('pause-research',{paused:true});f.tick(20);f.roundTrip();
  assert.equal(f.state.research[f.state.playerId].progress.cultivation.rp,32);
- f.run('pause-research',{paused:false});f.tick(cultivationKnowledge.rp/8-4);
+ f.run('pause-research',{paused:false});f.nearCompletion('cultivation',8);f.tick(1);
  assert.equal(f.count(),0);
  f.run('claim-research-supplies',{id:'cultivation'});
  assert.equal(f.count(),4);

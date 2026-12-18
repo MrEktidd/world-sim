@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.81 · The Pace of Discovery
+
+- Early technologies take months of staffed work rather than days. Practical discoveries require sustained productive activity. Existing knowledge and progress are preserved.
+- Compare research staffing and timing before committing. Pausing releases the crew, resuming fills what it can, and switching can carry the crew without losing research progress.
+- Research gives the tree more space, explains what blocks practical progress and distinguishes planned technologies from reachable ones.
+- Definitions reject unknown practical evidence sources and conflicting facility unlocks. Food benchmarks can fix the level of knowledge for reproducible comparisons.
+
 ## 0.3.8 · The Pursuit of Knowledge
 
 - Explore nine categories in Research, follow prerequisites across the tree, or use search and list view. Six inherited skills, ten learnable technologies and four future plans share the World Catalogue.

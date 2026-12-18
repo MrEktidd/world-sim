@@ -1,3 +1,4 @@
+import {withRemainingResearch} from './research-fixture.js';
 import {inspectPlacement} from '../src/simulation/geographic.js';
 import {fromGeoJSON} from '../src/river-model.js';
 import {splitResourceRules} from '../src/resource-rules.js';
@@ -663,7 +664,7 @@ test('settled food forecasts refresh when research improves a worksite',()=>{
  const site=placed.facilities[0],previewOptions={compareStaffing:false};
  const before=worksiteFoodForecast(placed,world,site,6,previewOptions);
  const learning=run(placed,{type:'start-research',id:'seasonal-rounds',workers:8});
- const researched=advanceCampaign(learning,2,world);
+ const researched=advanceCampaign(withRemainingResearch(learning,'seasonal-rounds',8),1,world);
  assert.ok(researched.nations[0].knowledge.includes('seasonal-rounds'));
  const after=worksiteFoodForecast(researched,world,site,6,previewOptions);
  const cold=worksiteFoodForecast(researched,fresh.world,site,6,previewOptions);

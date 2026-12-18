@@ -1,3 +1,4 @@
+import {withRemainingResearch} from './research-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileGraph,graph,meets,productivity} from '../src/definitions/technologies.js';
@@ -56,7 +57,8 @@ test('retention, staffing, same-day switching, cancellation and reload preserve 
  assert.equal(f.row.progress.fishing,undefined);
  run('cancel-research');
  run('start-research',{id:'cultivation',workers:8});
- f.tick(2);
+ assert.equal(f.row.progress.cultivation.rp,16);
+ f.load(withRemainingResearch(f.state,'cultivation',80));f.tick(2);
  assert.equal(f.row.project,null);
  assert.equal(f.state.worksiteLabour.idle[town.id],16);
  assert.equal(f.state.worksiteLabour.hours[town.id],16);
@@ -73,10 +75,11 @@ test('legacy days become unstaffed effort without free work or completion',()=>{
  assert.equal(f.row.progress.fishing.rp,32);
  f.run('assign-workers',{holderId:f.holderId,workers:1});
  f.tick(3);
- assert.ok(f.state.nations[0].knowledge.includes('fishing'));
+ assert.equal(f.row.progress.fishing.rp,56);
+ assert.ok(!f.state.nations[0].knowledge.includes('fishing'));
  assert.equal(f.state.facilities.length,0);
  f.load(f.state);
- old.research[f.id].project.days=8;
+ old.research[f.id].project.days=old.day+1;
  assert.throws(()=>f.load(old));
 });
 
@@ -93,7 +96,7 @@ for(const simultaneous of [false,true])test('XP completes an active project once
  const f=fixture(),log=activityLog(),id='seasonal-rounds';
  f.run('start-research',{id});
  const state=structuredClone(f.state);
- state.research[f.id].progress[id]={rp:simultaneous?112:0,xp:319};
+ state.research[f.id].progress[id]={rp:simultaneous?graph.get(id).rp-8:0,xp:graph.get(id).xp-1};
  log.record(f.id,'hours:food-gathering',8);
  const result=researchDay(state,log.totals);
  f.load(result);f.tick(1);

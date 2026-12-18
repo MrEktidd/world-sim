@@ -1,3 +1,4 @@
+import {withRemainingResearch} from './research-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {settlementOutlook} from '../src/game-ui/settlement-outlook.js';
@@ -18,6 +19,7 @@ function fixture(){
  const town=s.settlements[0],bin=inventoryId(town.id);
  return {world,town,bin,get state(){return s},run,
   at:distance=>destination(town.position,distance,0,world.radius),step:days=>s=advanceCampaign(s,days,world),
+  nearCompletion:(tech,rp)=>s=withRemainingResearch(s,tech,rp),
   report:()=>settlementOutlook(s,world,town)};
 }
 
@@ -79,7 +81,7 @@ test('the Cultivation follow-up advances from research to seed collection, farm 
  f.run('pause-research',{paused:true});
  assert.equal(f.report().cultivationNext.title,'Resume Cultivation research');
  f.run('pause-research',{paused:false});
- f.step(12);
+ f.nearCompletion('cultivation',8);f.step(1);
  assert.equal(f.report().cultivationNext.title,'Collect the starter seed');
  f.run('claim-research-supplies',{id:'cultivation'});
  assert.equal(f.report().cultivationNext.action.type,'build-worksites');

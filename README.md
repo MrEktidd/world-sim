@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.8 — The Pursuit of Knowledge
+# World Sim — Alpha 0.3.81 — The Pace of Discovery
 
 [First-year playtest and results](docs/first-year-playtest.md)
 

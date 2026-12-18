@@ -1,4 +1,4 @@
-# First-year playtest (0.3.722)
+# First-year playtest
 
 Run from the project checkout:
 
@@ -10,15 +10,15 @@ node scripts/playtest-first-year.mjs --case lean --json
 
 All three starts begin with 120 residents, 74 eligible workers, 30 days of starter provisions, and neither Fishing Methods nor Cultivation. They run the live simulation for one 360-day game year on three chosen inland cells of the food benchmark's deterministic procedural world. This is a small repeatable playtest of these portfolios, not an independent sample of maps or an estimate of the share of viable founding locations.
 
-The script opens a nearby gathering ground first, then places the other sites over the next six days. It researches Fishing Methods on day 7 using the normal command. No fishing or farming site supplies the town, including after Fishing Methods completes on day 14. Research currently takes time but does not reserve workers; the free workforce is what remains for additional jobs, not a research labour cost. Crews harvest and haul actual goods. The test keeps advancing after warnings without adding rescue supplies, moving any sites, or touching the initial assignments.
+The script opens a nearby gathering ground first, then places the other sites over the next six days. It assigns four settlement workers to Fishing Methods on day 7. They are unavailable for other jobs until the project completes (around day 82 at full productivity). No fishing or farming site supplies the town, even after Fishing Methods completes. Workforce in the table is measured before assigning researchers. Crews harvest and haul actual goods. The test keeps advancing after warnings without adding rescue supplies, moving any sites, or touching the initial assignments.
 
 | Start | Food sites / workers | Free when research starts | First food | First warning / missed meal | Year-end pantry | Last 90 days: food delivered / demand per day |
 |---|---:|---:|---:|---|---:|---:|
-| Generous | 3 / 24 | 50 | Day 1 | None / none | 218.3 days | 190.7 / 122.7 |
-| Ordinary | 4 / 30 | 44 | Day 1 | None / none | 99.6 days | 121.4 / 122.7 |
-| Lean | 4 / 30 | 44 | Day 1 | Day 106 / 117 | 0 days | 54.9 / 92.7 |
+| Generous | 3 / 24 | 50 | Day 1 | None / none | 233.1 days | 195.9 / 122.7 |
+| Ordinary | 4 / 30 | 44 | Day 1 | None / none | 112.5 days | 125.7 / 122.7 |
+| Lean | 4 / 30 | 44 | Day 1 | Day 108 / 119 | 0 days | 56.2 / 93.7 |
 
-The lean town ends the year with 88 people. The other two both finish at 122 people.
+The lean town ends the year with 91 people. The other two finish with 122. Fishing Methods finishes on day 82 in all three runs.
 
 ## What this teaches
 

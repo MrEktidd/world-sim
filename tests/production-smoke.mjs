@@ -134,7 +134,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await $('setup-guarantee').check();
   await click('setup-next');
   await $('start-population').fill('25');
-  await $('start-foodDays').fill('0');
+  await $('start-foodDays').fill(cultivation?'205':'0');
   await click('setup-next');
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
@@ -142,8 +142,9 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await $('nation').fill('Production League');
   await $('capital').fill('Millbank');
   await click('found');
-  // This fixture deliberately starts without provisions to exercise hunger and
-  // must advance uninterrupted; the population suite covers the default pause.
+  // The production walkthrough starts without provisions; the cultivation
+  // walkthrough provisions the longer research and crop cycle. The population
+  // suite separately covers the default food-crisis pause.
   await department('settings');
   await activate(action('Gameplay'));
   await $('pause-food-crisis').uncheck();
@@ -182,7 +183,23 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.equal(await addResearcher.evaluate(node=>node===document.activeElement),true);
    assert.equal(await research.getByRole('progressbar',{name:'Cultivation RP'}).evaluate(node=>node.value),8);
    afterClock=true;
-   current=await step(11,10);
+   assert.match(await research.innerText(),/1 researcher|1 assigned/);
+   await activate(action('Pause research'));
+   assert.equal((await read()).assignments['research:'+current.playerId],undefined);
+   await activate(action('Resume research'));
+   assert.equal((await read()).assignments['research:'+current.playerId].workers,1);
+   await activate(research.locator('[data-tech="fishing"]'));
+   assert.match(await research.innerText(),/With a full workday[\s\S]*5 researchers/);
+   await activate(action('Switch with 1 researcher'));
+   const switched=await read();
+   assert.equal(switched.research[switched.playerId].project.id,'fishing');
+   assert.equal(switched.research[switched.playerId].progress.cultivation.rp,8);
+   await activate(cultivationNode);
+   await activate(action('Switch with 1 researcher'));
+   assert.equal(await research.getByRole('progressbar',{name:'Cultivation RP'}).evaluate(node=>node.value),8);
+   for(let i=0;i<7;i++)await activate(addResearcher);
+   const rpMax=await research.getByRole('progressbar',{name:'Cultivation RP'}).evaluate(node=>node.max);
+   current=await step(Math.ceil((rpMax-8)/(8*8)),10);
    assert.ok(current.nations[0].knowledge.includes('cultivation'));
    await activate(action('Collect starter barley'));
    assert.equal(inventory(await read())['barley-crop'],4);
@@ -279,15 +296,15 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
     if(current.meals[town]?.eaten['barley-porridge']){meals=current.meals[town].eaten;break;}
    }
    assert.ok(meals,'A fresh farm supplied barley that the Hearth cooked and residents ate.');
-   assert.ok(current.nations[0].knowledge.includes('field-notes'));
-   assert.equal(current.events.filter(e=>e.type==='discovery'&&e.technology==='field-notes').length,1);
+   assert.ok(current.research[current.playerId].progress['field-notes'].xp>0);
+   assert.ok(!current.nations[0].knowledge.includes('field-notes'),'One small crop does not complete Field notes.');
    await staff('Farm',0);
    await department('research');
    await activate(research.locator('[data-tech="fishing"]'));
    await activate(action('Research Fishing Methods'));
    current=await step(1);
-   assert.equal(current.research[current.playerId].progress.fishing.rp,8.8);
-   console.log('Fresh campaign grew and ate barley, discovered Field notes and earned 8.8 RP per researcher.');
+   assert.equal(current.research[current.playerId].progress.fishing.rp,8);
+   console.log('Fresh campaign researched Cultivation, grew and ate barley, and gained practical Field notes XP.');
    assert.deepEqual(errors,[]);
    return;
   }

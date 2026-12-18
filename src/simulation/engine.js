@@ -216,15 +216,15 @@ export function restore(saved,world){
  return saved.version<14?upgradeFoodRecovery(state):state;
 }
 
-export function advanceCampaign(state,days,world,{stopAfterDay}={}){
+export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true}={}){
  return advance(state,days,{
   daily(next){
-   const activity=activityLog();
-   const delivered=extractDay(next,world,activity.record);
+   const activity=practicalDiscovery?activityLog():null;
+   const delivered=extractDay(next,world,activity?.record);
    const arrivals=reconcileArrivedStaffing(delivered,advanceTransport(delivered,world));
    const arrived=recordPopulationStaffing(reconcileLabour(delivered,arrivals.state,{}),arrivals.cuts);
    const fed=feedSettlements(repeatFarmDay(arrived,world,next.farmCycles??{}),world.radius);
-   let produced=researchDay(samplePopulationMeals(facilityDay(fed,world.radius)),activity.totals);
+   let produced=researchDay(samplePopulationMeals(facilityDay(fed,world.radius)),activity?.totals);
    if(isMonthBoundary(next.day)){
     const prior=produced;
     const aged=advancePopulationMonth(prior);

@@ -30,7 +30,8 @@ export const initialEconomy=(logistics=defaultLogistics)=>({
  inventories:{},assignments:{},nextReservationId:1,transactions:[],economicHistory:emptyEconomicHistory(),meals:{},foodDeliveries:{}
 });
 export const researchId=owner=>'research:'+owner;
-const researchJob={labourCategory:'research',staffing:{required:1,maximum:8}};
+export const maxResearchWorkers=8;
+const researchJob={labourCategory:'research',staffing:{required:1,maximum:maxResearchWorkers}};
 export function economicIndex(state){
  const key=state.facilities,cached=indexes.get(key);
  if(cached?.settlements===state.settlements&&(cached.research===state.research||
