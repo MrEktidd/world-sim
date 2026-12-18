@@ -1,5 +1,5 @@
 import {migrateTimber} from './timber-migration.js';
-import {equip,reconcileEquipment,replenishEquipment,setEquipmentTarget,validEquipment} from './equipment.js';
+import {equip,reconcileEquipment,replenishEquipment,setEquipmentTarget,validEquipment,wearEquipment} from './equipment.js';
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
 import {researchActions,researchCommand,researchDay,validResearch,migrateResearch,activityLog} from './research.js';
 import {cultivationActions,cultivationCommand,repeatFarmDay,validFarmCycles} from './cultivation.js';
@@ -53,7 +53,8 @@ function abandonWorksite(state,input,world){
  const goods=Object.entries(inventory.goods);
  if(!goods.length)throw Error('No stranded stock remains. Use Remove worksite instead.');
  const loss=goods.map(([id,amount])=>transaction(state,'withdraw','loss',id,amount,{from:inventory}));
- const cleared={...state,inventories:{...state.inventories,[inventory.id]:{...inventory,goods:{}}}};
+ const {conditions,...emptyField}=inventory;
+ const cleared={...state,inventories:{...state.inventories,[inventory.id]:{...emptyField,goods:{}}}};
  const removed=removeEntity(cleared,input,world);
  const {events}=removed;
  const event={...events.at(-1),type:'abandon-worksite',text:site.name+' abandoned. Field stock was lost.'};
@@ -136,15 +137,15 @@ function applyCommand(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement));
 }
 
-export const SIMULATION_VERSION=16;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,SIMULATION_VERSION];
+export const SIMULATION_VERSION=17;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<11)state={...state,farmCycles:{}};
@@ -230,7 +231,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
  return advance(state,days,{
   daily(next){
    const activity=practicalDiscovery?activityLog():null;
-   const delivered=extractDay(next,world,activity?.record);
+   const delivered=wearEquipment(extractDay(next,world,activity?.record));
    const arrivals=reconcileArrivedStaffing(delivered,advanceTransport(delivered,world));
    const arrived=recordPopulationStaffing(reconcileLabour(delivered,arrivals.state,{}),arrivals.cuts);
    const fed=feedSettlements(repeatFarmDay(arrived,world,next.farmCycles??{}),world.radius);

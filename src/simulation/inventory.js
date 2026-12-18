@@ -1,3 +1,4 @@
+import {conditionMax} from '../definitions/tool-condition.js';
 import {registry} from '../resources/registry.js';
 import {addQuantity,measurement,quantityTicks,validInventoryQuantity} from './quantity.js';
 
@@ -75,35 +76,131 @@ const label=value=>typeof value==='string'&&value.trim()&&value.length<=120;
 export function validRequester(requester){
  return record(requester)&&['entity','project'].includes(requester.type)&&label(requester.id);
 }
+// Only worn pieces are recorded: fresh pieces are the difference between
+// the physical quantity and the sum of the condition bins.
+export function validCondition(id,condition,amount){
+ if(condition===undefined)return true;
+ const max=conditionMax(id);
+ if(!max||!Array.isArray(condition)||!condition.length||!Number.isSafeInteger(amount))return false;
+ let last=0,left=amount;
+ for(const bin of condition){
+  if(!record(bin)||!Number.isSafeInteger(bin.remaining)||bin.remaining<=last||bin.remaining>=max||
+   !Number.isSafeInteger(bin.count)||bin.count<=0||bin.count>left)return false;
+  last=bin.remaining;
+  left-=bin.count;
+ }
+ return true;
+}
+export function splitCondition(id,condition,amount,quantity){
+ if(!condition)return {taken:undefined,remaining:undefined};
+ if(!validCondition(id,condition,quantity)||!Number.isSafeInteger(amount)||amount<0||amount>quantity)
+  throw Error('Invalid tool condition split.');
+ if(amount===0)return {taken:undefined,remaining:condition};
+ if(amount===quantity)return {taken:condition,remaining:undefined};
+ const taken=[],remaining=[];
+ let left=amount;
+ for(const bin of condition){
+  const count=Math.min(left,bin.count);
+  if(count)taken.push({remaining:bin.remaining,count});
+  if(count<bin.count)remaining.push({remaining:bin.remaining,count:bin.count-count});
+  left-=count;
+ }
+ return {taken:taken.length?taken:undefined,remaining:remaining.length?remaining:undefined};
+}
+export function mergeCondition(first,second){
+ if(!first?.length)return second?.length?second:undefined;
+ if(!second?.length)return first;
+ const bins=[];
+ let i=0,j=0;
+ while(i<first.length||j<second.length){
+  const a=first[i],b=second[j];
+  if(!b||(a&&a.remaining<b.remaining)){bins.push(a);i++;}
+  else if(!a||b.remaining<a.remaining){bins.push(b);j++;}
+  else{bins.push({remaining:a.remaining,count:a.count+b.count});i++;j++;}
+ }
+ return bins;
+}
+function withFreeCondition(inventory,id,condition){
+ if(inventory.conditions?.[id]===condition)return inventory;
+ const next={...inventory},conditions={...inventory.conditions};
+ if(condition)conditions[id]=condition;
+ else delete conditions[id];
+ if(Object.keys(conditions).length)next.conditions=conditions;
+ else delete next.conditions;
+ return next;
+}
+function heldSubset(reservation,amount,condition){
+ const next={...reservation,amount};
+ if(condition)next.condition=condition;
+ else delete next.condition;
+ return next;
+}
 function validReservation(inventory,reservation){
  return reservation&&/^reservation:[1-9]\d*$/.test(reservation.id)&&
   reservation.inventoryId===inventory.id&&label(reservation.purpose)&&validRequester(reservation.requester)&&
-  reservation.amount>0&&validInventoryQuantity(reservation.resourceId,reservation.amount);
+  reservation.amount>0&&validInventoryQuantity(reservation.resourceId,reservation.amount)&&
+  validCondition(reservation.resourceId,reservation.condition,reservation.amount);
 }
 
 export function reserveInventory(inventory,reservation){
- if(!validReservation(inventory,reservation)||Object.hasOwn(inventory.reservations,reservation.id))
+ if(!validReservation(inventory,reservation)||reservation.condition!==undefined||Object.hasOwn(inventory.reservations,reservation.id))
   throw Error('Choose a unique reservation with a purpose and requester.');
- if(reservation.amount>availableQuantity(inventory,reservation.resourceId))throw Error('Insufficient available goods.');
- return {...inventory,reservations:{...inventory.reservations,[reservation.id]:structuredClone(reservation)}};
+ const {resourceId,amount}=reservation,available=availableQuantity(inventory,resourceId);
+ if(amount>available)throw Error('Insufficient available goods.');
+ const {taken,remaining}=splitCondition(resourceId,inventory.conditions?.[resourceId],amount,available);
+ const held=heldSubset(structuredClone(reservation),amount,taken);
+ return withFreeCondition({...inventory,reservations:{...inventory.reservations,[reservation.id]:held}},resourceId,remaining);
 }
-
-export function settleReservation(inventory,id,requester,operation,amount){
+function ownedReservation(inventory,id,requester){
  const reservation=inventory.reservations[id];
  if(!reservation||!validRequester(requester)||requester.type!==reservation.requester.type||requester.id!==reservation.requester.id)
   throw Error('Choose a reservation belonging to this requester.');
+ return reservation;
+}
+function subtractGoods(goods,id,amount){
+ const next={...goods},balance=addQuantity(id,goods[id],-amount);
+ if(balance)next[id]=balance;
+ else delete next[id];
+ return next;
+}
+
+export function settleReservation(inventory,id,requester,operation,amount){
+ const reservation=ownedReservation(inventory,id,requester);
  const {resourceId}=reservation;
  const quantity=operation==='cancel'||amount===undefined?reservation.amount:amount;
  if(!(quantity>0)||!validInventoryQuantity(resourceId,quantity)||quantity>reservation.amount)
   throw Error('The quantity exceeds this reservation or uses invalid units.');
  const rest=addQuantity(resourceId,reservation.amount,-quantity),reservations={...inventory.reservations};
- if(rest)reservations[id]={...reservation,amount:rest};
+ const {taken,remaining}=splitCondition(resourceId,reservation.condition,quantity,reservation.amount);
+ if(rest)reservations[id]=heldSubset(reservation,rest,remaining);
  else delete reservations[id];
- if(operation!=='consume')return {...inventory,reservations};
- const goods={...inventory.goods},balance=addQuantity(resourceId,goods[resourceId],-quantity);
- if(balance)goods[resourceId]=balance;
- else delete goods[resourceId];
- return {...inventory,goods,reservations};
+ if(operation!=='consume')return withFreeCondition({...inventory,reservations},resourceId,
+  mergeCondition(inventory.conditions?.[resourceId],taken));
+ return {...inventory,goods:subtractGoods(inventory.goods,resourceId,quantity),reservations};
+}
+
+// Apply the same used work time to each held piece. No changes to the free
+// stock, and broken pieces are removed from both the hold and physical stock.
+export function wearReservation(inventory,id,wearTicks,requester){
+ const reservation=ownedReservation(inventory,id,requester);
+ const {resourceId,amount,condition}=reservation,max=conditionMax(resourceId);
+ if(!Number.isSafeInteger(wearTicks)||wearTicks<0)throw Error('Enter valid tool wear.');
+ if(!wearTicks||!max)return {inventory,broken:0};
+ const bins=[];
+ let fresh=amount,broken=0;
+ for(const bin of condition??[]){
+  fresh-=bin.count;
+  if(bin.remaining<=wearTicks)broken+=bin.count;
+  else bins.push({remaining:bin.remaining-wearTicks,count:bin.count});
+ }
+ if(fresh){
+  if(wearTicks>=max)broken+=fresh;
+  else bins.push({remaining:max-wearTicks,count:fresh});
+ }
+ const reservations={...inventory.reservations};
+ if(amount>broken)reservations[id]=heldSubset(reservation,amount-broken,bins.length?bins:undefined);
+ else delete reservations[id];
+ return {inventory:{...inventory,reservations,goods:broken?subtractGoods(inventory.goods,resourceId,broken):inventory.goods},broken};
 }
 
 export function inventoryContainsGoods(inventory){
@@ -122,18 +219,24 @@ export function inventoryRelocationError(inventory,former,holder){
  return null;
 }
 
-export function changeInventory(inventory,operation,id,amount){
+export function depositParcel(inventory,id,amount,condition){
  if(!validInventoryQuantity(id,amount)||amount<=0)throw Error('Enter a positive quantity in the resource’s units.');
- const goods={...inventory.goods},balance=goods[id]??0;
- if(operation==='deposit'){
-  if(!fits(inventory,id,amount))throw Error('This storage cannot accommodate the goods.');
-  goods[id]=addQuantity(id,balance,amount);
- }else if(operation==='withdraw'){
-  if(amount>availableQuantity(inventory,id))throw Error('Insufficient available goods.');
-  goods[id]=addQuantity(id,balance,-amount);
- }else throw Error('Unknown inventory operation.');
- if(goods[id]===0)delete goods[id];
- return {...inventory,goods};
+ if(!validCondition(id,condition,amount))throw Error('Invalid tool condition.');
+ if(!fits(inventory,id,amount))throw Error('This storage cannot accommodate the goods.');
+ const goods={...inventory.goods,[id]:addQuantity(id,inventory.goods[id]??0,amount)};
+ return withFreeCondition({...inventory,goods},id,mergeCondition(inventory.conditions?.[id],condition));
+}
+export function withdrawParcel(inventory,id,amount){
+ if(!validInventoryQuantity(id,amount)||amount<=0)throw Error('Enter a positive quantity in the resource’s units.');
+ const available=availableQuantity(inventory,id);
+ if(amount>available)throw Error('Insufficient available goods.');
+ const {taken,remaining}=splitCondition(id,inventory.conditions?.[id],amount,available);
+ return {inventory:withFreeCondition({...inventory,goods:subtractGoods(inventory.goods,id,amount)},id,remaining),condition:taken};
+}
+export function changeInventory(inventory,operation,id,amount){
+ if(operation==='deposit')return depositParcel(inventory,id,amount);
+ if(operation==='withdraw')return withdrawParcel(inventory,id,amount).inventory;
+ throw Error('Unknown inventory operation.');
 }
 
 export function validInventory(inventory){
@@ -145,6 +248,9 @@ export function validInventory(inventory){
   !Object.entries(inventory.goods).every(([id,amount])=>measured(id)&&amount>0&&validInventoryQuantity(id,amount))||
   !Object.entries(inventory.reservations).every(([id,entry])=>id===entry?.id&&validReservation(inventory,entry)))return false;
  try{
-  return Object.entries(reservedTotals(inventory)).every(([id,amount])=>amount<=inventory.goods[id]);
+  return Object.entries(reservedTotals(inventory)).every(([id,amount])=>amount<=inventory.goods[id])&&
+   (inventory.conditions===undefined||record(inventory.conditions)&&
+    Object.entries(inventory.conditions).every(([id,condition])=>Object.hasOwn(inventory.goods,id)&&
+     Array.isArray(condition)&&validCondition(id,condition,availableQuantity(inventory,id))));
  }catch{return false;}
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialEconomy} from '../src/simulation/economy.js';
-import {makeInventory,inventoryId,changeInventory,reserveInventory} from '../src/simulation/inventory.js';
+import {makeInventory,inventoryId,changeInventory,reserveInventory,depositParcel,withdrawParcel} from '../src/simulation/inventory.js';
 import {starterFood} from '../src/resources/goods.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
 import {advanceTransport,dispatchTransport,transportCommand,transportWorkers,validTransport,transportReport,transportCapacity} from '../src/simulation/transport.js';
@@ -292,4 +292,51 @@ test('only unallocated axes can leave, and become available after unloading',()=
  state=tick(state);
  assert.equal(state.inventories[bid].goods[resourceId],1);
  assert.equal(depart(tick(tick(state))).inventories[aid].goods[resourceId],2);
+});
+
+const axe='hafted-stone-axe';
+const wornAxes=[{remaining:14000,count:1},{remaining:25000,count:1}];
+const departWithWornAxes=()=>{
+ let state=setup({});
+ state.inventories[aid]=depositParcel(state.inventories[aid],axe,3,wornAxes);
+ return depart(command(state,{...config,resourceId:axe,targetLoad:3}));
+};
+const reload=state=>JSON.parse(JSON.stringify(state));
+
+test('worn equipment survives outbound travel, a full receiver, and reload with fresh units implicit',()=>{
+ let state=departWithWornAxes();
+ assert.deepEqual(state.transportRoutes[0].trip.condition,wornAxes);
+ assert.equal(state.inventories[aid].goods[axe],undefined);
+ state.inventories[bid]={...state.inventories[bid],capacity:{massKg:0}};
+ state=reload(tick(tick(state)));
+ assert.equal(state.transportRoutes[0].trip.phase,'blocked');
+ assert.ok(validTransport(state));
+ assert.deepEqual(state.transportRoutes[0].trip.condition,wornAxes);
+ const invalid=reload(state);
+ invalid.transportRoutes[0].trip.condition[0].count=4;
+ assert.equal(validTransport(invalid),false);
+ state.inventories[bid]={...state.inventories[bid],capacity:{}};
+ state=tick(state);
+ assert.equal(state.transportRoutes[0].trip.phase,'returning');
+ assert.equal(state.transportRoutes[0].trip.condition,undefined);
+ assert.equal(state.inventories[bid].goods[axe],3);
+ assert.deepEqual(withdrawParcel(state.inventories[bid],axe,3).condition,wornAxes);
+});
+
+test('recalled equipment retains condition through both blocked legs without becoming a delivery',()=>{
+ let state=departWithWornAxes();
+ state.inventories[bid]={...state.inventories[bid],capacity:{massKg:0}};
+ state=tick(tick(state));
+ state=command(state,{type:'recall-route',id:'r1'});
+ state.inventories[aid]={...state.inventories[aid],capacity:{massKg:0}};
+ state=reload(tick(tick(state)));
+ assert.equal(state.transportRoutes[0].trip.phase,'recall-blocked');
+ assert.ok(validTransport(state));
+ assert.deepEqual(state.transportRoutes[0].trip.condition,wornAxes);
+ state.inventories[aid]={...state.inventories[aid],capacity:{}};
+ state=tick(state);
+ assert.equal(state.transportRoutes[0].trip,null);
+ assert.equal(state.inventories[bid].goods[axe],undefined);
+ assert.equal(state.inventories[aid].goods[axe],3);
+ assert.deepEqual(withdrawParcel(state.inventories[aid],axe,3).condition,wornAxes);
 });

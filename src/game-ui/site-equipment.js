@@ -15,28 +15,84 @@ const slotLimit=24;
 const percent=new Intl.NumberFormat(undefined,{style:'percent',maximumFractionDigits:1});
 const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
 
-function coverageStrip(icon){
- const root=element('div',undefined,'equipment-slots');
- root.setAttribute('aria-hidden','true');
- let last;
- return {root,update(equipped,workers){
-  const key=equipped+'/'+workers;
-  if(key===last)return;
-  last=key;
-  const slots=Math.min(workers,slotLimit),coverage=equipped/(workers||1);
-  const count=workers<=slotLimit?equipped:Math.round(coverage*slots);
-  root.title=workers>slotLimit?'Slots show a proportion of the full crew.':'';
-  const nodes=Array.from({length:slots},(_,index)=>{
-   const slot=element('span',undefined,'equipment-slot');
-   slot.classList.toggle('is-equipped',index<count);
-   if(icon.src){
-    const shape=element('span',undefined,'equipment-slot-icon');
-    shape.style.setProperty('--tool-icon','url("'+icon.src+'")');
-    slot.append(shape);
-   }else slot.textContent=icon.glyph;
-   return slot;
+function coverageStrip(icon,rule,good){
+ const root=element('div',undefined,'equipment-condition');
+ const strip=element('button',undefined,'equipment-slots');
+ strip.type='button';
+ strip.setAttribute('aria-label','Inspect remaining condition: '+good.name);
+ const slots=element('span',undefined,'equipment-slot-list');
+ slots.setAttribute('aria-hidden','true');
+ strip.append(slots);
+ const keyLabel=element('span','Tool condition','equipment-condition-key');
+ root.append(strip,keyLabel);
+ let nodes=[],last='',shownCondition,lastDescription='';
+ addHelpPreview(strip,{
+  title:good.name+' condition',
+  text:'Tools wear during productive work, not while hauling. Green fill shows remaining condition in 10% steps.',
+  content:()=>{
+   shownCondition=element('p',lastDescription,'equipment-condition-details');
+   return {extra:shownCondition};
+  },
+  inspect:true
+ });
+
+ return {root,update({equipped,workers,condition,conditionMax}){
+  root.hidden=!workers;
+  keyLabel.hidden=!equipped;
+  strip.disabled=!equipped;
+  const groups=Array.isArray(condition)&&conditionMax>0?condition:[];
+  const n=Math.min(workers,slotLimit);
+  const equippedSlots=workers<=slotLimit?equipped:
+   !equipped?0:equipped===workers?n:Math.min(n-1,Math.max(1,Math.round(equipped/workers*n)));
+  const bins=[];
+  let covered=0;
+  for(const {remaining,count} of groups){
+   if(!count)continue;
+   const next=Math.min(equipped,covered+count*rule.workersPerUnit);
+   if(next<=covered)break;
+   const fill=Math.min(10,Math.max(0,Math.ceil(10*remaining/conditionMax)));
+   bins.push({covered:next,fill});
+   covered=next;
+  }
+  const fills=Array.from({length:n},(_,index)=>{
+   if(index>=equippedSlots)return -1;
+   const worker=(index+.5)*equipped/equippedSlots;
+   return bins.find(bin=>worker<bin.covered)?.fill??10;
   });
-  root.replaceChildren(...nodes);
+  const signature=fills.join(',');
+  if(last!==signature){
+   last=signature;
+   while(nodes.length>n)nodes.pop().remove();
+   while(nodes.length<n){
+    const slot=element('span',undefined,'equipment-slot');
+    const shape=element('span',undefined,'equipment-slot-icon');
+    if(icon.src)shape.style.setProperty('--tool-icon','url("'+icon.src+'")');
+    else{
+     shape.textContent=icon.glyph;
+     shape.classList.add('is-glyph');
+    }
+    slot.append(shape);
+    slots.append(slot);
+    nodes.push(slot);
+   }
+   fills.forEach((fill,index)=>{
+    nodes[index].classList.toggle('is-equipped',fill>=0);
+    nodes[index].style.setProperty('--condition-fill',Math.max(0,fill)*10+'%');
+   });
+  }
+  const counts=new Map();
+  for(const {remaining,count} of groups){
+   if(!count)continue;
+   const exact=Math.min(100,Math.max(0,Math.round(100*remaining/conditionMax)));
+   counts.set(exact,(counts.get(exact)??0)+count);
+  }
+  const details=[...counts].map(([exact,count])=>count+' at '+exact+'%').join(' · ');
+  const description=(details?details+'.':'')+
+   (workers>slotLimit?' Slots represent the crew proportionally.':'');
+  if(description!==lastDescription){
+   lastDescription=description;
+   if(shownCondition?.isConnected)shownCondition.textContent=description;
+  }
  }};
 }
 
@@ -52,7 +108,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
  };
  for(const rule of equipmentBySite.get(site.definitionId)?.values()??[]){
   const good=registry.definitions.get(rule.good);
-  const icons=coverageStrip(resolveItemIcon(good));
+  const icons=coverageStrip(resolveItemIcon(good),rule,good);
   const panel=element('section',undefined,'crew-equipment'),header=element('div',undefined,'equipment-heading');
   const label=element('h4');
   label.append(catalogueLink(rule.good,null,'good'));
@@ -124,16 +180,18 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   },'entity-action');
   const move=button('Haul now',()=>deliver?.run(),'entity-action');
   insight.append(finding,advice,partialCaption,partial,inspect,move);
+  const conditionWarning=element('p',undefined,'equipment-condition-warning');
   const lastUse=element('p',undefined,'equipment-last-use');
   const note=element('div',undefined,'equipment-note');
   const producer=catalogueLink(rule.producer,null,'place');
-  panel.append(header,allocation,icons.root,policy,next,lastUse,insight,note);
+  panel.append(header,allocation,icons.root,conditionWarning,policy,next,lastUse,insight,note);
   root.append(panel);
   let last;
   updates.push((state,live)=>{
    if(last===state)return;
    last=state;
-   const {workers,units,available,equipped,maximum,unlocked,target}=equipmentReport(state,live,rule,world.radius);
+   const report=equipmentReport(state,live,rule,world.radius);
+   const {workers,units,available,equipped,maximum,unlocked,target,condition,conditionMax}=report;
    panel.hidden=!unlocked;
    if(!unlocked)return;
    summary.textContent=equipped+' of '+workers+' equipped';
@@ -156,10 +214,15 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    const hours=activity?.calculation?.extractionHours;
    lastUse.hidden=!Number.isFinite(hours);
    if(!lastUse.hidden)lastUse.textContent=(activity.day===state.day?'Last shift':'Last recorded shift')+
-    ': '+number.format(hours)+' '+(hours===1?'worker-hour':'worker-hours')+' cutting';
+    ': '+number.format(hours)+' '+(hours===1?'worker-hour':'worker-hours')+' cutting across the crew';
    add.disabled=!available||units>=maximum;
    remove.disabled=!units;
-   icons.update(equipped,workers);
+   icons.update(report);
+   const low=(!available&&equipped&&conditionMax>0)
+    ?condition?.filter(({remaining})=>remaining<=conditionMax*.2).reduce((sum,{count})=>sum+count,0)??0
+    :0;
+   conditionWarning.hidden=!low;
+   if(low)conditionWarning.textContent=low+(low===1?' tool at':' tools at')+' 20% condition or less · No local spares';
    const impact=rule.bonus*equipped/(workers||1);
    boost.textContent=(impact?'+':'')+percent.format(impact);
    boost.classList.toggle('is-gain',impact>0);

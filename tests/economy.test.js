@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scenarioSettings,defaultLaborPolicy} from '../src/definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts} from '../src/simulation/demographics.js';
-import {economicActivity,inventoryTotals,localInventories,nationalEconomy,workforceReport} from '../src/simulation/economy.js';
-import {availableQuantity,changeInventory,inventoryId,inventoryUsage,makeInventory,reservedTotals,validInventory} from '../src/simulation/inventory.js';
+import {economicActivity,inventoryTotals,localInventories,nationalEconomy,workforceReport,worksiteLedger} from '../src/simulation/economy.js';
+import {availableQuantity,changeInventory,depositParcel,inventoryId,inventoryUsage,makeInventory,reservedTotals,validInventory} from '../src/simulation/inventory.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {advance} from '../src/simulation/clock.js';
 import {foundation} from '../src/simulation/foundation.js';
@@ -113,6 +113,44 @@ test('reservations and local transfers are atomic and conserve physical inventor
  assert.throws(()=>run(distant,{...relocate(1),toInventoryId:distantId}),/storage network/);
  assert.equal(economicActivity(state.transactions).get('distribution').get('dried-apples'),150);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(state)),world),state);
+});
+
+test('local transfers keep worn tool condition and reject incompatible destinations atomically',()=>{
+ let state=place(place(start(),'stockpile',200),'food-storage',400);
+ const id='hafted-stone-axe',source=store(state),target=inventoryId(state.facilities[0].id);
+ const provisions=inventoryId(state.facilities[1].id),condition=[{remaining:10,count:1}];
+ const stocked=depositParcel(state.inventories[source],id,2,condition);
+ state={...state,inventories:{...state.inventories,[source]:stocked}};
+ const transfer=toInventoryId=>movement('transfer-goods',source,id,1,{toInventoryId});
+ assert.throws(()=>run(state,transfer(provisions)),/accommodate/);
+ assert.deepEqual(state.inventories[source].conditions[id],condition);
+ state=run(state,transfer(target));
+ assert.equal(state.inventories[source].goods[id],1);
+ assert.equal(state.inventories[source].conditions?.[id],undefined);
+ assert.equal(state.inventories[target].goods[id],1);
+ assert.deepEqual(state.inventories[target].conditions[id],condition);
+});
+
+test('worksite deliveries carry tool condition through split storage, leaving undelivered goods intact',()=>{
+ let state=place(place(start(),'stockpile',200),'wood-gathering',400,100);
+ const id='hafted-stone-axe',town=store(state),target=inventoryId(state.facilities[0].id);
+ const site=state.facilities[1],field=inventoryId(site.id),inventories={...state.inventories};
+ const mass=registry.definitions.get(id).components.storage.massKg;
+ for(const destination of [town,target]){
+  const inventory=inventories[destination];
+  inventories[destination]={...inventory,capacity:{massKg:inventoryUsage(inventory).massKg+mass}};
+ }
+ const bins=[{remaining:10,count:1},{remaining:20,count:1},{remaining:30,count:1}];
+ inventories[field]=depositParcel(inventories[field],id,3,bins);
+ state={...state,inventories};
+ const ledger=worksiteLedger(state,world.radius);
+ assert.equal(ledger.deliver(site,id,3),2);
+ const next=ledger.finish(state);
+ for(const [destination,index] of [[town,0],[target,1],[field,2]]){
+  assert.equal(next.inventories[destination].goods[id],1);
+  assert.deepEqual(next.inventories[destination].conditions[id],[bins[index]]);
+ }
+ assert.equal(state.inventories[field].goods[id],3);
 });
 
 test('local deposits split across compatible storage and capacity loss retains existing goods',()=>{

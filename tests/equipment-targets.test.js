@@ -3,7 +3,9 @@ import test from 'node:test';
 import {equipmentBySite} from '../src/definitions/equipment.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {equipmentFactor,equipmentReport} from '../src/simulation/equipment.js';
-import {availableQuantity,inventoryId} from '../src/simulation/inventory.js';
+import {availableQuantity,depositParcel,inventoryId} from '../src/simulation/inventory.js';
+import {conditionMax,conditionTicksPerHour} from '../src/definitions/tool-condition.js';
+import {stockKey} from '../src/resources/stocks.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
@@ -11,14 +13,16 @@ import {destination} from '../src/world/operating-region.js';
 const good='hafted-stone-axe';
 const rule=equipmentBySite.get('wood-gathering').get(good);
 
-function fixture(){
+function fixture({productive=false}={}){
  const data=buildCellData({features:[0,1].map(id=>({
   properties:{id,type:'land',neighbors:[1-id]},
   geometry:{type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]}
  }))});
  const world=foundation(data,1180);
- world.geography={resources:()=>({radius:world.radius,point(){return [];}})};
- let state=command(null,{type:'initialize',id:'equipment-targets',seed:83},world);
+ world.geography={resources:()=>({radius:world.radius,point({lon,lat},{ids}){
+  return productive&&ids.has('oak')?[{id:'oak',density:9000,habitat:'land',stockKey:stockKey(lon,lat,world.radius,100)}]:[];
+ }})};
+ let state=command(null,{type:'initialize',id:'equipment-targets',seed:83,stockResolutionM:100},world);
  const run=(type,extra={})=>state=command(state,{type,...extra},world);
  run('found',{cell:0,nation:'Banks',capital:'Haven',color:'#79ac91'});
  // Keep the test local to equipment and transport instead of replaying research.
@@ -36,6 +40,10 @@ function fixture(){
   advance:(days=1)=>state=advanceCampaign(state,days,world),
   reload:()=>state=restore(JSON.parse(JSON.stringify(state)),world),
   deposit:(town,amount)=>run('deposit-goods',{resourceId:good,inventoryId:inventoryId(town.id),amount}),
+  depositWorn:(town,remaining)=>{
+   const id=inventoryId(town.id),inventory=depositParcel(state.inventories[id],good,1,[{remaining,count:1}]);
+   state={...state,inventories:{...state.inventories,[id]:inventory}};
+  },
   free:town=>availableQuantity(state.inventories[inventoryId(town.id)],good),
   report:site=>equipmentReport(state,site,rule,world.radius),
   target:(site,units)=>run('set-equipment-target',{id:site.id,good,units}),
@@ -123,4 +131,72 @@ test('remote spares fill a target only after physically unloading and survive re
  f.run('associate-entity',{id:remote.id,associationMode:'manual',settlementId:origin.id});
  assert.equal(f.state.equipmentTargets[remote.id],undefined,'Changing supporting town clears opt-in');
  assert.equal(f.free(outpost),2,'Returning axes never ships them to a new town');
+});
+
+test('actual cutting wears held axes and return, reload, and re-equip cannot make them new',()=>{
+ const f=fixture({productive:true}),site=f.forest(f.town);
+ const max=conditionMax(good);
+ f.deposit(f.town,1);
+ f.depositWorn(f.town,42000);
+ f.equip(site,2);
+ const browse=f.report(site).condition;
+ assert.deepEqual(browse,[{remaining:max,count:1},{remaining:42000,count:1}]);
+ f.advance();
+ const used=f.state.worksiteActivity[site.id].calculation.extractionHours;
+ assert.ok(used>0);
+ const wear=Math.round(used/6*conditionTicksPerHour);
+ const after=f.report(site).condition;
+ assert.deepEqual(after,[{remaining:max-wear,count:1},{remaining:42000-wear,count:1}]);
+ f.equip(site,0);
+ assert.deepEqual(f.state.inventories[inventoryId(f.town.id)].conditions[good],[...after].reverse());
+ f.reload();
+ f.equip(site,2);
+ assert.deepEqual(f.report(site).condition,after);
+});
+
+test('a hauling-only shift does not wear tools',()=>{
+ const f=fixture(),site=f.forest(f.town,3000);
+ f.deposit(f.town,1);
+ f.equip(site,1);
+ f.run('deposit-goods',{inventoryId:inventoryId(site.id),resourceId:'oak-logs',amount:1});
+ f.advance();
+ const {extractionHours,haulingHours}=f.state.worksiteActivity[site.id].calculation;
+ assert.equal(extractionHours,0);
+ assert.ok(haulingHours>0);
+ assert.deepEqual(f.report(site).condition,[{remaining:conditionMax(good),count:1}]);
+});
+
+test('an outpost exhausts a physically shipped axe and replaces it only after a new delivery',()=>{
+ const f=fixture({productive:true}),origin=f.town;
+ f.run('place-entity',{definitionId:'settlement',position:f.point(origin,7000),name:'Upland'});
+ const outpost=f.state.settlements[1];
+ f.run('send-founders',{originId:origin.id,destinationId:outpost.id,population:22,foodDays:7});
+ const remote=f.forest(outpost);
+ f.depositWorn(origin,20);
+ f.target(remote,1);
+ f.run('configure-route',{originId:origin.id,destinationId:outpost.id,resourceId:good,targetLoad:1,workers:1});
+ f.advance();
+ assert.equal(f.report(remote).units,0);
+ assert.deepEqual(f.state.transportRoutes[0].trip.condition,[{remaining:20,count:1}]);
+ f.reload();
+ f.advance();
+ assert.deepEqual(f.report(remote).condition,[{remaining:20,count:1}]);
+ f.advance();
+ assert.equal(f.report(remote).units,0);
+ assert.equal(f.report(remote).target,1);
+ assert.equal(f.state.inventories[inventoryId(outpost.id)].goods[good],undefined);
+ let losses=()=>f.state.transactions.filter(row=>row.resourceId===good&&row.reason==='loss');
+ assert.equal(losses().length,1);
+ assert.equal(losses()[0].amount,1);
+ f.reload();
+ f.advance();
+ assert.equal(equipmentFactor(f.state,remote,6),1);
+ assert.ok(f.state.worksiteActivity[remote.id].calculation.extractionHours>0,'Base work continues with no axes');
+ f.deposit(origin,1);
+ for(let i=0;i<4&&f.report(remote).units===0;i++)f.advance();
+ assert.deepEqual(f.report(remote).condition,[{remaining:conditionMax(good),count:1}]);
+ assert.equal(f.free(origin),0);
+ assert.equal(f.free(outpost),0);
+ assert.equal(losses().length,1);
+ f.reload();
 });
