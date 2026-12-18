@@ -11,6 +11,20 @@ import {registry} from '../resources/registry.js';
 import {availableDepartments} from './departments.js';
 
 const all=order.map(id=>graph.get(id));
+const iconSheet=new URL('../../assets/icons/research.svg',import.meta.url).href;
+const svgNS='http://www.w3.org/2000/svg';
+function technologyIcon(d){
+ const icon=element('span',d.iconId?null:d.icon,'tech-node-icon');
+ icon.setAttribute('aria-hidden','true');
+ if(d.iconId){
+  const svg=document.createElementNS(svgNS,'svg'),use=document.createElementNS(svgNS,'use');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('focusable','false');
+  use.setAttribute('href',iconSheet+'#'+d.iconId);
+  svg.append(use);icon.append(svg);
+ }
+ return icon;
+}
 const nodeWidth=190,nodeHeight=72,stepX=240,stepY=94,inset=18;
 const searchIndex=new Map();
 function searchable(d){
@@ -245,9 +259,8 @@ export function researchPanel(root,api){
    for(const [id,phase] of rowStatuses){
     const d=graph.get(id),{x,y}=coords.get(id);
     const node=action(null,event=>select(id,event));
-    const title=element('span',null,'tech-node-name'),icon=element('span',d.icon,'tech-node-icon');
-    icon.setAttribute('aria-hidden','true');
-    title.append(icon,element('span',d.name));node.append(title);
+    const title=element('span',null,'tech-node-name');
+    title.append(technologyIcon(d),element('span',d.name));node.append(title);
     node.dataset.tech=id;
     node.dataset.status=phase;
     node.dataset.researchFocus='node:'+id;
@@ -260,7 +273,7 @@ export function researchPanel(root,api){
      for(const id of d.prerequisites){
       const parent=coords.get(id);
       if(!parent)continue;
-      const edge=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      const edge=document.createElementNS(svgNS,'svg');
       const path=document.createElementNS(edge.namespaceURI,'path');
       const left=parent.x+nodeWidth,top=Math.min(y,parent.y)+nodeHeight/2-2;
       const w=x-left,h=Math.abs(y-parent.y)+4,from=parent.y+nodeHeight/2-top,to=y+nodeHeight/2-top;
@@ -318,7 +331,10 @@ export function researchPanel(root,api){
    heading.dataset.researchFocus='heading:'+d.id;
    const phase=status(d),badge=element('span',phase,'tech-status');
    badge.dataset.status=phase;
-   card.append(element('span',categories.get(d.category),'tech-kicker'),heading,badge,line(d.description));
+   const headingRow=element('div',null,'tech-dossier-heading'),headingCopy=element('div');
+   headingCopy.append(element('span',categories.get(d.category),'tech-kicker'),heading);
+   headingRow.append(technologyIcon(d),headingCopy);
+   card.append(headingRow,badge,line(d.description));
    const link=catalogueLink(d.id,'World Catalogue','knowledge');
    link.dataset.researchFocus='catalogue:'+d.id;
    const places=d.unlocks.filter(u=>u.type==='place');

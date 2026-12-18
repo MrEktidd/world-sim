@@ -1,6 +1,7 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {capabilities,compileGraph,hasCapability,reachableTechnologies} from '../src/definitions/technologies.js';
+import {capabilities,compileGraph,graph,hasCapability,reachableTechnologies} from '../src/definitions/technologies.js';
 
 const discovery=(event)=>({id:'discovery',category:'science',xp:10,scale:24,sources:[{event,weight:1}]});
 
@@ -51,4 +52,15 @@ test('capabilities validate grant IDs and resolve alternative learned paths',()=
  assert.equal(hasCapability({knowledge:['first']},id,capabilitySources),true);
  assert.equal(hasCapability({knowledge:['second']},id,capabilitySources),true);
  assert.equal(hasCapability({knowledge:['future']},id,capabilitySources),false);
+});
+
+test('each built-in technology has its own offline research glyph',()=>{
+ const sheet=readFileSync(new URL('../assets/icons/research.svg',import.meta.url),'utf8');
+ const shell=readFileSync(new URL('../offline-files.js',import.meta.url),'utf8');
+ const ids=[...sheet.matchAll(/<symbol id="([^"]+)"/g)].map(match=>match[1]);
+ const icons=[...graph.values()].map(d=>d.iconId);
+ assert.equal(new Set(icons).size,graph.size);
+ assert.equal(new Set(ids).size,ids.length);
+ assert.deepEqual(new Set(icons),new Set(ids));
+ assert.match(shell,/assets\/icons\/research\.svg/);
 });

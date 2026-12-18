@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.822 · Research Icons
+
+- Every technology has a distinct, hand-drawn vector icon in the research tree, list and selected detail. The icons use the player’s highlight colour and are bundled for offline play.
+
 ## 0.3.821 · The Technology Atlas
 
 - Research opens across the map workspace without changing your saved dock widths. Browse the tree or list beside a persistent technology dossier, with compact filters, zoom and fit controls.

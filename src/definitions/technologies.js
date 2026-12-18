@@ -128,7 +128,7 @@ export function compileGraph(rows){
  if(order.length!==graph.size)throw Error('Circular technology prerequisites');
  return {graph,children,sources,order,recipeGates,capabilitySources};
 }
-export const {graph,children,sources,order,recipeGates,capabilitySources}=compileGraph(definitions);
+export const {graph,children,sources,order,recipeGates,capabilitySources}=compileGraph(definitions.map(row=>({...row,iconId:row.id})));
 // Derive capabilities from saved knowledge rather than persisting duplicate flags.
 export function hasCapability(nation,id,grants=capabilitySources){
  const known=nation?.knowledge;
