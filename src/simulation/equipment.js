@@ -1,8 +1,10 @@
 import {equipmentBySite} from '../definitions/equipment.js';
 import {hasCapability} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {economicCommand,economicIndex,localInventories,supportedWorksite} from './economy.js';
-import {availableQuantity} from './inventory.js';
+import {economicCommand,economicIndex,localInventories,supportedWorksite,transaction} from './economy.js';
+import {availableQuantity,wearReservation} from './inventory.js';
+import {conditionMax,conditionTicksPerHour} from '../definitions/tool-condition.js';
+import {recordEconomicTransactions} from './economic-history.js';
 
 const requester=id=>({type:'project',id:'equipment:'+id});
 const holds=(state,id)=>state.equipment?.[id]??[];
@@ -41,11 +43,29 @@ export function equipmentFactor(state,site,workers){
  return factor;
 }
 
+function equipmentCondition(state,id,good,max){
+ if(!max)return [];
+ const bins=new Map();
+ const add=(remaining,n)=>{if(n)bins.set(remaining,(bins.get(remaining)??0)+n);};
+ for(const ref of holds(state,id)){
+  const row=reservation(state,ref);
+  if(row?.resourceId!==good)continue;
+  let fresh=row.amount;
+  for(const {remaining,count} of row.condition??[]){
+   add(remaining,count);
+   fresh-=count;
+  }
+  add(max,fresh);
+ }
+ return [...bins].sort(([left],[right])=>right-left).map(([remaining,count])=>({remaining,count}));
+}
+
 export function equipmentReport(state,site,rule,radius){
  const workers=state.assignments[site.id]?.workers??0;
  const units=count(state,site.id,rule.good);
  const available=localSpareCount(localInventories(state,site.settlementId,radius),rule.good);
- return {workers,units,available,equipped:covered(units,workers,rule),maximum:limit(workers,rule),
+ const maxCondition=conditionMax(rule.good);
+ return {workers,units,available,condition:equipmentCondition(state,site.id,rule.good,maxCondition),conditionMax:maxCondition,equipped:covered(units,workers,rule),maximum:limit(workers,rule),
   target:targetFor(state,site.id,rule.good),
   unlocked:knows(state,site,rule)&&supportedWorksite(site,economicIndex(state).holders.get(site.settlementId))};
 }
@@ -177,6 +197,42 @@ export function reconcileEquipment(before,state,world,checkNetwork=false){
   }
  }
  return state;
+}
+
+// A shift uses the equipment it began with. Settle wear once from the
+// extraction hours actually billed, before arrivals or any new allocations.
+export function wearEquipment(state){
+ if(!state.equipment)return state;
+ let inventories=state.inventories,equipment=state.equipment;
+ const losses=[];
+ for(const [id,refs] of Object.entries(state.equipment)){
+  const activity=state.worksiteActivity[id],workers=state.assignments[id]?.workers??0;
+  if(!workers||activity?.day!==state.day||!(activity.calculation?.extractionHours>0))continue;
+  const wear=Math.round(activity.calculation.extractionHours/workers*conditionTicksPerHour);
+  if(!wear)continue;
+  let remainingRefs=refs;
+  for(const ref of refs){
+   const inventory=inventories[ref.inventoryId],row=inventory.reservations[ref.reservationId];
+   if(!conditionMax(row.resourceId))continue;
+   const result=wearReservation(inventory,ref.reservationId,wear,requester(id));
+   if(result.inventory===inventory)continue;
+   if(inventories===state.inventories)inventories={...inventories};
+   inventories[ref.inventoryId]=result.inventory;
+   if(result.broken)losses.push(transaction(state,'consume-reservation','loss',row.resourceId,result.broken,
+    {from:inventory,reservation:row}));
+   if(!result.inventory.reservations[ref.reservationId]){
+    if(remainingRefs===refs)remainingRefs=[...refs];
+    remainingRefs.splice(remainingRefs.indexOf(ref),1);
+   }
+  }
+  if(remainingRefs!==refs){
+   if(equipment===state.equipment)equipment={...equipment};
+   if(remainingRefs.length)equipment[id]=remainingRefs;
+   else delete equipment[id];
+  }
+ }
+ if(inventories===state.inventories)return state;
+ return recordEconomicTransactions({...state,inventories,equipment},losses);
 }
 
 export function validEquipment(state,world){

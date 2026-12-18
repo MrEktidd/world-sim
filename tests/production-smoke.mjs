@@ -202,13 +202,27 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await delivered.getByRole('button',{name:'oak logs',exact:true}).waitFor();
    assert.match(await delivered.innerText(),/Month [0-9]+ · Year [0-9]+/);
    await panel.getByText('Logs next harvest',{exact:true}).waitFor();
+   const aged=inventory(await step(45,10))['hafted-stone-axe'];
+   assert.ok(aged>=supplied&&aged<5,'Crew still needs local spares');
+   await panel.getByText(aged+' of 6 equipped',{exact:true}).waitFor();
+   const slots=panel.locator('.equipment-slot.is-equipped');
+   const fills=await slots.evaluateAll(nodes=>nodes.map(node=>
+    Number.parseInt(node.style.getPropertyValue('--condition-fill'),10)));
+   assert.ok(fills.some(fill=>fill>0&&fill<100),'Some of the green fills are partially depleted');
+   assert.ok(fills.every(fill=>fill%10===0),'Green uses tenth steps');
    await save();
    await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
+   const condition=panel.getByRole('button',{name:'Inspect remaining condition: Hafted stone axe',exact:true});
+   await condition.press('Enter');
+   const exact=page.locator('.help-tooltip:not([hidden]) .equipment-condition-details');
+   await exact.waitFor();
+   assert.match(await exact.innerText(),/at [0-9]+%/);
+   await page.keyboard.press('Escape');
    await page.screenshot({path:process.env.WORLD_SIM_TOOLS});
    await policy.uncheck();
-   await panel.getByText(supplied+' of 6 equipped',{exact:true}).waitFor();
+   await panel.getByText(aged+' of 6 equipped',{exact:true}).waitFor();
    await activate(panel.getByRole('button',{name:'Return',exact:true}));
-   await panel.getByText((supplied-1)+' of 6 equipped',{exact:true}).waitFor();
+   await panel.getByText((aged-1)+' of 6 equipped',{exact:true}).waitFor();
    assert.deepEqual(errors,[]);
    return;
   }

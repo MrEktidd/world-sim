@@ -8,8 +8,8 @@ import {distanceM} from '../world/operating-region.js';
 import {geographicDefinitions,geographicRules} from '../definitions/geographic.js';
 import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,learnedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts,MAX_AGE} from './demographics.js';
-import {availableQuantity,changeInventory,depositCapacityTicks,inventoryId,inventoryRelocationError,inventoryUsage,
- makeInventory,reserveInventory,reservedTotals,settleReservation,validInventory,validRequester} from './inventory.js';
+import {availableQuantity,changeInventory,depositCapacityTicks,depositParcel,inventoryId,inventoryRelocationError,inventoryUsage,
+ makeInventory,reserveInventory,reservedTotals,settleReservation,splitCondition,validInventory,validRequester,withdrawParcel} from './inventory.js';
 import {emptyEconomicHistory,recordEconomicTransactions,RECENT_TRANSACTIONS,validEconomicHistory,validTransaction} from './economic-history.js';
 import {addQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 
@@ -325,15 +325,15 @@ export function worksiteLedger(state,radius){
   if(!networks.has(town.id))networks.set(town.id,localInventories(state,town.id,radius).map(inv=>inv.id));
   return localDepositPlan(networks.get(town.id).map(id=>inventories[id]),resourceId,ticks);
  };
- const write=(inventory,operation,id,amount)=>{
+ const write=inventory=>{
   if(inventories===state.inventories)inventories={...inventories};
-  inventories[inventory.id]=changeInventory(inventory,operation,id,amount);
+  inventories[inventory.id]=inventory;
  };
  return {
   inventory(site){return inventories[inventoryId(site.id)];},
   harvest(site,resourceId,amount){
    const to=this.inventory(site);
-   write(to,'deposit',resourceId,amount);
+   write(changeInventory(to,'deposit',resourceId,amount));
    events.push(transaction(state,'deposit','production',resourceId,amount,{to}));
   },
   deliveryCapacity(site,resourceId,ticks){
@@ -345,9 +345,18 @@ export function worksiteLedger(state,radius){
    if(!from)return 0;
    const plan=destinationPlan(site,resourceId,Math.min(ticks,quantityTicks(resourceId,availableQuantity(from,resourceId))));
    if(!plan?.accepted)return 0;
-   write(from,'withdraw',resourceId,plan.accepted);
+   const parcel=withdrawParcel(from,resourceId,plan.accepted);
+   write(parcel.inventory);
+   let condition=parcel.condition,left=plan.accepted;
    for(const {inventory:to,amount} of plan.placements){
-    write(to,'deposit',resourceId,amount);
+    let taken;
+    if(condition){
+     const part=splitCondition(resourceId,condition,amount,left);
+     taken=part.taken;
+     condition=part.remaining;
+     left-=amount; // Condition-tracked goods are whole pieces.
+    }
+    write(depositParcel(to,resourceId,amount,taken));
     events.push(transaction(state,'delivery','distribution',resourceId,amount,{from,to}));
    }
    if(registry.definitions.get(resourceId).components.food){
@@ -462,8 +471,8 @@ export function economicCommand(state,input,world){
   if(!target||target===inventory||target.ownerId!==owner||!network.includes(inventory)||!network.includes(target)||
    distanceM(sourceHolder.position,index.holders.get(target.holderId).position,world.radius)>state.logistics.localStorageM)
    throw Error('Transfers require two inventories in the same settlement storage network.');
-  const source=changeInventory(inventory,'withdraw',resourceId,amount);
-  const destination=changeInventory(target,'deposit',resourceId,amount);
+  const {inventory:source,condition}=withdrawParcel(inventory,resourceId,amount);
+  const destination=depositParcel(target,resourceId,amount,condition);
   const event=transaction(state,'transfer','distribution',resourceId,amount,{from:inventory,to:target});
   return recordEconomicTransactions({...state,inventories:{...state.inventories,[inventory.id]:source,[target.id]:destination}},[event]);
  }

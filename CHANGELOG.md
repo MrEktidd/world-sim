@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.835 · Tools Wear Out
+
+- Hafted axes start with 700 hours of productive cutting. Idle days and hauling do not cause wear. Broken tools leave physical stock at the end of the shift; ordinary gathering continues if no spare is available.
+- Local replacement uses the existing opt-in equipment target. Condition is conserved through reserving, returning, local transfer, shipping, blocked unloading, recall, and save/reload. Existing campaign axes start healthy.
+- Green fill on the axe icons drops in 10% steps. The tooltip shows remaining condition by tool group, and the worksite warns when worn tools have no local spares.
+- No repair, extra tools, automated shipping, or change to the axe productivity bonus.
+
 ## 0.3.834 · Keep Crews Equipped
 
 - A wood crew can opt into a local axe target. It fills from physically available unreserved tools after deliveries or manufacturing, up to its actual crew size. Shrinking or lowering the target releases excess, and turning it off keeps tools already assigned. A move to another settlement requires a new opt-in.

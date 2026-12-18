@@ -4,7 +4,7 @@ import {cohortTotal,eligibleWorkers} from './demographics.js';
 import {assignedWorkplaceWorkers,localDepositPlan,localInventories} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {settlementFood} from './food.js';
-import {availableQuantity,changeInventory} from './inventory.js';
+import {availableQuantity,withdrawParcel,depositParcel,splitCondition,mergeCondition,validCondition} from './inventory.js';
 import {addQuantity,measurement,quantityTicks,quantityFromTicks,validInventoryQuantity} from './quantity.js';
 
 export const transportActions=new Set(['configure-route','pause-route','remove-route','recall-route']);
@@ -84,7 +84,10 @@ export function resizeTransportCrew(route,workers){
  if(route.trip&&workers){
   const ticks=Math.min(quantityTicks(route.resourceId,route.trip.cargo),capacityTicks(route.resourceId,workers));
   if(ticks||route.trip.phase==='returning'){
-   next.trip={...route.trip,cargo:quantityFromTicks(route.resourceId,ticks)};
+   const cargo=quantityFromTicks(route.resourceId,ticks);
+   const {condition,...trip}=route.trip;
+   const kept=condition?splitCondition(route.resourceId,condition,cargo,trip.cargo).taken:undefined;
+   next.trip={...trip,cargo,...(kept?{condition:kept}:{})};
    return next;
   }
   // No survivors can carry even one inventory unit. Discard the load,
@@ -345,18 +348,22 @@ export function dispatchTransport(state,world,protectedStock){
     stock-=load;
     shelf.set(key,shelf.get(key)-load);
     if(next===state)next={...state,inventories:{...state.inventories}};
-    let remaining=load;
+    let remaining=load,condition;
     while(remaining&&index<candidates.length){
      const inventory=next.inventories[candidates[index].id];
      const available=quantityTicks(resource,availableQuantity(inventory,resource));
      const take=Math.min(remaining,available);
-     if(take)next.inventories[inventory.id]=changeInventory(inventory,'withdraw',resource,quantityFromTicks(resource,take));
+     if(take){
+      const parcel=withdrawParcel(inventory,resource,quantityFromTicks(resource,take));
+      next.inventories[inventory.id]=parcel.inventory;
+      if(parcel.condition)condition=mergeCondition(condition,parcel.condition);
+     }
      remaining-=take;
      if(take===available)index++;
     }
     addIncoming(route,load);
     const departing={...route,status:'outbound',lastDispatchDay:state.day,
-     trip:{phase:'outbound',remainingHours:route.travelHours,cargo:quantityFromTicks(resource,load)}};
+     trip:{phase:'outbound',remainingHours:route.travelHours,cargo:quantityFromTicks(resource,load),...(condition?{condition}:{})}};
     delete departing.waitingQuantity;
     changes.set(route.id,departing);
    }
@@ -371,17 +378,25 @@ export function advanceTransport(state,world){
  const events=[];
  const updated=routes(state).map(r=>{
   if(!r.trip)return r;
-  const {phase,cargo}=r.trip,remainingHours=Math.max(0,r.trip.remainingHours-HOURS_PER_DAY);
+  const {phase,cargo,condition}=r.trip,remainingHours=Math.max(0,r.trip.remainingHours-HOURS_PER_DAY);
   if(remainingHours)return {...r,trip:{...r.trip,remainingHours}};
   if(phase==='returning')return {...r,status:idleStatus(r),trip:null};
   const resource=r.resourceId,origin=town(next,r.originId),destination=town(next,r.destinationId);
   const recalling=phase==='recalling'||phase==='recall-blocked';
   const plan=localDepositPlan(localInventories(next,recalling?r.originId:r.destinationId,world.radius),resource,quantityTicks(resource,cargo));
   const blocked=recalling?'recall-blocked':'blocked';
-  if(plan.outstanding)return phase===blocked?r:{...r,status:blocked,trip:{phase:blocked,remainingHours:0,cargo}};
+  if(plan.outstanding)return phase===blocked?r:{...r,status:blocked,trip:{...r.trip,phase:blocked,remainingHours:0}};
   if(next===state)next={...state,inventories:{...state.inventories},foodDeliveries:{...state.foodDeliveries}};
+  let remainingCondition=condition,left=cargo;
   for(const {inventory,amount} of plan.placements){
-   next.inventories[inventory.id]=changeInventory(inventory,'deposit',resource,amount);
+   let taken;
+   if(remainingCondition){
+    const parcel=splitCondition(resource,remainingCondition,amount,left);
+    taken=parcel.taken;
+    remainingCondition=parcel.remaining;
+    left-=amount; // Condition-tracked goods are whole pieces.
+   }
+   next.inventories[inventory.id]=depositParcel(inventory,resource,amount,taken);
    if(!recalling)events.push({day:state.day,operation:'transfer',reason:'distribution',resourceId:resource,amount,
     from:"cargo:"+r.id,to:inventory.id,source:{nationId:origin.ownerId,settlementId:origin.id},
     destination:{nationId:destination.ownerId,settlementId:destination.id}});
@@ -421,7 +436,8 @@ export function validTransport(state){
   if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','seed-reserve','origin-reserve','food-reserve','target-met','target-below-minimum','below-minimum'].includes(r.status);
   const t=r.trip;
   if(!t||!r.workers||r.status!==t.phase||!Number.isInteger(t.remainingHours)||t.remainingHours>r.travelHours)return false;
-  if(t.phase==='returning')return t.cargo===0&&t.remainingHours>0;
+  if(t.phase==='returning')return t.cargo===0&&t.remainingHours>0&&t.condition===undefined;
+  if(t.condition!==undefined&&!validCondition(r.resourceId,t.condition,t.cargo))return false;
   if(t.phase==='recalling'||t.phase==='recall-blocked')return r.paused&&validLoad(r.resourceId,t.cargo)&&
    t.cargo<=r.targetLoad&&(t.phase==='recall-blocked'?t.remainingHours===0:t.remainingHours>=0);
   return validLoad(r.resourceId,t.cargo)&&t.cargo<=r.targetLoad&&

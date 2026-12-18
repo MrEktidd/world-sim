@@ -520,8 +520,18 @@
 .equipment-policy-status,.equipment-last-use {font-size:11px;color:var(--muted)}
 .equipment-policy-status {flex-basis:100%}
 .equipment-policy-status.is-short {color:var(--warning,var(--text))}
-.equipment-slots {display:flex;flex-wrap:wrap;gap:3px}
-.equipment-slots:empty,.equipment-note:empty {display:none}
+.equipment-condition {display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.equipment-slots {
+ appearance:none;display:block;max-width:100%;padding:0;border:0;border-radius:0;
+ font:inherit;color:inherit;background:transparent;cursor:help
+}
+.equipment-slots:disabled {opacity:1;cursor:default}
+.equipment-slots:focus-visible {outline:1px solid var(--focus);outline-offset:3px}
+.equipment-slot-list {display:flex;flex-wrap:wrap;gap:3px}
+.equipment-condition-key,.equipment-condition-warning {font-size:11px;color:var(--muted)}
+.equipment-condition-warning {color:var(--warning,var(--text))}
+.equipment-condition-details {font-variant-numeric:tabular-nums}
+.equipment-note:empty {display:none}
 .equipment-slot {
  display:grid;place-items:center;width:21px;height:21px;color:var(--muted);border:1px dashed var(--line);background:var(--field)
 }
@@ -530,6 +540,16 @@
  background:color-mix(in srgb,var(--equipped-ink) 13%,var(--field))
 }
 .equipment-slot-icon {width:15px;height:15px;background:currentColor;mask:var(--tool-icon) center / contain no-repeat}
+.equipment-slot.is-equipped .equipment-slot-icon {
+ background:linear-gradient(to top,currentColor var(--condition-fill),var(--muted) var(--condition-fill))
+}
+.equipment-slot-icon.is-glyph,.equipment-slot.is-equipped .equipment-slot-icon.is-glyph {
+ width:auto;height:auto;mask:none;background:none
+}
+.equipment-slot.is-equipped .equipment-slot-icon.is-glyph {
+ background:linear-gradient(to top,var(--equipped-ink) var(--condition-fill),var(--muted) var(--condition-fill));
+ background-clip:text;color:transparent
+}
 .equipment-slot:not(.is-equipped) .equipment-slot-icon {opacity:.45}
 .equipment-metrics dd.is-gain {color:var(--equipped-ink)}
 .equipment-note {font-size:11px;color:var(--muted)}
