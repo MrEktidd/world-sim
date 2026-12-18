@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.821 · The Technology Atlas
+
+- Research opens across the map workspace without changing your saved dock widths. Browse the tree or list beside a persistent technology dossier, with compact filters, zoom and fit controls.
+- Follow highlighted dependencies, search by unlock, and keep the active project in view while browsing. Hover or focus a technology to see its rewards, requirements, research time and practical discovery sources.
+- Research rules, unlock costs and saved progress are unchanged.
+
 ## 0.3.82 · The First Records
 
 - Knowledge can unlock a national capability shared by management pages and search. Empty future departments stay off the rail; existing workforce, population, logistics and food tools remain available.

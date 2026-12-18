@@ -172,8 +172,9 @@ export class WorkspaceLayout {
   if(!this.mobile())this.desktopOpen=open;
   this.app.classList.toggle('sidebar-open',this.mobile()&&open);
   this.app.classList.toggle('collapsed',!open&&!this.mobile());
+  this.app.classList.toggle('research-workspace',open&&page.component==='research-page');
   $('management-department').textContent=department.label;
-  $('studio-section-title').textContent=page.label;
+  $('studio-section-title').textContent=page.component==='research-page'?department.label:page.label;
   $('management-back').disabled=!this.history.length;
   if(page.preview){
    $('department-preview-title').textContent=page.label;
@@ -253,15 +254,18 @@ export class WorkspaceLayout {
    else host.prepend(toolbar);
    active?.focus({preventScroll:true});
   }
-  const rightOpen=!panel.hidden&&panel.dataset.collapsed!=='true';
+  const research=this.app.classList.contains('research-workspace');
+  const rightOpen=!research&&!panel.hidden&&panel.dataset.collapsed!=='true';
   const leftOpen=!this.app.classList.contains('collapsed');
   if(!desktop){
    this.app.classList.remove('docks-cover-map');
    return;
   }
   const rail=this.app.querySelector('.rail').offsetWidth;
-  const widths=dockWidths(this.app.clientWidth-rail,leftOpen?(this.width??defaultWidth):null,
-   rightOpen?this.inspector.preferredWidth():null,this.dockPriority);
+  const space=this.app.clientWidth-rail;
+  // Focus mode only changes the visible tracks, never the stored dock widths.
+  const left=leftOpen?(research?space:this.width??defaultWidth):null;
+  const widths=dockWidths(space,left,rightOpen?this.inspector.preferredWidth():null,this.dockPriority);
   this.visibleDocks=widths;
   this.app.style.setProperty('--left-dock',widths.left+'px');
   this.app.style.setProperty('--right-dock',widths.right+'px');

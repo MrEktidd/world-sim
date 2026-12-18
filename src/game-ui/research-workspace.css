@@ -1,0 +1,150 @@
+/* Research temporarily uses the whole workspace; the map docks keep their state. */
+#atlas-app.research-workspace {
+ --dock-strip-size:44px;
+}
+#atlas-app.research-workspace :is(#studio-mapbar,#entity-toolbar,#world-inspector,#studio-sidebar-resize) {
+ visibility:hidden;pointer-events:none;
+}
+#atlas-app.research-workspace #sidebar {
+ width:auto;max-width:none;grid-template-columns:clamp(118px,13vw,165px) minmax(0,1fr);
+}
+#atlas-app.research-workspace .studio-side-header {
+ inset:0 0 auto clamp(118px,13vw,165px);width:auto;height:var(--dock-strip-size);
+}
+@media (max-width:760px) {
+ #atlas-app.research-workspace #sidebar {top:var(--studio-top);right:0;bottom:var(--studio-footer)}
+ #atlas-app.research-workspace .studio-side-header {position:static}
+}
+@media (max-width:600px) and (orientation:portrait) {
+ #atlas-app.research-workspace #sidebar {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);left:0}
+ #atlas-app.research-workspace #management-navigation {overflow:auto hidden;padding:4px 7px;border-right:0}
+ #atlas-app.research-workspace #management-navigation .section-title {display:none}
+ #atlas-app.research-workspace #management-pages {display:flex;width:max-content}
+ #atlas-app.research-workspace #management-pages button {white-space:nowrap}
+}
+.research-workspace #management-content {container-type:inline-size;display:flex;flex-direction:column}
+#management-content #research-page {min-width:0;flex:1;display:flex;flex-direction:column;gap:10px;padding-block:12px 2px}
+#research-page :is(button,input,select) {border-radius:0}
+.tech-heading {padding:3px 0 9px;border-bottom:1px solid var(--line)}
+.tech-kicker {display:block;color:var(--muted);font:650 10px/1.35 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+#management-content #research-page .tech-view-heading {font:600 clamp(19px,2.2vw,30px)/1.15 Spectral,var(--font);color:var(--text);margin:3px 0 0}
+.tech-overview:empty {display:none}
+.tech-current {
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;
+ padding:6px 10px;border:1px solid var(--line);border-inline-start:2px solid var(--highlight-rule);background:var(--surface-inset);
+}
+.tech-current>div {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.tech-current>div:last-child>span:last-child {font:650 11px var(--mono);color:var(--accent)}
+#research-page .tech-current button {display:inline-block;width:auto;margin:0;padding:3px 8px}
+.tech-activity {margin-block:4px}
+.tech-activity summary,.tech-related summary {cursor:pointer;color:var(--secondary)}
+#research-page .tech-activity button {display:inline-block;width:auto;margin:3px}
+.tech-workspace {display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,34%,410px);gap:12px;flex:1;min-height:330px}
+.tech-main {display:flex;flex-direction:column;min-width:0;min-height:0;gap:7px}
+#research-page .tech-tools {
+ display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+ padding:7px;border:1px solid var(--line);background:var(--surface-inset)
+}
+#research-page .tech-tools :is(input,select,button) {
+ width:auto;min-width:0;max-width:100%;min-height:33px;flex:0 0 auto;
+ margin:0;border:1px solid var(--line);background:var(--field);color:var(--text);padding:4px 8px
+}
+#research-page .tech-tools input {flex:1 1 145px;max-width:300px}
+.tech-toolbar-group {display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.tech-zoom {margin-inline-start:auto}
+.tech-zoom-label {font:11px var(--mono);min-width:4ch;text-align:center;color:var(--secondary)}
+#research-page .tech-tools button:is([aria-pressed=true],:hover) {
+ border-color:var(--highlight-rule);background:var(--highlight-wash);color:var(--accent)
+}
+#research-page .tech-viewport {
+ display:flex;flex:1;min-width:0;min-height:182px;overflow:auto;overscroll-behavior:contain;cursor:grab;
+ border:1px solid var(--line);scrollbar-color:var(--edge) transparent;
+ background:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 1px) 0 0 / 19px 19px,var(--surface-inset)
+}
+#research-page .tech-viewport:active:not(.tech-list-view) {cursor:grabbing}
+#research-page .tech-viewport.tech-list-view {cursor:default}
+.tech-canvas {position:relative;isolation:isolate;flex:none;margin:auto}
+.tech-canvas>.muted {padding:12px}
+.tech-edge {position:absolute;pointer-events:none;fill:none;stroke:var(--secondary);stroke-opacity:.45}
+.tech-edge[data-highlight=true] {stroke:var(--accent);stroke-width:1.6;stroke-opacity:.95}
+#research-page .tech-canvas button {
+ position:absolute;display:grid;align-content:center;width:190px;height:72px;z-index:1;
+ margin:0;padding:8px 10px;text-align:start;white-space:normal;border:1px solid var(--edge);
+ background:linear-gradient(130deg,var(--wash),transparent 75%),var(--panel);
+ box-shadow:0 3px 10px #0007;color:var(--text);line-height:1.2
+}
+#research-page .tech-canvas button:is([aria-pressed=true],:hover) {
+ border-color:var(--highlight-rule);background:linear-gradient(130deg,var(--highlight-wash),transparent),var(--panel)
+}
+#research-page .tech-canvas button[aria-pressed=true] {
+ box-shadow:inset 3px 0 var(--accent),0 0 0 1px var(--accent),0 4px 12px #0007
+}
+#research-page .tech-canvas button:focus-visible {outline-offset:3px}
+#research-page .tech-canvas button[data-status=Available]:not([aria-pressed=true]) {border-color:var(--highlight-rule)}
+#research-page .tech-canvas button[data-status=Planned]:not([aria-pressed=true]) {border-style:dashed}
+#research-page .tech-canvas button:is([data-status=Researched],[data-status=Inherited]) {border-inline-start:3px solid var(--secondary)}
+.tech-node-name {display:flex;align-items:center;gap:7px;font-weight:650}
+.tech-node-icon {
+ display:grid;place-items:center;width:23px;height:23px;flex:none;border:1px solid var(--edge);background:var(--wash);color:var(--accent)
+}
+#research-page .tech-canvas small {
+ margin:5px 0 0;color:var(--muted);font:650 10px/1.25 var(--mono);letter-spacing:.04em;text-transform:uppercase
+}
+#research-page .tech-canvas :is([data-status=Available],[data-status=Researching]) small {color:var(--accent)}
+.tech-node-progress {position:absolute;inset:auto auto 0 0;height:2px;background:var(--accent)}
+#research-page .tech-list {display:grid;gap:6px;padding:8px;flex:1;align-self:flex-start;margin:0}
+#research-page .tech-list button {position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:auto;min-height:44px}
+#research-page .tech-list button small {margin:0}
+.tech-legend {display:flex;flex-wrap:wrap;gap:4px 13px;font:10px var(--mono);color:var(--secondary)}
+.tech-legend span::before {
+ content:"";display:inline-block;width:7px;height:7px;border:1px solid var(--secondary);margin-inline-end:5px
+}
+.tech-legend [data-legend=known]::before {background:var(--secondary)}
+.tech-legend [data-legend=available]::before {border-color:var(--accent);background:var(--highlight-wash)}
+.tech-legend [data-legend=planned]::before {border-style:dashed}
+.tech-detail {
+ min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
+ border:1px solid var(--line);background:var(--surface-inset);scrollbar-color:var(--edge) transparent
+}
+.tech-detail>.muted {padding:14px}
+#research-page .tech-detail .cultivation-unlock {
+ padding:0;margin:0;border:0;min-height:100%;display:flex;flex-direction:column;
+ border-top:2px solid var(--highlight-rule);background:linear-gradient(150deg,var(--highlight-wash),transparent 195px)
+}
+.tech-detail-body {padding:14px;flex:1}
+#management-content #research-page .tech-detail h3 {font:600 25px/1.08 Spectral,var(--font);color:var(--text);margin:5px 0 7px}
+#research-page .tech-detail h4 {
+ font:650 11px/1.35 var(--mono);letter-spacing:.05em;margin:11px 0 5px;color:var(--text)
+}
+#research-page .tech-detail p {margin:5px 0;line-height:1.4}
+.tech-status {display:inline-block;padding:2px 6px;border:1px solid var(--line);color:var(--secondary);font:650 10px/1.35 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.tech-status:is([data-status=Available],[data-status=Researching]) {color:var(--accent);border-color:var(--highlight-rule);background:var(--highlight-wash)}
+.tech-unlocks {margin:9px 0;padding:7px 9px;border-inline-start:2px solid var(--highlight-rule);background:var(--highlight-wash)}
+#research-page .tech-unlocks h4:first-child {margin-top:0}
+.tech-unlocks a {display:inline-block;margin-inline-end:5px}
+.tech-requirements {padding-block-end:7px;border-bottom:1px solid var(--line)}
+#research-page .tech-detail button {
+ display:inline-flex;width:auto;align-items:center;text-align:start;margin:2px 4px 2px 0;padding:4px 7px;border:1px solid var(--line)
+}
+#research-page .tech-actions {position:sticky;bottom:0;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:3px 5px;padding:8px 12px;border-top:1px solid var(--line);background:var(--panel)}
+#research-page .tech-actions p {flex-basis:100%;margin:2px 0}
+#research-page .tech-detail .tech-primary {color:var(--text);border-color:var(--highlight-rule);background:var(--highlight-wash);font-weight:650}
+#research-page .tech-detail .tech-primary:hover {border-color:var(--accent)}
+#research-page .tech-detail select {width:100%;background:var(--field);color:var(--text);border:1px solid var(--line);padding:7px;margin-top:7px}
+#research-page progress {display:block;width:100%;height:5px;margin:4px 0 7px;accent-color:var(--accent)}
+.tech-forecast {margin-block:8px}
+.tech-forecast-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.tech-forecast-option {display:grid;padding:6px;border:1px solid var(--line);background:var(--surface-inset)}
+.tech-forecast-option span {font-size:11px}
+.tech-forecast-option strong {color:var(--text);font-variant-numeric:tabular-nums}
+.tech-forecast-limited {opacity:.65}
+.tech-related {padding-top:7px;border-top:1px solid var(--line)}
+.tech-tip-facts {display:grid;gap:4px;margin-top:6px}
+.tech-tip-facts p strong {color:var(--text)}
+@container (max-width:680px) {
+ .tech-workspace {display:flex;flex-direction:column;min-height:auto}
+ #research-page .tech-detail {order:-1;max-height:clamp(160px,27dvh,250px)}
+ #research-page .tech-viewport {flex:none;height:clamp(200px,38dvh,420px)}
+ .tech-zoom {margin-inline-start:0}
+ .tech-heading {padding-block-end:5px}
+}
