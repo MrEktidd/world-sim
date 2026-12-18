@@ -218,7 +218,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.equal(await path.getAttribute('aria-pressed'),'false');
    assert.equal(await research.locator('[data-tech=field-notes]').count(),0);
 
-   const barleyPhoto=dossier.getByRole('img',{name:/ripe six-row barley/});
+   const barleyPhoto=dossier.getByRole('img',{name:/ripe six-row barley/i});
    await barleyPhoto.waitFor();
    await page.waitForFunction(()=>document.querySelector('.tech-photograph img')?.naturalWidth===720);
    assert.match(await dossier.locator('.tech-photograph figcaption').innerText(),/Alexander von Halem.*CC BY 2.0/s);
