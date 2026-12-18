@@ -29,6 +29,8 @@ export const OFFLINE_FILES = [
  "./src/definitions/technologies.js",
  "./src/definitions/capabilities.js",
  "./src/game-ui/research.js",
+ "./src/game-ui/research-media.js",
+ "./assets/research/cultivation-barley.webp",
  "./src/game-ui/research-layout.js",
  "./assets/icons/research.svg",
  "./src/game-ui/research-tooltip.js",

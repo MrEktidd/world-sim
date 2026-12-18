@@ -6,6 +6,7 @@ import {formatQuantity} from '../simulation/quantity.js';
 import {element,button,progress} from './ui.js';
 import {bindCatalogueReference,catalogueLink,cataloguePreview,illustratedLabel} from './catalogue.js';
 import {researchTooltip} from './research-tooltip.js';
+import {technologyPhotograph} from './research-media.js';
 import {layout,researchEdges,researchFitZoom,visibleResearchItems} from './research-layout.js';
 export {layout} from './research-layout.js';
 import {addHelpPreview} from './help-tooltip.js';
@@ -454,6 +455,8 @@ export function researchPanel(root,api){
    headingCopy.append(element('span',categories.get(d.category),'tech-kicker'),heading);
    headingRow.append(technologyIcon(d),headingCopy);
    card.append(headingRow,badge,line(d.description));
+   const photograph=technologyPhotograph(d.id);
+   if(photograph)card.append(photograph);
    const link=catalogueLink(d.id,'World Catalogue','knowledge');
    link.dataset.researchFocus='catalogue:'+d.id;
    const places=d.unlocks.filter(u=>u.type==='place');

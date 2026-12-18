@@ -212,3 +212,11 @@
  transform:scaleX(var(--research-completion,0))
 }
 #management-pages [aria-current] .research-nav-track>span {background:var(--accent)}
+
+.tech-photograph {margin:9px 0 7px;border:1px solid var(--line);background:var(--surface-inset)}
+.tech-photograph img {
+ display:block;width:100%;height:clamp(69px,11dvh,100px);object-fit:cover;object-position:50% 55%;
+}
+.tech-photograph figcaption {padding:3px 6px;color:var(--muted);font-size:10px;line-height:1.4}
+.tech-photograph a {color:var(--secondary);text-decoration-color:var(--edge);text-underline-offset:2px}
+.tech-photograph a:hover {color:var(--text)}
