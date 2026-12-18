@@ -60,6 +60,7 @@ for(const d of graph.values()){
  }
  for(const key of d.plans??[])(geographicDefinitions.get(key).technology??=[]).push(d.id);
  for(const unlock of d.unlocks){
+  if(unlock.type!=='place')continue;
   const site=geographicDefinitions.get(unlock.id);
   if(!site)throw Error('Unknown place: '+unlock.id);
   (site.technology??=[]).push(d.id);

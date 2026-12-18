@@ -1,3 +1,4 @@
+import {capabilities} from './capabilities.js';
 import {registry} from '../resources/registry.js';
 import {extractionRecipeContent} from './extraction-content.js';
 import {cropContent} from './crop-content.js';
@@ -8,7 +9,9 @@ export const categories=new Map([
  ['science','Science & Education'],['exploration','Geography & Exploration'],['military','Military']
 ]);
 const icons=['✿','◆','⚙','▥','⇄','⚖','✧','⌖','⚔'];
+export {capabilities};
 const place=id=>({type:'place',id});
+const grant=id=>({type:'capability',id});
 const inherited=(id,name,category,description,recipes,...sites)=>({id,name,category,description,inherited:true,recipes,unlocks:sites.map(place)});
 const practice=(xp,...sites)=>({xp,sources:sites.map(id=>({event:'hours:'+id,weight:1})),scale:24});
 const improvement=(id,name,category,description,prerequisites,rp,target,bonus,options={})=>({
@@ -41,6 +44,9 @@ const definitions=[
   ['beats','shoals'],6800,'research',.12,{condition:'any'}),
  improvement('apprentices','Apprenticeship','science','Pass on techniques in organized lessons.',
   ['signals','axes','field-notes'],10000,'research',.18,{condition:'atLeast',minimum:2}),
+ {id:'record-keeping',name:'Record Keeping',category:'society',rp:3000,
+  description:'Keep regular accounts of births, deaths and settlement growth so leaders can compare changes over time.',
+  unlocks:[grant('settlement-records')]},
  {id:'permanent-storage',plans:['warehouse'],category:'engineering',name:'Permanent storage',prerequisites:['primitive-shelter'],description:'Purpose-built storage for larger reserves.',planned:true},
  {id:'stone-extraction',plans:['quarry'],category:'materials',name:'Stone extraction',prerequisites:['stone-tools'],description:'Removing material below the surface.',planned:true},
  {id:'route-surveying',plans:['road'],category:'exploration',name:'Route surveying',description:'Planning dependable routes.',planned:true},
@@ -66,7 +72,7 @@ for(const [site,recipes] of extractionRecipeContent)
 registerWorksiteEvidence('farm',[...cropContent.values()].flatMap(crop=>[crop.harvestGood,crop.seedGood]));
 
 export function compileGraph(rows){
- const placementGates=new Set();
+ const placementGates=new Set(),capabilitySources=new Map();
  const recipeGates=new Map(),graph=new Map(),children=new Map(),sources=new Map(),degrees=new Map();
  for(const row of rows){
   const d={prerequisites:[],condition:'all',effects:[],unlocks:[],sources:[],icon:icons[[...categories.keys()].indexOf(row.category)],...row};
@@ -85,7 +91,18 @@ export function compileGraph(rows){
   }
   for(const effect of d.effects)if(effect.type!=='productivity'||!targets.has(effect.target)||!positive(effect.bonus))
    throw Error('Unsupported effect: '+d.id);
+  const seenCapabilities=new Set();
   for(const unlock of d.unlocks){
+   if(unlock.type==='capability'){
+    if(!capabilities.has(unlock.id))throw Error('Unknown capability: '+unlock.id);
+    if(seenCapabilities.has(unlock.id))throw Error('Duplicate capability on '+d.id+': '+unlock.id);
+    seenCapabilities.add(unlock.id);
+    if(!d.planned){
+     if(!capabilitySources.has(unlock.id))capabilitySources.set(unlock.id,[]);
+     capabilitySources.get(unlock.id).push(d);
+    }
+    continue;
+   }
    if(unlock.type!=='place'||!unlock.id)throw Error('Unsupported unlock: '+d.id);
    if(d.inherited)continue;
    if(placementGates.has(unlock.id))throw Error('Duplicate placement requirement: '+unlock.id);
@@ -109,9 +126,14 @@ export function compileGraph(rows){
   if(!degrees.get(child))order.push(child);
  }
  if(order.length!==graph.size)throw Error('Circular technology prerequisites');
- return {graph,children,sources,order,recipeGates};
+ return {graph,children,sources,order,recipeGates,capabilitySources};
 }
-export const {graph,children,sources,order,recipeGates}=compileGraph(definitions);
+export const {graph,children,sources,order,recipeGates,capabilitySources}=compileGraph(definitions);
+// Derive capabilities from saved knowledge rather than persisting duplicate flags.
+export function hasCapability(nation,id,grants=capabilitySources){
+ const known=nation?.knowledge;
+ return Array.isArray(known)&&(grants.get(id)?.some(source=>known.includes(source.id))??false);
+}
 // Walk once in prerequisite order. Temporary shortages (goods, workers,
 // infrastructure) do not make a technology permanently unreachable.
 export function reachableTechnologies(known,compiled={graph,order}){

@@ -637,21 +637,13 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.locator('.rail #help').count(),0);
   const departments=page.locator('#department-navigation > button');
   assert.deepEqual(await departments.allTextContents(),[
-   'Nation','Population','Government','Economy','Logistics','Trade','Territory','Build',
-   'Research','Diplomacy','Military','Chronicle'
+   'Nation','Population','Economy','Logistics','Territory','Build','Research','Chronicle'
   ]);
-  for(const [department,subpage] of [['government','Institutions'],['trade','Contracts'],
-   ['diplomacy','Treaties'],['military','Readiness']]){
-   await page.locator('[data-workspace='+department+']').click();
-   await page.locator('#management-pages').getByRole('button',{name:subpage,exact:true}).click();
-   assert.equal(await page.locator('#department-preview-title').innerText(),subpage);
-   assert.match(await page.locator('#department-preview').innerText(),/In development/i);
-  }
   await page.locator('[data-workspace=research]').click();
   assert.equal(await page.locator('#research-page').isVisible(),true);
   await page.locator('[data-workspace=logistics]').click();
   assert.equal(await page.locator('#logistics-page').isVisible(),true);
-  await page.setViewportSize({width:1140,height:500});
+  await page.setViewportSize({width:1140,height:420});
   const railList=page.locator('#department-navigation');
   const clippedLabels=()=>railList.evaluate(list=>[...list.querySelectorAll('button small')].flatMap(label=>{
    const button=label.parentElement.getBoundingClientRect();
@@ -675,11 +667,11 @@ export async function checkCampaign(browser,url){
   assert.equal(await chronicle.evaluate(el=>document.activeElement===el),true);
   for(const control of await utilities.all()){
    const box=await control.boundingBox();
-   assert.ok(box.y>=0&&box.y+box.height<=500);
+   assert.ok(box.y>=0&&box.y+box.height<=420);
   }
   await page.setViewportSize({width:700,height:500});
   assert.deepEqual(await clippedLabels(),[],'Long labels must fit the compact vertical rail');
-  await page.locator('[data-workspace=government]').click();
+  await page.locator('[data-workspace=population]').click();
   const [compactRail,compactPanel]=await Promise.all([page.locator('.rail').boundingBox(),page.locator('#sidebar').boundingBox()]);
   assert.ok(Math.abs(compactPanel.x-compactRail.x-compactRail.width)<1,'The compact panel starts after the rail');
   await page.setViewportSize({width:1140,height:760});
@@ -690,7 +682,7 @@ export async function checkCampaign(browser,url){
    const result=await fetch(url);
    return result.ok&&result.headers.get('content-type')?.includes('image/svg+xml');
   })));
-  assert.deepEqual(await railAssets(),Array(15).fill(true));
+  assert.deepEqual(await railAssets(),Array(11).fill(true));
   await click('global-search-open');
   assert.equal(await page.locator('#global-search-query').evaluate(el=>document.activeElement===el),true);
   await page.keyboard.press('Escape');
@@ -739,7 +731,7 @@ export async function checkCampaign(browser,url){
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
   await ready();
   assert.equal(await page.locator('#source-page').isVisible(),true);
-  assert.deepEqual(await railAssets(),Array(15).fill(true));
+  assert.deepEqual(await railAssets(),Array(11).fill(true));
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');

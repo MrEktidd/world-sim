@@ -1,3 +1,4 @@
+import {settlementTrendsPanel} from './settlement-trends.js';
 import {foodCrisisMonitor} from '../simulation/food-security.js';
 import {foodAlertPanel} from './food-alert.js';
 import {settlementOutlook,settlementOutlookPanel} from './settlement-outlook.js';
@@ -21,6 +22,10 @@ function date(day){
 export class Campaign {
  constructor(api){
   this.api=api;
+  const trendsHost=$('settlement-trends-page');
+  this.updateTrends=settlementTrendsPanel(trendsHost);
+  new MutationObserver(()=>{if(!trendsHost.hidden)this.updateTrends(this.state);})
+   .observe(trendsHost,{attributes:true,attributeFilter:['hidden']});
   const logisticsHost=$('national-logistics');
   const openSettlement=(town,tab)=>{
    if(api.layout.mobile())api.layout.collapse();
@@ -89,7 +94,9 @@ export class Campaign {
   $('site').textContent='Select an unoccupied land cell on the globe.';
   $('founding-guide-status').textContent=$('site').textContent;
   $('found').disabled=true;
-  this.api.layout.mount({founded:Boolean(this.state.playerId)});
+  const context=this.navigationContext();
+  this.navigationKnowledge=context.nation?.knowledge;
+  this.api.layout.mount(context);
   this.render();
   if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
@@ -112,6 +119,7 @@ export class Campaign {
    this.foodAlert.show(alerts);
   }
   this.api.projects.update({simulation:this.state});
+  this.refreshNavigation(true);
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);
   this.refreshOutlook();
@@ -123,6 +131,7 @@ export class Campaign {
    if(demographicsChanged)this.refreshPeopleSummary(this.state,report);
   }
   this.debug();
+  if(!$('settlement-trends-page').hidden)this.updateTrends(this.state);
   if(previous.events!==this.state.events)$('chronicle').textContent=this.state.events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
   if(previous.facilities!==this.state.facilities||previous.worksiteActivity!==this.state.worksiteActivity||previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.api.productionChanged?.();
  }
@@ -186,7 +195,6 @@ export class Campaign {
     capital:$('capital').value,color:$('color').value,position:this.sitePosition??undefined},this.record.world);
   }catch(error){this.api.toast(error.message);return;}
   this.api.projects.update({simulation:this.state});
-  this.api.layout.setContext({founded:true});
   this.render();
   this.api.founded();
   this.api.toast(this.state.events[0].text);
@@ -216,6 +224,7 @@ export class Campaign {
  }
  render(){
   const state=this.state,active=Boolean(state.playerId);
+  this.refreshNavigation();
   this.api.project(this.record);
   $('hud').hidden=$('overview').hidden=!active;
   $('founding').hidden=active;
@@ -236,6 +245,25 @@ export class Campaign {
   $('capital-focus').textContent='Capital · '+capital.name;
   this.refreshOutlook();
   this.refreshPeopleSummary(state,report);
+  if(!$('settlement-trends-page').hidden)this.updateTrends(state);
+ }
+ navigationContext(){
+  const state=this.state;
+  return {founded:Boolean(state.playerId),nation:state.nations.find(n=>n.id===state.playerId)};
+ }
+ refreshNavigation(announce=false){
+  const context=this.navigationContext();
+  if(this.navigationKnowledge===context.nation?.knowledge)return;
+  this.navigationKnowledge=context.nation?.knowledge;
+  const unlocked=this.api.layout.setContext(context);
+  if(announce&&unlocked.length){
+   const [first]=unlocked;
+   this.api.toast('Unlocked: '+unlocked.map(page=>page.label).join(', ')+'.',{
+    label:'Open '+first.label,open:()=>{
+     if(this.api.layout.openPage(first.id))$('studio-section-title').focus();
+    }
+   });
+  }
  }
  refreshPeopleSummary(state,report){
   const nation=state.nations.find(n=>n.id===state.playerId);

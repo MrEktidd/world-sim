@@ -29,3 +29,9 @@ Run `npm run benchmark:research -- --verify` for the first-year pacing matrix (0
 Use `npm run benchmark:food -- --knowledge none` for a baseline without optional productivity technologies, or `--knowledge all` to include them from the start. Both freeze discoveries during the benchmark, and fishing cases retain placement access.
 
 Run npm test and the browser cultivation suite described in [testing](testing.md). The research tests include a 10,000-node chain. The world and logistics benchmarks exercise large settlement and workforce indexes. The full graph is rendered when visible, so very large content packs may need viewport virtualization.
+
+## Capability unlocks
+
+A learned technology can grant a registered capability by ID. A page lists the capabilities it requires, and the same availability result controls the rail, submenus, direct navigation and search. Unimplemented preview pages do not appear in campaign navigation. The report renderer checks the capability independently. Capabilities derive from national knowledge; they are not separate save flags. Several technologies can grant the same capability without overwriting one another. Future simulation commands for new features should check the same capability, rather than rely on page visibility.
+
+Record Keeping is a deliberate RP project. It unlocks **Population → Settlement trends** and exposes up to twelve months of existing records, even those collected before research finished. A settlement missing a monthly record is not counted as having zero people. The report distinguishes natural and hunger deaths; its births-minus-deaths figure excludes population transfers.
