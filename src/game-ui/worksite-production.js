@@ -133,7 +133,7 @@ function farmDelivery({stage:phase,cycle,crop,day,workers,plan,town,transit,acti
   'Arrival is an estimate for the first load, if the crew has time and there is room to unload.':undefined};
 }
 
-export function worksiteProduction(site,getState,world,deliver,abandon,economic,openStorage){
+export function worksiteProduction(site,getState,world,deliver,abandon,economic,{openStorage,openSupply}={}){
  const section=element('section',undefined,'entity-section worksite-production');
  section.dataset.production=site.id;
  const rows=element('dl',undefined,'worksite-metrics'),rates=element('ul',undefined,'worksite-output');
@@ -146,7 +146,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
  manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
  const forecast=foodForecastCard(),delivery=deliveryProgressCard();
  const equipment=siteEquipment(site,definition,getState,world,economic,{
-  openStorage,deliver:{run:deliver,ready:()=>!manual.disabled&&!manual.hidden}
+  openStorage,openSupply,deliver:{run:deliver,ready:()=>!manual.disabled&&!manual.hidden}
  });
  const overview=element('div',undefined,'worksite-summary');
  const condition=element('strong',undefined,'worksite-condition');

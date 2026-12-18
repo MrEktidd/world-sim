@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.835 — Tools Wear Out
+# World Sim — Alpha 0.3.836 — The First Replacement
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
@@ -14,7 +14,7 @@ Open a wood gathering area with at least three workers. Choose **Equip** once pe
 
 ## Develop knowledge
 
-Open **Research** after founding. Choose a settlement and start Fishing Methods or Cultivation. One free worker joins if available. With one researcher, Fishing Methods takes seven full days and Cultivation takes twelve. Claim the starter barley after Cultivation and place a farm through Build. Productive fieldwork can uncover Field notes and raise future research output by 10%.
+Open **Research** after founding. Choose a settlement, select Fishing Methods or Cultivation, and review the estimated completion date for your chosen crew. More researchers advance the project faster but leave fewer workers for other jobs. Claim the starter barley after Cultivation and place a farm through Build. Productive fieldwork can uncover Field notes and raise future research output by 10%.
 
 Explore the full graph or choose a category. Select a node to inspect prerequisites, follow links, or compare deliberate research with practical discovery. [Research rules and extension guide](docs/research.md)
 

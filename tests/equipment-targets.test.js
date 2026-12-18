@@ -45,7 +45,7 @@ function fixture({productive=false}={}){
    state={...state,inventories:{...state.inventories,[id]:inventory}};
   },
   free:town=>availableQuantity(state.inventories[inventoryId(town.id)],good),
-  report:site=>equipmentReport(state,site,rule,world.radius),
+  report:(site,options)=>equipmentReport(state,site,rule,world.radius,options),
   target:(site,units)=>run('set-equipment-target',{id:site.id,good,units}),
   equip:(site,units)=>run('set-equipment',{id:site.id,good,units}),
   get state(){return state;}
@@ -199,4 +199,52 @@ test('an outpost exhausts a physically shipped axe and replaces it only after a 
  assert.equal(f.free(outpost),0);
  assert.equal(losses().length,1);
  f.reload();
+});
+
+
+test('one loose spare does not cover both crews with nearly spent tools',()=>{
+ const f=fixture(),a=f.forest(f.town),b=f.forest(f.town,500);
+ const edge=conditionMax(good)/5;
+ for(let i=0;i<4;i++)f.depositWorn(f.town,edge);
+ f.depositWorn(f.town,edge+1);
+ f.equip(a,2);
+ f.equip(b,3);
+ f.deposit(f.town,2);
+ f.run('reserve-goods',{inventoryId:inventoryId(f.town.id),resourceId:good,amount:1,
+  requester:{type:'project',id:'reserved-spare'},purpose:'Reserved, not available'});
+ const report=site=>f.report(site,{replacement:true}).replacement;
+ const emptyInbound={inTransit:0,blocked:0,nextArrivalDays:null,route:null};
+ const short={thresholdPercent:20,nearBreak:2,sharedNearBreak:4,localFree:1,shortfall:3,inbound:emptyInbound};
+ assert.equal(f.report(a).replacement,undefined,'Do not calculate the readout in the simulation path');
+ assert.deepEqual(report(a),short);
+ assert.deepEqual(report(b),short,'Each crew is looking at the same spare pool');
+ f.reload();
+ assert.deepEqual(report(a),short);
+ f.deposit(f.town,3);
+ assert.deepEqual(report(a),{...short,localFree:4,shortfall:0,inbound:null});
+});
+
+test('an unfilled equipment target can see a still-travelling shipment after the tool breaks',()=>{
+ const f=fixture({productive:true}),origin=f.town;
+ f.run('place-entity',{definitionId:'settlement',position:f.point(origin,7000),name:'Upland'});
+ const outpost=f.state.settlements[1];
+ f.run('send-founders',{originId:origin.id,destinationId:outpost.id,population:22,foodDays:7});
+ const site=f.forest(outpost);
+ f.depositWorn(outpost,20);
+ f.target(site,1);
+ f.deposit(origin,1);
+ f.run('configure-route',{originId:origin.id,destinationId:outpost.id,resourceId:good,targetLoad:1,workers:1});
+ const view=()=>f.report(site,{replacement:true});
+ assert.equal(view().replacement.shortfall,1);
+ assert.equal(view().replacement.inbound.inTransit,0,'A planned route has no physical cargo');
+ f.advance();
+ assert.equal(view().units,0);
+ assert.equal(view().replacement.shortfall,0,'No tools still worn because the old tool broke');
+ assert.equal(view().replacement.localFree,0);
+ assert.equal(view().replacement.inbound.inTransit,1);
+ assert.equal(view().replacement.inbound.nextArrivalDays,1);
+ f.reload();
+ f.advance();
+ assert.equal(view().units,1);
+ assert.equal(view().replacement.inbound,null,'Replacement has physically arrived and been allocated');
 });
