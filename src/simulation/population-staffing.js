@@ -51,7 +51,7 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
   const report={released:0,routes:0,workplaces:0,lostShipments:0,details:[]};
   const active=routeList.filter(route=>route.trip).sort(routePriority);
   const idle=routeList.filter(route=>!route.trip).sort(routePriority);
-  const workplaces=(lookup().bySettlement.get(town.id)??[]).filter(site=>assignments[site.id]).sort(byId);
+  const workplaces=(lookup().jobs.get(town.id)??[]).filter(site=>assignments[site.id]).sort(byId);
   const cut=(id,type,name,workers)=>{
    if(!workers)return;
    report.released+=workers;

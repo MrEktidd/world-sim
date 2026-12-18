@@ -27,7 +27,7 @@ function fixture(){
  const place=meters=>{state=command(state,plot(meters),world);return state.facilities.at(-1).id;};
  const unlock=()=>{
   run('start-research',{id:'cultivation'});
-  tick(cultivationKnowledge.researchDays);
+  tick(cultivationKnowledge.rp/8);
   run('claim-research-supplies',{id:'cultivation'});
  };
  const assign=(holderId,workers)=>run('assign-workers',{holderId,workers});
@@ -46,8 +46,8 @@ test('cultivation unlock and sowing use a one-time allotment and never spend res
  assert.throws(()=>f.run('start-research',{id:'cultivation'}),/slot/);
  f.tick(4);
  f.run('pause-research',{paused:true});f.tick(20);f.roundTrip();
- assert.equal(f.state.research[f.state.playerId].project.days,4);
- f.run('pause-research',{paused:false});f.tick(cultivationKnowledge.researchDays-4);
+ assert.equal(f.state.research[f.state.playerId].progress.cultivation.rp,32);
+ f.run('pause-research',{paused:false});f.tick(cultivationKnowledge.rp/8-4);
  assert.equal(f.count(),0);
  f.run('claim-research-supplies',{id:'cultivation'});
  assert.equal(f.count(),4);
@@ -313,4 +313,21 @@ test('carrots require planting stock, then harvest both roots and enough seed to
  f.roundTrip();
  f.run('sow-farm',{id});
  assert.equal(f.state.farmCycles[id].cropId,crop.id);
+});
+
+test('only productive farming earns Field notes, and transferring researchers preserves spent hours',()=>{
+ const f=fixture();f.unlock();
+ const id=f.place(220),owner=f.state.playerId,holderId='research:'+owner;
+ f.assign(id,4);f.tick();
+ assert.equal(f.state.research[owner].progress['field-notes'],undefined);
+ f.run('start-research',{id:'fishing'});
+ f.tick();
+ f.run('reassign-workers',{fromHolderId:holderId,holderId:id,workers:1});
+ assert.equal(f.state.worksiteLabour.crews[id],8);
+ f.run('sow-farm',{id});f.tick();
+ const earned=f.state.research[owner].progress['field-notes'].xp;
+ assert.ok(earned>0);
+ f.roundTrip();f.tick();
+ assert.equal(f.state.research[owner].progress['field-notes'].xp,earned);
+ assert.equal(f.state.research[owner].progress.fishing.rp,8);
 });

@@ -396,3 +396,16 @@ test('outside-border distance uses the nearest owned edge, not the town or cell 
  const across=distanceOutsideTerritory({...seam.state,owners:{0:seam.state.playerId}},seam.world,seam.state.playerId,[-179.9,0]);
  closeTo(across,distanceM([-179.9,0],[180,0],1180),2);
 });
+
+test('a paused project keeps a valid settlement reference until cancelled',()=>{
+ const {world,state}=fixture(10800);
+ const position=destination(state.settlements[0].position,450,0,world.radius);
+ const settled=command(state,site('settlement',position,{name:'Hamlet'}),world);
+ const id=settled.settlements.at(-1).id;
+ const started=command(settled,{type:'start-research',id:'fishing',settlementId:id},world);
+ const paused=command(started,{type:'pause-research',paused:true},world);
+ assert.throws(()=>command(paused,{type:'remove-entity',id},world),/research project/);
+ const cancelled=command(paused,{type:'cancel-research'},world);
+ const removed=command(cancelled,{type:'remove-entity',id},world);
+ assert.equal(restore(removed,world).settlements.length,1);
+});

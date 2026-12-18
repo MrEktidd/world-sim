@@ -1,5 +1,5 @@
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
-import {researchActions,researchCommand,researchDay,validResearch} from './research.js';
+import {researchActions,researchCommand,researchDay,validResearch,migrateResearch,activityLog} from './research.js';
 import {cultivationActions,cultivationCommand,repeatFarmDay,validFarmCycles} from './cultivation.js';
 import {inventoryId} from './inventory.js';
 import {recordEconomicTransactions} from './economic-history.js';
@@ -127,15 +127,15 @@ export function command(state,input,world){
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement));
 }
 
-export const SIMULATION_VERSION=14;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,SIMULATION_VERSION];
+export const SIMULATION_VERSION=15;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<11)state={...state,farmCycles:{}};
@@ -208,6 +208,7 @@ export function restore(saved,world){
  if(!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
+ if(saved.version<15)state=migrateResearch(state);
  if(!validTransport(state)||!validEconomy(state)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state))fail();
@@ -218,11 +219,12 @@ export function restore(saved,world){
 export function advanceCampaign(state,days,world,{stopAfterDay}={}){
  return advance(state,days,{
   daily(next){
-   const delivered=extractDay(researchDay(next),world);
+   const activity=activityLog();
+   const delivered=extractDay(next,world,activity.record);
    const arrivals=reconcileArrivedStaffing(delivered,advanceTransport(delivered,world));
    const arrived=recordPopulationStaffing(reconcileLabour(delivered,arrivals.state,{}),arrivals.cuts);
    const fed=feedSettlements(repeatFarmDay(arrived,world,next.farmCycles??{}),world.radius);
-   let produced=samplePopulationMeals(facilityDay(fed,world.radius));
+   let produced=researchDay(samplePopulationMeals(facilityDay(fed,world.radius)),activity.totals);
    if(isMonthBoundary(next.day)){
     const prior=produced;
     const aged=advancePopulationMonth(prior);

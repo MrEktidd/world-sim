@@ -164,6 +164,7 @@ export class WorkspaceLayout {
    $('department-preview-title').textContent=page.label;
    $('department-preview-description').textContent=page.preview;
   }
+  if(page.component==='research-page')$('research-page').dataset.category=page.category??'';
   if(page.component==='development-page')$('development-page').dataset.buildGroup=page.buildGroup;
   for(const panel of this.pages)panel.hidden=panel.id!==page.component;
   for(const control of this.nav)control.setAttribute('aria-pressed',String(control.dataset.workspace===this.section&&open));

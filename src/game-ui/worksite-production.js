@@ -1,3 +1,4 @@
+import {productivity} from '../definitions/technologies.js';
 import {deliveryProgressCard,foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {foodSecurity} from '../definitions/food-security.js';
@@ -207,6 +208,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
   const status=definition.planningOnly?'planned':!workers?'idle':!recipes?'locked':!selected.length?'targets':selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge))?'knowledge':
    workers<definition.staffing.required?'staffing':siteActivity?.status;
   const metrics=[['Production',(status==='planned'?'Planned only · no production yet':productionStatus[status])??'Ready for the next day'],
+   ...(productivity(nation,site.definitionId)>1?[['Knowledge bonus','+'+Math.round((productivity(nation,site.definitionId)-1)*100)+'% productivity']]:[]),
    ['Crew',definition.planningOnly?(workers?workers+' assigned · can be released':'Staffing unavailable'):workers+' assigned · '+definition.staffing.required+' needed'],
    ['Delivers to',town?.name??'No supporting settlement'],
    ['Delivery',!hasRoute?deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected']:

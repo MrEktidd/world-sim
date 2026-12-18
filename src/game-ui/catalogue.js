@@ -1,3 +1,4 @@
+import {effectText,categories as techCategories,requiredCount} from '../definitions/technologies.js';
 import {crops,cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,siteRecipes} from '../definitions/production.js';
@@ -188,7 +189,7 @@ export function cataloguePreview(id,type){
    copy=def.capabilities.length?'Used for '+def.capabilities.join(', ')+'.':'A '+def.category+' listed in the World Catalogue.';
    if(def.upcoming)copy+=' Not available to place yet.';
    if(def.planningOnly)copy+=' You can mark a site, but it cannot hire workers or produce goods yet.';
-  }else if(entry.type==='knowledge')copy=entry.future?'A discovery planned for a later update.':'A skill the early tribe starts with.';
+  }else if(entry.type==='knowledge')copy=def.description;
   else copy='A starting scenario for a new campaign.';
  }
  const preview={ref:entry.key,title,text:copy,color,sourceId:source?.id};
@@ -463,7 +464,7 @@ export class Catalogue {
   }
   if(type==='place'){
    const recipes=extractionRecipes.get(def.id),knowledge=recipes?.values().next().value.knowledge;
-   rows.push(['Functionality',def.upcoming?'Planned':def.planningOnly?'Planning only · no staff or production':def.construction?'Playable construction':def.technology?.length?'Technology-locked':recipes?'Working extraction site':
+   rows.push(['Functionality',def.upcoming?'Planned':def.planningOnly?'Planning only · no staff or production':def.construction?'Playable construction':def.technology?.some(id=>!nation?.knowledge.includes(id))?'Technology-locked':recipes?'Working extraction site':
     def.category==='building'&&def.activation!=='immediate'?'Placement planning available':'Implemented']);
    if(def.capabilities.length)rows.push(['Capabilities',def.capabilities.join(', ')]);
    if(def.technology){
@@ -484,8 +485,9 @@ export class Catalogue {
   if(type==='knowledge'){
    rows.push(['Progression',entry.future?'Defined for a future update':
     nation?.knowledge.includes(def.id)?entry.learned?'Known by your nation':'Inherited by your nation':
-    entry.learned?'Research in Construction & Development · '+def.researchDays+' days':'Inherited in the early tribe scenario'],
-    ['Prerequisites',def.prerequisites.length?this.references(def.prerequisites.map(id=>[id,null,'knowledge'])):'None']);
+    entry.learned?[def.rp&&def.rp+' RP',def.xp&&def.xp+' XP'].filter(Boolean).join(' or '):'Inherited in the early tribe scenario'],
+    ['Category',techCategories.get(def.category)],...def.effects.map(e=>['Effect',effectText(e)]),
+    ['Prerequisites · '+requiredCount(def)+' required',def.prerequisites.length?this.references(def.prerequisites.map(id=>[id,null,'knowledge'])):'None']);
    for(const id of def.prerequisites)add(id,futureTechnologies.get(id)?.name??inheritedKnowledge.get(id)?.name??pretty(id),'knowledge');
    for(const place of geographicDefinitions.values())if(place.technology?.includes(def.id))add(place.id,place.name,'place');
    for(const recipe of playableRecipes.filter(row=>row.knowledge===def.id))add(recipe.id,recipe.name,'recipe');

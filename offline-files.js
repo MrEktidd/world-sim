@@ -25,6 +25,8 @@ export const OFFLINE_FILES = [
  "./src/definitions/cultivation.js",
  "./src/simulation/cultivation.js",
  "./src/simulation/research.js",
+ "./src/definitions/technologies.js",
+ "./src/game-ui/research.js",
  "./src/simulation/crop-plot.js",
  "./src/simulation/seed-reserves.js",
  "./src/simulation/seed-sources.js",

@@ -1,7 +1,7 @@
 import {crops,maxPlotArea} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
 import {formatQuantity} from '../simulation/quantity.js';
-import {researchView} from '../simulation/research.js';
+import {researchPanel} from './research.js';
 import {sameFacilityPresentation} from './geographic-overlay.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {extractionRecipes} from '../definitions/extraction.js';
@@ -10,7 +10,7 @@ import {eligibleResources,geographicDefinitions} from '../definitions/geographic
 import {facilityPhase} from './economy.js';
 import {borderReportingRangeM,distanceOutsideTerritory,geographicEntities,inspectPlacement,operatingLimits,removalLabel,worksiteResources} from '../simulation/geographic.js';
 import {circleRadiusForArea,distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
-import {button,element,progress} from './ui.js';
+import {button,element} from './ui.js';
 import {renderBuildCatalogue} from './build-catalogue.js';
 import {worksiteFoodForecast} from '../simulation/extraction.js';
 import {foodForecastCard,hasFoodWorksite,selectsFoodWorksite} from './worksite-food.js';
@@ -46,25 +46,7 @@ export class GeographicEdit {
   this.panel=$('geographic-editor');
   this.revision=0;
   this.positionPicking=false;
-  this.researchCards=new Map();
-  $('research-page').append(element('p','Choose a technology to research. Progress advances while the campaign clock runs.','muted'));
-  for(const def of learnedKnowledge.values()){
-   const card=element('section',undefined,'cultivation-unlock');
-   const note=element('p',undefined,'muted');
-   const meter=progress(def.name+' research');
-   meter.max=def.researchDays;
-   const start=button('Research '+def.name,()=>this.api.economic({type:'start-research',id:def.id}),'entity-action');
-   const pause=button('Pause research',()=>this.api.economic({type:'pause-research',
-    paused:!researchView(this.state).project?.paused}),'entity-action');
-   const starter=Object.entries(def.starterGoods??{});
-   const supplies=starter.map(([id,value])=>formatQuantity(id,value)+' '+registry.definitions.get(id).name.toLowerCase()).join(', ');
-   const claim=button('Collect starter '+(starter.length===1?([...crops.values()].find(crop=>crop.seedGood===starter[0][0])?.name??registry.definitions.get(starter[0][0]).name).toLowerCase():'supplies'),()=>this.api.economic({type:'claim-research-supplies',id:def.id}),'entity-action');
-   const build=button('Open construction catalogue',()=>this.api.openPage('development'),'entity-action');
-   const caption=element('p',undefined,'muted');caption.append('Requires ',...def.prerequisites.map(id=>catalogueLink(id,null,'knowledge')));
-   card.append(element('h3',def.name),element('p',def.description),caption,note,meter,start,pause,claim,build);
-   $('research-page').append(card);
-   this.researchCards.set(def.id,{def,note,meter,start,pause,claim,build,supplies});
-  }
+  this.renderResearch=researchPanel($('research-page'),this.api);
   $('development-search').oninput=()=>this.catalogue();
   $('development-upcoming').onchange=()=>this.catalogue();
   new MutationObserver(()=>this.catalogue()).observe($('development-page'),{
@@ -171,31 +153,9 @@ export class GeographicEdit {
   const changed=this.world!==world||this.state?.settlements!==state.settlements||!sameFacilityPresentation(this.state?.facilities,state.facilities);
   const changedKnowledge=this.state?.nations!==state.nations;
   this.state=state;this.world=world;
-  this.refreshResearch();
+  this.renderResearch(state);
   this.overlay.bind(state.facilities,world.radius,state.nations);
   if(changed||changedKnowledge)this.catalogue();
- }
-
- refreshResearch(){
-  const {nation,project,rewards}=researchView(this.state);
-  for(const {def,note,meter,start,pause,claim,build,supplies} of this.researchCards.values()){
-   const known=nation?.knowledge.includes(def.id),active=project?.id===def.id;
-   const reward=rewards.includes(def.id);
-   const copy=known?(reward?'Researched · '+supplies+' available for the capital.':'Researched · unlocks available'):
-    active?(project.paused?'Paused · ':'In progress · ')+(def.researchDays-project.days)+' days remaining':
-    def.researchDays+' days · '+(!nation?'Found a settlement to begin.':!def.prerequisites.every(id=>nation.knowledge.includes(id))?
-     'Research its prerequisites first.':project?'Finish the active research first.':'Ready to research.');
-   if(note.textContent!==copy)note.textContent=copy;
-   meter.hidden=!active;
-   meter.value=active?project.days:0;
-   start.hidden=Boolean(known||active);
-   start.disabled=Boolean(project||!nation||!def.prerequisites.every(id=>nation.knowledge.includes(id)));
-   pause.hidden=!active;
-   const label=project?.paused?'Resume research':'Pause research';
-   if(pause.textContent!==label)pause.textContent=label;
-   claim.hidden=!reward;
-   build.hidden=!known||reward;
-  }
  }
 
  catalogue(){

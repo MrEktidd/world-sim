@@ -653,3 +653,21 @@ test('the crew preview flags diminishing returns on a slow-recovering ground',()
  assert.ok(report.settled>0);
  assert.deepEqual(report.diminishingReturns,{workers:10,settled:report.settled});
 });
+
+
+test('settled food forecasts refresh when research improves a worksite',()=>{
+ const options={densities:{apples:30000}},first=fixture(options),fresh=fixture(options);
+ const {world,state,add,town,run}=first;
+ const placed=add(state,'food-gathering',['apples'],{
+  at:destination(town.position,300,0,world.radius),workers:0,region:600});
+ const site=placed.facilities[0],previewOptions={compareStaffing:false};
+ const before=worksiteFoodForecast(placed,world,site,6,previewOptions);
+ const learning=run(placed,{type:'start-research',id:'seasonal-rounds',workers:8});
+ const researched=advanceCampaign(learning,2,world);
+ assert.ok(researched.nations[0].knowledge.includes('seasonal-rounds'));
+ const after=worksiteFoodForecast(researched,world,site,6,previewOptions);
+ const cold=worksiteFoodForecast(researched,fresh.world,site,6,previewOptions);
+ assert.ok(after.expected>before.expected);
+ assert.ok(after.settled>before.settled);
+ assert.equal(after.settled,cold.settled);
+});

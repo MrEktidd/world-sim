@@ -1,3 +1,4 @@
+import {projectedResearch} from '../simulation/research.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {crops,farmCrop} from '../definitions/cultivation.js';
 import {processingRecipes} from '../definitions/production.js';
@@ -136,9 +137,10 @@ export function settlementOutlook(state,world,town,provisioning=null){
  let cultivationNext=null;
  const researchAction={type:'research',label:'Open Research'};
  if(!canCultivate(nation)&&project?.id==='cultivation'){
-  const remaining=learnedKnowledge.get('cultivation').researchDays-project.days;
+  const rate=projectedResearch(state,nation),remaining=learnedKnowledge.get('cultivation').rp-(research.progress.cultivation?.rp??0);
   cultivationNext={title:project.paused?'Resume Cultivation research':'Cultivation is underway',
-   detail:days(remaining)+' of research left. Keep gathering food while research runs.',action:researchAction};
+   detail:rate?days(Math.ceil(remaining/rate))+' of research left. Keep gathering food while research runs.':
+    'Assign researchers to continue. '+remaining.toFixed(1)+' RP remaining.',action:researchAction};
  }else if(research?.rewards.includes('cultivation')){
   cultivationNext={title:'Collect the starter seed',
    detail:'Cultivation is ready. Claim the one-time starter seed at the capital in Research.',action:researchAction};

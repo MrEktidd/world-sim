@@ -1,3 +1,4 @@
+import {productivity} from '../definitions/technologies.js';
 import {routeCrews} from './transport.js';
 import {foodLabour} from '../definitions/food-labour.js';
 import {daysPerMonth,monthsPerYear} from './clock.js';
@@ -234,7 +235,7 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   const {richness,reserveShare}=targetRichness(id,tiles,stocks,site.definitionId);
   if(reserveShare!==undefined)target.reserveShare=reserveShare;
   target.abundance=report.abundance[id]=richness;
-  const rate=recipe.rate*report.efficiency*richness/(hauling.hoursPerWorker*lot);
+  const rate=recipe.rate*productivity(nation,site.definitionId)*report.efficiency*richness/(hauling.hoursPerWorker*lot);
   if(!(rate>EPS))continue;
   const progress=prior[id]??0;
   const wanted=Math.max(1,Math.floor(progress+budget*rate+EPS));
@@ -491,15 +492,15 @@ function projectedReplay(values,key,create,{onUpdate,current=()=>true,slot='sett
  return null;
 }
 
-function settledFoodForecast(state,world,site,town,crew,route,resources,geometry,{compareStaffing,onUpdate}){
+function settledFoodForecast(state,world,site,town,crew,route,resources,geometry,{compareStaffing,onUpdate,technologyFactor}){
  const footprintKey=footprint(state,world,site,resources);
  // Fixed baseline ecology makes this independent of the current day/save
- // stock. Crew changes reuse results; geometry or route changes invalidate.
+ // stock. Crew changes reuse results; geometry, route or productivity changes invalidate.
  let cache=settledForecasts.get(footprintKey);
- const key=[town.id,route.hours,geometry.efficiency].join('/');
+ const key=[town.id,route.hours,geometry.efficiency,technologyFactor].join('/');
  if(cache?.key!==key){cache={key,values:new Map()};settledForecasts.set(footprintKey,cache);}
  const at=(workers,slot)=>projectedReplay(cache.values,workers,
-  ()=>forecastReplay(state,world,site,town,workers,route,geometry,resources,{settled:true}),{onUpdate,slot})?.settled??null;
+  ()=>forecastReplay(state,world,site,town,workers,route,geometry,resources,{settled:true}),{onUpdate,current:()=>settledForecasts.get(footprintKey)===cache,slot})?.settled??null;
  const settled=at(crew),more=Math.min(crew+2,geographicDefinitions.get(site.definitionId).staffing.maximum);
  const extra=compareStaffing&&settled>0&&more>crew?at(more,'comparison'):null;
  const diminishingReturns=extra!==null&&extra>=settled*.9&&extra<=settled*1.08?{workers:more,settled:extra}:null;
@@ -523,6 +524,7 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
  const resources=world.geography?.resources?.(state);
  const nation=state.nations.find(nation=>nation.id===site.ownerId);
  if(!resources||recipes.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return {...base,reason:'unavailable'};
+ const technologyFactor=productivity(nation,site.definitionId);
  let cache=foodForecasts.get(site);
  if(cache?.state!==state||cache.world!==world||cache.radius!==world.radius){
   const geometry=productionGeometry(state,world,site,town,resources),stocks=stockDraft(state);
@@ -530,7 +532,7 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
    const tiles=geometry.targets.get(recipe.resourceId);
    if(!tiles)return [];
    const {richness}=targetRichness(recipe.resourceId,tiles,stocks,site.definitionId);
-   const rate=recipe.rate*geometry.efficiency*richness/(hauling.hoursPerWorker*recipe.lot);
+   const rate=recipe.rate*technologyFactor*geometry.efficiency*richness/(hauling.hoursPerWorker*recipe.lot);
    if(rate<=EPS||harvestPlan(resources,tiles,recipe.resourceId,recipe.lot,stocks).amount+EPS<recipe.lot)return [];
    return [{recipe,rate}];
   });
@@ -543,7 +545,7 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
  const {firstCatchDays=null,firstDeliveryDays=null,catchProgress=null}=timing??{};
  const expected=activity?.day===state.day&&supply?.workers===crew?supply.expected: rationRate(cache.candidates,crew,route.hours);
  const pantryDays=(localOutlook??foodOutlook(state,town,world.radius)).days;
- return {...base,expected,...settledFoodForecast(state,world,site,town,crew,route,resources,cache.geometry,{compareStaffing,onUpdate}),
+ return {...base,expected,...settledFoodForecast(state,world,site,town,crew,route,resources,cache.geometry,{compareStaffing,onUpdate,technologyFactor}),
   firstCatchDays,firstDeliveryDays,catchProgress,pantryDays,timingPending:!timing,
   firstDeliveryHorizon:foodLabour.firstDeliveryHorizon,
   shortfallBeforeDelivery:firstDeliveryDays!==null&&pantryDays!==null&&firstDeliveryDays-1>pantryDays+EPS,
@@ -760,7 +762,7 @@ export function reconcileLabour(previous,state,input){
  return {...state,worksiteLabour:labour};
 }
 
-export function extractDay(state,world){
+export function extractDay(state,world,recordActivity){
  const index=economicIndex(state),sites=activeWorksites(state,index);
  if(!sites.length)return state;
  const resources=world.geography?.resources?.(state);
@@ -797,6 +799,11 @@ export function extractDay(state,world){
    work=extract(site,ledger,stocks,plan,allocated);
   }
   const {hours:extractionHours,targets,modifiers,...report}=work;
+  if(recordActivity&&extractionHours>0&&report.status!=='storage'){
+   recordActivity(site.ownerId,'hours:'+site.definitionId,extractionHours);
+   for(const [id,amount] of Object.entries(report.output))recordActivity(site.ownerId,'output:'+id,amount);
+   if(Object.keys(report.output).length)recordActivity(site.ownerId,'completed:'+site.definitionId,1);
+  }
   const later=haul(site,town,ledger,Math.max(0,available-extractionHours),deliveryPlan,earlier.trip);
   const delivered=mergeDelivered(earlier.output,later.output);
   const haulingHours=earlier.hours+later.hours,hoursUsed=extractionHours+haulingHours;

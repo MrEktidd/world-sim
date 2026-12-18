@@ -1,10 +1,16 @@
-# World Sim — Alpha 0.3.73 — The Working Civilization
+# World Sim — Alpha 0.3.8 — The Pursuit of Knowledge
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Develop knowledge
+
+Open **Research** after founding. Choose a settlement and start Fishing Methods or Cultivation. One free worker joins if available. With one researcher, Fishing Methods takes seven full days and Cultivation takes twelve. Claim the starter barley after Cultivation and place a farm through Build. Productive fieldwork can uncover Field notes and raise future research output by 10%.
+
+Explore the full graph or choose a category. Select a node to inspect prerequisites, follow links, or compare deliberate research with practical discovery. [Research rules and extension guide](docs/research.md)
 
 ## Manage workers
 
