@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.831 · Worksite Readouts
+
+- Worksites show crew equipment as filled tool slots, with exact coverage and a side-by-side harvest estimate. Production status is grouped into compact metrics, with previous shifts one click away.
+- Worksite placement shows the complete survey above radius controls. Build cards use compact help buttons.
+- Nation Overview keeps capital food reserves at a glance; the complete Capital outlook has its own submenu.
+- Research graphs pan from cards or empty space and zoom under the pointer without visible scrollbars, text selection, or a right-click menu. List and dossier scrolling are unchanged.
+
 ## 0.3.83 · The Age of Tools
 
 - Hafted Axes unlocks the Toolmaker’s Workshop and crew equipment. This replaces the automatic wood gathering bonus, including in campaigns that already know the technology.

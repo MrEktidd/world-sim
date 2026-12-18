@@ -112,14 +112,18 @@ export function researchPanel(root,api){
  const modeTree=action('Tree',()=>setMode(false)),modeList=action('List',()=>setMode(true));
  modeTree.setAttribute('aria-label','Show technology tree');modeList.setAttribute('aria-label','Show technology list');
  const zoomLabel=element('span','100%','tech-zoom-label');
- const resize=(next,center=true)=>{
-  const x=(viewport.scrollLeft+(center?viewport.clientWidth/2:0))/zoom;
-  const y=(viewport.scrollTop+(center?viewport.clientHeight/2:0))/zoom;
+ const resize=(next,center=true,point)=>{
+  const frame=viewport.getBoundingClientRect(),box=canvas.getBoundingClientRect();
+  const x=point?.clientX??(frame.left+viewport.clientLeft+viewport.clientWidth/2);
+  const y=point?.clientY??(frame.top+viewport.clientTop+viewport.clientHeight/2);
+  const worldX=(x-box.left)/zoom,worldY=(y-box.top)/zoom;
   zoom=Math.max(.55,Math.min(1.8,next));
   canvas.style.zoom=list?1:zoom;
   setText(zoomLabel,Math.round(zoom*100)+'%');
-  if(center)viewport.scrollTo(x*zoom-viewport.clientWidth/2,y*zoom-viewport.clientHeight/2);
-  else viewport.scrollTo(0,0);
+  if(center){
+   const resized=canvas.getBoundingClientRect();
+   viewport.scrollBy(resized.left+worldX*zoom-x,resized.top+worldY*zoom-y);
+  }else viewport.scrollTo(0,0);
   queueScene();
  };
  const zoomOut=action('−',()=>{manualZoom=true;resize(zoom-.15);});
@@ -143,15 +147,51 @@ export function researchPanel(root,api){
  toolbar.append(search,filter,modes,magnify);
  main.append(toolbar,pathBanner,viewport,legend);workspace.append(main,detail);
  root.append(header,intro,workspace);
- viewport.onpointerdown=e=>{
-  if(list||e.pointerType==='touch'||e.button!==0||e.target.closest('button'))return;
-  drag=[e.clientX+viewport.scrollLeft,e.clientY+viewport.scrollTop];
-  viewport.setPointerCapture(e.pointerId);
+ const app=root.closest('#atlas-app');
+ app?.addEventListener('contextmenu',event=>{
+  if(!app.classList.contains('research-workspace'))return;
+  event.preventDefault();
+  event.stopPropagation();
+ },true);
+ let suppressClick=false;
+ viewport.addEventListener('pointerdown',event=>{
+  if(list||!event.isPrimary||event.button!==0)return;
+  suppressClick=false;
+  drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:viewport.scrollLeft,top:viewport.scrollTop,started:false};
+ });
+ viewport.addEventListener('pointermove',event=>{
+  if(drag?.id!==event.pointerId)return;
+  const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+  if(!drag.started){
+   if(Math.hypot(dx,dy)<5)return;
+   drag.started=true;
+   suppressClick=true;
+   viewport.setPointerCapture(event.pointerId);
+   viewport.classList.add('tech-panning');
+  }
+  viewport.scrollTo(drag.left-dx,drag.top-dy);
+ });
+ const endDrag=event=>{
+  if(drag?.id!==event.pointerId)return;
+  drag=null;
+  viewport.classList.remove('tech-panning');
  };
- viewport.onpointermove=e=>{
-  if(drag)viewport.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY);
- };
- viewport.onlostpointercapture=()=>drag=null;
+ for(const name of ['pointerup','pointercancel','pointerleave'])
+  viewport.addEventListener(name,endDrag);
+ viewport.addEventListener('lostpointercapture',event=>{if(event.target===viewport)endDrag(event);});
+ viewport.addEventListener('click',event=>{
+  if(!suppressClick||!event.detail)return;
+  suppressClick=false;
+  event.preventDefault();
+  event.stopPropagation();
+ },true);
+ viewport.addEventListener('wheel',event=>{
+  if(list||!event.deltaY||event.ctrlKey)return;
+  event.preventDefault();
+  const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?viewport.clientHeight:1);
+  manualZoom=true;
+  resize(zoom*Math.exp(-Math.max(-150,Math.min(150,delta))*.0025),true,event);
+ },{passive:false});
  viewport.addEventListener('scroll',queueScene,{passive:true});
  new ResizeObserver(()=>{
   if(!manualZoom&&!list&&extent&&viewport.clientWidth&&viewport.clientHeight){

@@ -374,6 +374,11 @@ export async function checkCampaign(browser,url){
   await page.locator('[data-mode="0"]').click();
   await click('found');
   assert.equal(await page.isVisible('#founding-guide'),false);
+  const overview=page.locator('#capital-summary');
+  await overview.getByText('30 days of food on hand',{exact:true}).waitFor();
+  assert.equal(await page.isVisible('#capital-outlook-page'),false);
+  await overview.getByRole('button',{name:'Open capital outlook'}).click();
+  await page.locator('#capital-outlook-page').waitFor();
   const outlook=page.locator('#capital-outlook');
   await outlook.getByText('30 days of food on hand',{exact:true}).waitFor();
   const foodPlan=outlook.locator('.provisioning-plan');

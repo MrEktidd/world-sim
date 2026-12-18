@@ -250,3 +250,8 @@
  color:var(--ink);background:var(--focus);border-color:var(--focus);padding-inline:10px
 }
 #research-page .tech-actions .tech-primary:not(:disabled):hover {background:var(--accent);border-color:var(--accent)}
+
+/* The diagram moves as a canvas; the list and dossier still scroll normally. */
+#atlas-app.research-workspace #globe {pointer-events:none}
+#research-page .tech-viewport:not(.tech-list-view) {overflow:hidden;user-select:none;touch-action:pinch-zoom}
+#research-page .tech-viewport.tech-panning,#research-page .tech-viewport.tech-panning * {cursor:grabbing}

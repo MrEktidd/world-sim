@@ -1,7 +1,7 @@
 import {settlementTrendsPanel} from './settlement-trends.js';
 import {foodCrisisMonitor} from '../simulation/food-security.js';
 import {foodAlertPanel} from './food-alert.js';
-import {settlementOutlook,settlementOutlookPanel} from './settlement-outlook.js';
+import {capitalOutlookSummary,settlementOutlook,settlementOutlookPanel} from './settlement-outlook.js';
 import {createProvisioningOutlook} from './provisioning-outlook.js';
 import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
@@ -32,15 +32,18 @@ export class Campaign {
    api.selectSettlement(town,tab);
   };
   this.foodAlert=foodAlertPanel(openSettlement);
-  this.outlook=settlementOutlookPanel((action,town)=>{
+  const openOutlookAction=(action,town)=>{
    if(action.type==='site'){
     const site=this.state.facilities.find(site=>site.id===action.id);
     if(site){if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);}
    }else if(action.type==='inventory'||action.type==='workforce'||action.type==='population'){
     openSettlement(town,action.type==='inventory'?'storage':action.type);
    }else api.layout.openPage(action.type==='build'?'development':action.type);
-  });
+  };
+  this.outlook=settlementOutlookPanel(openOutlookAction);
+  this.outlookSummary=capitalOutlookSummary(openOutlookAction,()=>api.layout.openPage('capital-outlook'));
   $('capital-outlook').append(this.outlook.root);
+  $('capital-summary').append(this.outlookSummary.root);
   this.provisioning=createProvisioningOutlook(()=>{
    this.provisioningTimer??=setTimeout(()=>{
     this.provisioningTimer=null;
@@ -48,7 +51,9 @@ export class Campaign {
    },25);
   });
   const refresh=()=>this.refreshOutlook();
-  new MutationObserver(refresh).observe($('nation-page'),{attributes:true,attributeFilter:['hidden']});
+  const outlookObserver=new MutationObserver(refresh);
+  for(const id of ['nation-page','capital-outlook-page'])
+   outlookObserver.observe($(id),{attributes:true,attributeFilter:['hidden']});
   this.logistics=logisticsPanel({
    openOrigin:town=>openSettlement(town,'supply'),
    openFood:town=>openSettlement(town,'storage'),
@@ -275,13 +280,21 @@ export class Campaign {
  }
  refreshOutlook(){
   const state=this.state;
-  if(!state?.playerId||$('nation-page').hidden)return;
+  const onOverview=!$('nation-page').hidden;
+  const onOutlook=!$('capital-outlook-page').hidden;
+  if(!state?.playerId||(!onOverview&&!onOutlook))return;
   const owner=state.nations.find(n=>n.id===state.playerId);
   const capital=state.settlements.find(town=>town.id===owner?.capitalId);
   if(capital){
    const world=this.record.world;
-   const provisioning=this.provisioning(state,world,capital);
-   this.outlook.update(settlementOutlook(state,world,capital,provisioning),state.id,capital);
+   const provisioning=onOutlook?this.provisioning(state,world,capital):null;
+   const report=settlementOutlook(state,world,capital,provisioning);
+   if(onOverview)this.outlookSummary.update(report,capital);
+   if(onOutlook){
+    const title=$('outlook-capital-name');
+    if(title.textContent!==capital.name)title.textContent=capital.name;
+    this.outlook.update(report,state.id,capital);
+   }
   }
  }
  refreshEconomy(){

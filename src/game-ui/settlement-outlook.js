@@ -189,6 +189,35 @@ function metric(label,value){
  row.append(element('dt',label),element('dd',value));return row;
 }
 
+// Overview is national; this card deliberately reports only the capital pantry.
+export function capitalOutlookSummary(open,showOutlook){
+ const root=element('section',undefined,'settlement-outlook');
+ const card=element('div',undefined,'settlement-outlook-heading');
+ const runway=element('p',undefined,'settlement-outlook-runway');
+ const alert=element('div',undefined,'settlement-outlook-issue');
+ const headline=element('strong'),actionRow=element('div');
+ let issue,town;
+ const act=button('',()=>open(issue.action,town),'entity-action');
+ actionRow.append(act);
+ alert.append(headline,actionRow);
+ alert.hidden=true;
+ card.append(element('h3','Capital food reserves'),runway,
+  element('p','At current demand, without new deliveries.','muted'),
+  alert,button('Open capital outlook',showOutlook,'entity-action'));
+ root.append(card);
+ const update=({food,issues},settlement)=>{
+  town=settlement;
+  runway.textContent=food.days===null?'No residents':days(food.days)+' of food on hand';
+  issue=issues.find(row=>row.key==='shortfall')??issues.find(row=>row.rank<=2);
+  alert.hidden=!issue;
+  if(issue){
+   headline.textContent=issue.title;
+   act.textContent=issue.action.label;
+  }
+ };
+ return {root,update};
+}
+
 export function settlementOutlookPanel(open){
  const root=element('section',undefined,'settlement-outlook');
  const alternate=element('div');

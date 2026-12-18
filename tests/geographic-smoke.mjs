@@ -286,6 +286,10 @@ export async function checkGeographic(browser,url){
   assert.ok(await action('Road').isDisabled());
   await buildMenu.getByRole('button',{name:'Storage',exact:true}).click();
   await action('Warehouse').waitFor();
+  const warehouseHelp=page.getByRole('button',{name:'Help: Warehouse',exact:true});
+  assert.equal(await warehouseHelp.innerText(),'?');
+  await warehouseHelp.hover();
+  await page.locator('.help-tooltip').filter({hasText:'Warehouse'}).waitFor();
   assert.equal(await $('development-catalogue').getByRole('button',{name:'Road',exact:true}).count(),0);
   await buildMenu.getByRole('button',{name:'All options',exact:true}).click();
   await $('development-upcoming').check();
@@ -309,8 +313,8 @@ export async function checkGeographic(browser,url){
   const startRadius=Number(await $('geographic-radius').inputValue());
   assert.ok(startRadius>790&&startRadius<800,'Default radius is capped by the worksite type');
   const firstControls=await $('geographic-editor').evaluate(el=>
-   el.querySelector('#geographic-area-size').getBoundingClientRect().top<el.querySelector('#geographic-survey').getBoundingClientRect().top);
-  assert.ok(firstControls,'Worksite size is above the survey');
+   el.querySelector('#geographic-survey').getBoundingClientRect().top<el.querySelector('#geographic-area-size').getBoundingClientRect().top);
+  assert.ok(firstControls,'The survey is above the size controls');
   // Fix the survey radius for the two existing fixture comparison points.
   await $('geographic-radius').fill('300');
   const hoverSurvey=$('geographic-hover-survey'), hoverTitle=$('geographic-survey-title');
@@ -321,6 +325,7 @@ export async function checkGeographic(browser,url){
   assert.equal(await hoverTitle.innerText(),'Hover survey');
   assert.ok(await $('geographic-confirm').isDisabled(),'Hover alone must not pick a spot');
   const initialHover=await hoverSurvey.innerText();
+  assert.equal(await hoverSurvey.locator('li').count(),Number(initialHover.match(/(\d+) resources? found/)?.[1]),'Hover lists all found resources');
   await page.mouse.move(...await mapPoint(80,9),{steps:3});
   await page.waitForFunction(previous=>{
    const survey=document.querySelector('#geographic-hover-survey');
@@ -339,7 +344,8 @@ export async function checkGeographic(browser,url){
   await page.waitForFunction(()=>!document.querySelector('#geographic-survey-results').textContent.includes('Updating'));
   const survey=$('geographic-survey-results');
   assert.match(await survey.innerText(),/estimated remaining stock|No (eligible resources|remaining stock) found/);
-  assert.ok(await survey.locator('li').count()<=4);
+  const surveyCount=Number((await survey.innerText()).match(/(\d+) resources? found/)?.[1]??0);
+  assert.equal(await survey.locator('li').count(),surveyCount,'All found resources are listed');
   const selectedSurvey=await survey.innerText();
   const chosenValidation=await $('geographic-validation').innerText();
   await page.mouse.move(...await mapPoint(86,12));
@@ -430,7 +436,7 @@ export async function checkGeographic(browser,url){
   assert.match(await $('entity-content').innerText(),/Fully staffed/);
   await click('entity-close');
   if(await page.locator('[data-workspace="atlas"]').getAttribute('aria-pressed')!=='true')await department('atlas');
-  if(!await $('nation-page').isVisible())await action('Overview').click();
+  if(!await $('capital-outlook-page').isVisible())await action('Capital outlook').click();
   const townPlan=page.locator('#capital-outlook .provisioning-plan');
   // The campaign walkthrough verifies visible layout. Here the chance to
   // verify async data does not depend on the resizable dock being expanded.
@@ -518,6 +524,7 @@ export async function checkGeographic(browser,url){
   assert.match(await page.locator('.worksite-production').innerText(),/Insufficient workforce/);
   assert.match(await page.locator('.worksite-production').innerText(),/hours round trip · Land trail/);
   await click('pause');
+  await page.locator('.worksite-production').getByText('Last shift details',{exact:true}).click();
   await page.locator('.worksite-production').getByText('Last work day',{exact:true}).waitFor();
   await click('pause');
   if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/worksite.jpg'});
