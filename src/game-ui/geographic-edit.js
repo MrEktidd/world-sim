@@ -46,7 +46,7 @@ export class GeographicEdit {
   this.panel=$('geographic-editor');
   this.revision=0;
   this.positionPicking=false;
-  this.renderResearch=researchPanel($('research-page'),this.api);
+  this.research=researchPanel($('research-page'),this.api);
   $('development-search').oninput=()=>this.catalogue();
   $('development-upcoming').onchange=()=>this.catalogue();
   new MutationObserver(()=>this.catalogue()).observe($('development-page'),{
@@ -153,14 +153,14 @@ export class GeographicEdit {
   const changed=this.world!==world||this.state?.settlements!==state.settlements||!sameFacilityPresentation(this.state?.facilities,state.facilities);
   const changedKnowledge=this.state?.nations!==state.nations;
   this.state=state;this.world=world;
-  this.renderResearch(state);
+  this.research.update(state);
   this.overlay.bind(state.facilities,world.radius,state.nations);
   if(changed||changedKnowledge)this.catalogue();
  }
 
  catalogue(){
   renderBuildCatalogue($('development-page'),this.state,{
-   start:id=>this.start(id),openPage:id=>this.api.openPage(id),select:(entity,focus)=>this.api.select(entity,focus)
+   start:id=>this.start(id),openResearch:id=>this.research.open(id),select:(entity,focus)=>this.api.select(entity,focus)
   });
  }
 

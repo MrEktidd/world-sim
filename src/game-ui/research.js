@@ -130,7 +130,7 @@ export function researchPanel(root,api){
   }
   render();
   const node=canvas.querySelector('[data-tech="'+id+'"]');
-  if(node&&event&&!canvas.contains(event.currentTarget)){
+  if(node&&(!event||!canvas.contains(event.currentTarget))){
    const box=node.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
    if(box.left<frame.left||box.right>frame.right)viewport.scrollLeft+=box.left-frame.left-12;
    if(box.top<frame.top||box.bottom>frame.bottom)viewport.scrollTop+=box.top-frame.top-12;
@@ -465,5 +465,15 @@ export function researchPanel(root,api){
    return card;
   }
  }
- return next=>{state=next;render();};
+ return {
+  update(next){state=next;render();},
+  open(id){
+   const d=graph.get(id);
+   if(!d||!api.openPage('research-'+d.category))return false;
+   search.value='';filter.selectedIndex=0;
+   select(id);
+   detail.querySelector('h3[tabindex]')?.focus({preventScroll:true});
+   return true;
+  }
+ };
 }
