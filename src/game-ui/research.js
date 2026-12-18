@@ -1,7 +1,7 @@
 import {capabilities,categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies,researchProgress} from '../definitions/technologies.js';
-import {researchView,eligible,projectedResearch,projectedResearchForCrew} from '../simulation/research.js';
-import {researchId,workforceSummary} from '../simulation/economy.js';
-import {calendar} from '../simulation/clock.js';
+import {researchView,eligible,projectedResearch} from '../simulation/research.js';
+import {maxResearchWorkers,researchId,workforceSummary} from '../simulation/economy.js';
+import {calendar,daysPerMonth} from '../simulation/clock.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {element,button,progress} from './ui.js';
 import {bindCatalogueReference,catalogueLink,cataloguePreview,illustratedLabel} from './catalogue.js';
@@ -9,6 +9,8 @@ import {researchTooltip} from './research-tooltip.js';
 import {technologyPhotograph} from './research-media.js';
 import {layout,researchEdges,researchFitZoom,visibleResearchItems} from './research-layout.js';
 export {layout} from './research-layout.js';
+import {researchCardComparison} from './research-comparison.js';
+import {durationLabel,researchCrewPlan} from './research-crew.js';
 import {addHelpPreview} from './help-tooltip.js';
 import {crops} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
@@ -81,11 +83,12 @@ export function researchPanel(root,api){
  viewport.setAttribute('aria-label','Technology diagram');
  detail.setAttribute('aria-label','Selected technology');
  const legend=element('div',null,'tech-legend');
- for(const [label,key] of [['Known','known'],['Available','available'],['Locked','locked'],['Planned','planned'],['Alternative prerequisite','alternative']]){
+ for(const [label,key] of [['Known / inherited','known'],['Available','available'],['Researching','active'],['Locked','locked'],['Planned content','planned'],['Alternative prerequisite','alternative']]){
   const item=element('span',label);item.dataset.legend=key;legend.append(item);
  }
  viewport.append(canvas);
  let state,selected,zoom=1,list=false,drag,support;
+ const draftedCrews=new Map();
  let introKey,treeKey,detailKey,introLive=[],detailLive=[],live,extent,viewKey,manualZoom=false;
  let pathTarget=null,previousSelection=null,pathMembers=new Set(),focusId,ancestors=new Set(),descendants=new Set();
  let rowById=new Map(),links=[],nodeViews=new Map(),edgeViews=new Map(),layer,noMatches,virtual=false;
@@ -212,7 +215,7 @@ export function researchPanel(root,api){
   paintScene();
  }
  function updateNodes(){
-  for(const {id,node,badge,bar,d,phase} of nodeViews.values()){
+  for(const {id,node,badge,bar,d,phase,meta,outcome} of nodeViews.values()){
    const pressed=id===focusId,related=ancestors.has(id)||descendants.has(id);
    const path=pressed?'selected':related?'related':focusId?'muted':'';
    if(node.getAttribute('aria-pressed')!==String(pressed))node.setAttribute('aria-pressed',String(pressed));
@@ -221,6 +224,10 @@ export function researchPanel(root,api){
    const ratio=Math.min(1,Math.max(d.rp?(points.rp??0)/d.rp:0,d.xp?(points.xp??0)/d.xp:0));
    const percent=Math.floor(ratio*100);
    setText(badge,phase+(percent&&!live.known.has(id)?' · '+percent+'%':''));
+   const comparison=researchCardComparison(d,phase,live,state);
+   setText(meta,comparison.cost);meta.hidden=!comparison.cost;
+   setText(outcome,comparison.blocker||payoff(d));outcome.hidden=!outcome.textContent;
+   node.dataset.blocked=String(phase==='Locked');
    if(bar.dataset.percent!==String(percent)){
     bar.dataset.percent=String(percent);bar.style.width=percent+'%';
    }
@@ -266,16 +273,16 @@ export function researchPanel(root,api){
    const node=action(null,event=>select(id,event));
    node.dataset.tech=id;node.dataset.status=phase;node.dataset.researchFocus='node:'+id;
    const title=element('span',null,'tech-node-name'),copy=element('span',null,'tech-node-copy');
-   const badge=element('small',phase),label=payoff(d);
-   const pay=label?element('span',label,'tech-node-payoff'):null;
-   copy.append(element('span',d.name,'tech-node-title'),badge);
-   if(pay)copy.append(pay);
+   const badge=element('small',phase),meta=element('span',null,'tech-node-cost');
+   const outcome=element('span',null,'tech-node-payoff'),statusRow=element('span',null,'tech-node-status-row');
+   statusRow.append(badge,meta);
+   copy.append(element('span',d.name,'tech-node-title'),statusRow,outcome);
    title.append(technologyIcon(d),copy);
    const bar=element('span',null,'tech-node-progress');bar.setAttribute('aria-hidden','true');
    node.append(title,bar);
    if(!list){node.style.left=x+'px';node.style.top=y+'px';}
    addHelpPreview(node,researchTooltip(d,()=>live,()=>state));
-   canvas.append(node);nodeViews.set(id,{id,node,badge,bar,d,phase});
+   canvas.append(node);nodeViews.set(id,{id,node,badge,bar,d,phase,meta,outcome});
   }
   if(noMatches)noMatches.hidden=Boolean(rowById.size);
   updateNodes();
@@ -289,8 +296,7 @@ export function researchPanel(root,api){
   const progressSummary=researchProgress(nation.knowledge).get(category||'');
   const title=categories.get(category)??'Research overview';
   setText(heading,title);
-  setText(count,progressSummary.total?progressSummary.known+' / '+progressSummary.total+' known':'');
-  count.hidden=!progressSummary.total;
+  setText(count,progressSummary.total?progressSummary.known+' / '+progressSummary.total+' known':'Planned content only');
   pathButton.setAttribute('aria-pressed',String(Boolean(pathTarget)));
   pathButton.textContent=pathTarget?'Exit path':'Path';
   pathBanner.hidden=!pathTarget;
@@ -342,13 +348,16 @@ export function researchPanel(root,api){
    if(project){
     const current=element('section',null,'tech-current'),info=element('div'),stats=element('div');
     const caption=element('span',null,'muted'),remaining=element('span');
+    const projectBar=progress('Current research progress');
+    projectBar.classList.add('tech-current-progress');
     info.append(element('span','Current project','tech-kicker'),reference(project.id));
     stats.append(caption,remaining);
-    current.append(info,stats);
+    current.append(info,stats,projectBar);
     introLive.push(view=>{
      caption.textContent=statusCaption(view);
      const d=graph.get(view.project.id),value=view.points[d.id]?.rp??0;
      remaining.textContent=Math.floor(100*value/d.rp)+'% RP';
+     projectBar.max=d.rp;projectBar.value=value;
     });
     content.append(current);
    }
@@ -498,7 +507,15 @@ export function researchPanel(root,api){
    }
    for(const [id,amount] of Object.entries(d.materials??{}))card.append(line('Capital stock · '+amount+' '+id));
    for(const id of d.infrastructure??[])card.append(line('Requires established'),catalogueLink(id,null,'place'));
-   if(d.rp||d.xp)card.append(element('h4',d.rp&&d.xp?'Research or practical discovery':d.rp?'Deliberate research':'Practical discovery'));
+   if(d.rp||d.xp){
+    const label=element('h4',d.rp&&d.xp?'Research or practical discovery':d.rp?'Deliberate research':'Practical discovery','tech-research-label');
+    const help=element('button','?','help-tip-trigger');
+    help.type='button';
+    help.setAttribute('aria-label','Help: Research points and practical experience');
+    addHelpPreview(help,{title:'Research points and practical experience',inspect:true,text:
+     'Research points (RP) come from assigned researchers. Experience points (XP) come from the listed practical work. If a technology shows both paths, finishing either one unlocks it.'});
+    label.append(help);card.append(label);
+   }
    if(d.rp)meter(card,d,'rp',detailLive);
    if(d.xp){
     meter(card,d,'xp',detailLive);
@@ -533,7 +550,7 @@ export function researchPanel(root,api){
        const current=state.assignments[holderId]?.workers??0;
        send({type:'assign-workers',holderId,workers:current+delta});
       });
-      detailLive.push(({town,workers})=>staff.disabled=delta===1?workers>=8||!workforceSummary(state,town).unassigned:!workers);
+      detailLive.push(({town,workers})=>staff.disabled=delta===1?workers>=maxResearchWorkers||!workforceSummary(state,town).unassigned:!workers);
       actions.append(staff);
      }
     }else{
@@ -548,58 +565,83 @@ export function researchPanel(root,api){
     actions.append(control('pause',project.paused?'Resume research':'Pause research',()=>send({type:'pause-research',paused:!project.paused})),
      control('cancel','Cancel research',()=>send({type:'cancel-research'})));
    }else if(d.rp&&status(d)==='Available'){
+    const estimate=element('section',null,'tech-crew-plan');
+    estimate.append(element('h4','Plan the crew'));
     const selectTown=element('select');
     selectTown.setAttribute('aria-label','Supporting settlement for '+d.name);
     selectTown.dataset.researchFocus=d.id+':settlement';
     towns.forEach(t=>selectTown.add(new Option(t.name,t.id)));
     if(towns.some(t=>t.id===support))selectTown.value=support;
-    const estimate=element('div',null,'tech-forecast');
-    const forecast=element('div',null,'tech-forecast-grid');
-    const options=[1,3,5].map(count=>{
-     const node=element('div',null,'tech-forecast-option');
-     const time=element('strong');
-     node.append(element('span',count+' '+(count===1?'researcher':'researchers')),time);
-     return {count,node,time};
+    const townLabel=element('label','Supporting settlement','tech-crew-town');
+    townLabel.append(selectTown);
+    const crew=element('input'),crewLabel=element('label','Researchers');
+    crew.type='number';crew.min='1';crew.max=String(maxResearchWorkers);crew.step='1';
+    crew.value=String(draftedCrews.get(d.id)??(project?.paused?project.resumeWorkers||1:workers||1));
+    crew.setAttribute('aria-label','Researchers for '+d.name);
+    crew.dataset.researchFocus=d.id+':crew';
+    crew.id='tech-crew-size';
+    crewLabel.htmlFor=crew.id;
+    const stepper=element('div',null,'tech-crew-stepper');
+    const step=(delta,label)=>control('crew-step:'+delta,label,()=>{
+     crew.value=String(Math.max(1,Math.min(maxResearchWorkers,(crew.valueAsNumber||1)+delta)));
+     crew.oninput();
     });
-    forecast.append(...options.map(o=>o.node));
-    const detailLine=line();
-    estimate.append(element('h4','With a full workday'),forecast,detailLine);
-    const updateForecast=({points,nation,project,workers,towns})=>{
-     const target=towns.find(t=>t.id===selectTown.value);
-     const capacity=target?workforceSummary(state,target).unassigned+
-      (project?.settlementId===target.id?workers:0):0;
-     const remaining=Math.max(0,d.rp-(points[d.id]?.rp??0));
-     for(const {count,time,node} of options){
-      time.textContent='~'+Math.ceil(remaining/projectedResearchForCrew(nation,count))+' days';
-      node.classList.toggle('tech-forecast-limited',count>capacity);
+    const minus=step(-1,'−'),plus=step(1,'+');
+    minus.setAttribute('aria-label','Choose fewer researchers');plus.setAttribute('aria-label','Choose more researchers');
+    stepper.append(minus,crew,plus);
+    const fields=element('div',null,'tech-crew-fields'),crewField=element('div');
+    crewField.append(crewLabel,stepper);fields.append(townLabel,crewField);
+    const timing=element('div',null,'tech-crew-timing'),eta=element('strong'),dateLine=element('span');
+    timing.append(element('span','Projected completion','tech-kicker'),eta,dateLine);
+    const note=line(),explain=line('Knowledge is shared by the nation. This settlement supplies the workers.');
+    const submit=(count,carryCrew)=>send({type:'start-research',id:d.id,settlementId:selectTown.value,workers:count,carryCrew});
+    const start=control('start','Research '+d.name,()=>{
+     const plan=researchCrewPlan(state,live,d,live.towns.find(t=>t.id===selectTown.value),crew.valueAsNumber);
+     if(plan?.canStart)submit(crew.valueAsNumber,plan.reusable>0);
+    });
+    const workforce=control('workforce','Review settlement workforce',()=>{
+     const town=live.towns.find(t=>t.id===selectTown.value);
+     if(town)api.openResearchWorkforce(town);
+    });
+    workforce.hidden=true;
+    estimate.append(fields,timing,note,explain);
+    const updatePlan=view=>{
+     const target=view.towns.find(t=>t.id===selectTown.value),count=crew.valueAsNumber;
+     const plan=researchCrewPlan(state,view,d,target,count);
+     start.disabled=!plan?.canStart;
+     minus.disabled=count<=1;plus.disabled=count>=maxResearchWorkers;
+     if(view.project&&plan?.valid)setText(start,'Switch with '+count+' '+(count===1?'researcher':'researchers'));
+     else setText(start,'Research '+d.name);
+     if(!plan?.valid){
+      setText(eta,'Choose 1–'+maxResearchWorkers+' researchers');
+      setText(dateLine,'');setText(note,'');workforce.hidden=true;
+      return;
      }
-     detailLine.textContent=capacity+' '+(capacity===1?'worker':'workers')+
-      ' available here without reassigning other jobs. Faded estimates need more staff.';
+     setText(eta,'~'+cost(plan.days)+' days'+(plan.days>=daysPerMonth?' · '+durationLabel(plan.days):''));
+     setText(dateLine,date(state.day+plan.days)+' at '+cost(plan.rate)+' RP/day, assuming full workdays');
+     const reusable=plan.reusable?' + '+plan.reusable+' current research crew':'';
+     const free=plan.free+' free at '+target.name+reusable;
+     setText(note,plan.canStart?free+' → '+plan.after+' free after '+(view.project?'switching.':'assigning this crew.'):
+      free+'. Free up '+plan.needed+' more '+(plan.needed===1?'worker.':'workers.'));
+     note.classList.toggle('tech-crew-shortage',!plan.canStart);
+     workforce.hidden=plan.canStart;
     };
-    selectTown.onchange=()=>{support=selectTown.value;updateForecast(live);};
-    detailLive.push(updateForecast);
-    card.append(selectTown,estimate,line(project?'Progress stays with each technology when you switch.':'Starts with one free worker, if available.'));
-    const submit=carryCrew=>send({type:'start-research',id:d.id,settlementId:selectTown.value,...(carryCrew?{carryCrew}:{})});
-    if(project){
-     actions.append(control('start','Switch to '+d.name+' unstaffed',()=>submit(false)));
-     const carry=control('carry','Switch and carry crew',()=>submit(true));
-     const note=line();
-     const describe=({project,workers,towns})=>{
-      const target=towns.find(t=>t.id===selectTown.value);
-      const requested=project.paused?project.resumeWorkers??1:workers;
-      const available=target?workforceSummary(state,target).unassigned+
-       (project.settlementId===target.id?workers:0):0;
-      const count=Math.min(requested,available);
-      carry.disabled=!count;
-      carry.textContent=count?'Switch with '+count+' '+(count===1?'researcher':'researchers'):'Switch and carry crew';
-      note.textContent=requested?'Can keep '+count+' of '+requested+' research positions staffed at the selected settlement.':
-       'The current project has no crew to carry over.';
-     };
-     detailLive.push(describe);
-     const select=selectTown.onchange;
-     selectTown.onchange=()=>{select();describe(live);};
-     actions.prepend(carry);actions.append(note);
-    }else actions.append(control('start','Research '+d.name,()=>submit(false)));
+    selectTown.onchange=()=>{support=selectTown.value;updatePlan(live);};
+    crew.oninput=()=>{
+     if(Number.isInteger(crew.valueAsNumber)&&crew.valueAsNumber>=1&&crew.valueAsNumber<=maxResearchWorkers)
+      draftedCrews.set(d.id,crew.valueAsNumber);
+     updatePlan(live);
+    };
+    detailLive.push(updatePlan);
+    if(benefits.parentElement===card)benefits.after(estimate);
+    else if(photograph)photograph.after(estimate);
+    else card.insertBefore(estimate,badge.nextElementSibling?.nextElementSibling??null);
+    actions.append(start,workforce);
+    if(project)actions.append(control('switch-empty','Switch unstaffed',()=>submit(0,false)));
+   }
+   if(phase==='Locked'){
+    const reason=researchCardComparison(d,phase,live,state).blocker;
+    if(reason)actions.append(line(reason));
    }
    if(rewards.includes(d.id)){
     const key=Object.keys(d.starterGoods)[0],name=[...crops.values()].find(c=>c.seedGood===key)?.name??registry.definitions.get(key).name;
