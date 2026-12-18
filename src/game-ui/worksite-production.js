@@ -4,6 +4,7 @@ import {deliveryProgressCard,foodForecastCard,selectsFoodWorksite} from './works
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {foodDays,rationCount} from './food-alert.js';
+import {calendar} from '../simulation/clock.js';
 import {farmCropPicker} from './crop-picker.js';
 import {cropUnlocked,farmCrop} from '../definitions/cultivation.js';
 import {seedStocks} from '../simulation/seed-sources.js';
@@ -132,7 +133,7 @@ function farmDelivery({stage:phase,cycle,crop,day,workers,plan,town,transit,acti
   'Arrival is an estimate for the first load, if the crew has time and there is room to unload.':undefined};
 }
 
-export function worksiteProduction(site,getState,world,deliver,abandon,economic){
+export function worksiteProduction(site,getState,world,deliver,abandon,economic,openStorage){
  const section=element('section',undefined,'entity-section worksite-production');
  section.dataset.production=site.id;
  const rows=element('dl',undefined,'worksite-metrics'),rates=element('ul',undefined,'worksite-output');
@@ -144,13 +145,22 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  const manual=button('Deliver field goods',deliver,'entity-action');
  manual.title='Use the crew’s remaining hauling hours to deliver available field goods to its supporting settlement.';
  const forecast=foodForecastCard(),delivery=deliveryProgressCard();
- const equipment=siteEquipment(site,definition,getState,world,economic);
+ const equipment=siteEquipment(site,definition,getState,world,economic,{
+  openStorage,deliver:{run:deliver,ready:()=>!manual.disabled&&!manual.hidden}
+ });
  const overview=element('div',undefined,'worksite-summary');
  const condition=element('strong',undefined,'worksite-condition');
  const title=element('h3',definition.cultivation?'Cultivation':'Production and delivery');
  const stateLine=element('div',undefined,'worksite-state');
  stateLine.append(condition);
- overview.append(stateLine,rows);
+ const recent=element('div',undefined,'worksite-last-delivery');
+ const recentTitle=element('strong','Last delivery');
+ const recentDate=element('span',undefined,'muted');
+ const recentGoods=element('div');
+ recent.append(recentTitle,recentDate,recentGoods);
+ recent.hidden=Boolean(definition.planningOnly);
+ overview.append(stateLine,rows,recent);
+ let lastDelivery,lastTown;
  section.append(title,overview,delivery.root,forecast.root,equipment.root,history);
  const farmActions=element('div',undefined,'geographic-actions farm-actions');
  const sowNote=element('p',undefined,'farm-sow-note muted');
@@ -207,10 +217,19 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
  section.refresh=()=>{
   const state=getState();
   const current=economicIndex(state).holders.get(site.id)??site;
-  equipment.update(state,current);
   const workers=state.assignments[site.id]?.workers??0;
   const town=economicIndex(state).holders.get(current.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
   const siteActivity=state.worksiteActivity[site.id];
+  const record=siteActivity?.lastDelivery;
+  const last=record&&record.settlementId===town?.id?record:null;
+  if(last!==lastDelivery||town?.name!==lastTown){
+   lastDelivery=last;
+   lastTown=town?.name;
+   recentTitle.textContent=town?'Last delivery to '+town.name:'Last delivery';
+   const date=last?calendar(last.day):null;
+   recentDate.textContent=date?'Day '+date.day+' · Month '+date.month+' · Year '+date.year:'';
+   recentGoods.replaceChildren(last?outputs(last.goods,'No goods recorded'):'No delivery recorded');
+  }
   const foodReport=selectsFoodWorksite(current)?worksiteFoodForecast(state,world,current,workers,{onUpdate:refreshForecast}):null;
   forecast.update(foodReport,{settlement:town?.name,day:state.day});
   const plan=worksiteDeliveryPlan(state,world,current,town),hasRoute=plan.hours>0;
@@ -331,6 +350,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic)
   manual.disabled=!hasRoute||!Object.keys(inventory?.goods??{}).length||workers*hauling.hoursPerWorker<=
    (siteActivity?.day===state.day?siteActivity.hoursUsed+1e-9:0);
   manual.hidden=site.ownerId!==state.playerId||definition.planningOnly;
+  equipment.update(state,current);
   const reserved=Object.keys(inventory?.reservations??{}).length>0;
   recovery.hidden=site.ownerId!==state.playerId||hasRoute||!Object.keys(inventory?.goods??{}).length;
   if(!recovery.hidden){

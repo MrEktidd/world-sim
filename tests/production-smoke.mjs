@@ -184,6 +184,12 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.equal(await panel.locator('.equipment-slot-icon').first().evaluate(node=>
     getComputedStyle(node).maskImage.includes('hafted-axe.svg')),true);
    assert.match(await panel.innerText(),/Crew harvest rate\s*\+6%/);
+   await step(2);
+   const delivered=inspector.locator('.worksite-last-delivery');
+   await delivered.getByText('Last delivery to Millbank',{exact:true}).waitFor();
+   await delivered.getByRole('button',{name:'Wood',exact:true}).waitFor();
+   assert.match(await delivered.innerText(),/Month [0-9]+ · Year [0-9]+/);
+   await panel.getByText('Wood next harvest',{exact:true}).waitFor();
    await save();
    await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
    await page.screenshot({path:process.env.WORLD_SIM_TOOLS});

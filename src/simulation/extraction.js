@@ -283,7 +283,7 @@ function extractionBudget(site,ledger,candidates,budget,tripHours){
  return low;
 }
 
-function extract(site,ledger,stocks,plan,hours){
+function extract(site,ledger,stocks,plan,hours,observe){
  const {candidates,report}=plan;
  let remainingHours=hours;
  for(let i=0;i<candidates.length;i++){
@@ -292,6 +292,7 @@ function extract(site,ledger,stocks,plan,hours){
   const capacity=fitLots(ledger.inventory(site),recipe,candidate.maxLots);
   const cap=Math.min(capacity,candidate.maxLots);
   const potential=progress+share*rate;
+  if(observe)observe(candidate,ledger.inventory(site),cap,potential);
   for(const [id,amount] of Object.entries(recipe.outputs))
    target.expected[id]=potential*amount;
   if(!cap){target.status='storage';continue;}
@@ -702,6 +703,14 @@ function mergeDelivered(into,result){
  return into;
 }
 
+// Keep only the most recent day goods physically reached the supporting town.
+function rememberDelivery(previous,day,settlementId,goods){
+ const recorded=previous?.lastDelivery;
+ const last=recorded&&recorded.settlementId===settlementId?recorded:undefined;
+ if(!Object.keys(goods).length)return last;
+ return {day,settlementId,goods:last?.day===day?mergeDelivered({...last.goods},goods):goods};
+}
+
 export function labourForDay(state){
  if(state.worksiteLabour.day!==state.day)return {day:state.day,hours:{},crews:{},idle:{}};
  return {...state.worksiteLabour,hours:{...state.worksiteLabour.hours},
@@ -811,7 +820,9 @@ export function extractDay(state,world,recordActivity){
   const delivery=Object.keys(delivered).length?'delivered':later.trip&&(earlier.hours||later.hours)?'in-transit':later.status;
   const calculation={availableHours:budget,extractionHours,haulingHours,unusedHours:Math.max(0,budget-hoursUsed),
    tripHours,modifiers,targets,production:report.status,delivery};
+  const lastDelivery=rememberDelivery(previous,state.day,town?.id,delivered);
   worksiteActivity[site.id]={day:state.day,...report,delivered,delivery,hoursUsed,calculation,
+   ...(lastDelivery?{lastDelivery}:{}),
    ...(expectedRations!==undefined?{foodSupply:foodSupplyDay(previous,state.day,workers,expectedRations,delivered)}:{}),
    ...(later.trip?{trip:later.trip}:{})};
   spend(labour,site,town,hoursUsed);
@@ -852,6 +863,7 @@ export function manualWorksiteDelivery(state,input,world){
  if(request&&!input.allowPartial&&(result.output[request.id]??0)!==input.amount)
   throw Error('Insufficient hauling hours for the requested delivery.');
  const delivered=mergeDelivered(sameDay?{...previous.delivered}:{},result.output);
+ const lastDelivery=rememberDelivery(previous,state.day,town.id,result.output);
  spend(labour,site,town,result.hours);
  const prior=sameDay?previous.calculation:null;
  const foodSupply=previous?.foodSupply;
@@ -863,21 +875,44 @@ export function manualWorksiteDelivery(state,input,world){
   worksiteActivity:{...state.worksiteActivity,[id]:{
    status:calculation.production,efficiency:sameDay?previous.efficiency:0,progress:previous?.progress??{},
    output:sameDay?previous.output:{},abundance:sameDay?previous.abundance:{},day:state.day,
-   delivered,delivery:result.status,hoursUsed:hoursUsed+result.hours,calculation,...(observed?{foodSupply:observed}:{}),...(result.trip?{trip:result.trip}:{})
+   delivered,delivery:result.status,hoursUsed:hoursUsed+result.hours,calculation,
+   ...(lastDelivery?{lastDelivery}:{}),...(observed?{foodSupply:observed}:{}),...(result.trip?{trip:result.trip}:{})
   }}});
 }
 
 export function reconcileWorksiteActivity(previous,state,id){
- if(!previous.worksiteActivity[id])return state;
- const worksiteActivity={...state.worksiteActivity},site=economicIndex(state).holders.get(id),former=economicIndex(previous).holders.get(id);
- if(!site)delete worksiteActivity[id];
- else if(JSON.stringify([site.position,site.region,site.resourceTargets,site.settlementId])!==
-  JSON.stringify([former.position,former.region,former.resourceTargets,former.settlementId]))
-  {
-  const {trip,calculation,foodSupply,...activity}=worksiteActivity[id];
-  worksiteActivity[id]={...activity,progress:{},abundance:{}};
+ const activity=state.worksiteActivity;
+ if(!activity[id]&&previous.facilities===state.facilities)return state;
+ const before=economicIndex(previous).holders,after=economicIndex(state).holders;
+ let changed=activity;
+ const save=(key,value)=>{
+  if(changed===activity)changed={...activity};
+  if(value)changed[key]=value;
+  else delete changed[key];
+ };
+ const reset=(key,site,former)=>{
+  const prior=activity[key];
+  if(!prior)return;
+  if(!site){save(key);return;}
+  const {trip,calculation,foodSupply,lastDelivery,...rest}=prior;
+  const moved=site.settlementId!==former.settlementId;
+  save(key,{...rest,progress:{},abundance:{},
+   ...(moved?{delivered:{},delivery:'empty'}:lastDelivery?{lastDelivery}:{})});
+ };
+ const former=before.get(id),site=after.get(id);
+ if(activity[id]&&(!site||JSON.stringify([site.position,site.region,site.resourceTargets,site.settlementId])!==
+  JSON.stringify([former.position,former.region,former.resourceTargets,former.settlementId])))reset(id,site,former);
+ // Creating or moving a town can also change automatic support at a different
+ // worksite. Only inspect these associations when the facilities changed.
+ if(previous.facilities!==state.facilities)for(const candidate of state.facilities){
+  if(!candidate.region||candidate.id===id||!activity[candidate.id])continue;
+  const old=before.get(candidate.id);
+  if(old&&old.settlementId!==candidate.settlementId){
+   const {lastDelivery,...rest}=activity[candidate.id];
+   save(candidate.id,{...rest,delivered:{},delivery:'empty'});
+  }
  }
- return {...state,worksiteActivity};
+ return changed===activity?state:{...state,worksiteActivity:changed};
 }
 
 function validCalculation(report,site){
@@ -934,28 +969,68 @@ export function validWorksiteActivity(state){
     Number.isFinite(row.trip.hours)&&row.trip.hours>0&&row.trip.hours<loadSize(row.trip.good).crew*row.trip.duration)&&
    (row.calculation===undefined||validCalculation(row.calculation,site))&&
    (row.foodSupply===undefined||validFoodSupply(row.foodSupply,row.day))&&
+   (row.lastDelivery===undefined||record(row.lastDelivery)&&row.lastDelivery.settlementId===site.settlementId&&
+    typeof row.lastDelivery.settlementId==='string'&&Number.isSafeInteger(row.lastDelivery.day)&&
+    row.lastDelivery.day>=0&&row.lastDelivery.day<=row.day&&amounts(row.lastDelivery.goods)&&Object.keys(row.lastDelivery.goods).length>0)&&
    amounts(row.output)&&amounts(row.delivered)&&fractions(row.progress,site,1)&&fractions(row.abundance,site,1);
  });
+}
+
+// Return the first storage issue we can demonstrate on this local draft.
+// One check per field good, including byproducts, never just the headline good.
+function blockedTownGood(site,ledger){
+ const inventory=ledger.inventory(site);
+ for(const id of Object.keys(inventory?.goods??{})){
+  const ticks=quantityTicks(id,availableQuantity(inventory,id));
+  if(ticks>0&&ledger.deliveryCapacity(site,id,ticks)<ticks)return id;
+ }
+ return null;
 }
 
 // Isolated next shift. Stage outstanding trips first, then run the same lot,
 // stock and hauling limits as extractDay without committing either draft.
 export function shiftForecast(current,world,site,good){
  const state={...current,day:current.day+1};
- const town=economicIndex(state).holders.get(site.settlementId);
+ const town=economicIndex(current).holders.get(site.settlementId);
  const workers=state.assignments[site.id]?.workers??0;
- if(!workers||!town)return {baseline:0,expected:0};
+ if(!workers||!town)return {baseline:0,expected:0,diagnostic:!town?{kind:'no-trail'}:null,partial:null};
  const resources=world.geography?.resources?.(state);
  const geometry=resources&&productionGeometry(state,world,site,town,resources);
  const previous=state.worksiteActivity[site.id],delivery=worksiteDeliveryPlan(state,world,site,town);
- const budget=budgetFor(state,labourForDay(state),site,town,workers);
- const simulate=factor=>{
+ const budget=budgetFor(current,labourForDay(state),site,town,workers);
+ const simulate=(factor,diagnose)=>{
   const ledger=worksiteLedger(state,world.radius),stocks=stockDraft(state);
-  const available=budget-haul(site,town,ledger,budget,delivery,previous?.trip).hours;
+  const earlier=haul(site,town,ledger,budget,delivery,previous?.trip);
+  const available=budget-earlier.hours;
   const plan=productionPlan(state,world,site,town,workers,available,previous?.progress??{},ledger,stocks,resources,geometry,factor);
   const hours=extractionBudget(site,ledger,plan.candidates,available,delivery.hours);
-  return extract(site,ledger,stocks,plan,hours).output[good]??0;
+  let field=null,haulLimited=false;
+  const report=extract(site,ledger,stocks,plan,hours,diagnose?(candidate,inventory,cap,potential)=>{
+   const whole=Math.floor(potential+EPS);
+   if(whole>cap&&fitLots(inventory,candidate.recipe,cap+1)<=cap)field??=candidate.recipe.resourceId;
+   // Only infer hauling for a single target: with several targets their
+   // remaining hours depend on the other recipes' cut time and field space.
+   if(plan.candidates.length===1&&delivery.hours&&hours<budget-EPS&&
+    expectedLots(candidate,budget)>Math.min(cap,whole))haulLimited=true;
+  }:null);
+  if(!diagnose)return {report};
+  const blocked=delivery.hours&&blockedTownGood(site,ledger);
+  const diagnostic=!delivery.hours?{kind:'no-trail'}:
+   blocked?{kind:'town-storage',good:blocked}:
+   field||report.status==='storage'?{kind:'field-storage',resourceId:field}:
+   haulLimited?{kind:'hauling',tripHours:delivery.hours}:
+   report.status==='depleted'?{kind:'depleted'}:null;
+  return {report,diagnostic};
  };
- const baseline=simulate(1),factor=equipmentFactor(state,site,workers);
- return {baseline,expected:factor===1?baseline:simulate(factor)};
+ const factor=equipmentFactor(state,site,workers);
+ const standard=simulate(1,factor===1),equipped=factor===1?standard:simulate(factor,true);
+ const baseline=standard.report.output[good]??0,expected=equipped.report.output[good]??0;
+ let partial=null;
+ if(factor!==1&&expected===baseline)for(const [id,target] of Object.entries(equipped.report.targets)){
+  const base=standard.report.targets[id];
+  if(!base||!Object.hasOwn(target.expected,good)||target.actual[good]!==base.actual[good])continue;
+  const before=standard.report.progress[id]??0,after=equipped.report.progress[id]??0;
+  if(after>before+EPS){partial={resourceId:id,baseline:before,expected:after};break;}
+ }
+ return {baseline,expected,diagnostic:equipped.diagnostic,partial};
 }

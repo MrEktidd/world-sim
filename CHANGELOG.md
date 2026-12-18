@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.832 · What Slows the Crew
+
+- Worksites show the last day goods actually reached their supporting settlement, separately from next-shift harvest estimates. Idle days no longer erase that delivery.
+- Equipment readouts identify measured hauling and storage constraints or show progress toward an extra harvest lot. The crew does not get a larger bonus just because two whole-shift forecasts tie.
+- No changes to gathering rates, tool costs, equipment allocation, or wear.
+
 ## 0.3.831 · Worksite Readouts
 
 - Worksites show crew equipment as filled tool slots, with exact coverage and a side-by-side harvest estimate. Production status is grouped into compact metrics, with previous shifts one click away.

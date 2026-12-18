@@ -10,6 +10,14 @@ An axe is reserved in the supporting settlement’s local inventory. The quantit
 
 Two axes for six workers raise the crew’s gathering rate by 6% (18% × 2/6). The inspector compares whole goods harvested next shift with and without equipment, starting with the same partial lots. It accounts for minimum staffing, outstanding hauling, field space, resources and haul time. It assumes this crew acts first. Other crews using the same reserves or storage can change the result. Equal estimates can mean the crew saves labour or makes partial progress without completing another lot.
 
+### Reading actual results
+
+The worksite shows the date, destination, and goods from its most recent day of successful deliveries. This is not a forecast and may include more than one unloaded load. Older saves start recording it with the next real delivery. The next-harvest estimate measures production at the site, not goods received at the town.
+
+When the two harvest estimates tie, check the bottleneck before making more axes. Field storage may not fit another lot (including logs), the town may not have compatible space for what is ready to move, or available hauling time may limit extraction. Where the two forecasts leave different partial progress, the readout can show how far each would get toward the next lot.
+
+In an equal-labour inland comparison, six axes first overtook direct gathering after 61 days at a compact site 250 m from town with enough stockpile space. At day 90 they delivered 34 kg more net wood and 27 more spruce logs. Default storage erased the advantage; at 10 km direct labour delivered 206 vs. 160 kg net. These are scenario results, not a fixed payoff promise.
+
 ## Extending the definitions
 
 Register a counted good and storage dimensions in `src/resources`, a workshop recipe in `definitions/production.js`, and the knowledge, placement and capability grants in `definitions/technologies.js`. Register compatibility, displayed harvest good, workers per unit and rate bonus in `definitions/equipment.js`. The simulation indexes reservations by site. Restore rejects orphan, duplicate, remote and excess holds.
