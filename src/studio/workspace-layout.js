@@ -80,7 +80,7 @@ export class WorkspaceLayout {
   this.scroll.clear();
   this.section=this.page=null;
   this.desktopOpen=this.preferences.expanded!==false;
-  this.setContext(context);
+  this.setContext(context,true);
   // Project preferences store page IDs. Honor the last page even when a
   // release moves that page to another department.
   const section=this.preferences.section;
@@ -89,8 +89,17 @@ export class WorkspaceLayout {
   this.navigate(owner?.id??section,!this.mobile()&&this.desktopOpen,false,savedPage);
  }
 
- setContext(context) {
-  this.departments=availableDepartments(context);
+ setContext(context,force=false) {
+  const available=availableDepartments(context);
+  // Learning a technology with no navigation effect must not rebuild the controls.
+  const matches=!force&&this.departments?.length===available.length&&available.every((department,i)=>
+   department.id===this.departments[i].id&&department.pages.length===this.departments[i].pages.length&&
+   department.pages.every((page,j)=>page===this.departments[i].pages[j]));
+  if(matches)return [];
+  const focusedRail=document.activeElement?.dataset.workspace;
+  const focusedPage=document.activeElement?.dataset.managementPage;
+  const previous=new Set(this.departments?.flatMap(d=>d.pages.map(p=>p.id))??[]);
+  this.departments=available;
   const rail=$('department-navigation');
   const utilities=$('utility-navigation');
   const search=$('global-search-open');
@@ -111,6 +120,10 @@ export class WorkspaceLayout {
    return control;
   });
   if(this.section)this.navigate(this.section,this.expanded(),false,this.page);
+  if(focusedRail)this.nav.find(control=>control.dataset.workspace===focusedRail)?.focus({preventScroll:true});
+  if(focusedPage)[...$('management-pages').querySelectorAll('[data-management-page]')]
+   .find(control=>control.dataset.managementPage===focusedPage)?.focus({preventScroll:true});
+  return available.flatMap(d=>d.pages.filter(page=>page.requires&&!previous.has(page.id)));
  }
 
  mobile(){return innerWidth<=760;}
@@ -126,7 +139,9 @@ export class WorkspaceLayout {
 
  openPage(pageId) {
   const department=this.departments.find(item=>item.pages.some(page=>page.id===pageId));
-  if(department)this.navigate(department.id,true,true,pageId);
+  if(!department)return false;
+  this.navigate(department.id,true,true,pageId);
+  return true;
  }
 
  goBack(){
@@ -187,6 +202,7 @@ export class WorkspaceLayout {
     this.openPage(page.id);
     navigation.querySelector('[aria-current="page"]')?.focus();
    });
+   control.dataset.managementPage=page.id;
    control.setAttribute('aria-controls',page.component);
    if(page.id===this.page)control.setAttribute('aria-current','page');
    if(page.children.length)control.classList.add('current-branch');

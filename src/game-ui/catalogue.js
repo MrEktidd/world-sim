@@ -1,4 +1,4 @@
-import {effectText,categories as techCategories,requiredCount} from '../definitions/technologies.js';
+import {capabilities,effectText,categories as techCategories,requiredCount} from '../definitions/technologies.js';
 import {crops,cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,siteRecipes} from '../definitions/production.js';
@@ -487,6 +487,10 @@ export class Catalogue {
     nation?.knowledge.includes(def.id)?entry.learned?'Known by your nation':'Inherited by your nation':
     entry.learned?[def.rp&&def.rp+' RP',def.xp&&def.xp+' XP'].filter(Boolean).join(' or '):'Inherited in the early tribe scenario'],
     ['Category',techCategories.get(def.category)],...def.effects.map(e=>['Effect',effectText(e)]),
+    ...def.unlocks.filter(unlock=>unlock.type==='capability').map(unlock=>{
+     const item=capabilities.get(unlock.id);
+     return ['Unlocks',item.label+' · '+item.description];
+    }),
     ['Prerequisites · '+requiredCount(def)+' required',def.prerequisites.length?this.references(def.prerequisites.map(id=>[id,null,'knowledge'])):'None']);
    for(const id of def.prerequisites)add(id,futureTechnologies.get(id)?.name??inheritedKnowledge.get(id)?.name??pretty(id),'knowledge');
    for(const place of geographicDefinitions.values())if(place.technology?.includes(def.id))add(place.id,place.name,'place');

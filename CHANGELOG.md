@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.82 · The First Records
+
+- Knowledge can unlock a national capability shared by management pages and search. Empty future departments stay off the rail; existing workforce, population, logistics and food tools remain available.
+- Record Keeping unlocks Population → Settlement trends. Compare up to 12 months across the nation or a selected settlement, with residents, workforce, births, and causes of death drawn from existing records.
+- Research and the Catalogue show what the technology unlocks. A discovery notification opens the new report directly. Existing saves keep their knowledge and history.
+
 ## 0.3.81 · The Pace of Discovery
 
 - Early technologies take months of staffed work rather than days. Practical discoveries require sustained productive activity. Existing knowledge and progress are preserved.

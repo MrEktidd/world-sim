@@ -1,4 +1,4 @@
-import {categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies} from '../definitions/technologies.js';
+import {capabilities,categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies} from '../definitions/technologies.js';
 import {researchView,eligible,projectedResearch,projectedResearchForCrew} from '../simulation/research.js';
 import {researchId,workforceSummary} from '../simulation/economy.js';
 import {calendar} from '../simulation/clock.js';
@@ -7,6 +7,7 @@ import {catalogueLink} from './catalogue.js';
 import {addHelpPreview} from './help-tooltip.js';
 import {crops} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
+import {availableDepartments} from './departments.js';
 
 const all=order.map(id=>graph.get(id));
 const resourceLimitNote=new Set(['food-gathering','fishing','hunting']);
@@ -251,7 +252,13 @@ export function researchPanel(root,api){
      card.append(line('Practice does not count until the material and infrastructure requirements are met.'));
     }
    }
-   if(d.unlocks.length)card.append(line('Permits construction or placement'),...d.unlocks.map(u=>catalogueLink(u.id,null,'place')));
+   const places=d.unlocks.filter(u=>u.type==='place');
+   const grants=new Set(d.unlocks.filter(u=>u.type==='capability').map(u=>u.id));
+   if(places.length)card.append(line('Permits construction or placement'),...places.map(u=>catalogueLink(u.id,null,'place')));
+   for(const id of grants){
+    const capability=capabilities.get(id);
+    card.append(line('Unlocks '+capability.label+' · '+capability.description));
+   }
    if(d.recipes?.length)card.append(line('Operating knowledge for'),...d.recipes.map(id=>catalogueLink(id,null,'place')));
    for(const e of d.effects){
     card.append(line(effectText(e)));
@@ -346,7 +353,12 @@ export function researchPanel(root,api){
    if(rewards.includes(d.id)){
     const key=Object.keys(d.starterGoods)[0],name=[...crops.values()].find(c=>c.seedGood===key)?.name??registry.definitions.get(key).name;
     card.append(control('claim','Collect starter '+name.toLowerCase(),()=>send({type:'claim-research-supplies',id:d.id})));
-   }else if(done&&d.unlocks.length)card.append(control('build','Open construction catalogue',()=>api.openPage('development')));
+   }else if(done&&places.length)card.append(control('build','Open construction catalogue',()=>api.openPage('development')));
+   if(done&&grants.size){
+    for(const department of availableDepartments({founded:true,nation}))for(const page of department.pages){
+     if(page.requires?.some(id=>grants.has(id)))card.append(control(page.id,'Open '+page.label,()=>api.openPage(page.id)));
+    }
+   }
    return card;
   }
  }

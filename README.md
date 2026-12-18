@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.81 — The Pace of Discovery
+# World Sim — Alpha 0.3.82 — The First Records
 
 [First-year playtest and results](docs/first-year-playtest.md)
 

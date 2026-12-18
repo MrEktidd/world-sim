@@ -34,6 +34,11 @@ export async function checkPopulation(browser,url){
   await $('developer').evaluate(box=>{box.checked=true;box.dispatchEvent(new Event('change'));});
   const initial=await read(),id=initial.settlements[0].id;
   await page.locator('[data-workspace=population]').click();
+  assert.equal(await $('management-pages').getByRole('button',{name:'Settlement trends',exact:true}).count(),0);
+  await click('global-search-open');
+  await $('global-search-query').fill('Settlement trends');
+  assert.equal(await $('global-search-results').getByRole('button').count(),0);
+  await $('global-search').evaluate(dialog=>dialog.close());
   await action('Demographics').click();
   const panel=page.locator('#national-demographics .population-insight');
   await panel.getByText('Monthly changes appear once the campaign advances.',{exact:true}).waitFor();
@@ -86,8 +91,39 @@ export async function checkPopulation(browser,url){
   await $('pause-food-crisis').uncheck();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('world-sim-food-alert-settings')).autoPause),false);
   await $('pause-food-crisis').check();
+  const activate=async control=>{
+   await control.waitFor({state:'visible'});
+   assert.ok(await control.isEnabled());
+   await control.evaluate(node=>node.click());
+  };
+  await activate(page.locator('[data-workspace=research]'));
+  await activate($('management-pages').getByRole('button',{name:'Society & Governance',exact:true}));
+  await activate($('research-page').locator('[data-tech=record-keeping]'));
+  assert.match(await $('research-page').innerText(),/Unlocks Settlement trends/);
+  await activate(action('Research Record Keeping'));
+  for(let i=0;i<7;i++)await activate(action('Add researcher'));
+  await page.clock.pauseAt(await page.evaluate(()=>Date.now()+4000));
+  try{
+   await $('speed').evaluate(control=>{control.value='10';control.dispatchEvent(new Event('change'));});
+   await $('pause').evaluate(button=>button.click());
+   await page.clock.runFor(4900);
+   await $('pause').evaluate(button=>button.click());
+   const unlocked=await read();
+   assert.ok(unlocked.nations[0].knowledge.includes('record-keeping'));
+   await activate($('toast').getByRole('button',{name:'Open Settlement trends'}));
+  }finally{await page.clock.resume();}
+  const trends=$('settlement-trends-page');
+  assert.equal(await trends.isVisible(),true);
+  await trends.getByText('Latest recorded residents',{exact:true}).waitFor();
+  await trends.getByRole('combobox',{name:'Settlement scope'}).selectOption(id);
+  await trends.getByRole('combobox',{name:'Trend to chart'}).selectOption('naturalChange');
+  await trends.getByText('Births minus deaths',{exact:true}).last().waitFor();
+  await activate($('global-search-open'));
+  await $('global-search-query').fill('Settlement trends');
+  await activate($('global-search-results').getByRole('button',{name:/Settlement trends/}));
+  assert.equal(await trends.isVisible(),true);
   assert.deepEqual(errors,[]);
-  console.log('Population browser flow passed: months, recorded chart, hunger and capital inspector.');
+  console.log('Population browser flow passed: monthly records, hunger, research-gated report and search.');
  }finally{
   await page.close();
  }

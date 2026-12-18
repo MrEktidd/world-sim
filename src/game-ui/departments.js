@@ -1,10 +1,10 @@
-import {categories,graph} from '../definitions/technologies.js';
+import {categories,graph,capabilities,hasCapability} from '../definitions/technologies.js';
 import {buildGroups} from '../definitions/geographic.js';
 
 // A page owns its component and availability. Departments with no available
 // pages stay out of navigation and search until a campaign can use them.
 const founded = ({founded}) => founded;
-const planned = (id, label, preview) => ({id,label,preview,component:'department-preview',available:founded});
+const planned = (id, label, preview) => ({id,label,preview,component:'department-preview',planned:true});
 export const departments = [
  {id:'atlas', label:'Nation', order:10, pages:[
   {id:'overview', width:465, label:'Overview', component:'nation-page', keywords:'capital founding settlement'},
@@ -12,7 +12,9 @@ export const departments = [
  ]},
  {id:'population', label:'Population', order:20, pages:[
   {id:'workforce', label:'Workforce', component:'population-page', keywords:'workers assigned unassigned census', available:founded},
-  {id:'demographics',label:'Demographics',component:'demographics-page',width:460,keywords:'age population cohorts census',available:founded}
+  {id:'demographics',label:'Demographics',component:'demographics-page',width:460,keywords:'age population cohorts census',available:founded},
+  {id:'settlement-trends',label:capabilities.get('settlement-records').label,width:570,component:'settlement-trends-page',
+   keywords:'population history births deaths workforce census records growth',available:founded,requires:['settlement-records']}
  ]},
  {id:'economy', label:'Economy', order:30, pages:[
   {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded}
@@ -69,10 +71,15 @@ export const departments = [
  ]}
 ];
 
+for(const department of departments)for(const page of department.pages)for(const id of page.requires??[]){
+ if(!capabilities.has(id))throw Error('Unknown navigation capability: '+id);
+}
+
 export function availableDepartments(context) {
  return [...departments].sort((a,b)=>a.order-b.order).map(department=>{
   const byId=new Map(department.pages.map(page=>[page.id,page]));
-  const available=page=>ancestors(page,byId).every(item=>!item.available||item.available(context));
+  const available=page=>ancestors(page,byId).every(item=>!item.planned&&
+   (!item.available||item.available(context))&&(item.requires??[]).every(id=>hasCapability(context.nation,id)));
   return {...department,pages:department.pages.filter(available)};
  }).filter(department=>department.pages.length);
 }

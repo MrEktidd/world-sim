@@ -50,10 +50,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.81'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.82'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.81'){
-  current.searchParams.set('release','0.3.81');
+ if(current.searchParams.get('release')!=='0.3.82'){
+  current.searchParams.set('release','0.3.82');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -461,7 +461,23 @@ function prepareFields(s,settings,regenerateRivers){
  });
 }
 
-function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500)}
+function toast(message,action){
+ const notice=$('toast');
+ notice.textContent=message;
+ if(action?.open){
+  const link=document.createElement('button');
+  link.type='button';
+  link.className='entity-action';
+  link.textContent=action.label;
+  link.onclick=()=>{notice.hidden=true;clearTimeout(toastTimer);action.open();};
+  notice.append(' ',link);
+ }
+ notice.hidden=false;
+ clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>{
+  if(!notice.contains(document.activeElement))notice.hidden=true;
+ },action?.open?14000:6500);
+}
 
 function installSurface(source,fields){
  const flow=fields.routing;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileGraph,reachableTechnologies} from '../src/definitions/technologies.js';
+import {capabilities,compileGraph,hasCapability,reachableTechnologies} from '../src/definitions/technologies.js';
 
 const discovery=(event)=>({id:'discovery',category:'science',xp:10,scale:24,sources:[{event,weight:1}]});
 
@@ -34,4 +34,21 @@ test('research reachability follows prerequisite order and excludes planned tech
   row('alternative',{planned:true,prerequisites:['future','first'],condition:'any'})
  ]);
  assert.deepEqual(reachableTechnologies(new Set(['inherited','future']),compiled),new Set(['inherited','first','third','second']));
+});
+
+
+test('capabilities validate grant IDs and resolve alternative learned paths',()=>{
+ const id='settlement-records';
+ const row=(tech,grant=id,extra={})=>({id:tech,category:'society',rp:100,
+  unlocks:[{type:'capability',id:grant}],...extra});
+ assert.equal(capabilities.get(id).label,'Settlement trends');
+ assert.equal(hasCapability(null,id),false);
+ assert.equal(hasCapability({knowledge:[]},id),false);
+ assert.equal(hasCapability({knowledge:['record-keeping']},id),true);
+ assert.equal(hasCapability({knowledge:['record-keeping']},'unknown'),false);
+ assert.throws(()=>compileGraph([row('bad','imaginary-records')]),/Unknown capability/);
+ const {capabilitySources}=compileGraph([row('first'),row('second'),row('future',id,{planned:true})]);
+ assert.equal(hasCapability({knowledge:['first']},id,capabilitySources),true);
+ assert.equal(hasCapability({knowledge:['second']},id,capabilitySources),true);
+ assert.equal(hasCapability({knowledge:['future']},id,capabilitySources),false);
 });
