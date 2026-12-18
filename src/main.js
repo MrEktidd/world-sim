@@ -50,10 +50,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.835'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.836'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.835'){
-  current.searchParams.set('release','0.3.835');
+ if(current.searchParams.get('release')!=='0.3.836'){
+  current.searchParams.set('release','0.3.836');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -113,7 +113,10 @@ const entityInspector = new WorldInspector({
     const production=worksiteProduction(entity,()=>game.state,game.record.world,
      ()=>game.economic({type:'haul-worksite-goods',id:entity.id}),
      ()=>game.economic({type:'abandon-worksite',id:entity.id}),
-     input=>game.economic(input),town=>{if(town)game.api.selectSettlement(town,'storage');});
+     input=>game.economic(input),{
+      openStorage:town=>{if(town)game.api.selectSettlement(town,'storage');},
+      openSupply:town=>{if(town)game.api.selectSettlement(town,'supply');}
+     });
     if(staffing)production.append(staffing.querySelector('button'));
     const panel=document.createDocumentFragment();
     panel.append(production,content);

@@ -5,6 +5,7 @@ import {economicCommand,economicIndex,localInventories,supportedWorksite,transac
 import {availableQuantity,wearReservation} from './inventory.js';
 import {conditionMax,conditionTicksPerHour} from '../definitions/tool-condition.js';
 import {recordEconomicTransactions} from './economic-history.js';
+import {inboundTransport} from './transport.js';
 
 const requester=id=>({type:'project',id:'equipment:'+id});
 const holds=(state,id)=>state.equipment?.[id]??[];
@@ -60,14 +61,40 @@ function equipmentCondition(state,id,good,max){
  return [...bins].sort(([left],[right])=>right-left).map(([remaining,count])=>({remaining,count}));
 }
 
-export function equipmentReport(state,site,rule,radius){
+const nearBreakPercent=20;
+const nearBreakCount=(bins,max)=>bins?.reduce((sum,{remaining,count})=>
+ sum+(remaining*100<=max*nearBreakPercent?count:0),0)??0;
+
+function replacementReport(state,site,rule,report,index,town){
+ const {conditionMax:max,condition,available:localFree,target,maximum,units}=report;
+ const nearBreak=nearBreakCount(condition,max);
+ let sharedNearBreak=nearBreak;
+ // Read the supporting town's worksites, not every site on the map. Count
+ // each worn hold once and compare against the same physical stock pool.
+ for(const sibling of index.bySettlement.get(town.id)??[]){
+  if(sibling.id===site.id||!state.equipment?.[sibling.id]||!supportedWorksite(sibling,town))continue;
+  for(const ref of holds(state,sibling.id)){
+   const row=reservation(state,ref);
+   if(row?.resourceId===rule.good)sharedNearBreak+=nearBreakCount(row.condition,max);
+  }
+ }
+ const shortfall=Math.max(0,sharedNearBreak-localFree);
+ const needsShipment=shortfall>0||(target!==null&&Math.min(target,maximum)-units>localFree);
+ const inbound=needsShipment?inboundTransport(state,town.id,rule.good):null;
+ return {thresholdPercent:nearBreakPercent,nearBreak,sharedNearBreak,localFree,shortfall,inbound};
+}
+
+export function equipmentReport(state,site,rule,radius,{replacement=false}={}){
  const workers=state.assignments[site.id]?.workers??0;
  const units=count(state,site.id,rule.good);
  const available=localSpareCount(localInventories(state,site.settlementId,radius),rule.good);
  const maxCondition=conditionMax(rule.good);
- return {workers,units,available,condition:equipmentCondition(state,site.id,rule.good,maxCondition),conditionMax:maxCondition,equipped:covered(units,workers,rule),maximum:limit(workers,rule),
+ const index=economicIndex(state),town=index.holders.get(site.settlementId);
+ const report={workers,units,available,condition:equipmentCondition(state,site.id,rule.good,maxCondition),conditionMax:maxCondition,equipped:covered(units,workers,rule),maximum:limit(workers,rule),
   target:targetFor(state,site.id,rule.good),
-  unlocked:knows(state,site,rule)&&supportedWorksite(site,economicIndex(state).holders.get(site.settlementId))};
+  unlocked:knows(state,site,rule)&&supportedWorksite(site,town)};
+ if(replacement&&maxCondition&&report.unlocked)report.replacement=replacementReport(state,site,rule,report,index,town);
+ return report;
 }
 
 // A hold keeps the unit and its storage space at the supporting settlement.

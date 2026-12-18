@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.836 · The First Replacement
+
+- The worksite inspector warns when local spares cannot cover the tools nearing breakage, including when some spares are available. Local, shared stock and inbound cargo are not interchangeable.
+- Exercise the physical replacement loop across two settlements, including interrupted delivery and save/reload. No new tools, wear rules or automatic routes.
+
 ## 0.3.835 · Tools Wear Out
 
 - Hafted axes start with 700 hours of productive cutting. Idle days and hauling do not cause wear. Broken tools leave physical stock at the end of the shift; ordinary gathering continues if no spare is available.

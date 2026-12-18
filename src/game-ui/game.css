@@ -528,8 +528,16 @@
 .equipment-slots:disabled {opacity:1;cursor:default}
 .equipment-slots:focus-visible {outline:1px solid var(--focus);outline-offset:3px}
 .equipment-slot-list {display:flex;flex-wrap:wrap;gap:3px}
-.equipment-condition-key,.equipment-condition-warning {font-size:11px;color:var(--muted)}
-.equipment-condition-warning {color:var(--warning,var(--text))}
+.equipment-condition-key {font-size:11px;color:var(--muted)}
+.equipment-replacements {
+ display:grid;gap:4px;min-width:0;padding:6px 8px;background:var(--field);
+ border-inline-start:2px solid var(--line);font-size:11px;color:var(--muted)
+}
+.equipment-replacements.is-short {border-inline-start-color:var(--warning,var(--line))}
+.equipment-replacement-heading {display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;color:var(--text)}
+.equipment-replacements.is-short .equipment-replacement-heading strong + strong {color:var(--warning,var(--text))}
+.equipment-replacements p {margin:0}
+.equipment-replacements .entity-action {justify-self:start;margin:2px 0 0;padding:3px 7px}
 .equipment-condition-details {font-variant-numeric:tabular-nums}
 .equipment-note:empty {display:none}
 .equipment-slot {

@@ -96,7 +96,55 @@ function coverageStrip(icon,rule,good){
  }};
 }
 
-export function siteEquipment(site,definition,getState,world,economic,{openStorage,deliver}={}){
+// The town's free stock is shared, and cargo is not a spare until it unloads.
+function replacementReadout(rule,getTown,{openStorage,openSupply}){
+ const root=element('div',undefined,'equipment-replacements');
+ const header=element('div',undefined,'equipment-replacement-heading');
+ const status=element('strong');
+ header.append(element('strong','Tool replacements'),status);
+ const cover=element('p');
+ const cargo=element('p',undefined,'equipment-replacement-cargo');
+ const producer=catalogueLink(rule.producer,null,'place');
+ const make=element('p');
+ make.append('Make more at the ',producer,'.');
+ let route,town;
+ const open=button('',()=>{
+  if(route?.phase==='blocked')openStorage?.(getTown(town));
+  else if(route)openSupply?.(getTown(route.originTownId));
+ },'entity-action');
+ root.append(header,cover,cargo,make,open);
+ const count=value=>number.format(value);
+ return {root,update(replacement,townId){
+  const {nearBreak=0,sharedNearBreak=0,localFree=0,shortfall=0,thresholdPercent,inbound}=replacement??{};
+  const {inTransit=0,blocked=0,nextArrivalDays,route:action}=inbound??{};
+  route=action;
+  town=townId;
+  root.hidden=!nearBreak&&!inTransit&&!blocked;
+  if(root.hidden)return false;
+  const short=nearBreak>0&&shortfall>0;
+  root.classList.toggle('is-short',short||blocked>0);
+  status.hidden=!short;
+  if(short)status.textContent=count(shortfall)+' short across town';
+  const stock=count(localFree)+' '+(sharedNearBreak>nearBreak?'shared ':'')+'local '+(localFree===1?'spare':'spares');
+  cover.textContent=nearBreak?count(nearBreak)+' at '+count(thresholdPercent)+'% or less here'+
+   (sharedNearBreak>nearBreak?' · '+count(sharedNearBreak)+' across town':'')+' · '+stock:stock;
+  const deliveries=[];
+  if(inTransit){
+   const eta=Number.isFinite(nextArrivalDays)?' · next arrival in '+count(nextArrivalDays)+
+    (nextArrivalDays===1?' day':' days'):'';
+   deliveries.push(count(inTransit)+' en route'+eta);
+  }
+  if(blocked)deliveries.push(count(blocked)+' waiting for storage');
+  cargo.hidden=!deliveries.length;
+  cargo.textContent=deliveries.join(' · ');
+  open.hidden=!route||(route.phase==='blocked'?!openStorage:!openSupply);
+  if(!open.hidden)open.textContent=route.phase==='blocked'?'Inspect town storage':'Open sending town’s routes';
+  make.hidden=!short||inTransit+blocked>=shortfall;
+  return true;
+ }};
+}
+
+export function siteEquipment(site,definition,getState,world,economic,{openStorage,openSupply,deliver}={}){
  const root=element('div',undefined,'worksite-equipment');
  const updates=[];
  const hints={
@@ -180,18 +228,18 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   },'entity-action');
   const move=button('Haul now',()=>deliver?.run(),'entity-action');
   insight.append(finding,advice,partialCaption,partial,inspect,move);
-  const conditionWarning=element('p',undefined,'equipment-condition-warning');
+  const replacements=replacementReadout(rule,id=>economicIndex(getState()).holders.get(id),{openStorage,openSupply});
   const lastUse=element('p',undefined,'equipment-last-use');
   const note=element('div',undefined,'equipment-note');
   const producer=catalogueLink(rule.producer,null,'place');
-  panel.append(header,allocation,icons.root,conditionWarning,policy,next,lastUse,insight,note);
+  panel.append(header,allocation,icons.root,replacements.root,policy,next,lastUse,insight,note);
   root.append(panel);
   let last;
   updates.push((state,live)=>{
    if(last===state)return;
    last=state;
-   const report=equipmentReport(state,live,rule,world.radius);
-   const {workers,units,available,equipped,maximum,unlocked,target,condition,conditionMax}=report;
+   const report=equipmentReport(state,live,rule,world.radius,{replacement:true});
+   const {workers,units,available,equipped,maximum,unlocked,target}=report;
    panel.hidden=!unlocked;
    if(!unlocked)return;
    summary.textContent=equipped+' of '+workers+' equipped';
@@ -218,11 +266,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    add.disabled=!available||units>=maximum;
    remove.disabled=!units;
    icons.update(report);
-   const low=(!available&&equipped&&conditionMax>0)
-    ?condition?.filter(({remaining})=>remaining<=conditionMax*.2).reduce((sum,{count})=>sum+count,0)??0
-    :0;
-   conditionWarning.hidden=!low;
-   if(low)conditionWarning.textContent=low+(low===1?' tool at':' tools at')+' 20% condition or less · No local spares';
+   supply.hidden=replacements.update(report.replacement,live.settlementId);
    const impact=rule.bonus*equipped/(workers||1);
    boost.textContent=(impact?'+':'')+percent.format(impact);
    boost.classList.toggle('is-gain',impact>0);
@@ -250,7 +294,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    note.replaceChildren();
    if(!staffed)note.append('Needs at least '+definition.staffing.required+' workers to harvest.');
    else if(!hint&&!carry&&equipped&&expected===without)note.append('Same whole harvest in this estimate.');
-   if(short){
+   if(short&&replacements.root.hidden){
     if(note.childNodes.length)note.append(' ');
     note.append('Make more at the ',producer,' or send some here.');
    }

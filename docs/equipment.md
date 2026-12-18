@@ -34,9 +34,11 @@ The compact branch spent 12 stone blocks on the two buildings and six axes. Food
 
 Axes have 700 productive hours at full condition. A shift charges the actual cutting worker-hours divided across its assigned crew; it does not charge idle time or hauling. Fractional work toward a harvest lot counts. Breakage is posted as a physical loss after the shift. A crew without enough spares keeps gathering without the bonus on its unequipped workers. At the current balance, gear works at full efficacy until it breaks.
 
-The green fill on an equipped icon drops in ten-percentage-point steps. Hover or focus the strip for the current percentages. A warning calls out tools at 20% or less when no spares are available. Wear uses sparse groups of equally worn axes, not an object per axe; tools that have never worn are represented by the plain inventory count. The oldest free condition is allocated or dispatched first within a stock record. Condition follows reservations, unreserved stock, outbound and recalled cargo, and split unloading. There is no repair yet.
+The green fill on an equipped icon drops in ten-percentage-point steps. Hover or focus the strip for the current percentages. The replacement readout compares tools at 20% or less with the free local pool. One spare does not cover several worn tools. Closely supported sites may claim from that same pool, so the count is a snapshot, not a promise. Loaded inbound tools are shown separately; they only count as local stock after unloading. Wear uses sparse groups of equally worn axes, not an object per axe; tools that have never worn are represented by the plain inventory count. The oldest free condition is allocated or dispatched first within a stock record. Condition follows reservations, unreserved stock, outbound and recalled cargo, and split unloading. There is no repair yet.
 
 700 hours is a starting balance, not a claim that tools pay for themselves everywhere. In the compact 90-day test above, even the earliest axe could not have seen more than about 585 cutting hours at that site. In a controlled oak-ground run with six workers, full coverage, ample pantry and storage, fresh axes broke at the end of day 106 at 250 m from town and day 197 at 10 km. These are in-game days under those conditions, not a calendar lifespan.
+
+The [two-year equipment comparison](equipment-benchmark.md) includes actual wear and replacement costs. A separate two-town test follows manufactured axes through a paused delivery, reload in transit, and two replacements.
 
 ## Extending the definitions
 

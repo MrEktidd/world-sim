@@ -223,6 +223,37 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await panel.getByText(aged+' of 6 equipped',{exact:true}).waitFor();
    await activate(panel.getByRole('button',{name:'Return',exact:true}));
    await panel.getByText((aged-1)+' of 6 equipped',{exact:true}).waitFor();
+   if(process.env.WORLD_SIM_REPLACEMENT){
+    // Keep the real workshop and returned spare. Age only the equipped holds
+    // in the saved fixture so the same near-break state is cheap to reproduce.
+    await save();
+    await click('projects-back');
+    await page.locator('#project-library[aria-busy=false]').waitFor();
+    const worn=await page.evaluate(async()=>{
+     const [{listProjects,openProject,saveEdits},{conditionMax}]=await Promise.all([
+      import('/src/projects/project-store.js'),import('/src/definitions/tool-condition.js')
+     ]);
+     const [project]=await listProjects();
+     const {edits:{simulation:state}}=await openProject(project.id);
+     const site=state.facilities.find(site=>site.definitionId==='wood-gathering');
+     let count=0;
+     for(const ref of state.equipment[site.id]){
+      const held=state.inventories[ref.inventoryId].reservations[ref.reservationId];
+      held.condition=[{remaining:Math.floor(conditionMax(held.resourceId)*.17),count:held.amount}];
+      count+=held.amount;
+     }
+     await saveEdits(project.id,project.revision,{simulation:state});
+     return count;
+    });
+    assert.ok(worn>=2);
+    await activate(action('Open'));
+    await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+    await inspect(forest);
+    await panel.getByText((worn-1)+' short across town',{exact:true}).waitFor();
+    assert.match(await panel.innerText(),/1 (?:shared )?local spare\b/i);
+    await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
+    await page.screenshot({path:process.env.WORLD_SIM_REPLACEMENT,animations:'disabled'});
+   }
    assert.deepEqual(errors,[]);
    return;
   }

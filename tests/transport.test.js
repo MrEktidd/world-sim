@@ -4,7 +4,7 @@ import {initialEconomy} from '../src/simulation/economy.js';
 import {makeInventory,inventoryId,changeInventory,reserveInventory,depositParcel,withdrawParcel} from '../src/simulation/inventory.js';
 import {starterFood} from '../src/resources/goods.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
-import {advanceTransport,dispatchTransport,transportCommand,transportWorkers,validTransport,transportReport,transportCapacity} from '../src/simulation/transport.js';
+import {advanceTransport,dispatchTransport,transportCommand,transportWorkers,validTransport,transportReport,transportCapacity,inboundTransport} from '../src/simulation/transport.js';
 
 const a={id:'a',definitionId:'settlement',ownerId:'owner',position:[0,0],cohorts:{25:20}};
 const b={id:'b',definitionId:'settlement',ownerId:'owner',position:[.1,0],cohorts:{25:5}};
@@ -339,4 +339,28 @@ test('recalled equipment retains condition through both blocked legs without bec
  assert.equal(state.inventories[bid].goods[axe],undefined);
  assert.equal(state.inventories[aid].goods[axe],3);
  assert.deepEqual(withdrawParcel(state.inventories[aid],axe,3).condition,wornAxes);
+});
+
+
+test('inbound stock distinguishes blocked and loaded delivery from recall, return, and other cargo',()=>{
+ let state=departWithWornAxes();
+ const snapshot=(town='b',good=axe)=>inboundTransport(state,town,good);
+ const empty={inTransit:0,blocked:0,nextArrivalDays:null,route:null};
+ assert.deepEqual(snapshot('a'),empty);
+ assert.deepEqual(snapshot('b',billets),empty);
+ const route={routeId:'r1',originTownId:'a',phase:'outbound'};
+ assert.deepEqual(snapshot(),{...empty,inTransit:3,nextArrivalDays:2,route});
+ // A loaded shipment remains in motion when only future departures are paused.
+ state=command(state,{type:'pause-route',id:'r1',paused:true});
+ assert.deepEqual(snapshot(),{...empty,inTransit:3,nextArrivalDays:2,route});
+ state.inventories[bid]={...state.inventories[bid],capacity:{massKg:0}};
+ state=reload(tick(tick(state)));
+ assert.deepEqual(snapshot(),{...empty,blocked:3,route:{...route,phase:'blocked'}});
+ const recall=command(state,{type:'recall-route',id:'r1'});
+ assert.deepEqual(inboundTransport(recall,'b',axe),empty);
+ assert.deepEqual(inboundTransport(recall,'a',axe),empty);
+ state.inventories[bid]={...state.inventories[bid],capacity:{}};
+ state=tick(state);
+ assert.equal(state.transportRoutes[0].trip.phase,'returning');
+ assert.deepEqual(snapshot(),empty);
 });

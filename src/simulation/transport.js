@@ -40,7 +40,7 @@ function idleStatus(route,capacity=cargoLimit(route)){
 export function routeCrews(state){
  const list=routes(state);
  if(!assignedRouteCrews.has(list)){
-  const byOrigin=new Map(),towns=new Map(),byId=new Map(),active=new Map();
+  const byOrigin=new Map(),towns=new Map(),byId=new Map(),active=new Map(),inboundByDestination=new Map();
   for(const r of list){
    // Validation also inspects imported records; malformed routes do not count here.
    if(!r||!Number.isSafeInteger(r.workers)||r.workers<0)continue;
@@ -49,8 +49,12 @@ export function routeCrews(state){
    if(!byOrigin.has(r.originId))byOrigin.set(r.originId,[]);
    byOrigin.get(r.originId).push(r);
    if(r.trip)active.set(r.originId,(active.get(r.originId)??0)+r.workers);
+   if(r.trip?.cargo>0&&(r.trip.phase==='outbound'||r.trip.phase==='blocked')){
+    if(!inboundByDestination.has(r.destinationId))inboundByDestination.set(r.destinationId,[]);
+    inboundByDestination.get(r.destinationId).push(r);
+   }
   }
-  assignedRouteCrews.set(list,{towns,byId,active,byOrigin});
+  assignedRouteCrews.set(list,{towns,byId,active,byOrigin,inboundByDestination});
  }
  return assignedRouteCrews.get(list);
 }
@@ -167,9 +171,34 @@ export function transportCommand(state,input,world,identify,findTrail){
  return replace(route,random);
 }
 
+const outboundEtaDays=route=>route.trip?.phase==='outbound'?Math.ceil(route.trip.remainingHours/HOURS_PER_DAY):null;
+
+// Loaded cargo only. A blocked load has physically arrived at the town but
+// does not count as stock, and neither a planned nor a recalled load is inbound.
+export function inboundTransport(state,townId,resourceId){
+ let inTransit=0,blocked=0,nextArrivalDays=null,next=null,unload=null;
+ for(const route of routeCrews(state).inboundByDestination.get(townId)??[]){
+  if(route.resourceId!==resourceId)continue;
+  if(route.trip.phase==='blocked'){
+   blocked=addQuantity(resourceId,blocked,route.trip.cargo);
+   unload??=route;
+  }else{
+   inTransit=addQuantity(resourceId,inTransit,route.trip.cargo);
+   const days=outboundEtaDays(route);
+   if(nextArrivalDays===null||days<nextArrivalDays){
+    nextArrivalDays=days;
+    next=route;
+   }
+  }
+ }
+ const action=unload??next;
+ return {inTransit,blocked,nextArrivalDays,
+  route:action?{routeId:action.id,originTownId:action.originId,phase:action.trip.phase}:null};
+}
+
 export function transportReport(state,routeId){
  const r=typeof routeId==='object'?routeId:routes(state).find(r=>r.id===routeId);
- return r?{...r,capacity:transportCapacity(r.resourceId,r.workers),etaDays:r.trip?.phase==='outbound'?Math.ceil(r.trip.remainingHours/HOURS_PER_DAY):null,
+ return r?{...r,capacity:transportCapacity(r.resourceId,r.workers),etaDays:outboundEtaDays(r),
   recallDays:r.trip?.phase==='recalling'?Math.max(1,Math.ceil(r.trip.remainingHours/HOURS_PER_DAY)):null,
   oneWayDays:Math.ceil(r.travelHours/HOURS_PER_DAY),returnDays:r.trip?.phase==='returning'?Math.ceil(r.trip.remainingHours/HOURS_PER_DAY):null}:null;
 }
