@@ -445,7 +445,10 @@ export async function checkCampaign(browser,url){
   await inventorySearch.fill('nothing-matches');
   assert.match(await ledger.innerText(),/No goods match these filters/);
   await inventorySearch.clear();
-  assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),4);
+  assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),5);
+  assert.equal(await ledger.getByRole('table').getByText('Wood',{exact:true}).count(),0);
+  assert.equal(await ledger.getByRole('table').getByText(/\blogs$/i).count(),1);
+  assert.equal(await ledger.getByRole('table').getByText(/\bbillets$/i).count(),1);
   const inventoryFrame=page.locator('#entity-content .content-icon--item').first();
   await inventoryFrame.waitFor();
   assert.ok(await inventoryFrame.evaluate(icon=>{
