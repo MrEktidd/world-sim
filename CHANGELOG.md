@@ -2,7 +2,7 @@
 
 ## 0.3.823 · Research Paths
 
-- Larger technology cards preview the unlock, and the dossier shows real rewards and links to their Catalogue entries. Branch headings count playable technologies known.
+- Larger technology cards preview the unlock, and the dossier shows real rewards and links to their Catalogue entries. Branch headings and submenu progress bars count playable technologies known.
 - Use Path to see a selected technology’s prerequisites and direct successors across categories. Alternatives remain labeled. Locate returns to the selection, and filtering no longer rearranges the tree.
 - Small branches frame themselves at a readable scale. Large branches keep their scrollable size but only draw nearby cards and connectors. Research rules and saves are unchanged.
 

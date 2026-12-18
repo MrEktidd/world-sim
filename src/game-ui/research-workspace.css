@@ -201,3 +201,14 @@
 .tech-cross-links {display:flex;flex-wrap:wrap;gap:3px;margin-block:5px 7px}
 #research-page .tech-cross-links button {display:inline-flex;flex-wrap:wrap;gap:2px 6px;margin:0}
 .tech-reference-category {color:var(--secondary);font-size:10px}
+
+
+/* Shared knowledge data, presented without turning the submenu into a dashboard. */
+.research-nav-progress {display:grid;gap:4px;margin-top:5px}
+.research-nav-count {color:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.research-nav-track {display:block;height:2px;background:var(--edge);overflow:hidden}
+.research-nav-track>span {
+ display:block;height:100%;background:var(--secondary);transform-origin:left;
+ transform:scaleX(var(--research-completion,0))
+}
+#management-pages [aria-current] .research-nav-track>span {background:var(--accent)}

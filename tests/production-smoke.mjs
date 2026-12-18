@@ -196,6 +196,9 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cultivation');
    assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'H3');
    await research.locator('.tech-knowledge-count').getByText('1 / 4 known',{exact:true}).waitFor();
+   const foodBranch=$('management-pages').getByRole('button',{name:'Agriculture & Food',exact:true});
+   await foodBranch.getByText('1 / 4 known',{exact:true}).waitFor();
+   assert.equal(await foodBranch.locator('.research-nav-progress').evaluate(node=>node.style.getPropertyValue('--research-completion')),'0.25');
    await dossier.locator('.tech-reward-row').getByText('Starter barley · 4 kg',{exact:true}).waitFor();
    const path=research.getByRole('button',{name:'Show technology path'});
    await path.click();
@@ -250,6 +253,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    const rpMax=await research.getByRole('progressbar',{name:'Cultivation RP'}).evaluate(node=>node.max);
    current=await step(Math.ceil((rpMax-8)/(8*8)),10);
    assert.ok(current.nations[0].knowledge.includes('cultivation'));
+   await foodBranch.getByText('2 / 4 known',{exact:true}).waitFor();
    await activate(action('Collect starter barley'));
    assert.equal(inventory(await read())['barley-crop'],4);
    await place('Farm',45,0);

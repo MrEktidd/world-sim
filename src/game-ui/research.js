@@ -1,4 +1,4 @@
-import {capabilities,categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies} from '../definitions/technologies.js';
+import {capabilities,categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies,researchProgress} from '../definitions/technologies.js';
 import {researchView,eligible,projectedResearch,projectedResearchForCrew} from '../simulation/research.js';
 import {researchId,workforceSummary} from '../simulation/economy.js';
 import {calendar} from '../simulation/clock.js';
@@ -284,11 +284,12 @@ export function researchPanel(root,api){
   const {nation,project,rewards,progress:points,rates}=researchView(state);
   if(!nation)return;
   const category=root.dataset.category,known=new Set(nation.knowledge);
-  const branch=byCategory.get(category)??all,playable=branch.filter(d=>!d.planned);
+  const branch=byCategory.get(category)??all;
+  const progressSummary=researchProgress(nation.knowledge).get(category||'');
   const title=categories.get(category)??'Research overview';
   setText(heading,title);
-  setText(count,playable.length?playable.filter(d=>known.has(d.id)).length+' / '+playable.length+' known':'');
-  count.hidden=!playable.length;
+  setText(count,progressSummary.total?progressSummary.known+' / '+progressSummary.total+' known':'');
+  count.hidden=!progressSummary.total;
   pathButton.setAttribute('aria-pressed',String(Boolean(pathTarget)));
   pathButton.textContent=pathTarget?'Exit path':'Path';
   pathBanner.hidden=!pathTarget;
