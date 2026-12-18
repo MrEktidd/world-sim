@@ -1,3 +1,4 @@
+import {researchImages} from './research-images.js';
 import {capabilities} from './capabilities.js';
 import {registry} from '../resources/registry.js';
 import {extractionRecipeContent} from './extraction-content.js';
@@ -128,7 +129,7 @@ export function compileGraph(rows){
  if(order.length!==graph.size)throw Error('Circular technology prerequisites');
  return {graph,children,sources,order,recipeGates,capabilitySources};
 }
-export const {graph,children,sources,order,recipeGates,capabilitySources}=compileGraph(definitions.map(row=>({...row,iconId:row.id})));
+export const {graph,children,sources,order,recipeGates,capabilitySources}=compileGraph(definitions.map(row=>({...row,iconId:row.id,imageTexture:researchImages.get(row.id)})));
 // Derive capabilities from saved knowledge rather than persisting duplicate flags.
 // Totals measure actual technology, not plans. Inherited knowledge counts:
 // this is the nation's capability, not just projects it has run.

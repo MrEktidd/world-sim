@@ -171,6 +171,15 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
     return app.classList.contains('research-workspace')&&Math.abs(app.getBoundingClientRect().right-sidebar.getBoundingClientRect().right)<2;
    });
    assert.equal(await $('studio-mapbar').isVisible(),false);
+   const nav=$('management-pages');
+   await activate(nav.getByRole('button',{name:'Society & Governance',exact:true}));
+   await activate(research.locator('[data-tech=record-keeping]'));
+   await dossier.getByRole('img',{name:/clay tablet inscribed/}).waitFor();
+   await page.waitForFunction(()=>document.querySelector('.tech-photograph img')?.naturalWidth===720);
+   assert.match(await dossier.locator('.tech-photograph figcaption').innerText(),/Metropolitan Museum of Art.*CC0 1.0/s);
+   if(process.env.WORLD_SIM_RESEARCH_ALT_SCREENSHOT)await page.screenshot({path:process.env.WORLD_SIM_RESEARCH_ALT_SCREENSHOT});
+   await activate(nav.getByRole('button',{name:'Research overview',exact:true}));
+
    await page.waitForFunction(()=>{
     const nodes=[...document.querySelectorAll('#research-page button[data-tech]')];
     return nodes.length>0&&nodes.every(node=>{

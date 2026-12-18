@@ -1,24 +1,12 @@
 import {element} from './ui.js';
 
-// Editorial photos are optional. They are not campaign data or prerequisites.
-const photographs=new Map([
- ['cultivation',{
-  filename:'cultivation-barley.webp',width:720,height:270,
-  title:'Golden Barley',alt:'Close-up of ripe six-row barley with long, pale awns',
-  creator:'Alexander von Halem',
-  source:'https://commons.wikimedia.org/wiki/File:Hordeum_vulgare_f._hexastichon,_ripe_ear.jpg',
-  license:'CC BY 2.0',licenseUrl:'https://creativecommons.org/licenses/by/2.0/'
- }]
-]);
-
 function creditLink(label,href){
  const link=element('a',label);
  link.href=href;link.target='_blank';link.rel='noopener noreferrer';
  return link;
 }
 
-export function technologyPhotograph(id){
- const photo=photographs.get(id);
+export function technologyPhotograph(photo){
  if(!photo)return null;
  const figure=element('figure',null,'tech-photograph');
  const img=element('img'),caption=element('figcaption');

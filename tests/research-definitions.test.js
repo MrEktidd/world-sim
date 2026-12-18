@@ -1,7 +1,8 @@
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readFileSync,statSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {capabilities,compileGraph,graph,hasCapability,reachableTechnologies} from '../src/definitions/technologies.js';
+import {OFFLINE_FILES} from '../offline-files.js';
 
 const discovery=(event)=>({id:'discovery',category:'science',xp:10,scale:24,sources:[{event,weight:1}]});
 
@@ -63,4 +64,21 @@ test('each built-in technology has its own offline research glyph',()=>{
  assert.equal(new Set(ids).size,ids.length);
  assert.deepEqual(new Set(icons),new Set(ids));
  assert.match(shell,/assets\/icons\/research\.svg/);
+});
+
+test('built-in research textures are small, distinct and attributed offline assets',()=>{
+ const files=new Set();
+ let bytes=0;
+ for(const {id,imageTexture:photo} of graph.values()){
+  assert.ok(photo?.creator&&photo.alt&&photo.title&&photo.source.startsWith('https://')&&
+   photo.license&&photo.licenseUrl.startsWith('https://'),id);
+  const path='assets/research/'+photo.filename;
+  assert.ok(path.endsWith('.webp')&&OFFLINE_FILES.includes('./'+path)&&!files.has(path),id);
+  files.add(path);
+  const asset=new URL('../'+path,import.meta.url),size=statSync(asset).size;
+  assert.ok(size>0&&size<=65_000,id+' bytes: '+size);
+  assert.equal(readFileSync(asset).subarray(8,12).toString(),'WEBP',id);
+  bytes+=size;
+ }
+ assert.ok(bytes<=750_000,'initial research collection size: '+bytes);
 });

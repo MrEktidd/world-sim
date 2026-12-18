@@ -455,7 +455,7 @@ export function researchPanel(root,api){
    headingCopy.append(element('span',categories.get(d.category),'tech-kicker'),heading);
    headingRow.append(technologyIcon(d),headingCopy);
    card.append(headingRow,badge,line(d.description));
-   const photograph=technologyPhotograph(d.id);
+   const photograph=technologyPhotograph(d.imageTexture);
    if(photograph)card.append(photograph);
    const link=catalogueLink(d.id,'World Catalogue','knowledge');
    link.dataset.researchFocus='catalogue:'+d.id;
