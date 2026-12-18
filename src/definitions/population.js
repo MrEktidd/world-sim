@@ -5,10 +5,18 @@ export const populationRules=Object.freeze({
  historyMonths:120,
  staffingDetails:16,
  minimumBirthPopulation:2,
- housing:Object.freeze({crowdingDays:30,maxFertilityLoss:.20}),
+ housing:Object.freeze({
+  crowdingDays:30,
+  // Keep the previous light effect through 25% unhoused, then increase
+  // the loss smoothly for sustained, more serious exposure.
+  lossCurve:bands([
+   {unhousedShare:0,loss:0},{unhousedShare:.25,loss:.05},{unhousedShare:.5,loss:.14},
+   {unhousedShare:.75,loss:.24},{unhousedShare:1,loss:.30}
+  ])
+ }),
  fertility:bands([
-  {through:14,annual:0},{through:19,annual:.047},{through:34,annual:.112},
-  {through:39,annual:.077},{through:44,annual:.031},{through:49,annual:.006},
+  {through:14,annual:0},{through:19,annual:.047},{through:34,annual:.148},
+  {through:39,annual:.100},{through:44,annual:.031},{through:49,annual:.006},
   {through:Infinity,annual:0}
  ]),
  mortality:bands([

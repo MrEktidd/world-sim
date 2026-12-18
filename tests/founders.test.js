@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import {buildCellData} from '../src/world/cell-data.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
-import {aggregateCohorts,cohortTotal} from '../src/simulation/demographics.js';
+import {aggregateCohorts,cohortTotal,eligibleWorkers} from '../src/simulation/demographics.js';
+import {foundingPartyPlan} from '../src/simulation/founders.js';
 import {workforceSummary} from '../src/simulation/economy.js';
 
 function setup(){
@@ -23,7 +24,15 @@ function setup(){
 const apples=(state,town)=>state.inventories['inventory:'+town.id].goods['dried-apples']??0;
 test('founders transfer real cohorts and provisions with no new resources',()=>{
  const {state,world,origin,destination,send}=setup();
+ const preview=foundingPartyPlan(state,origin,12);
+ assert.equal(foundingPartyPlan(state,origin,cohortTotal(origin.cohorts)),null);
+ assert.equal(foundingPartyPlan(state,origin,2.5),null);
  const next=send(),[source,outpost]=next.settlements;
+ assert.deepEqual(preview.party,outpost.cohorts);
+ assert.deepEqual(preview.remaining,source.cohorts);
+ assert.equal(preview.workersMoving,eligibleWorkers(outpost.cohorts,state.laborPolicy));
+ assert.equal(preview.workersRemaining,eligibleWorkers(source.cohorts,state.laborPolicy));
+ assert.equal(preview.residentsRemaining,cohortTotal(source.cohorts));
  assert.equal(cohortTotal(outpost.cohorts),12);
  assert.equal(cohortTotal(source.cohorts),cohortTotal(origin.cohorts)-12);
  assert.deepEqual(aggregateCohorts(next.settlements),origin.cohorts);

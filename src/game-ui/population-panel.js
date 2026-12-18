@@ -44,11 +44,12 @@ function staffingFacts(staffing){
 }
 
 export function populationOutlook(state,town){
- const {latest,hardshipStatus,lastStaffing}=populationSummary(state,town);
+ const {history,latest,hardshipStatus,lastStaffing}=populationSummary(state,town);
  const workforce=workforceSummary(state,town);
  const changed=latest&&(latest.births||latest.naturalDeaths||latest.hungerDeaths||latest.workforceDelta||latest.enteredWorkforce||latest.leftWorkforce);
  const recentCuts=lastStaffing&&(!latest||lastStaffing.day>latest.day-daysPerMonth)?staffingFacts(lastStaffing):null;
- return {context:statusCopy[hardshipStatus]??null,monthly:changed?monthFacts(latest)+(latest.workforceDelta?' · '+signed(latest.workforceDelta)+' eligible workers':''):null,
+ const residentTrend=history.length>=2?latest.population-history.at(-2).population:null;
+ return {residentTrend,context:statusCopy[hardshipStatus]??null,monthly:changed?monthFacts(latest)+(latest.workforceDelta?' · '+signed(latest.workforceDelta)+' eligible workers':''):null,
   cuts:recentCuts||null,overcommitted:workforce.overcommitted??0};
 }
 

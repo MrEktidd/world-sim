@@ -29,20 +29,32 @@ function splitCohorts(cohorts,population,total,policy){
  ];
 }
 
+// Shared by the departure preview and the command. This checks the people
+// and workforce only; the command still verifies trail, provisions and storage.
+export function foundingPartyPlan(state,origin,population){
+ if(!origin||!Number.isSafeInteger(population)||population<1)return null;
+ const total=cohortTotal(origin.cohorts);
+ if(population>=total)return null;
+ const [remaining,party]=splitCohorts(origin.cohorts,population,total,state.laborPolicy);
+ const workersMoving=eligibleWorkers(party,state.laborPolicy);
+ const workersRemaining=eligibleWorkers(remaining,state.laborPolicy);
+ const assigned=workforceSummary(state,origin).assigned;
+ return {remaining,party,residentsRemaining:total-population,workersMoving,workersRemaining,assigned};
+}
+
 export function sendFounders(state,{originId,destinationId,population,foodDays=7},world){
  const origin=state.settlements.find(town=>town.id===originId);
  const destination=state.settlements.find(town=>town.id===destinationId);
  if(!state.playerId||origin?.ownerId!==state.playerId||destination?.ownerId!==state.playerId||origin===destination||
   origin.placementWarning||destination.placementWarning||cohortTotal(destination.cohorts))
   throw Error('Choose an inhabited settlement and an empty owned outpost.');
- const total=cohortTotal(origin.cohorts);
- if(!Number.isSafeInteger(population)||population<1||population>=total||
-  !Number.isSafeInteger(foodDays)||foodDays<0||foodDays>7)
+ const plan=foundingPartyPlan(state,origin,population);
+ if(!plan||!Number.isSafeInteger(foodDays)||foodDays<0||foodDays>7)
   throw Error('Leave residents at the origin and choose 0–7 days of carried provisions.');
- const [remaining,party]=splitCohorts(origin.cohorts,population,total,state.laborPolicy);
- if(eligibleWorkers(remaining,state.laborPolicy)<workforceSummary(state,origin).assigned)
+ const {remaining,party,workersMoving,workersRemaining,assigned}=plan;
+ if(workersRemaining<assigned)
   throw Error('The party would leave too few workers for current jobs. Reduce the party size or free workers first.');
- if(!eligibleWorkers(party,state.laborPolicy))throw Error('The founding party needs at least one eligible worker.');
+ if(!workersMoving)throw Error('The founding party needs at least one eligible worker.');
  if(!landTrail(world,origin.position,destination.position))throw Error('No verified land trail reaches this outpost.');
 
  let needed=foodDays*population*rationScale;

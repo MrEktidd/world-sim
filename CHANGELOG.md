@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.841 · Growth & Headroom
+
+- Settlement Outlook puts shelter headroom, food evidence and population change together without implying a hard growth ceiling.
+- Founding-party previews use the real cohort split to show workers moving and room left in both towns.
+- Compare sustained crowding and housing choices across matched scenarios. No added work penalties, deaths, shelter cost changes or starting shelter changes.
+
 ## 0.3.84 · The First Homes
 
 - Build shelter through the settlement’s Housing panel with delivered local logs and real builder labour. Completed places, current residents and queued capacity are shown separately.

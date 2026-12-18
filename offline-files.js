@@ -25,6 +25,8 @@ export const OFFLINE_FILES = [
  "./src/definitions/housing.js",
  "./src/game-ui/settlement-footprint.js",
  "./src/game-ui/settlement-housing.js",
+ "./src/game-ui/growth-headroom.js",
+ "./src/simulation/growth-headroom.js",
  "./src/simulation/production.js",
  "./src/definitions/extraction.js",
  "./src/definitions/extraction-content.js",
