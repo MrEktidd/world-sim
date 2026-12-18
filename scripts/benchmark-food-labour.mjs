@@ -1,5 +1,5 @@
 // Reproducible World Sim provisioning scenarios. Run from a checkout:
-// node /path/to/benchmark-food-labour.mjs [--repo path] [--crews 3,6,9,12,18,24,30,36] [--years 2] [--spread] [--verify] [--json]
+// node /path/to/benchmark-food-labour.mjs [--repo path] [--crews 3,6,9,12,18,24,30,36] [--years 2] [--knowledge none|all] [--spread] [--verify] [--json]
 // Geography is generated here, but ecology, placement, harvest, hauling, and
 // feeding are production game logic. These are representative cases, not a
 // random survey of playable worlds or an economic balance target.
@@ -13,6 +13,8 @@ const repo=resolve(arg('--repo',process.cwd()));
 const crews=arg('--crews','3,6,9,12').split(',').map(Number);
 const years=Number(arg('--years','1'));
 const spread=args.includes('--spread');
+const knowledge=arg('--knowledge','none');
+if(!['none','all'].includes(knowledge))throw Error('Expected --knowledge none or all.');
 const checkForecasts=args.includes('--verify')||args.includes('--check-forecasts');
 if(!Number.isInteger(years)||years<1||years>10)throw Error('Expected --years to be an integer from 1–10.');
 const caseFilter=arg('--cases','').split(',').filter(Boolean);
@@ -22,6 +24,7 @@ const load=file=>import(pathToFileURL(resolve(repo,'src',file+'.js')));
 const {prepareCampaign}=await load('projects/campaign');
 const {splitResourceRules}=await load('resource-rules');
 const {command,advanceCampaign}=await load('simulation/engine');
+const {learnedKnowledge}=await load('definitions/technologies');
 const {destination,distanceM}=await load('world/operating-region');
 const {settlementFood}=await load('simulation/food');
 const {foodCrisisMonitor}=await load('simulation/food-security');
@@ -123,8 +126,9 @@ function runCase(plan,workers,spreadOut=false){
  let s=found(record,plan.cell,plan.townPos);
  // Compare ecology and hauling from the same day-zero staffed baseline.
  // These fishing trials explicitly assume the placement technology is known.
- if([plan,...(plan.mixture??[])].some(entry=>entry.definitionId==='fishing'))
-  s={...s,nations:s.nations.map(n=>({...n,knowledge:[...n.knowledge,'fishing']}))};
+ const unlocked=knowledge==='all'?[...learnedKnowledge.keys()]:
+  [plan,...(plan.mixture??[])].some(entry=>entry.definitionId==='fishing')?['fishing']:[];
+ if(unlocked.length)s={...s,nations:s.nations.map(n=>({...n,knowledge:[...new Set([...n.knowledge,...unlocked])]}))};
  const town=s.settlements[0],initialPopulation=cohortTotal(town.cohorts);
  const nSites=plan.mixture?.length??Math.ceil(workers/12)+(spreadOut?1:0),sites=[];
  if(nSites>workers)return null;
@@ -194,7 +198,7 @@ function runCase(plan,workers,spreadOut=false){
  let firstMiss=null,hungryDays=0,demand=0,delivered=0;
  for(let day=1;day<=duration;day++){
   const yearIndex=Math.floor((day-1)/year),annualTotals=annual[yearIndex];
-  s=advanceCampaign(s,1,world);
+  s=advanceCampaign(s,1,world,{practicalDiscovery:false});
   const meal=s.meals[town.id];
   // The real in-game monitor sees every simulated day. Keep advancing, as
   // though each alert was dismissed and the player resumed without changes.
@@ -275,7 +279,7 @@ for(const plan of cases){
  if(caseFilter.length&&!caseFilter.some(term=>plan.name.includes(term)))continue;
  for(const workers of crews){
   for(const spreadOut of (spread&&!plan.mixture)?[false,true]:[false]){
-   try{const result=runCase(plan,workers,spreadOut);if(result)model.push(result);}
+   try{const result=runCase(plan,workers,spreadOut);if(result)model.push({...result,knowledge});}
    catch(error){model.push({case:plan.name+(spreadOut?' (spread)':''),resource:plan.id,workers,error:error.message});}
   }
  }
@@ -320,6 +324,7 @@ else{
   const enough=runs.filter(o=>o.annual?.[0].hungryDays===0).sort((a,b)=>a.workers-b.workers)[0];
   console.log(name+': '+(enough?'first year sustained by '+enough.workers+' of '+enough.initialPopulation+' residents in these crew sizes':'no tested crew covered the first year'));
  }
+ console.log('Knowledge: '+knowledge+' (fixed throughout each case).');
  console.log('Completed '+model.length+' simulations in '+rounded((performance.now()-start)/1000,2)+' s.');
 }
 }

@@ -40,8 +40,8 @@ export const departments = [
   planned('trade-history','Trade history','Review completed exchanges and their value.')
  ]},
  {id:'research',label:'Research',order:46,pages:[
-  {id:'research',width:580,label:'Research overview',component:'research-page',keywords:'technology knowledge fishing cultivation barley unlock research',available:founded},
-  ...[...categories].map(([category,label])=>({id:'research-'+category,category,label,width:580,
+  {id:'research',width:760,label:'Research overview',component:'research-page',keywords:'technology knowledge fishing cultivation barley unlock research',available:founded},
+  ...[...categories].map(([category,label])=>({id:'research-'+category,category,label,width:760,
    keywords:[...graph.values()].filter(d=>d.category===category).map(d=>d.name).join(' '),component:'research-page',available:founded}))
  ]},
  {id:'diplomacy',label:'Diplomacy',order:47,pages:[

@@ -1,6 +1,6 @@
 import {learnedKnowledge,meets,productivity,sources} from '../definitions/technologies.js';
 import {hauling} from '../definitions/extraction.js';
-import {economicCommand,economicIndex,researchId,workforceSummary} from './economy.js';
+import {economicCommand,economicIndex,maxResearchWorkers,researchId,workforceSummary} from './economy.js';
 import {budgetFor,labourForDay,reconcileLabour,spend} from './extraction.js';
 import {availableQuantity,inventoryId} from './inventory.js';
 
@@ -12,10 +12,13 @@ export function researchView(state){
  const nation=state?.nations.find(n=>n.id===state.playerId);
  return {nation,...empty,...state?.research?.[nation?.id]};
 }
+export function projectedResearchForCrew(nation,workers){
+ return workers*hauling.hoursPerWorker*productivity(nation,'research');
+}
 export function projectedResearch(state,nation){
  const p=state.research?.[nation.id]?.project;
  if(!p||p.paused||!eligible(state,nation,learnedKnowledge.get(p.id)))return 0;
- return (state.assignments[researchId(nation.id)]?.workers??0)*hauling.hoursPerWorker*productivity(nation,'research');
+ return projectedResearchForCrew(nation,state.assignments[researchId(nation.id)]?.workers??0);
 }
 export function eligible(state,nation,d,known=new Set(nation.knowledge)){
  if(!meets(d,known))return false;
@@ -40,9 +43,11 @@ export function researchCommand(state,input,world){
   const previous=row.project,start=input.type==='start-research';
   if(!start&&!previous)throw Error('No active research project.');
   if(input.type==='cancel-research')return release(state,nation.id,{...row,project:null});
+  const priorCrew=previous?.paused?(previous.resumeWorkers??1):state.assignments[researchId(nation.id)]?.workers??0;
+  if(start&&input.carryCrew!==undefined&&typeof input.carryCrew!=='boolean')throw Error('Choose whether to carry the research crew.');
   if(!start){
    if(typeof input.paused!=='boolean'||input.paused===previous.paused)throw Error('Choose pause or resume.');
-   if(input.paused)return release(state,nation.id,{...row,project:{...previous,paused:true}});
+   if(input.paused)return release(state,nation.id,{...row,project:{...previous,paused:true,resumeWorkers:priorCrew}});
   }
   const id=start?input.id:previous.id,d=learnedKnowledge.get(id);
   if(!d?.rp||nation.knowledge.includes(id)||!eligible(state,nation,d))throw Error('Choose an available research technology.');
@@ -51,8 +56,12 @@ export function researchCommand(state,input,world){
   const town=state.settlements.find(t=>t.id===settlementId&&t.ownerId===nation.id);
   if(!town)throw Error('Choose a supporting settlement.');
   const project={id,settlementId,paused:false,retention:start?'normal':previous.retention};
-  const next=release(state,nation.id,{...row,project});
-  const workers=input.workers??(start&&previous?0:Math.min(1,workforceSummary(next,town).unassigned));
+  const keepCrew=start&&input.carryCrew&&previous&&!previous.paused&&previous.settlementId===settlementId;
+  // A direct switch at the same town keeps the assignment and its spent hours together.
+  const next=keepCrew?update(state,nation.id,{...row,project}):release(state,nation.id,{...row,project});
+  // Remember staffing on pause but never reserve those people or silently take them back from other jobs.
+  const requested=start&&previous?(input.carryCrew?priorCrew??0:0):start?1:priorCrew??1;
+  const workers=input.workers??Math.min(requested,workforceSummary(next,town).unassigned+(keepCrew?priorCrew:0));
   return reconcileLabour(next,economicCommand(next,{type:'assign-workers',holderId:researchId(nation.id),workers},world),{});
  }
  const def=learnedKnowledge.get(input.id);
@@ -149,6 +158,8 @@ export function validResearch(state){
   if(p===null)return true;
   const d=learnedKnowledge.get(p?.id);
   return !!d?.rp&&!known.has(p.id)&&meets(d,known)&&typeof p.paused==='boolean'&&
-   ['low','normal','high'].includes(p.retention)&&state.settlements.some(t=>t.id===p.settlementId&&t.ownerId===id);
+   ['low','normal','high'].includes(p.retention)&&
+   (p.resumeWorkers===undefined||p.paused&&Number.isInteger(p.resumeWorkers)&&p.resumeWorkers>=0&&p.resumeWorkers<=maxResearchWorkers)&&
+   state.settlements.some(t=>t.id===p.settlementId&&t.ownerId===id);
  });
 }

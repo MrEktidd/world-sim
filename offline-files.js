@@ -22,6 +22,7 @@ export const OFFLINE_FILES = [
  "./src/definitions/production.js",
  "./src/simulation/production.js",
  "./src/definitions/extraction.js",
+ "./src/definitions/extraction-content.js",
  "./src/definitions/cultivation.js",
  "./src/simulation/cultivation.js",
  "./src/simulation/research.js",

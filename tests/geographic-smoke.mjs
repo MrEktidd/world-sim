@@ -442,6 +442,14 @@ export async function checkGeographic(browser,url){
   const lockedFishing=action('Fishing ground').locator('xpath=ancestor::article');
   await lockedFishing.getByRole('button',{name:'Go to Research'}).click();
   await action('Research Fishing Methods').click();
+  const addResearcher=action('Add researcher');
+  for(let i=0;i<7;i++)await addResearcher.evaluate(button=>button.click());
+  await department('settings');
+  await action('Gameplay').click();
+  await $('pause-food-crisis').uncheck();
+  await department('research');
+  await $('management-pages').getByRole('button',{name:'Agriculture & Food',exact:true}).click();
+  await page.locator('#research-page [data-tech=fishing]').click();
   await $('speed').selectOption('10');
   await click('pause');
   await page.locator('#research-page section').filter({has:page.getByRole('heading',{name:'Fishing Methods',exact:true})})

@@ -1,3 +1,4 @@
+import {withRemainingResearch} from './research-fixture.js';
 import {geographicDefinitions} from '../src/definitions/geographic.js';
 import {splitResourceRules} from '../src/resource-rules.js';
 import {foundingBoundaries} from '../src/game-ui/map-preferences.js';
@@ -167,7 +168,7 @@ test('worksites validate self-intersections, water habitat, deposits and manual 
  assert.throws(()=>command(state,{...input,region:{type,vertices:[vertices[0],vertices[2],vertices[1],vertices[3]]}},world),/crosses itself/);
  assert.throws(()=>command(state,{...input,region:{type,vertices:[vertices[0],vertices[0],vertices[1]]}},world),/duplicate/);
  const fishingStarted=command(state,{type:'start-research',id:'fishing'},world);
- const fishingKnown=advanceCampaign(fishingStarted,7,world);
+ const fishingKnown=advanceCampaign(withRemainingResearch(fishingStarted,'fishing',8),1,world);
  assert.throws(()=>command(fishingKnown,site('fishing',center,{region:circle(120)}),world),/accessible water/);
  assert.throws(()=>command(state,site('quarry',center,{region:circle(100)}),world),/accessible stone deposit/);
  world.geography={hasDeposit:(id,position)=>id==='limestone'&&position===center};
@@ -183,7 +184,7 @@ test('fishing measures generated water inside a land cell',()=>{
  const input=site('fishing',[lake.lon,lake.lat],{region:circle(160)});
  assert.throws(()=>command(state,input,world),/Research Fishing Methods/);
  const started=command(state,{type:'start-research',id:'fishing'},world);
- const waiting=advanceCampaign(started,6,world);
+ const waiting=advanceCampaign(withRemainingResearch(started,'fishing',16),1,world);
  assert.throws(()=>command(waiting,input,world),/Research Fishing Methods/);
  const known=advanceCampaign(waiting,1,world);
  const result=inspectPlacement(known,input,world);

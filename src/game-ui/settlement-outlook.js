@@ -7,7 +7,7 @@ import {formatQuantity,quantityFromTicks} from '../simulation/quantity.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {registry} from '../resources/registry.js';
 import {farmStage,canCultivate} from '../simulation/cultivation.js';
-import {economicIndex,workforceSummary} from '../simulation/economy.js';
+import {economicIndex,researchId,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {inventoryId} from '../simulation/inventory.js';
 import {facilityReport} from '../simulation/production.js';
@@ -136,6 +136,8 @@ export function settlementOutlook(state,world,town,provisioning=null){
  const firstFarm=farmSites[0],idleFarm=farmSites.find(site=>!farmsById.has(site.id));
  let cultivationNext=null;
  const researchAction={type:'research',label:'Open Research'};
+ if(project?.settlementId===town.id&&!project.paused&&!state.assignments[researchId(nation.id)]?.workers)
+  add(5,'research-unstaffed','No researchers assigned','This project will not earn RP until a researcher is assigned.',researchAction);
  if(!canCultivate(nation)&&project?.id==='cultivation'){
   const rate=projectedResearch(state,nation),remaining=learnedKnowledge.get('cultivation').rp-(research.progress.cultivation?.rp??0);
   cultivationNext={title:project.paused?'Resume Cultivation research':'Cultivation is underway',
