@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {populationRules} from '../src/definitions/population.js';
 import {isMonthBoundary} from '../src/simulation/clock.js';
 import {initializePopulationDynamics,synchronizePopulationDynamics,samplePopulationMeals,advancePopulationMonth,
- recordPopulationStaffing,validPopulationDynamics,populationSummary} from '../src/simulation/population.js';
+ housingPressure,recordPopulationStaffing,validPopulationDynamics,populationSummary} from '../src/simulation/population.js';
 
 const town=(id,cohorts)=>({id,cohorts,ownerId:'nation'});
 const fixture=(cohorts={0:8,15:12,25:45,40:40,64:9,75:6})=>initializePopulationDynamics({
@@ -114,4 +114,51 @@ test('staffing notes accumulate same-day entries and are replaced by later reduc
  const later=recordPopulationStaffing({...twice,day:1},new Map([['parent',cut]]));
  assert.equal(populationSummary(later,'parent').lastStaffing.released,2);
  assert.ok(validPopulationDynamics(later));
+});
+
+
+const withHousing=(state,beds)=>({...state,settlements:[{...state.settlements[0],housing:beds}]});
+const crowding=state=>housingPressure(state,state.settlements[0]);
+
+test('only observed days of unmet shelter count, even across a census or save',()=>{
+ const limit=populationRules.housing.crowdingDays;
+ const housed=step(withHousing(fixture(),200),20);
+ assert.equal(housed.populationDynamics.parent.crowding,undefined);
+ const began=step(withHousing(housed,90),10);
+ assert.equal(crowding(began).days,10);
+ assert.equal(crowding(began).fertilityLoss,0);
+ assert.strictEqual(samplePopulationMeals(began),began,'Re-reading one day cannot duplicate exposure');
+ const restored=JSON.parse(JSON.stringify(began));
+ assert.ok(validPopulationDynamics(restored));
+ const sustained=step(restored,limit-10);
+ const report=crowding(sustained);
+ assert.equal(report.days,limit);
+ assert.equal(report.fertilityLoss,populationRules.housing.maxFertilityLoss*report.unhoused/total(sustained.settlements[0].cohorts));
+ assert.equal(crowding(step(sustained,50)).days,limit);
+ const resolved=withHousing(sustained,200);
+ assert.equal(crowding(resolved).fertilityLoss,0,'The completed capacity clears the effect immediately');
+ const sample=step(resolved);
+ assert.equal(sample.populationDynamics.parent.crowding,undefined);
+ assert.equal(crowding(step(withHousing(sample,90))).days,1,'No inherited pressure after a housed day');
+ restored.populationDynamics.parent.crowding.days=limit+1;
+ assert.equal(validPopulationDynamics(restored),false);
+});
+
+test('sustained crowding only changes expected births and never causes deaths or worker cuts',()=>{
+ const limit=populationRules.housing.crowdingDays;
+ const start=withHousing(fixture({25:1000}),0);
+ const before=step(start,limit-1);
+ assert.equal(crowding(before).fertilityLoss,0);
+ const crowded=step(before);
+ const housed=step(withHousing(before,2000));
+ const fewer=populationSummary(crowded,'parent').latest;
+ const normal=populationSummary(housed,'parent').latest;
+ assert.equal(crowding(crowded).fertilityLoss,populationRules.housing.maxFertilityLoss);
+ assert.ok(fewer.births<normal.births);
+ assert.equal(fewer.naturalDeaths,normal.naturalDeaths);
+ assert.equal(fewer.hungerDeaths,normal.hungerDeaths);
+ assert.equal(fewer.workforce,normal.workforce);
+ assert.equal(fewer.workersLost,normal.workersLost);
+ assert.equal(crowded.populationDynamics.parent.lastStaffing,null);
+ assert.deepEqual(crowded.populationDynamics.parent.nutrition,housed.populationDynamics.parent.nutrition);
 });

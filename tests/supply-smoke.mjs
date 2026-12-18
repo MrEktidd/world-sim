@@ -68,13 +68,21 @@ export async function checkSupply(browser,url){
   await $('geographic-name').fill('Ridge Camp');
   await click('geographic-confirm');
   await click('entity-supply-tab');
-  await page.getByRole('spinbutton',{name:'Residents to move'}).fill('12');
+  const foundingSize=page.getByRole('spinbutton',{name:'Residents to move'});
+  await foundingSize.fill('6');
+  assert.match(await page.locator('.supply-founding-shelter').innerText(),/6 of 6 covered · 2 places free/);
+  await foundingSize.fill('12');
+  assert.match(await page.locator('.supply-founding-shelter').innerText(),/8 of 12 covered · 4 without shelter/);
   await page.getByRole('spinbutton',{name:'Days of carried food'}).fill('1');
   await button('Send founders').click();
   const founded=await read(),[origin,outpost]=founded.settlements;
   assert.equal(population(origin),108);
   assert.equal(population(outpost),12);
+  assert.equal(outpost.housing,8);
   assert.match(await page.locator('.supply-runway').innerText(),/1 day/);
+  await click('entity-housing-tab');
+  await page.locator('.housing-capacity').filter({hasText:/8 \/ 12 sheltered/}).waitFor();
+  await page.locator('.housing-space-status').filter({hasText:/4 residents without shelter/}).waitFor();
   await capital();await click('entity-supply-tab');
   await page.getByRole('combobox',{name:'Goods',exact:true}).selectOption('dried-apples');
   await page.getByRole('spinbutton',{name:/Maximum load/}).fill('20');
@@ -192,7 +200,31 @@ export async function checkSupply(browser,url){
   assert.equal(billetRoute.status,'minimum-over-capacity');
   assert.equal(billetRoute.originReserve,18);
   assert.equal(billetRoute.priority,'high');
+
+  // A civic project must spend the capital's physical timber and builder
+  // time, without creating a geographic facility or counting beds early.
+  await click('entity-housing-tab');
+  const housing=page.locator('[data-settlement-housing]');
+  const before=await read();
+  const findTown=state=>state.settlements.find(town=>town.id===origin.id);
+  const logs=state=>state.inventories['inventory:'+origin.id].goods['pine-logs'];
+  const initial=findTown(before).housing;
+  await housing.getByRole('button',{name:'Queue shelter',exact:true}).click();
+  await housing.locator('.housing-pending').filter({hasText:/\+12 places pending/}).waitFor();
+  assert.equal(findTown(await read()).housing,initial);
+  await housing.getByRole('spinbutton',{name:'Shelter builders'}).fill('2');
+  await housing.getByRole('button',{name:'Assign builders',exact:true}).click();
+  const underway=await step(1);
+  assert.equal(findTown(underway).housing,initial);
+  await housing.locator('.housing-project-progress').waitFor();
+  if(process.env.WORLDSIM_HOUSING_VISUAL)await page.screenshot({path:process.env.WORLDSIM_HOUSING_VISUAL,animations:'disabled'});
+  const finished=await step(1);
+  assert.equal(findTown(finished).housing,initial+12);
+  assert.equal(logs(finished),logs(before)-2);
+  assert.equal(finished.facilities.length,before.facilities.length);
+  await housing.getByText((initial+12)+' shelter places completed',{exact:true}).waitFor();
+  assert.equal(await housing.locator('.housing-pending').isVisible(),false);
   assert.deepEqual(errors,[]);
-  console.log('Supply campaign: 120-person founding, real stock shipment, land preview, save/reopen in transit, same-day meals, load controls, and cargo recall passed.');
+  console.log('Supply campaign: 120-person founding, real stock shipment, land preview, save/reopen in transit, same-day meals, cargo recall, founding shelter preview and completed housing passed.');
  }finally{await page.close();}
 }

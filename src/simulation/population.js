@@ -2,7 +2,7 @@ import {populationRules as rules} from '../definitions/population.js';
 import {MAX_AGE,cohortTotal,eligibleWorkers} from './demographics.js';
 import {daysPerMonth,isMonthBoundary,monthsPerYear} from './clock.js';
 
-const {historyMonths,food}=rules;
+const {historyMonths,food,housing}=rules;
 const maxMonth=(MAX_AGE+1)*monthsPerYear-1;
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const count=value=>Number.isSafeInteger(value)&&value>=0;
@@ -133,21 +133,59 @@ export function synchronizePopulationDynamics(previous,next,{originId,destinatio
  return table===next.populationDynamics?next:{...next,populationDynamics:table};
 }
 
+// Cohort tables are replaced when headcounts change, not on each daily tick.
+const housingPopulations=new WeakMap();
+function housingDemand(town){
+ if(!Number.isSafeInteger(town.housing)||town.housing<0)return {population:0,unhoused:0};
+ const cohorts=town.cohorts;
+ if(!housingPopulations.has(cohorts))housingPopulations.set(cohorts,cohortTotal(cohorts));
+ const population=housingPopulations.get(cohorts);
+ return {population,unhoused:Math.max(0,population-town.housing)};
+}
+
+export function housingPressure(state,town){
+ const {population,unhoused}=housingDemand(town);
+ const recent=state.populationDynamics?.[town.id]?.crowding;
+ const days=unhoused&&recent?.sampledDay===state.day?recent.days:0;
+ return {days,thresholdDays:housing.crowdingDays,unhoused,
+  fertilityLoss:days>=housing.crowdingDays?housing.maxFertilityLoss*unhoused/population:0};
+}
+
+function sampleCrowding(entry,town,day){
+ if(day===0)return entry;
+ const previous=entry.crowding;
+ if(!housingDemand(town).unhoused){
+  if(!previous)return entry;
+  const {crowding,...rest}=entry;
+  return rest;
+ }
+ if(previous?.sampledDay===day)return entry;
+ // End-of-day observations happen after building work. Never credit earlier
+ // days retroactively when a town moves, loads an older save, or starts short.
+ const consecutive=previous?.sampledDay===day-1?previous.days+1:1;
+ return {...entry,crowding:{sampledDay:day,days:Math.min(consecutive,housing.crowdingDays)}};
+}
+
 export function samplePopulationMeals(state){
  const ready=initializePopulationDynamics(state);
  let next=ready.populationDynamics;
  for(const town of ready.settlements){
   const entry=next[town.id],meal=ready.meals?.[town.id];
-  if(!entry||!meal?.demand||meal.day!==ready.day||entry.nutrition.sampledDay===ready.day)continue;
-  const prior=entry.nutrition,lastShare=unit(meal.shortfall/meal.demand);
-  const tolerance=food.recoveryMealShare;
-  const change=lastShare>tolerance?(lastShare-tolerance)/Math.max(Number.EPSILON,1-tolerance):
-   -food.recoveryPerDay*(1-lastShare/Math.max(Number.EPSILON,tolerance));
-  const pressure=Math.min(food.maximum,Math.max(0,prior.pressure+change));
-  const nutrition={...prior,pressure,lastShare,sampledDay:ready.day,
-   demand:prior.demand+meal.demand,unmet:prior.unmet+meal.shortfall};
+  if(!entry)continue;
+  let sampled=sampleCrowding(entry,town,ready.day);
+  if(meal?.demand&&meal.day===ready.day&&entry.nutrition.sampledDay!==ready.day){
+   const prior=entry.nutrition,lastShare=unit(meal.shortfall/meal.demand);
+   const tolerance=food.recoveryMealShare;
+   const change=lastShare>tolerance?(lastShare-tolerance)/Math.max(Number.EPSILON,1-tolerance):
+    -food.recoveryPerDay*(1-lastShare/Math.max(Number.EPSILON,tolerance));
+   const pressure=Math.min(food.maximum,Math.max(0,prior.pressure+change));
+   const nutrition={...prior,pressure,lastShare,sampledDay:ready.day,
+    demand:prior.demand+meal.demand,unmet:prior.unmet+meal.shortfall};
+   sampled={...sampled,nutrition};
+  }
+  if(sampled===entry)continue;
   if(next===ready.populationDynamics)next={...next};
-  next[town.id]={...entry,nutrition};
+  next[town.id]=sampled;
  }
  return next===ready.populationDynamics?ready:{...ready,populationDynamics:next};
 }
@@ -172,7 +210,8 @@ export function advancePopulationMonth(state){
   const seed=hashTown(ready.seed,town.id),day=ready.day,policy=ready.laborPolicy;
   const populationBefore=cohortTotal(town.cohorts),workforceBefore=eligibleWorkers(town.cohorts,policy);
   const n=prior.nutrition,shortageShare=n.demand?unit(n.unmet/n.demand):0;
-  const fertilityFactor=1-food.fertilityLoss*unit((n.pressure-food.fertility)/(food.severe-food.fertility));
+  const foodFactor=1-food.fertilityLoss*unit((n.pressure-food.fertility)/(food.severe-food.fertility));
+  const fertilityFactor=foodFactor*(1-housingPressure(ready,town).fertilityLoss);
   const starvation=n.pressure>=food.severe&&shortageShare>=food.severeShare?
    food.severeMonthlyMortality*shortageShare*unit((n.pressure-food.severe)/(food.maximum-food.severe)):0;
   const ages={};
@@ -241,6 +280,10 @@ function validStaffing(report,day){
   report.details.length<=rules.staffingDetails&&report.details.every(row=>record(row)&&
    typeof row.id==='string'&&typeof row.type==='string'&&count(row.workers));
 }
+function validCrowding(value,day){
+ return value===undefined||record(value)&&count(value.sampledDay)&&value.sampledDay<=day&&
+  count(value.days)&&value.days>0&&value.days<=housing.crowdingDays&&value.days<=value.sampledDay;
+}
 export function validPopulationDynamics(state){
  const data=state.populationDynamics,day=state.day;
  if(!record(data)||Object.keys(data).length!==state.settlements.length)return false;
@@ -253,7 +296,7 @@ export function validPopulationDynamics(state){
    Number.isFinite(n.demand)&&n.demand>=0&&Number.isFinite(n.unmet)&&n.unmet>=0&&n.unmet<=n.demand+1e-6&&
    (n.sampledDay===null||count(n.sampledDay)&&n.sampledDay<=day)&&share(n.lastShare)&&share(n.shortageShare)&&
    Array.isArray(history)&&history.length<=historyMonths&&history.every((row,i)=>validReport(row,history[i-1]?.day??-1,day))&&
-   validStaffing(entry.lastStaffing,day);
+   validStaffing(entry.lastStaffing,day)&&validCrowding(entry.crowding,day);
  });
 }
 

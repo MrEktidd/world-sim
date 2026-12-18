@@ -24,7 +24,7 @@ const definitions=[
  inherited('hunting','Hunting','military','Track wildlife and hunt game.',['hunting'],'hunting'),
  inherited('gathering','Gathering','food','Collect edible wild plants.',['food-gathering','fishing'],'food-gathering'),
  inherited('woodworking','Woodworking','industry','Gather timber and saw planks.',['wood-gathering','woodworking-shelter'],'wood-gathering','woodworking-shelter','plank-storehouse'),
- inherited('primitive-shelter','Primitive shelter','engineering','Build covered work and storage spaces.',[],'woodworking-shelter','plank-storehouse'),
+ inherited('primitive-shelter','Primitive shelter','engineering','Build basic housing and covered spaces for work or storage.',[],'woodworking-shelter','plank-storehouse'),
  {id:'fishing',name:'Fishing Methods',category:'food',prerequisites:['gathering'],rp:2400,
   description:'Provision the settlement from rivers and coasts. Compare hauling time before committing a crew.',unlocks:[place('fishing')]},
  {id:'cultivation',name:'Cultivation',category:'food',rp:7600,prerequisites:['gathering'],

@@ -2,23 +2,54 @@ import {afterSeedReserve} from './seed-reserves.js';
 import {foodWorkLoss} from './food.js';
 import {hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
+import {primitiveHousing} from '../definitions/housing.js';
+import {cohortTotal} from './demographics.js';
+import {routeCrews} from './transport.js';
 import {processingRecipes,siteRecipes,recipeMaterials} from '../definitions/production.js';
-import {economicIndex,localDepositPlan,localInventories,reconcileEconomy,storageReach,transaction} from './economy.js';
+import {economicIndex,housingId,localDepositPlan,localInventories,reconcileEconomy,storageReach,transaction} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {budgetFor,labourForDay,reconcileLabour,spend} from './extraction.js';
 import {availableQuantity,changeInventory,reserveInventory,settleReservation} from './inventory.js';
 import {addQuantity,quantityFromTicks,quantityTicks} from './quantity.js';
 
-export const facilityActions=new Set(['queue-construction','set-facility-recipe']);
-const definition=site=>geographicDefinitions.get(site.definitionId);
+export const facilityActions=new Set(['queue-construction','set-facility-recipe','queue-housing','cancel-housing']);
+const isHousing=site=>site.definitionId===primitiveHousing.id;
+const definition=site=>isHousing(site)?primitiveHousing:geographicDefinitions.get(site.definitionId);
 const requesterFor=site=>({type:'project',id:'construction:'+site.id});
 const ownerKnows=(state,site,id)=>state.nations.find(nation=>nation.id===site.ownerId)?.knowledge.includes(id);
 const connected=(state,site,town,radius)=>town?.ownerId===site.ownerId&&
  storageReach(town,site.position,radius)<=state.logistics.localStorageM;
 
-export function facilityCommand(state,input){
+const canQueueHousing=(state,town)=>town?.definitionId==='settlement'&&town.ownerId===state.playerId&&
+ !town.placementWarning&&!town.housingProject&&cohortTotal(town.cohorts)>0&&
+ ownerKnows(state,town,primitiveHousing.knowledge)&&Number.isSafeInteger(town.housing+primitiveHousing.capacity);
+
+function housingCommand(state,input,radius){
+ const index=economicIndex(state),town=index.holders.get(input.settlementId);
+ if(town?.definitionId!=='settlement'||town.ownerId!==state.playerId)throw Error('Choose an owned settlement.');
+ if(input.type==='queue-housing'){
+  const id=housingId(town.id);
+  if(!canQueueHousing(state,town)||index.holders.has(id)||routeCrews(state).byId.has(id))
+   throw Error('Choose an inhabited settlement with Primitive shelter and no active housing project.');
+  const next={...town,housingProject:{phase:'waiting',hours:0,holds:[]}};
+  return {...state,settlements:state.settlements.map(row=>row===town?next:row)};
+ }
+ const site=index.housingSites.get(town.id);
+ if(site?.construction.phase!=='waiting')throw Error('Housing can only be cancelled before construction starts.');
+ const cleared=releaseBuildingMaterials(state,{id:site.id},radius);
+ const {housingProject,...next}=town;
+ let assignments=cleared.assignments;
+ if(assignments[site.id]){
+  assignments={...assignments};
+  delete assignments[site.id];
+ }
+ return reconcileLabour(state,{...cleared,assignments,settlements:cleared.settlements.map(row=>row===town?next:row)},input);
+}
+
+export function facilityCommand(state,input,radius){
+ if(input.type==='queue-housing'||input.type==='cancel-housing')return housingCommand(state,input,radius);
  const site=economicIndex(state).holders.get(input.id);
- if(!site?.construction||site.ownerId!==state.playerId)throw Error('Choose an owned facility.');
+ if(!site?.construction||isHousing(site)||site.ownerId!==state.playerId)throw Error('Choose an owned facility.');
  let next;
  if(input.type==='queue-construction'){
   if(site.construction.phase!=='plan')throw Error('This plan is already queued.');
@@ -264,7 +295,7 @@ export function facilityDay(state,radius){
   site.lifecycle==='established'&&site.recipeId);
  if(!active.length)return state;
  const ledger=facilityLedger(state,radius),labour=labourForDay(state),changed=new Map(),completed=[];
- let assignments=state.assignments;
+ let assignments=state.assignments,housingChanges,activatedFacility=false;
  // Rotate within each class, but give queued local construction first claim.
  // Only fully funded jobs create real holds; the remainder is applied when
  // starting new batches. An already-started batch has paid for its inputs.
@@ -280,10 +311,22 @@ export function facilityDay(state,radius){
   const next=build(site,ledger,ledger.network(town),budget,state);
   if(next.construction.phase==='waiting'&&!next.construction.holds.length)awaiting.add(site);
   if(next===site)continue;
-  changed.set(site.id,next);
+  const housing=isHousing(site),complete=next.lifecycle==='established';
+  if(housing){
+   housingChanges??=new Map();
+   if(complete){
+    const {housingProject,...rest}=town;
+    housingChanges.set(town.id,{...rest,housing:town.housing+primitiveHousing.capacity});
+   }else housingChanges.set(town.id,{...town,housingProject:{...site.construction,...next.construction}});
+  }else changed.set(site.id,next);
   spend(labour,site,town,next.construction.hours-site.construction.hours);
-  if(next.lifecycle==='established'){
-   completed.push({type:'complete-construction',day:state.day,entityId:site.id,text:site.name+' became operational.'});
+  if(complete){
+   if(housing)completed.push({type:'complete-housing',day:state.day,entityId:town.id,ownerId:town.ownerId,
+    text:town.name+' added shelter for '+primitiveHousing.capacity+' residents.'});
+   else{
+    activatedFacility=true;
+    completed.push({type:'complete-construction',day:state.day,entityId:site.id,text:site.name+' became operational.'});
+   }
    const workers=assignments[site.id]?.workers??0,max=definition(site).staffing?.maximum??0;
    if(workers>max){
     if(assignments===state.assignments)assignments={...assignments};
@@ -308,9 +351,10 @@ export function facilityDay(state,radius){
  }
  const next=ledger.finish({...state,worksiteLabour:labour,
   facilities:changed.size?state.facilities.map(site=>changed.get(site.id)??site):state.facilities,
+  settlements:housingChanges?state.settlements.map(town=>housingChanges.get(town.id)??town):state.settlements,
   events:completed.length?[...state.events,...completed]:state.events});
  if(!completed.length)return next;
- const operational=reconcileEconomy(state,{...next,assignments});
+ const operational=activatedFacility?reconcileEconomy(state,{...next,assignments}):{...next,assignments};
  return reconcileLabour(next,operational,{type:'complete-construction'});
 }
 
@@ -353,10 +397,41 @@ export function facilityReport(state,site,radius){
  return {status,workers,recipe,missing,workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch};
 }
 
+export function housingReport(state,town,radius){
+ const hours=primitiveHousing.construction.hours,capacity=town.housing,residents=cohortTotal(town.cohorts);
+ const maxWorkers=primitiveHousing.construction.staffing.maximum,materials=primitiveHousing.construction.materials;
+ const plan={capacity:primitiveHousing.capacity,hours,maxWorkers,materials};
+ const site=economicIndex(state).housingSites.get(town.id);
+ let project=null;
+ if(site){
+  const {status,workers,missing}=facilityReport(state,site,radius);
+  const {phase,hours:progress,holds}=site.construction;
+  const network=localInventories(state,town.id,radius);
+  const localMaterials=materials.map(requirement=>network.reduce((total,inventory)=>
+   total+requirement.goods.reduce((sum,id)=>sum+availableQuantity(inventory,id),0),0)+
+   holds.reduce((sum,hold)=>{
+    const row=state.inventories[hold.inventoryId]?.reservations[hold.id];
+    return sum+(requirement.goods.includes(row?.resourceId)?row.amount:0);
+   },0));
+  project={id:site.id,status,phase,hours:progress,workers,missing,maxWorkers,targetHours:hours,
+   addedCapacity:primitiveHousing.capacity,localMaterials};
+ }
+ return {capacity,residents,unhoused:Math.max(0,residents-capacity),available:Math.max(0,capacity-residents),
+  canQueue:Boolean(canQueueHousing(state,town)),project,plan};
+}
+
 export function validFacilityJobs(state){
  const index=economicIndex(state),held=new Set();
+ for(const town of state.settlements){
+  const project=town.housingProject;
+  if(project===undefined)continue;
+  const site=index.housingSites.get(town.id);
+  if(!site||routeCrews(state).byId.has(site.id)||!ownerKnows(state,town,primitiveHousing.knowledge)||
+   !Number.isSafeInteger(town.housing+primitiveHousing.capacity)||!['waiting','building'].includes(project.phase)||
+   project.retention!==undefined&&!['low','normal','high'].includes(project.retention))return false;
+ }
  const day=value=>Number.isSafeInteger(value)&&value>=1&&value<=state.day;
- for(const site of state.facilities){
+ for(const site of [...state.facilities,...index.housingSites.values()]){
   const cost=definition(site).construction,job=site.construction;
   if(!cost){
    if(job!==undefined||site.recipeId!==undefined||site.batch!==undefined||site.lastBatchDay!==undefined)return false;
@@ -377,7 +452,7 @@ export function validFacilityJobs(state){
     const inventory=state.inventories[hold?.inventoryId],reservation=inventory?.reservations[hold?.id];
     const holder=index.holders.get(inventory?.holderId);
     if(!reservation||held.has(hold.id)||inventory.ownerId!==site.ownerId||
-     (holder.settlementId??holder.id)!==site.settlementId||
+     (holder?.settlementId??holder?.id)!==site.settlementId||
      reservation.requester.type!=='project'||reservation.requester.id!==requesterFor(site).id)return false;
     held.add(hold.id);
     const {resourceId:id,amount}=reservation;

@@ -1,3 +1,4 @@
+import {foundingCampShelter} from '../src/definitions/housing.js';
 import {synchronizePopulationDynamics} from '../src/simulation/population.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +29,8 @@ test('founders transfer real cohorts and provisions with no new resources',()=>{
  assert.deepEqual(aggregateCohorts(next.settlements),origin.cohorts);
  assert.equal(apples(next,origin)+apples(next,destination),apples(state,origin));
  assert.ok(apples(next,destination)>0);
- assert.equal(outpost.housing,12);
+ assert.equal(outpost.housing,foundingCampShelter);
+ assert.ok(outpost.housing<12,'An outpost does not receive permanent shelter for its entire founding party');
  assert.throws(()=>send(next),/empty owned outpost/);
  assert.deepEqual(restore(next,world),next);
 });

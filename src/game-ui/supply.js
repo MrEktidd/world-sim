@@ -5,6 +5,7 @@ import {availableQuantity} from '../simulation/inventory.js';
 import {formatScaledQuantity,measurement} from '../simulation/quantity.js';
 import {transportCapacity,transportReport,transportTrailDays} from '../simulation/transport.js';
 import {goods} from '../definitions/dawn.js';
+import {foundingShelterCapacity} from '../definitions/housing.js';
 import {registry} from '../resources/registry.js';
 import {catalogueLink} from './catalogue.js';
 import {button,element} from './ui.js';
@@ -89,17 +90,34 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   const population=field(form,'Residents to move',number(12,1,1));
   const provisions=field(form,'Days of carried food',number(7,0,7));
   const feedback=element('p',null,'supply-muted');
+  const shelter=element('p',null,'supply-founding-shelter');
+  shelter.setAttribute('role','status');
+  const previewShelter=()=>{
+   const residents=population.valueAsNumber;
+   if(!Number.isSafeInteger(residents)||!population.validity.valid){
+    shelter.hidden=true;
+    return;
+   }
+   const capacity=foundingShelterCapacity(current());
+   const shortage=Math.max(0,residents-capacity);
+   shelter.hidden=false;
+   shelter.classList.toggle('is-short',shortage>0);
+   shelter.textContent='Shelter on arrival: '+numeric(Math.min(residents,capacity))+' of '+numeric(residents)+
+    ' covered · '+(shortage?numeric(shortage)+' without shelter':numeric(capacity-residents)+' places free')+'.';
+  };
   const update=()=>{
    const other=inhabited().find(candidate=>candidate.id===origin.value);
    const max=other?Math.max(1,cohortTotal(other.cohorts)-1):1;
    population.max=max;
    population.value=Math.min(population.valueAsNumber||1,max);
    if(other)feedback.textContent=workforceSummary(state,other).unassigned+' unassigned workers at origin';
+   previewShelter();
   };
   origin.onchange=update;
+  population.oninput=previewShelter;
   update();
   feedback.setAttribute('role','status');
-  form.append(feedback,submit('Send founders'));
+  form.append(feedback,shelter,submit('Send founders'));
   form.onsubmit=event=>{
    event.preventDefault();
    act({type:'send-founders',originId:origin.value,destinationId:town.id,population:population.valueAsNumber,foodDays:provisions.valueAsNumber});

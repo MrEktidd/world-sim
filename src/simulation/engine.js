@@ -102,7 +102,7 @@ function applyCommand(state,input,world){
   return synchronizePopulationDynamics(state,next,{originId:input.originId,destinationId:input.destinationId});
  }
  if(state&&transportActions.has(input?.type))return reconcileLabour(state,transportCommand(state,input,world,identity,landTrail),input);
- if(state&&facilityActions.has(input?.type))return facilityCommand(state,input);
+ if(state&&facilityActions.has(input?.type))return facilityCommand(state,input,world.radius);
  if(state&&economicActions.has(input?.type)){
   let next=economicCommand(state,input,world);
   if(input.type==='update-demographics')next=synchronizePopulationDynamics(state,next);

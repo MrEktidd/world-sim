@@ -6,7 +6,7 @@ import {validPlacement} from '../world/world-placement.js';
 
 import {emptyStudio,validateStudio} from '../studio/model.js';
 
-export const APP_VERSION = '0.3.836';
+export const APP_VERSION = '0.3.84';
 export const FORMAT_VERSION = 1;
 const LEGACY_MODULES = {geography:1, hydrology:1, resources:1, politics:1};
 export const MODULES = Object.freeze({...LEGACY_MODULES, studio:4});

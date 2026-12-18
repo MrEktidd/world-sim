@@ -1,4 +1,5 @@
 import {drawMapMarker,markerRevision} from './game-ui/content-icons.js';
+import {drawSettlementFootprint,settlementFootprintOpacity} from './game-ui/settlement-footprint.js';
 import {nearLongitude,buildCellIndex,cellsInView} from './world/cell-index.js';
 import {project} from './geo.js';
 import {settlementId} from './world/settlements.js';
@@ -198,7 +199,7 @@ export class PoliticsOverlay {
     this.key = null;
   }
 
-  draw(view, borders, labels, interactive = true, {scale=0,settlements=true}={}) {
+  draw(view, borders, labels, interactive = true, {scale=0,settlements=true,housingRevision=0}={}) {
     const selected = interactive && (this.selected?.type === 'state' ? this.selected.record.id : this.selected?.record.stateId);
     const hovered = interactive && this.hovered?.id;
     this.canvas.hidden = !borders && !labels && !selected && !hovered;
@@ -210,8 +211,9 @@ export class PoliticsOverlay {
     const {clientWidth: width, clientHeight: height} = this.canvas;
     if (!width || !height) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
+    const footprintOpacity=labels&&settlements?settlementFootprintOpacity(scale):0;
     const key = [width, height, dpr, view.yaw, view.pitch, view.distance, borders, labels,
-      this.selected?.type, this.selected?.record.id, selected, hovered, scale, settlements,markerRevision()].join(',');
+      this.selected?.type, this.selected?.record.id, selected, hovered, scale, settlements,footprintOpacity?housingRevision:0,markerRevision()].join(',');
     if (this.key === key) return;
     this.key = key;
     this.hits = [];
@@ -235,12 +237,13 @@ export class PoliticsOverlay {
       const marker = type === 'burg' ? screen(record.position) : null;
       const independentMarker=marker&&(position||record.edit&&(!record.imported||Object.hasOwn(record.edit,'position')));
       if (independentMarker) {
+        drawSettlementFootprint(context,record,marker,footprintOpacity);
         drawMarker(context, record, marker, this.selected?.record === record,this.stateById.get(record.stateId)?.color);
         this.hits.push({...place, marker});
         boxes.push({left: marker.x - 9, top: marker.y - 9, right: marker.x + 9, bottom: marker.y + 9});
       }
       const point = screen(position ?? record.position);
-      if (point) this.drawLabel(context, place, point, independentMarker ? null : marker, Boolean(position), boxes, width, height);
+      if (point) this.drawLabel(context, place, point, independentMarker ? null : marker, Boolean(position), boxes, width, height, footprintOpacity);
     };
     if (this.selected) drawLabel(this.selected, this.preview ?? this.placement(this.selected));
     if (!labels) return;
@@ -265,7 +268,7 @@ export class PoliticsOverlay {
     }
   }
 
-  drawLabel(context, place, point, markerPoint, positioned, boxes, width, height) {
+  drawLabel(context, place, point, markerPoint, positioned, boxes, width, height, footprintOpacity) {
     const {type, record} = place;
     const state = type === 'state';
     const selected = this.selected?.record === record;
@@ -285,6 +288,7 @@ export class PoliticsOverlay {
       boxes.push(box);
       if (marker) {
         boxes.push(marker);
+        drawSettlementFootprint(context,record,markerPoint,footprintOpacity);
         drawMarker(context, record, markerPoint, selected,this.stateById.get(record.stateId)?.color);
       }
       context.lineJoin = 'round';

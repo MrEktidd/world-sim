@@ -1,4 +1,5 @@
 import {reconcilePopulationStaffing} from './population-staffing.js';
+import {primitiveHousing} from '../definitions/housing.js';
 import {deliveryRoute,storageReach} from './worksite-route.js';
 export {deliveryRoute,storageReach,supportedWorksite} from './worksite-route.js';
 import {resizeTransportCrew,routeCrews,activeTransportWorkers,transportStaffingValid,transportWorkers} from './transport.js';
@@ -30,6 +31,12 @@ export const initialEconomy=(logistics=defaultLogistics)=>({
  inventories:{},assignments:{},nextReservationId:1,transactions:[],economicHistory:emptyEconomicHistory(),meals:{},foodDeliveries:{}
 });
 export const researchId=owner=>'research:'+owner;
+export const housingId=townId=>'housing:'+townId;
+export const housingWorkplace=town=>({
+ id:housingId(town.id),definitionId:primitiveHousing.id,name:primitiveHousing.name,
+ ownerId:town.ownerId,settlementId:town.id,position:town.position,lifecycle:'planned',
+ construction:town.housingProject,retention:town.housingProject.retention
+});
 export const maxResearchWorkers=8;
 const researchJob={labourCategory:'research',staffing:{required:1,maximum:maxResearchWorkers}};
 export function economicIndex(state){
@@ -41,9 +48,19 @@ export function economicIndex(state){
   if(!bySettlement.has(site.settlementId))bySettlement.set(site.settlementId,[]);
   bySettlement.get(site.settlementId).push(site);
  }
- const jobSites=key.filter(site=>site.construction).sort((a,b)=>a.id.localeCompare(b.id));
+ const jobSites=key.filter(site=>site.construction);
  const farmSites=key.filter(site=>site.definitionId==='farm');
- const jobs=new Map(bySettlement);
+ const jobs=new Map(bySettlement),housingSites=new Map();
+ for(const town of state.settlements){
+  if(!isRecord(town.housingProject))continue;
+  const site=housingWorkplace(town);
+  if(holders.has(site.id))continue;
+  holders.set(site.id,site);
+  jobs.set(town.id,[...(jobs.get(town.id)??[]),site]);
+  housingSites.set(town.id,site);
+  jobSites.push(site);
+ }
+ jobSites.sort((a,b)=>a.id.localeCompare(b.id));
  for(const [ownerId,row] of Object.entries(state.research??{})){
   const project=row?.project;
   if(!project||project.paused)continue;
@@ -53,12 +70,13 @@ export function economicIndex(state){
   holders.set(site.id,site);
   jobs.set(settlementId,[...(jobs.get(settlementId)??[]),site]);
  }
- const next={holders,bySettlement,jobs,research:state.research,jobSites,farmSites,settlements:state.settlements};
+ const next={holders,bySettlement,jobs,research:state.research,jobSites,housingSites,farmSites,settlements:state.settlements};
  indexes.set(key,next);
  return next;
 }
 const builderStaffing=Object.freeze({required:1,maximum:4});
-const definition=entity=>entity?.definitionId==='research'?researchJob:geographicDefinitions.get(entity?.definitionId);
+const definition=entity=>entity?.definitionId==='research'?researchJob:
+ entity?.definitionId===primitiveHousing.id?primitiveHousing:geographicDefinitions.get(entity?.definitionId);
 export function holderProfile(holder){
  if(holder?.definitionId==='settlement')return 'settlement';
  if(holder?.lifecycle!=='established')return null;
@@ -419,6 +437,10 @@ export function economicCommand(state,input,world){
    if(entry.site.definitionId==='research'){
     const row=current.research[owner];
     return {...current,research:{...current.research,[owner]:{...row,project:{...row.project,retention:next.retention}}}};
+   }
+   if(entry.site.definitionId===primitiveHousing.id){
+    return {...current,settlements:current.settlements.map(town=>town.id===entry.town.id?
+     {...town,housingProject:{...town.housingProject,retention:next.retention}}:town)};
    }
    const key=entry.route?'transportRoutes':'facilities';
    return {...current,[key]:current[key].map(row=>row===entry.site?next:row)};
