@@ -6,6 +6,7 @@
 - Assign settlement workers to a project, change retention, pause, switch or cancel while preserving effort. Idle researchers generate no points.
 - Discover Field notes through farming. Seasonal rounds, Shoal tracking and Hafted axes can each be learned through work or deliberate research. Chronicle records each completion once.
 - Existing campaigns retain knowledge, facilities and pending seed. Legacy timer days become eight RP each. Assign researchers to continue a migrated project.
+- Food forecasts reflect newly learned productivity bonuses. Research controls keep keyboard focus while progress updates.
 
 ## 0.3.73 · The Working Civilization
 
