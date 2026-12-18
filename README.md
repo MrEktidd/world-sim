@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.82 — The First Records
+# World Sim — Alpha 0.3.821 — The Technology Atlas
 
 [First-year playtest and results](docs/first-year-playtest.md)
 

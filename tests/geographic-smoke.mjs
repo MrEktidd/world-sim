@@ -441,6 +441,7 @@ export async function checkGeographic(browser,url){
   assert.equal(await action('Fishing ground').isDisabled(),true);
   const lockedFishing=action('Fishing ground').locator('xpath=ancestor::article');
   await lockedFishing.getByRole('button',{name:'Go to Research'}).click();
+  assert.equal(await page.locator('#research-page [data-tech=fishing]').getAttribute('aria-pressed'),'true');
   await action('Research Fishing Methods').click();
   const addResearcher=action('Add researcher');
   for(let i=0;i<7;i++)await addResearcher.evaluate(button=>button.click());
@@ -453,7 +454,7 @@ export async function checkGeographic(browser,url){
   await $('speed').selectOption('10');
   await click('pause');
   await page.locator('#research-page section').filter({has:page.getByRole('heading',{name:'Fishing Methods',exact:true})})
-   .getByText('Researched · unlocks available',{exact:true}).waitFor();
+   .locator('.tech-status[data-status=Researched]').waitFor();
   await click('pause');
   await $('speed').selectOption('1');
   await department('development');

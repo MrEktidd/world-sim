@@ -98,7 +98,6 @@
 #viewport .view-header h2 { font:600 clamp(22px,3vw,37px)/1.1 Spectral,Georgia,serif;letter-spacing:-.055em;margin:8px 0 4px; }
 #viewport .view-tag { border-radius:var(--control-radius);padding:4px 6px; }
 #viewport .view-sub { color:var(--secondary); }
-#viewport #toast { top:61px; }
 #viewport .nav-controls { right:13px;bottom:56px; }
 #viewport .nav-controls button { width:36px;height:36px;border-radius:var(--control-radius); }
 #atlas-app footer { position:relative;z-index:3; }
@@ -464,7 +463,7 @@
 /* Keep the fixed toolbar and its popovers usable on narrow screens. */
 #studio-mapbar { flex-wrap:wrap; }
 .map-modes,.map-tool-group { flex-wrap:wrap; }
-#viewport .view-header,#viewport #toast,.studio-drawbar { top:calc(var(--mapbar-height,42px) + 21px); }
+#viewport .view-header,.studio-drawbar { top:calc(var(--mapbar-height,42px) + 21px); }
 #viewport .view-header { max-width:calc(100% - 30px); }
 #viewport .view-header h2 { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 #studio-mapbar .studio-popover { max-height:min(490px,calc(var(--globe-height,100dvh) - var(--mapbar-height) - 28px)); }
@@ -500,7 +499,6 @@
  #atlas-thematic-mode { width:105px;min-height:32px;font-size:11px; }
  #viewport .view-header h2 { font-size:23px; }
  #viewport .view-sub { display:none; }
- #viewport #toast { max-width:calc(100% - 24px);right:12px; }
 }
 @container (max-width:440px) {
  #studio-mapbar { width:calc(100% - 14px); }

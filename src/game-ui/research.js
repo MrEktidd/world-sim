@@ -3,13 +3,23 @@ import {researchView,eligible,projectedResearch,projectedResearchForCrew} from '
 import {researchId,workforceSummary} from '../simulation/economy.js';
 import {calendar} from '../simulation/clock.js';
 import {element,button,progress} from './ui.js';
-import {catalogueLink} from './catalogue.js';
+import {catalogueLink,cataloguePreview} from './catalogue.js';
+import {researchTooltip} from './research-tooltip.js';
 import {addHelpPreview} from './help-tooltip.js';
 import {crops} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
 import {availableDepartments} from './departments.js';
 
 const all=order.map(id=>graph.get(id));
+const nodeWidth=190,nodeHeight=72,stepX=240,stepY=94,inset=18;
+const searchIndex=new Map();
+function searchable(d){
+ if(!searchIndex.has(d.id)){
+  const unlocks=d.unlocks.map(u=>u.type==='capability'?capabilities.get(u.id)?.label:cataloguePreview(u.id,'place')?.title);
+  searchIndex.set(d.id,[d.name,d.description,categories.get(d.category),...unlocks,...d.effects.map(effectText)].join(' ').toLowerCase());
+ }
+ return searchIndex.get(d.id);
+}
 const resourceLimitNote=new Set(['food-gathering','fishing','hunting']);
 const number=n=>Number(n.toFixed(2));
 const action=(label,fn)=>button(label,fn,'entity-action');
@@ -28,22 +38,37 @@ function relatives(id,links){
 // Keep each layer in registry order, with cross-category edges in the inspector.
 export function layout(rows){
  const points=new Map(),counts=[];
+ let height=1;
  for(const d of rows){
   const depth=d.prerequisites.reduce((max,id)=>Math.max(max,(points.get(id)?.depth??-1)+1),0);
   counts[depth]=(counts[depth]??0)+1;
-  points.set(d.id,{depth,x:8+depth*198,y:8+(counts[depth]-1)*80});
+  height=Math.max(height,counts[depth]);
+  points.set(d.id,{depth,x:inset+depth*stepX,y:inset+(counts[depth]-1)*stepY});
  }
- return {points,width:Math.max(1,counts.length)*198,height:Math.max(1,...counts)*80+8};
+ // Center shorter layers against the tallest one (e.g. one prerequisite
+ // feeding three branches), without overlaps or altering topological order.
+ for(const point of points.values())point.y+=(height-counts[point.depth])*stepY/2;
+ return {points,width:Math.max(0,counts.length-1)*stepX+nodeWidth+2*inset,height:(height-1)*stepY+nodeHeight+2*inset};
 }
 export function researchPanel(root,api){
  const intro=element('div',null,'tech-overview'),toolbar=element('div',null,'tech-tools'),search=element('input'),filter=element('select');
  search.type='search';search.placeholder='Find technology';search.setAttribute('aria-label',search.placeholder);
  filter.setAttribute('aria-label','Technology filter');
  names.forEach(name=>filter.add(new Option(name)));
- const viewport=element('div',null,'tech-viewport'),canvas=element('div',null,'tech-canvas'),detail=element('div');
+ const viewport=element('div',null,'tech-viewport'),canvas=element('div',null,'tech-canvas');
+ const detail=element('div',null,'tech-detail'),workspace=element('div',null,'tech-workspace');
+ const main=element('div',null,'tech-main'),heading=element('h2','Research','tech-view-heading');
+ const kicker=element('span','Technology atlas','tech-kicker');
+ const header=element('div',null,'tech-heading');header.append(kicker,heading);
+ viewport.setAttribute('aria-label','Technology diagram');
+ detail.setAttribute('aria-label','Selected technology');
+ const legend=element('div',null,'tech-legend');
+ for(const [label,key] of [['Known','known'],['Available','available'],['Locked','locked'],['Planned','planned']]){
+  const item=element('span',label);item.dataset.legend=key;legend.append(item);
+ }
  viewport.append(canvas);
  let state,selected,zoom=1,list=false,drag,support;
- let introKey,treeKey,detailKey,introLive=[],detailLive=[],live;
+ let introKey,treeKey,detailKey,introLive=[],detailLive=[],live,extent,nodeViews=[],edgeViews=[],selectionKey;
  // Rebuild only when the controls or graph change. Live counters and dates
  // update in place, so a game day cannot replace the controls mid-interaction.
  function replace(host,content){
@@ -55,14 +80,36 @@ export function researchPanel(root,api){
    (next??host.querySelector('h3[tabindex]')??search).focus({preventScroll:true});
   }
  }
- const mode=action('List',()=>{list=!list;render();});
- const resize=delta=>{zoom=Math.max(.55,Math.min(1.6,zoom+delta));canvas.style.zoom=zoom;};
- const zoomOut=action('−',()=>resize(-.15)),zoomIn=action('+',()=>resize(.15));
+ const setMode=next=>{
+  if(list===next)return;
+  list=next;viewport.scrollTo(0,0);render();
+ };
+ const modeTree=action('Tree',()=>setMode(false)),modeList=action('List',()=>setMode(true));
+ modeTree.setAttribute('aria-label','Show technology tree');modeList.setAttribute('aria-label','Show technology list');
+ const zoomLabel=element('span','100%','tech-zoom-label');
+ const resize=(next,center=true)=>{
+  const x=(viewport.scrollLeft+(center?viewport.clientWidth/2:0))/zoom;
+  const y=(viewport.scrollTop+(center?viewport.clientHeight/2:0))/zoom;
+  zoom=Math.max(.45,Math.min(1.7,next));
+  canvas.style.zoom=zoom;
+  zoomLabel.textContent=Math.round(zoom*100)+'%';
+  if(center)viewport.scrollTo(x*zoom-viewport.clientWidth/2,y*zoom-viewport.clientHeight/2);
+  else viewport.scrollTo(0,0);
+ };
+ const zoomOut=action('−',()=>resize(zoom-.15)),zoomIn=action('+',()=>resize(zoom+.15));
+ const fit=action('Fit',()=>{if(extent)resize(Math.min(1,viewport.clientWidth/extent.width,viewport.clientHeight/extent.height),false);});
  zoomOut.setAttribute('aria-label','Zoom out');zoomIn.setAttribute('aria-label','Zoom in');
- toolbar.append(search,filter,mode,zoomOut,zoomIn);
- root.append(intro,toolbar,viewport,detail);
+ fit.setAttribute('aria-label','Fit technology tree');
+ const modes=element('div',null,'tech-toolbar-group tech-mode');
+ const magnify=element('div',null,'tech-toolbar-group tech-zoom');
+ modes.setAttribute('role','group');modes.setAttribute('aria-label','View');
+ magnify.setAttribute('role','group');magnify.setAttribute('aria-label','Diagram zoom');
+ modes.append(modeTree,modeList);magnify.append(zoomOut,zoomLabel,zoomIn,fit);
+ toolbar.append(search,filter,modes,magnify);
+ main.append(toolbar,viewport,legend);workspace.append(main,detail);
+ root.append(header,intro,workspace);
  viewport.onpointerdown=e=>{
-  if(list||e.button!==0||e.target.closest('button'))return;
+  if(list||e.pointerType==='touch'||e.button!==0||e.target.closest('button'))return;
   drag=[e.clientX+viewport.scrollLeft,e.clientY+viewport.scrollTop];
   viewport.setPointerCapture(e.pointerId);
  };
@@ -82,14 +129,21 @@ export function researchPanel(root,api){
    api.openPage('research-'+d.category);
   }
   render();
+  const node=canvas.querySelector('[data-tech="'+id+'"]');
+  if(node&&(!event||!canvas.contains(event.currentTarget))){
+   const box=node.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
+   if(box.left<frame.left||box.right>frame.right)viewport.scrollLeft+=box.left-frame.left-12;
+   if(box.top<frame.top||box.bottom>frame.bottom)viewport.scrollTop+=box.top-frame.top-12;
+  }
   if(event?.detail===0)detail.querySelector('h3[tabindex]')?.focus({preventScroll:true});
-  detail.querySelector('h3')?.scrollIntoView({block:'nearest'});
  }
  function render(){
   if(root.hidden||!state?.playerId)return;
   const {nation,project,rewards,progress:points,rates}=researchView(state);
   if(!nation)return;
   const category=root.dataset.category,known=new Set(nation.knowledge);
+  const title=categories.get(category)??'Research overview';
+  if(heading.textContent!==title)heading.textContent=title;
   const reachable=filter.selectedIndex===3?reachableTechnologies(known):null;
   const holderId=researchId(nation.id),workers=state.assignments[holderId]?.workers??0;
   const towns=state.settlements.filter(t=>t.ownerId===nation.id);
@@ -133,16 +187,20 @@ export function researchPanel(root,api){
    introKey=overview;introLive=[];
    const content=document.createDocumentFragment();
    const activityWasOpen=intro.querySelector('details')?.open??false;
-   if(!category){
-    const current=element('section',null,'tech-current');
-    current.append(element('h3',project?'Current project':'No active project'));
-    if(project){
-     const caption=line(),d=graph.get(project.id);
-     current.append(reference(project.id),caption);
-     introLive.push(view=>caption.textContent=statusCaption(view));
-     meter(current,d,'rp',introLive);
-    }else current.append(line('Choose a technology to compare research time and see what it unlocks.'));
+   if(project){
+    const current=element('section',null,'tech-current'),info=element('div'),stats=element('div');
+    const caption=element('span',null,'muted'),remaining=element('span');
+    info.append(element('span','Current project','tech-kicker'),reference(project.id));
+    stats.append(caption,remaining);
+    current.append(info,stats);
+    introLive.push(view=>{
+     caption.textContent=statusCaption(view);
+     const d=graph.get(view.project.id),value=view.points[d.id]?.rp??0;
+     remaining.textContent=Math.floor(100*value/d.rp)+'% RP';
+    });
     content.append(current);
+   }
+   if(!category){
     if(near.length||recent.length){
      const activity=element('details',null,'tech-activity');
      activity.open=activityWasOpen;
@@ -162,21 +220,21 @@ export function researchPanel(root,api){
    replace(intro,content);
   }
   for(const update of introLive)update(live);
+  const query=search.value.trim().toLowerCase();
   const rows=all.filter(d=>(!category||category===d.category)&&
-   (d.name+' '+d.description).toLowerCase().includes(search.value.trim().toLowerCase())&&
+   (!query||searchable(d).includes(query))&&
    [true,known.has(d.id),status(d)==='Available',reachable?.has(d.id)&&status(d)==='Locked',
     !known.has(d.id)&&(project?.id===d.id||points[d.id]?.rp||points[d.id]?.xp),!!d.xp][filter.selectedIndex]);
-  const focus=rows.some(d=>d.id===selected)?selected:null;
-  const ancestors=focus?relatives(focus,id=>graph.get(id).prerequisites):new Set();
-  const descendants=focus?relatives(focus,id=>children.get(id)):new Set();
+  const focus=rows.find(d=>d.id===selected)?.id??rows.find(d=>d.id===project?.id)?.id??
+   rows.find(d=>status(d)==='Available')?.id??rows[0]?.id??null;
   const rowStatuses=rows.map(d=>[d.id,status(d)]);
   const shape=JSON.stringify([list,rowStatuses]);
   if(shape!==treeKey){
    treeKey=shape;
-   const {points:coords,width,height}=layout(rows);
-   mode.textContent=list?'Tree':'List';
-   mode.setAttribute('aria-label',list?'Show technology tree':'Show technology list');
-   zoomIn.hidden=zoomOut.hidden=list;
+   extent=layout(rows);
+   const {points:coords,width,height}=extent;
+   modeTree.setAttribute('aria-pressed',String(!list));modeList.setAttribute('aria-pressed',String(list));
+   magnify.hidden=list;nodeViews=[];edgeViews=[];selectionKey=null;
    viewport.classList.toggle('tech-list-view',list);
    canvas.classList.toggle('tech-list',list);
    canvas.style.zoom=list?1:zoom;
@@ -186,19 +244,31 @@ export function researchPanel(root,api){
    if(!rows.length)content.append(line('No matching technologies.'));
    for(const [id,phase] of rowStatuses){
     const d=graph.get(id),{x,y}=coords.get(id);
-    const node=action(d.icon+' '+d.name,event=>select(id,event));
+    const node=action(null,event=>select(id,event));
+    const title=element('span',null,'tech-node-name'),icon=element('span',d.icon,'tech-node-icon');
+    icon.setAttribute('aria-hidden','true');
+    title.append(icon,element('span',d.name));node.append(title);
     node.dataset.tech=id;
     node.dataset.status=phase;
     node.dataset.researchFocus='node:'+id;
-    node.append(element('small',phase));
-    addHelpPreview(node,{title:d.name,text:d.description,hint:categories.get(d.category)});
+    const badge=element('small',phase);
+    const bar=element('span',null,'tech-node-progress');bar.setAttribute('aria-hidden','true');
+    node.append(badge,bar);nodeViews.push({id,node,badge,bar,d,phase});
+    addHelpPreview(node,researchTooltip(d,()=>live,()=>state));
     if(!list){
      node.style.left=x+'px';node.style.top=y+'px';
      for(const id of d.prerequisites){
       const parent=coords.get(id);
       if(!parent)continue;
-      const edge=element('i'),dx=x-parent.x-166,dy=y-parent.y;
-      edge.style.cssText='left:'+(parent.x+166)+'px;top:'+(parent.y+30)+'px;width:'+Math.hypot(dx,dy)+'px;transform:rotate('+Math.atan2(dy,dx)+'rad)';
+      const edge=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      const path=document.createElementNS(edge.namespaceURI,'path');
+      const left=parent.x+nodeWidth,top=Math.min(y,parent.y)+nodeHeight/2-2;
+      const w=x-left,h=Math.abs(y-parent.y)+4,from=parent.y+nodeHeight/2-top,to=y+nodeHeight/2-top;
+      edge.setAttribute('aria-hidden','true');edge.setAttribute('class','tech-edge');
+      edge.setAttribute('width',w);edge.setAttribute('height',h);
+      edge.style.left=left+'px';edge.style.top=top+'px';
+      path.setAttribute('d','M 0 '+from+' C '+w*.55+' '+from+' '+w*.45+' '+to+' '+w+' '+to);
+      edge.append(path);edgeViews.push({edge,parent:id,child:d.id});
       content.append(edge);
      }
     }
@@ -206,32 +276,70 @@ export function researchPanel(root,api){
    }
    replace(canvas,content);
   }
-  for(const node of canvas.querySelectorAll('[data-tech]')){
-   const id=node.dataset.tech;
-   node.setAttribute('aria-pressed',String(id===focus));
-   node.classList.toggle('related',ancestors.has(id)||descendants.has(id));
+  if(selectionKey!==focus){
+   selectionKey=focus;
+   const ancestors=focus?relatives(focus,id=>graph.get(id).prerequisites):new Set();
+   const descendants=focus?relatives(focus,id=>children.get(id)):new Set();
+
+   for(const {id,node} of nodeViews){
+    node.setAttribute('aria-pressed',String(id===focus));
+    node.classList.toggle('related',ancestors.has(id)||descendants.has(id));
+   }
+   for(const {edge,parent,child} of edgeViews){
+    edge.dataset.highlight=String((child===focus||ancestors.has(child))&&ancestors.has(parent)||
+     (parent===focus||descendants.has(parent))&&descendants.has(child));
+   }
   }
-  const cards=focus?[graph.get(focus)]:rows.filter(d=>project?.id===d.id||rewards.includes(d.id)||!category&&d.rp&&d.unlocks.length);
+  for(const {id,badge,bar,d,phase} of nodeViews){
+   const progress=Math.min(1,Math.max(d.rp?(points[id]?.rp??0)/d.rp:0,d.xp?(points[id]?.xp??0)/d.xp:0));
+   const percent=Math.floor(progress*100);
+   const label=phase+(percent&&!known.has(id)?' · '+percent+'%':'');
+   if(badge.textContent!==label){badge.textContent=label;bar.style.width=percent+'%';}
+   bar.hidden=!percent||known.has(id);
+  }
+  const cards=focus?[graph.get(focus)]:[];
   const inspectorShape=JSON.stringify([cards.map(d=>[d.id,status(d)]),project,towns.map(t=>[t.id,t.name]),rewards,nation.knowledge]);
   if(inspectorShape!==detailKey){
    detailKey=inspectorShape;detailLive=[];
    const content=document.createDocumentFragment();
    content.append(...cards.map(inspector));
    if(!cards.length)content.append(line('Select a technology for requirements and progress.'));
+   const reset=detail.dataset.inspectedTech!==focus;
+   detail.dataset.inspectedTech=focus??'';
    replace(detail,content);
+   if(reset)detail.scrollTop=0;
   }
   for(const update of detailLive)update(live);
   function inspector(d){
-   const card=element('section',null,'cultivation-unlock');
+   const card=element('section',null,'cultivation-unlock'), actions=element('div',null,'tech-actions');
    const active=project?.id===d.id,done=known.has(d.id);
    const heading=element('h3',d.name);
    heading.tabIndex=-1;
    heading.dataset.researchFocus='heading:'+d.id;
-   card.append(heading,line(status(d)==='Researched'?'Researched · unlocks available':status(d)),line(d.description));
+   const phase=status(d),badge=element('span',phase,'tech-status');
+   badge.dataset.status=phase;
+   card.append(element('span',categories.get(d.category),'tech-kicker'),heading,badge,line(d.description));
    const link=catalogueLink(d.id,'World Catalogue','knowledge');
    link.dataset.researchFocus='catalogue:'+d.id;
-   card.append(link);
-   if(d.prerequisites.length)card.append(line('Requires '+requiredCount(d)+' of '+d.prerequisites.length+' · ✓ known'),...d.prerequisites.map(reference));
+   const places=d.unlocks.filter(u=>u.type==='place');
+   const grants=new Set(d.unlocks.filter(u=>u.type==='capability').map(u=>u.id));
+   const benefits=element('div',null,'tech-unlocks');
+   if(places.length)benefits.append(element('h4','Unlocks placement'),...places.map(u=>catalogueLink(u.id,null,'place')));
+   for(const id of grants){
+    const capability=capabilities.get(id);
+    benefits.append(element('h4','Unlocks '+capability.label),line(capability.description));
+   }
+   for(const e of d.effects){
+    benefits.append(element('h4',effectText(e)));
+    if(e.type==='productivity'&&resourceLimitNote.has(e.target))
+     benefits.append(line('Harvests faster while resources are available. Regrowth and hauling can limit long-term deliveries.'));
+   }
+   if(benefits.childElementCount)card.append(benefits);
+   if(d.prerequisites.length){
+    const requirements=element('div',null,'tech-requirements');
+    requirements.append(element('h4','Prerequisites · '+d.prerequisites.filter(id=>known.has(id)).length+' / '+requiredCount(d)+' met'),
+     ...d.prerequisites.map(reference));card.append(requirements);
+   }
    for(const [id,amount] of Object.entries(d.materials??{}))card.append(line('Capital stock · '+amount+' '+id));
    for(const id of d.infrastructure??[])card.append(line('Requires established'),catalogueLink(id,null,'place'));
    if(d.rp||d.xp)card.append(element('h4',d.rp&&d.xp?'Research or practical discovery':d.rp?'Deliberate research':'Practical discovery'));
@@ -252,30 +360,17 @@ export function researchPanel(root,api){
      card.append(line('Practice does not count until the material and infrastructure requirements are met.'));
     }
    }
-   const places=d.unlocks.filter(u=>u.type==='place');
-   const grants=new Set(d.unlocks.filter(u=>u.type==='capability').map(u=>u.id));
-   if(places.length)card.append(line('Permits construction or placement'),...places.map(u=>catalogueLink(u.id,null,'place')));
-   for(const id of grants){
-    const capability=capabilities.get(id);
-    card.append(line('Unlocks '+capability.label+' · '+capability.description));
-   }
-   if(d.recipes?.length)card.append(line('Operating knowledge for'),...d.recipes.map(id=>catalogueLink(id,null,'place')));
-   for(const e of d.effects){
-    card.append(line(effectText(e)));
-    if(e.type==='productivity'&&resourceLimitNote.has(e.target))
-     card.append(line('Harvests faster while resources are available. Regrowth and hauling can limit long-term deliveries.'));
-   }
-   if(children.get(d.id).length)card.append(line('Leads to'),...children.get(d.id).map(reference));
    const send=input=>api.economic(input);
    const control=(key,label,fn)=>{
     const node=action(label,fn);
     node.dataset.researchFocus=d.id+':'+key;
+    if(['start','carry','pause','claim','build'].includes(key))node.classList.add('tech-primary');
     return node;
    };
    if(active){
     if(!project.paused){
      const caption=line();
-     card.append(caption);
+     actions.append(caption);
      detailLive.push(view=>caption.textContent=statusCaption(view)+' · '+workforceSummary(state,view.town).unassigned+' free');
      for(const delta of [-1,1]){
       const staff=control('staff'+delta,delta===1?'Add researcher':'Release researcher',()=>{
@@ -283,18 +378,18 @@ export function researchPanel(root,api){
        send({type:'assign-workers',holderId,workers:current+delta});
       });
       detailLive.push(({town,workers})=>staff.disabled=delta===1?workers>=8||!workforceSummary(state,town).unassigned:!workers);
-      card.append(staff);
+      actions.append(staff);
      }
     }else{
      const resume=line();
-     card.append(resume);
+     actions.append(resume);
      detailLive.push(({town,project})=>{
       const requested=project.resumeWorkers??1,available=Math.min(requested,workforceSummary(state,town).unassigned);
       resume.textContent=requested===0?'Resume without assigning staff.':
        'Resume will restore '+available+' of '+requested+' previous '+(requested===1?'researcher':'researchers')+' as staffing allows.';
      });
     }
-    card.append(control('pause',project.paused?'Resume research':'Pause research',()=>send({type:'pause-research',paused:!project.paused})),
+    actions.append(control('pause',project.paused?'Resume research':'Pause research',()=>send({type:'pause-research',paused:!project.paused})),
      control('cancel','Cancel research',()=>send({type:'cancel-research'})));
    }else if(d.rp&&status(d)==='Available'){
     const selectTown=element('select');
@@ -330,7 +425,7 @@ export function researchPanel(root,api){
     card.append(selectTown,estimate,line(project?'Progress stays with each technology when you switch.':'Starts with one free worker, if available.'));
     const submit=carryCrew=>send({type:'start-research',id:d.id,settlementId:selectTown.value,...(carryCrew?{carryCrew}:{})});
     if(project){
-     card.append(control('start','Switch to '+d.name+' unstaffed',()=>submit(false)));
+     actions.append(control('start','Switch to '+d.name+' unstaffed',()=>submit(false)));
      const carry=control('carry','Switch and carry crew',()=>submit(true));
      const note=line();
      const describe=({project,workers,towns})=>{
@@ -347,20 +442,38 @@ export function researchPanel(root,api){
      detailLive.push(describe);
      const select=selectTown.onchange;
      selectTown.onchange=()=>{select();describe(live);};
-     card.append(carry,note);
-    }else card.append(control('start','Research '+d.name,()=>submit(false)));
+     actions.prepend(carry);actions.append(note);
+    }else actions.append(control('start','Research '+d.name,()=>submit(false)));
    }
    if(rewards.includes(d.id)){
     const key=Object.keys(d.starterGoods)[0],name=[...crops.values()].find(c=>c.seedGood===key)?.name??registry.definitions.get(key).name;
-    card.append(control('claim','Collect starter '+name.toLowerCase(),()=>send({type:'claim-research-supplies',id:d.id})));
-   }else if(done&&places.length)card.append(control('build','Open construction catalogue',()=>api.openPage('development')));
+    actions.append(control('claim','Collect starter '+name.toLowerCase(),()=>send({type:'claim-research-supplies',id:d.id})));
+   }else if(done&&places.length)actions.append(control('build','Open construction catalogue',()=>api.openPage('development')));
    if(done&&grants.size){
     for(const department of availableDepartments({founded:true,nation}))for(const page of department.pages){
-     if(page.requires?.some(id=>grants.has(id)))card.append(control(page.id,'Open '+page.label,()=>api.openPage(page.id)));
+     if(page.requires?.some(id=>grants.has(id)))actions.append(control(page.id,'Open '+page.label,()=>api.openPage(page.id)));
     }
    }
+   const body=element('div',null,'tech-detail-body');
+   body.append(...card.children);
+   const related=element('details',null,'tech-related');
+   related.append(element('summary','Catalogue & related technologies'),link);
+   if(d.recipes?.length)related.append(element('h4','Operating knowledge for'),...d.recipes.map(id=>catalogueLink(id,null,'place')));
+   if(children.get(d.id).length)related.append(element('h4','Leads to'),...children.get(d.id).map(reference));
+   body.append(related);card.append(body);
+   if(actions.childElementCount)card.append(actions);
    return card;
   }
  }
- return next=>{state=next;render();};
+ return {
+  update(next){state=next;render();},
+  open(id){
+   const d=graph.get(id);
+   if(!d||!api.openPage('research-'+d.category))return false;
+   search.value='';filter.selectedIndex=0;
+   select(id);
+   detail.querySelector('h3[tabindex]')?.focus({preventScroll:true});
+   return true;
+  }
+ };
 }

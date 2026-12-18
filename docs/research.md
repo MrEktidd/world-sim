@@ -2,11 +2,13 @@
 
 ## Playing
 
-Select Research after founding. The overview shows current staffing, recent discoveries, practical progress and category totals. Totals exclude planned entries. Use the tree or list to select any technology, including future plans. Drag the background to pan, use the zoom buttons, or follow prerequisite and successor links. A check mark means the nation already knows a prerequisite.
+Select Research after founding. It fills the map workspace temporarily; leaving it restores the map docks. The active project stays above the tree while you browse. On wide screens the selected technology sits in the right-hand dossier, with its rewards, requirements and actions. Narrow screens stack the dossier and diagram. Hover or focus a node for costs, blockers, estimated research time and ways to gain practical XP. Search includes the names of what technologies unlock.
+
+Use Tree or List, drag empty diagram space to pan, or use Fit to frame the branch. The selected node lights up its visible prerequisite and successor paths. Cross-category connections are available in the dossier. A check mark means the nation already knows a prerequisite.
 
 Each nation supports one project. Choose the supporting settlement before starting. A researcher normally produces eight RP per full workday. Increase or reduce staffing in the inspector or use the settlement Workforce tab to transfer staff and choose retention. Pause, switch or cancel without losing invested RP or XP. Pausing frees the crew; resuming tries to restore that crew size using only available workers. When switching, choose whether the new project should carry the current crew or start unstaffed. Idle projects and spare hours generate no banked credit. Estimated dates assume the listed staffing and productivity continue. XP estimates extrapolate the last day of activity, so an intermittent harvest can leave no estimate.
 
-Researching Cultivation permits a farm and a single claim of four kilograms of starter barley at the capital. The player must still place, sow and staff the farm. Field notes needs seven XP from productive planting or harvest work. Seasonal rounds can be gained with 120 RP or 320 gathering XP. Each path finishes independently.
+Researching Cultivation permits a farm and a single claim of four kilograms of starter barley at the capital. The player must still place, sow and staff the farm. Field notes needs 360 XP from productive planting or harvest work. Seasonal rounds can be gained with 1,800 RP or 3,000 gathering XP. Each path finishes independently.
 
 ## Daily order and integrity
 
@@ -20,9 +22,9 @@ Simulation version 15 keeps each nation's project, per-technology progress, prev
 
 ## Content and extension
 
-Edit `src/definitions/technologies.js`. The graph compiler builds reverse dependencies, topological order, recipe requirements and an event index. Categories drive both navigation and overview counts. Nodes can include icon and era metadata. Supply rp, xp or both. Conditions default to all. Use any or atLeast with minimum for alternatives. A practical path requires a positive scale and weighted sources such as hours:farm. Sources are additive. Milestone producers must emit only on the transition. The current playable content uses productive hours.
+Edit `src/definitions/technologies.js`. The graph compiler builds reverse dependencies, topological order, recipe requirements and an event index. Categories drive navigation and diagram filters. Nodes can include icon and era metadata. Supply rp, xp or both. Conditions default to all. Use any or atLeast with minimum for alternatives. A practical path requires a positive scale and weighted sources such as hours:farm. Sources are additive. Milestone producers must emit only on the transition. The current playable content uses productive hours.
 
-Place unlocks generate geographic requirements. Recipes name site families whose operating knowledge comes from the registry. Plans describe future connections only. Productivity targets are restricted to implemented handlers. Add validation, a simulation consumer, inspector text and tests before adding new effect types. Policies, institution mechanics and report gates have no handlers in this release.
+Place unlocks generate geographic requirements. Recipes name site families whose operating knowledge comes from the registry. Plans describe future connections only. Productivity targets are restricted to implemented handlers. Add validation, a simulation consumer, inspector text and tests before adding new effect types. Policies and institution mechanics have no handlers in this release.
 
 Run `npm run benchmark:research -- --verify` for the first-year pacing matrix (0, 2, 3, 5 and 8 researchers across three starts, and a dedicated Seasonal Rounds rush). At full productivity, Fishing Methods takes 60–100 days with 3–5 workers, and Cultivation takes 190–317 days before planting. These times depend on staffing, not on a minimum calendar delay.
 

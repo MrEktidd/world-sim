@@ -26,7 +26,7 @@ function buildStatus(definition,nation){
  return ['available','Draw operating area'];
 }
 
-export function renderBuildCatalogue(root,state,{start,openPage,select}){
+export function renderBuildCatalogue(root,state,{start,openResearch,select}){
  const group=root.dataset.buildGroup??'';
  const search=root.querySelector('#development-search');
  const upcoming=root.querySelector('#development-upcoming');
@@ -78,7 +78,7 @@ export function renderBuildCatalogue(root,state,{start,openPage,select}){
      });
      body.append(requirements);
     }
-    if(status==='locked'&&def.placementKnowledge)body.append(button('Go to Research',()=>openPage('research'),'entity-action'));
+    if(status==='locked'&&def.placementKnowledge)body.append(button('Go to Research',()=>openResearch(def.placementKnowledge),'entity-action'));
    }
    row.append(head,body);
    section.append(row);
