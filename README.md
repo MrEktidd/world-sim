@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.822 — Research Icons
+# World Sim — Alpha 0.3.823 — Research Paths
 
 [First-year playtest and results](docs/first-year-playtest.md)
 

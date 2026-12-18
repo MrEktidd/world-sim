@@ -195,8 +195,23 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await cultivationNode.press('Enter');
    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cultivation');
    assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'H3');
+   await research.locator('.tech-knowledge-count').getByText('1 / 4 known',{exact:true}).waitFor();
+   await dossier.locator('.tech-reward-row').getByText('Starter barley · 4 kg',{exact:true}).waitFor();
+   const path=research.getByRole('button',{name:'Show technology path'});
+   await path.click();
+   assert.equal(await path.getAttribute('aria-pressed'),'true');
+   await research.locator('[data-tech=field-notes]').waitFor();
+   assert.equal(await research.locator('[data-tech=fishing]').count(),0);
+   await path.click();
+   assert.equal(await path.getAttribute('aria-pressed'),'false');
+   assert.equal(await research.locator('[data-tech=field-notes]').count(),0);
+
    const frame=await viewport.boundingBox(),info=await dossier.boundingBox();
    assert.ok(frame.x+frame.width<=info.x+1,'desktop dossier should sit beside the tree');
+   const startButton=await dossier.getByRole('button',{name:'Research Cultivation',exact:true}).boundingBox();
+   const bottom=await page.locator('#atlas-app footer').boundingBox();
+   assert.ok(startButton.y+startButton.height<=bottom.y,'research action should be visible without scrolling page');
+
    const topButtons=await research.locator('.tech-tools button:visible').evaluateAll(buttons=>buttons.map(button=>button.offsetWidth));
    assert.ok(topButtons.every(width=>width<160),'tree controls should not span the panel');
    await cultivationNode.hover();
