@@ -380,7 +380,7 @@ export function removeEntity(state,input,world){
  if(restriction)throw Error(restriction);
  if(state.research?.[ownerId]?.project?.settlementId===entity.id)
   throw Error('Cancel or switch this settlement’s research project before removing it.');
- if(state.facilities.some(site=>site.settlementId===entity.id&&fundedJob(site)))
+ if(fundedJob({construction:entity.housingProject})||state.facilities.some(site=>site.settlementId===entity.id&&fundedJob(site)))
   throw Error('Finish or cancel this settlement’s funded jobs before removing it.');
  const settlements=state.settlements.filter(town=>town.id!==entity.id);
  const affected=site=>site.settlementId===entity.id||site.supportId===entity.id;

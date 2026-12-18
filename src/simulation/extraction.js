@@ -949,8 +949,9 @@ export function validWorksiteActivity(state){
  const labour=state.worksiteLabour;
  if(!record(state.worksiteActivity)||!record(labour)||!Number.isSafeInteger(labour.day)||labour.day<0||labour.day>state.day||
   !record(labour.hours)||Object.entries(labour.hours).some(([id,hours])=>!id||id.length>60||!Number.isFinite(hours)||hours<=0))return false;
- const spending=rows=>record(rows)&&Object.entries(rows).every(([id,hours])=>id&&id.length<=60&&Number.isFinite(hours)&&hours>0);
- if(!spending(labour.crews)||!spending(labour.idle))return false;
+ const spending=(rows,housing=false)=>record(rows)&&Object.entries(rows).every(([id,hours])=>id&&
+  (id.length<=60||housing&&id.startsWith('housing:')&&id.length<=68)&&Number.isFinite(hours)&&hours>0);
+ if(!spending(labour.crews,true)||!spending(labour.idle))return false;
  const {holders}=economicIndex(state);
  const amounts=rows=>record(rows)&&Object.entries(rows).every(([id,amount])=>validInventoryQuantity(id,amount)&&amount>0);
  const fractions=(rows,site,max)=>record(rows)&&Object.entries(rows).every(([id,value])=>

@@ -8,6 +8,7 @@ import {preloadMapMarkers} from './game-ui/content-icons.js';
 import {worksiteProduction} from './game-ui/worksite-production.js';
 import {inventoryId} from './simulation/inventory.js';
 import {facilityInventory,facilityProduction,facilityWorkforce,settlementPanel} from './game-ui/economy.js';
+import {housingPanel} from './game-ui/settlement-housing.js';
 import {removalLabel} from './simulation/geographic.js';
 import {defaultMapView,foundingBoundaries,mapLayers} from './game-ui/map-preferences.js';
 import {restore as restoreSimulation} from './simulation/engine.js';
@@ -50,10 +51,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.836'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.84'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.836'){
-  current.searchParams.set('release','0.3.836');
+ if(current.searchParams.get('release')!=='0.3.84'){
+  current.searchParams.set('release','0.3.84');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -148,7 +149,8 @@ const entityInspector = new WorldInspector({
     return origin&&destination?landTrail(game.record.world,origin.position,destination.position,{waypoint}):null;
    },
    showTrail:showSupplyTrail
-  }):settlementPanel(game.state,record,tab,{
+  }):tab==='housing'?housingPanel(game.state,game.state.settlements.find(town=>town.id===record.id),
+   game.record.world.radius,input=>game.economic(input)):settlementPanel(game.state,record,tab,{
   assign:(holderId,workers)=>game.economic({type:'assign-workers',holderId,workers}),
   retain:(holderId,retention)=>game.economic({type:'set-retention',holderId,retention}),
   reassign:(fromHolderId,holderId,workers)=>game.economic({type:'reassign-workers',fromHolderId,holderId,workers}),
@@ -280,20 +282,26 @@ function projectCampaign(record){
  if(previous&&previous.owners===state.owners&&sameSettlementGeography(previous.settlements,state.settlements)&&
   sameFacilityPresentation(previous.facilities,state.facilities)){
   const demographicsChanged=previous.settlements!==state.settlements;
+  const housingVisualRevision=directory.housingVisualRevision;
   if(demographicsChanged&&directory.updateCampaignCensus(state.settlements)){
    politics.setSettlements(directory.burgs.values());
    if(thematic.kind==='population')thematic.switch(options.mode,directory,planet.radius);
    dirty=true;
   }
+  if(housingVisualRevision!==directory.housingVisualRevision)dirty=true;
   if(previous.facilities!==state.facilities){
    for(const facility of state.facilities){
     const entry=directory.get((facility.region?'worksite:':'building:')+facility.id);
     if(entry)entry.record=facility;
    }
   }
-  if(entityInspector.entry?.tab==='supply'){
+  if(['supply','housing'].includes(entityInspector.entry?.tab)){
    const town=state.settlements.find(town=>town.id===entityInspector.selection?.record.id);
-   if(town)entityInspector.body.firstElementChild?.updateSupply?.(state,town);
+   if(town){
+    const panel=entityInspector.body.firstElementChild;
+    panel?.updateSupply?.(state,town);
+    panel?.updateHousing?.(state,town);
+   }
   }
   const tab=entityInspector.entry?.tab,type=entityInspector.selection?.type;
   const facility=type==='worksite'||type==='building';
@@ -599,7 +607,8 @@ function politicalOverlayVisible() {
 function drawPolitics(labels){
  const show=politicalOverlayVisible();
  politics.draw(view,show&&$('politics-borders').checked,labels,show,
-  {scale:metresPerPixel(view,canvas.clientHeight,planet.radius),settlements:$('geographic-settlements').checked});
+  {scale:metresPerPixel(view,canvas.clientHeight,planet.radius),settlements:$('geographic-settlements').checked,
+   housingRevision:entityInspector.directory?.housingVisualRevision??0});
 }
 
 function labelsVisible() {

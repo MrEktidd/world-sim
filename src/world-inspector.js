@@ -214,7 +214,7 @@ export class WorldInspector {
     $('entity-tabs').setAttribute('aria-label',state?'Nation information':kind+' information');
     for (const tab of this.tabs) {
       const allowed=state?['overview','geography','settlements','resources']:place.type==='burg'&&record.cohorts?
-        ['overview','population','workforce','storage','supply','buildings','worksites']:['overview'];
+        ['overview','population','housing','workforce','storage','supply','buildings','worksites']:['overview'];
       tab.hidden = !allowed.includes(tab.dataset.tab);
       const active = tab.dataset.tab === this.entry.tab;
       tab.setAttribute('aria-selected', String(active));

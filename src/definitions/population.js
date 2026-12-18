@@ -5,6 +5,7 @@ export const populationRules=Object.freeze({
  historyMonths:120,
  staffingDetails:16,
  minimumBirthPopulation:2,
+ housing:Object.freeze({crowdingDays:30,maxFertilityLoss:.20}),
  fertility:bands([
   {through:14,annual:0},{through:19,annual:.047},{through:34,annual:.112},
   {through:39,annual:.077},{through:44,annual:.031},{through:49,annual:.006},

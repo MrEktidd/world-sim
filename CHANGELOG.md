@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.84 · The First Homes
+
+- Build shelter through the settlement’s Housing panel with delivered local logs and real builder labour. Completed places, current residents and queued capacity are shown separately.
+- Founding parties can exceed basic camp shelter; the founding form previews the difference. Sustained crowding can slow births, but never evicts or kills residents.
+- At close zoom, completed shelter changes the settlement’s decorative roof cluster without adding selectable map nodes.
+
 ## 0.3.836 · The First Replacement
 
 - The worksite inspector warns when local spares cannot cover the tools nearing breakage, including when some spares are available. Local, shared stock and inbound cargo are not interchangeable.

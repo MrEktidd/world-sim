@@ -579,3 +579,31 @@
 .equipment-insight > p {font-size:11px;color:var(--muted)}
 .equipment-insight > progress {display:block;width:100%;height:6px;margin-top:5px;accent-color:var(--focus)}
 .equipment-insight > .entity-action {margin-top:4px;padding:4px 7px}
+
+/* One compact shelter readout; pending construction does not fill the capacity bar. */
+.settlement-housing {display:grid;gap:8px;min-width:0}
+.housing-overview,.housing-project {
+ display:grid;gap:6px;min-width:0;padding:9px;
+ background:var(--surface-inset);border:1px solid var(--line)
+}
+.housing-heading {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 9px}
+.housing-heading :is(h3,h4) {margin:0;font-size:13px}
+.housing-capacity {font-size:13px;font-variant-numeric:tabular-nums}
+.housing-meter {position:relative;height:5px;background:var(--line);overflow:hidden}
+.housing-meter::before,.housing-meter::after {content:'';position:absolute;inset-block:0}
+.housing-meter::before {inset-inline-start:0;width:var(--shelter-used,0%);background:var(--focus)}
+.housing-meter::after {inset-inline-start:var(--shelter-used,0%);width:var(--shelter-uncovered,0%);background:var(--warning,var(--focus))}
+.housing-overview > span,.housing-project :is(.housing-plan-detail,.housing-materials,.housing-material-stock,.housing-project-hours,.housing-free-workers) {
+ font-size:11px;color:var(--muted)
+}
+.housing-overview p,.housing-project p {margin:0}
+.housing-space-status,.housing-project-status,.housing-effect,.outlook-shelter {font-size:12px}
+.housing-overview.is-crowded .housing-space-status,.housing-effect,.outlook-shelter.is-crowded > span {color:var(--warning,var(--text))}
+.housing-pending {font-size:11px;color:var(--focus)}
+.housing-builders,.housing-actions,.outlook-shelter {display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px}
+.housing-builders label {display:inline-flex;align-items:center;gap:7px;font-size:12px}
+.housing-builders input {width:54px}
+.housing-builders .entity-action,.housing-actions .entity-action,.outlook-shelter .entity-action {margin:0}
+.outlook-shelter {padding:7px 8px;border:1px solid var(--line);background:var(--surface-inset)}
+.outlook-shelter > span {color:var(--muted)}
+.outlook-shelter > button {margin-inline-start:auto}

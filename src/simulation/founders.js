@@ -5,6 +5,7 @@ import {edibleStock,rationScale} from './food.js';
 import {changeInventory} from './inventory.js';
 import {quantityFromTicks} from './quantity.js';
 import {landTrail} from '../world/land-trail.js';
+import {foundingShelterCapacity} from '../definitions/housing.js';
 
 function splitCohorts(cohorts,population,total,policy){
  // Largest remainder gives a deterministic, proportionate mix without creating ages.
@@ -62,7 +63,7 @@ export function sendFounders(state,{originId,destinationId,population,foodDays=7
  }
  if(needed)throw Error('There is not enough unreserved food or destination storage for these provisions. Choose fewer days.');
  const settlements=state.settlements.map(town=>town===origin?{...town,cohorts:remaining}:
-  town===destination?{...town,cohorts:party,housing:Math.max(town.housing,population)}:town);
+  town===destination?{...town,cohorts:party,housing:foundingShelterCapacity(town)}:town);
  return recordEconomicTransactions({...state,settlements,inventories,events:[...state.events,{
   day:state.day,type:'send-founders',entityId:destination.id,ownerId:state.playerId,
   text:population+' people settled '+destination.name+' from '+origin.name+'.'

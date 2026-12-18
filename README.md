@@ -1,10 +1,14 @@
-# World Sim — Alpha 0.3.836 — The First Replacement
+# World Sim — Alpha 0.3.84 — The First Homes
 
 [First-year playtest and results](docs/first-year-playtest.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Make room to grow
+
+Open a settlement’s **Housing** tab to compare residents with completed shelter and queue room for more. The project uses local timber and the town’s builders. Queued places count only when complete, and timber on the road counts only after unloading. A new outpost starts with basic camp shelter, and the founding form shows how many people will fit. [Housing and settlement growth](docs/housing.md)
 
 ## Equip a wood gathering crew
 

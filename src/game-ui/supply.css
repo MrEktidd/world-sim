@@ -19,3 +19,6 @@
 .supply-editor[open]>summary {margin-bottom:6px}
 .supply-shortfall .supply-runway {color:#f1bb82}
 .supply-shortfall {border-inline-start-color:#f1bb82}
+
+.supply-founding-shelter {grid-column:1 / -1;padding:5px 8px;border-inline-start:2px solid var(--line);background:var(--field);font-size:11px;color:var(--muted)}
+.supply-founding-shelter.is-short {border-inline-start-color:var(--warning,var(--line));color:var(--warning,var(--text))}

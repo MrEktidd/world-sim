@@ -10,7 +10,8 @@ import {farmStage,canCultivate} from '../simulation/cultivation.js';
 import {economicIndex,researchId,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {inventoryId} from '../simulation/inventory.js';
-import {facilityReport} from '../simulation/production.js';
+import {facilityReport,housingReport} from '../simulation/production.js';
+import {shelterCoverage} from './settlement-housing.js';
 import {incomingFood,worksiteReserveSignals,decliningFoodRisk} from '../simulation/food-security.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {foodDays,foodFlowText,rationCount} from './food-alert.js';
@@ -180,7 +181,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
    detail:'Fishing opens a new food source. Cultivation is a separate branch for a slower, more predictable harvest. Both are optional.',
    action:researchAction}
  ];
- return {food,workforce,population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,stored,nextDelivery,blocked:blocked.length,
+ return {food,workforce,shelter:housingReport(state,town,world.radius),population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,stored,nextDelivery,blocked:blocked.length,
   issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide,cultivationNext,provisioning};
 }
 
@@ -226,6 +227,10 @@ export function settlementOutlookPanel(open){
  const trend=element('p',undefined,'muted'),flow=element('p',undefined,'muted');
  heading.append(title,runway,trend,flow);
  const detail=element('dl',undefined,'settlement-outlook-metrics');
+ const housing=element('div',undefined,'outlook-shelter');
+ const housingText=element('span');
+ const manageHousing=button('View housing',()=>open({type:'housing'},town),'entity-action');
+ housing.append(element('strong','Shelter'),housingText,manageHousing);
  const priority=element('div',undefined,'settlement-outlook-priorities');
  const population=element('aside',undefined,'settlement-outlook-population');
  const guide=element('details',undefined,'settlement-outlook-guide');
@@ -234,7 +239,7 @@ export function settlementOutlookPanel(open){
  const manage=button('Hide First Settlement guide',()=>persist(!dismissed),'entity-action');
  const actionLink=action=>button(action.label,()=>open(action,town),'entity-action');
  const foodPlan=provisioningCard(action=>open(action,town));
- root.append(heading,detail,foodPlan.root,priority,population,guide,alternate);
+ root.append(heading,detail,foodPlan.root,housing,priority,population,guide,alternate);
  alternate.append(manage);
  let current,lastKey,lastIssues,lastGuide,lastPopulation,town,dismissed=false;
  function persist(hide){
@@ -259,6 +264,13 @@ export function settlementOutlookPanel(open){
   lastKey=key;
   const {food,workforce,growing,ready,stored,nextDelivery,blocked,issues,guide:steps,cultivationNext}=report;
   foodPlan.update(report.provisioning);
+  const shelter=report.shelter;
+  housing.hidden=!shelter;
+  if(shelter){
+   housingText.textContent=shelterCoverage(shelter)+(shelter.project?' · +'+fmt(shelter.project.addedCapacity)+' pending':'');
+   housing.classList.toggle('is-crowded',shelter.unhoused>0);
+   manageHousing.textContent=shelter.project?'View housing project':shelter.unhoused&&shelter.canQueue?'Plan shelter':'View housing';
+  }
   runway.textContent=food.days===null?'No residents':days(food.days)+' of food on hand';
   trend.textContent=food.net===null?'No new deliveries assumed. A stock trend appears after four daily readings.':
    'Observed over '+days(food.intervals)+': '+(Math.abs(food.net)<.05?'stock steady':

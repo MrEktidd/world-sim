@@ -36,7 +36,7 @@ export class Campaign {
    if(action.type==='site'){
     const site=this.state.facilities.find(site=>site.id===action.id);
     if(site){if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);}
-   }else if(action.type==='inventory'||action.type==='workforce'||action.type==='population'){
+   }else if(action.type==='inventory'||action.type==='workforce'||action.type==='population'||action.type==='housing'){
     openSettlement(town,action.type==='inventory'?'storage':action.type);
    }else api.layout.openPage(action.type==='build'?'development':action.type);
   };
