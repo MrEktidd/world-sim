@@ -105,3 +105,16 @@ for(const simultaneous of [false,true])test('XP completes an active project once
  assert.equal(productivity(next.nations[0],'food-gathering'),1.12);
  assert.equal(productivity(f.load(next).nations[0],'food-gathering'),1.12);
 });
+
+test('research retention competes with other jobs during workforce cuts',()=>{
+ const f=fixture();
+ const timber={id:'crew',definitionId:'wood-gathering',name:'Timber',lifecycle:'established',settlementId:f.town.id,ownerId:f.id};
+ f.run('start-research',{id:'fishing',workers:2});
+ const base={...f.state,facilities:[timber]};
+ const staffed=command(base,{type:'assign-workers',holderId:'crew',workers:2},f.world);
+ for(const retention of ['low','high']){
+  const ranked=command(staffed,{type:'set-retention',holderId:f.holderId,retention},f.world);
+  const reduced=command(ranked,{type:'update-demographics',settlementId:f.town.id,cohorts:{30:2}},f.world);
+  assert.deepEqual(Object.keys(reduced.assignments),[retention==='high'?f.holderId:'crew']);
+ }
+});

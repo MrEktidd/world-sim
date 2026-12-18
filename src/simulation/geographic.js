@@ -378,6 +378,8 @@ export function removeEntity(state,input,world){
  if(!entity||entity.ownerId!==ownerId||!removalLabel(entity))throw Error('This entity cannot be removed.');
  const restriction=inventoryRelocationError(state.inventories?.[inventoryId(entity.id)],entity,null);
  if(restriction)throw Error(restriction);
+ if(state.research?.[ownerId]?.project?.settlementId===entity.id)
+  throw Error('Cancel or switch this settlement’s research project before removing it.');
  if(state.facilities.some(site=>site.settlementId===entity.id&&fundedJob(site)))
   throw Error('Finish or cancel this settlement’s funded jobs before removing it.');
  const settlements=state.settlements.filter(town=>town.id!==entity.id);

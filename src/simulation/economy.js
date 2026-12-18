@@ -367,7 +367,7 @@ function reservationCommand(state,input,inventory,owner){
   throw Error('Construction manages these reservations.');
  if(input.type==='reserve-goods'){
   if(!Number.isSafeInteger(state.nextReservationId+1))throw Error('Reservation ID space is exhausted.');
-  if(!validRequester(requester)||requester.type==='entity'&&economicIndex(state).holders.get(requester.id)?.ownerId!==owner)
+  if(!validRequester(requester)||requester.type==='entity'&&(requester.id===researchId(owner)||economicIndex(state).holders.get(requester.id)?.ownerId!==owner))
    throw Error('Choose an owned requesting entity or a project reference.');
   const id='reservation:'+state.nextReservationId;
   const reservation={id,inventoryId:inventory.id,resourceId,amount,purpose:input.purpose,requester};
@@ -493,7 +493,7 @@ export function validEconomy(state){
    holderProfile(holder)!==inventory.profile)return false;
   for(const {id:reservationId,requester} of Object.values(inventory.reservations)){
    if(Number(reservationId.split(':')[1])>=state.nextReservationId||reservationIds.has(reservationId)||
-    requester.type==='entity'&&holders.get(requester.id)?.ownerId!==inventory.ownerId)return false;
+    requester.type==='entity'&&(requester.id===researchId(inventory.ownerId)||holders.get(requester.id)?.ownerId!==inventory.ownerId))return false;
    reservationIds.add(reservationId);
   }
  }

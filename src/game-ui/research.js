@@ -58,8 +58,10 @@ export function researchPanel(root,api){
  function select(id){
   selected=id;
   const d=graph.get(id);
-  if(root.dataset.category&&root.dataset.category!==d.category){
+  if(!canvas.querySelector('[data-tech="'+id+'"]')){
    search.value='';filter.selectedIndex=0;
+  }
+  if(root.dataset.category&&root.dataset.category!==d.category){
    api.openPage('research-'+d.category);
   }
   render();
@@ -97,7 +99,11 @@ export function researchPanel(root,api){
     intro.append(line('Approaching discovery'));
     for(const d of near)intro.append(reference(d.id),' '+Math.floor(100*points[d.id].xp/d.xp)+'% ');
    }
-   const recent=state.events.filter(e=>e.nationId===nation.id&&e.technology).slice(-3).reverse();
+   const recent=[];
+   for(let i=state.events.length-1;i>=0&&recent.length<3;i--){
+    const e=state.events[i];
+    if(e.nationId===nation.id&&graph.has(e.technology))recent.push(e);
+   }
    if(recent.length)intro.append(line('Recent discoveries'),...recent.map(e=>reference(e.technology)));
    const links=element('div',null,'tech-links');
    for(const [key,label] of categories){

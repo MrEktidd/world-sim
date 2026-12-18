@@ -55,7 +55,7 @@ export function compileGraph(rows){
  const recipeGates=new Map(),graph=new Map(),children=new Map(),sources=new Map(),degrees=new Map();
  for(const row of rows){
   const d={prerequisites:[],condition:'all',effects:[],unlocks:[],sources:[],icon:icons[[...categories.keys()].indexOf(row.category)],...row};
-  if(!d.id||graph.has(d.id)||!categories.has(d.category))throw Error('Duplicate or invalid technology: '+d.id);
+  if(typeof d.id!=='string'||!/^[a-z][a-z0-9-]*$/.test(d.id)||graph.has(d.id)||!categories.has(d.category))throw Error('Duplicate or invalid technology: '+d.id);
   if(!['all','any','atLeast'].includes(d.condition)||!Number.isInteger(requiredCount(d))||
    requiredCount(d)<(d.condition==='all'?0:1)||requiredCount(d)>d.prerequisites.length||
    new Set(d.prerequisites).size!==d.prerequisites.length)throw Error('Impossible prerequisites: '+d.id);
