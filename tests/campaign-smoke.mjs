@@ -447,8 +447,8 @@ export async function checkCampaign(browser,url){
   await inventorySearch.clear();
   assert.equal(await ledger.getByRole('table').locator('tbody tr').count(),5);
   assert.equal(await ledger.getByRole('table').getByText('Wood',{exact:true}).count(),0);
-  assert.equal(await ledger.getByRole('table').getByText(/\blogs$/i).count(),1);
-  assert.equal(await ledger.getByRole('table').getByText(/\bbillets$/i).count(),1);
+  assert.equal(await ledger.getByRole('table').getByRole('button',{name:'pine logs',exact:true}).count(),1);
+  assert.equal(await ledger.getByRole('table').getByRole('button',{name:'pine billets',exact:true}).count(),1);
   const inventoryFrame=page.locator('#entity-content .content-icon--item').first();
   await inventoryFrame.waitFor();
   assert.ok(await inventoryFrame.evaluate(icon=>{
