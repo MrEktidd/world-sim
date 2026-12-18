@@ -15,3 +15,5 @@ Two axes for six workers raise the crew’s gathering rate by 6% (18% × 2/6). T
 Register a counted good and storage dimensions in `src/resources`, a workshop recipe in `definitions/production.js`, and the knowledge, placement and capability grants in `definitions/technologies.js`. Register compatibility, displayed harvest good, workers per unit and rate bonus in `definitions/equipment.js`. The simulation indexes reservations by site. Restore rejects orphan, duplicate, remote and excess holds.
 
 Run `npm test` for the two fresh campaign sizes and shipment checks. With the server running and Playwright installed, set `WORLD_SIM_TOOLS=/tmp/equipped.png` when running `npm run test:browser -- production` to play the equipment walkthrough and capture the inspector. See [testing](testing.md).
+
+![Wood gathering inspector showing two equipped workers in a crew of six](equipped-worksite.png)
