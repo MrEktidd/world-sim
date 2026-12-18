@@ -8,6 +8,10 @@ export async function checkSupply(browser,url){
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  const $=id=>page.locator('#'+id),click=id=>$(id).click();
+ const journey=(count,phase=null)=>page.waitForFunction(({count,phase})=>{
+  const {dataset}=document.getElementById('logistics-journey-overlay');
+  return dataset.journeyCount===String(count)&&(!phase||dataset.journeyPhase===phase);
+ },{count,phase});
  const button=name=>page.getByRole('button',{name,exact:true});
  const read=async()=>JSON.parse(await $('snapshot').textContent());
  const diagnostics=()=>$('developer').evaluate(box=>{box.checked=true;box.dispatchEvent(new Event('change'));});
@@ -120,7 +124,21 @@ export async function checkSupply(browser,url){
   await dashboard.getByRole('combobox',{name:'Filter supply routes'}).selectOption('moving');
   const routeSearch=dashboard.getByRole('searchbox',{name:'Search supply routes'});
   await routeSearch.fill('ridge');
+  assert.equal(await $('layer-logistics-journeys').isChecked(),false);
+  await journey(0);
   await activeRoute.getByRole('button',{name:'Show trail'}).click();
+  await journey(1,'outbound');
+  await activeRoute.getByRole('progressbar',{name:'Outbound leg progress'}).waitFor();
+  await click('show-layers');
+  await click('clear-supply-trail');
+  await journey(0);
+  await $('layer-logistics-journeys').check();
+  await journey(1);
+  await $('layer-logistics-journeys').uncheck();
+  await journey(0);
+  await click('show-layers');
+  await activeRoute.getByRole('button',{name:'Show trail'}).click();
+  await journey(1,'outbound');
   if(process.env.WORLDSIM_LOGISTICS_VISUAL)await page.screenshot({path:process.env.WORLDSIM_LOGISTICS_VISUAL,timeout:15000});
   await activeRoute.getByRole('button',{name:'Manage at origin'}).click();
   await page.locator('.supply-panel').getByRole('heading',{name:'To Ridge Camp'}).waitFor();
@@ -138,9 +156,11 @@ export async function checkSupply(browser,url){
   await find(outpost.name);await click('entity-supply-tab');
   assert.match(await page.locator('.supply-panel').innerText(),/Next food delivery in 1 day/);
   await button('Show trail').click();
+  await journey(1,'outbound');
   if(process.env.WORLDSIM_SUPPLY_VISUAL)await page.screenshot({path:process.env.WORLDSIM_SUPPLY_VISUAL});
   const delivered=await step(1);
   assert.equal(delivered.transportRoutes[0].trip.phase,'returning');
+  await journey(1,'returning');
   assert.equal(delivered.meals[outpost.id].delivered['dried-apples'],20);
   assert.equal(delivered.meals[outpost.id].shortfall,0);
   await dept('economy');await button('Stockpile').click();

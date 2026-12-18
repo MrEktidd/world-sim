@@ -1,3 +1,4 @@
+import {LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
 import {routeCrews} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
 import {supplyPanel} from './game-ui/supply.js';
@@ -51,10 +52,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.841'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.842'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.841'){
-  current.searchParams.set('release','0.3.841');
+ if(current.searchParams.get('release')!=='0.3.842'){
+  current.searchParams.set('release','0.3.842');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -160,7 +161,7 @@ const entityInspector = new WorldInspector({
   select:entity=>geography.api.select(entity)
  }),
  onSelect: place => {
-  activeSupplyTrail=null;
+  clearSupplyTrail();
   if(focusTarget)focusTarget=zoomTarget=null;
   politics.selected = ['state','burg'].includes(place?.type)?place:null;
   clearPoliticalHover();
@@ -253,10 +254,27 @@ function inspectEntry(entry){
  else toast(entry.name);
 }
 
-let projectedSimulation,activeSupplyTrail;
+let projectedSimulation,activeSupplyTrail,trackedSupplyRoute;
+const journeyLayer=$('layer-logistics-journeys');
+const clearTrail=$('clear-supply-trail');
+const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
 
-function showSupplyTrail(trail){
+function clearSupplyTrail(){
+ activeSupplyTrail=null;
+ trackedSupplyRoute=null;
+ clearTrail.hidden=true;
+ dirty=true;
+}
+
+clearTrail.onclick=()=>{
+ clearSupplyTrail();
+ journeyLayer.focus({preventScroll:true});
+};
+
+function showSupplyTrail(trail,routeId){
  activeSupplyTrail=trail;
+ trackedSupplyRoute=trail?routeId:null;
+ clearTrail.hidden=!trail;
  dirty=true;
  if(!trail)return;
  const point=trail.points[Math.floor(trail.points.length/2)];
@@ -264,7 +282,6 @@ function showSupplyTrail(trail){
 }
 
 function supplyTrailAccent(){
- if(!activeSupplyTrail)return undefined;
  const tint=document.getElementById('ui-highlight');
  return tint?.value??'#a5e4c0';
 }
@@ -279,6 +296,11 @@ function projectCampaign(record){
  geography.bind(state,record.world);
  $('geographic-layers').hidden=!state.playerId;
  projectedSimulation=state;
+ if(trackedSupplyRoute&&previous?.transportRoutes!==state.transportRoutes){
+  const trail=state.transportRoutes.find(route=>route.id===trackedSupplyRoute)?.trail;
+  if(!trail)clearSupplyTrail();
+  else if(activeSupplyTrail!==trail){activeSupplyTrail=trail;dirty=true;}
+ }
  if(previous&&previous.owners===state.owners&&sameSettlementGeography(previous.settlements,state.settlements)&&
   sameFacilityPresentation(previous.facilities,state.facilities)){
   const demographicsChanged=previous.settlements!==state.settlements;
@@ -1143,6 +1165,9 @@ function frame(ms){
   lastDraw=ms;dirty=false;
   $('scale').textContent=(view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
+ if(journeyLayer.checked||trackedSupplyRoute||!journeyOverlay.canvas.hidden)
+  journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
+   showAll:journeyLayer.checked,accent:supplyTrailAccent()});
 }
 
 function drawGeographicOverlay(){
@@ -1262,7 +1287,9 @@ $('projects-back').onclick=async()=>{
   planetMenu.close();
   geography.cancel();
   geography.overlay.bind([],1);
-  activeSupplyTrail=null;
+  clearSupplyTrail();
+  journeyLayer.checked=false;
+  journeyOverlay.hide();
   projectedSimulation=null;
   game.close();imported.release();
   atlasActive=false;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.842 · Along the Trail
+
+- **Show trail** follows the active supply crew on the saved land trail, one marker per route. Crews return on the same trail; blocked cargo stays on the map at the storage site and is not counted as delivered.
+- The optional **Active supply crews** map layer shows nearby journeys at close zoom, keeping the world view uncluttered. The Logistics report shows outbound progress, arrival or return estimates, and why cargo is waiting.
+- This is a display-only pass. Position estimates use committed trip progress along the trail. Worksite delivery, founding, transport rates, and the simulation save format are unchanged.
+
 ## 0.3.841 · Growth & Headroom
 
 - Settlement Outlook puts shelter headroom, food evidence and population change together without implying a hard growth ceiling.

@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.841 — Growth & Headroom
+# World Sim — Alpha 0.3.842 — Along the Trail
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 
