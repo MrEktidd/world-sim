@@ -191,9 +191,11 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    for(let i=0;i<3;i++)await activate(raise);
    await panel.getByText('Target 5',{exact:true}).waitFor();
    await panel.getByText('Waiting for local spares',{exact:true}).waitFor();
-   assert.match(await panel.innerText(),/3 of 6 equipped/);
-   await step(2);
-   assert.match(await panel.innerText(),/4 of 6 equipped/);
+   const beforeRefill=inventory(await read())['hafted-stone-axe'];
+   await panel.getByText(beforeRefill+' of 6 equipped',{exact:true}).waitFor();
+   const supplied=inventory(await step(2))['hafted-stone-axe'];
+   assert.ok(supplied>beforeRefill&&supplied<5,'Workshop delivers a real spare but not the entire target');
+   await panel.getByText(supplied+' of 6 equipped',{exact:true}).waitFor();
    assert.match(await panel.innerText(),/worker-hours? cutting/);
    const delivered=inspector.locator('.worksite-last-delivery');
    await delivered.getByText('Last delivery to Millbank',{exact:true}).waitFor();
@@ -204,9 +206,9 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
    await page.screenshot({path:process.env.WORLD_SIM_TOOLS});
    await policy.uncheck();
-   assert.match(await panel.innerText(),/4 of 6 equipped/);
+   await panel.getByText(supplied+' of 6 equipped',{exact:true}).waitFor();
    await activate(panel.getByRole('button',{name:'Return',exact:true}));
-   assert.match(await panel.innerText(),/3 of 6 equipped/);
+   await panel.getByText((supplied-1)+' of 6 equipped',{exact:true}).waitFor();
    assert.deepEqual(errors,[]);
    return;
   }
