@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.823 · Research Paths
+
+- Larger technology cards preview the unlock, and the dossier shows real rewards and links to their Catalogue entries. Branch headings and submenu progress bars count playable technologies known.
+- Use Path to see a selected technology’s prerequisites and direct successors across categories. Alternatives remain labeled. Locate returns to the selection, and filtering no longer rearranges the tree.
+- Small branches frame themselves at a readable scale. Large branches keep their scrollable size but only draw nearby cards and connectors. Research rules and saves are unchanged.
+- Every technology dossier has a distinct, credited reference photograph, bundled as a small offline WebP.
+
 ## 0.3.822 · Research Icons
 
 - Every technology has a distinct, hand-drawn vector icon in the research tree, list and selected detail. The icons use the player’s highlight colour and are bundled for offline play.

@@ -4,7 +4,7 @@
 
 Select Research after founding. It fills the map workspace temporarily; leaving it restores the map docks. The active project stays above the tree while you browse. On wide screens the selected technology sits in the right-hand dossier, with its rewards, requirements and actions. Narrow screens stack the dossier and diagram. Hover or focus a node for costs, blockers, estimated research time and ways to gain practical XP. Search includes the names of what technologies unlock.
 
-Use Tree or List, drag empty diagram space to pan, or use Fit to frame the branch. The selected node lights up its visible prerequisite and successor paths. Cross-category connections are available in the dossier. A check mark means the nation already knows a prerequisite.
+Use Tree or List, and drag empty diagram space to pan. Fit frames smaller branches; it stops shrinking once the cards would become hard to read. Locate centers the selected card. Filters hide non-matching cards without moving them. Path isolates a technology, its prerequisites and direct successors across categories. Dashed connectors indicate alternative prerequisites; the dossier states how many must be met. A check mark means the prerequisite is already known.
 
 Each nation supports one project. Choose the supporting settlement before starting. A researcher normally produces eight RP per full workday. Increase or reduce staffing in the inspector or use the settlement Workforce tab to transfer staff and choose retention. Pause, switch or cancel without losing invested RP or XP. Pausing frees the crew; resuming tries to restore that crew size using only available workers. When switching, choose whether the new project should carry the current crew or start unstaffed. Idle projects and spare hours generate no banked credit. Estimated dates assume the listed staffing and productivity continue. XP estimates extrapolate the last day of activity, so an intermittent harvest can leave no estimate.
 
@@ -30,7 +30,7 @@ Run `npm run benchmark:research -- --verify` for the first-year pacing matrix (0
 
 Use `npm run benchmark:food -- --knowledge none` for a baseline without optional productivity technologies, or `--knowledge all` to include them from the start. Both freeze discoveries during the benchmark, and fishing cases retain placement access.
 
-Run npm test and the browser cultivation suite described in [testing](testing.md). The research tests include a 10,000-node chain. The world and logistics benchmarks exercise large settlement and workforce indexes. The full graph is rendered when visible, so very large content packs may need viewport virtualization.
+Run npm test and the browser cultivation suite described in [testing](testing.md). The research tests include a 10,000-node chain. The world and logistics benchmarks exercise large settlement and workforce indexes. Large diagrams mount only nodes and connectors near the viewport. The list remains available for linear browsing and keyboard access.
 
 ## Capability unlocks
 

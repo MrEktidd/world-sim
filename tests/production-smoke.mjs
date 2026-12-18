@@ -171,6 +171,15 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
     return app.classList.contains('research-workspace')&&Math.abs(app.getBoundingClientRect().right-sidebar.getBoundingClientRect().right)<2;
    });
    assert.equal(await $('studio-mapbar').isVisible(),false);
+   const nav=$('management-pages');
+   await activate(nav.getByRole('button',{name:'Society & Governance',exact:true}));
+   await activate(research.locator('[data-tech=record-keeping]'));
+   await dossier.getByRole('img',{name:/clay tablet inscribed/}).waitFor();
+   await page.waitForFunction(()=>document.querySelector('.tech-photograph img')?.naturalWidth===720);
+   assert.match(await dossier.locator('.tech-photograph figcaption').innerText(),/Metropolitan Museum of Art.*CC0 1.0/s);
+   if(process.env.WORLD_SIM_RESEARCH_ALT_SCREENSHOT)await page.screenshot({path:process.env.WORLD_SIM_RESEARCH_ALT_SCREENSHOT});
+   await activate(nav.getByRole('button',{name:'Research overview',exact:true}));
+
    await page.waitForFunction(()=>{
     const nodes=[...document.querySelectorAll('#research-page button[data-tech]')];
     return nodes.length>0&&nodes.every(node=>{
@@ -195,8 +204,30 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await cultivationNode.press('Enter');
    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cultivation');
    assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'H3');
+   await research.locator('.tech-knowledge-count').getByText('1 / 4 known',{exact:true}).waitFor();
+   const foodBranch=$('management-pages').getByRole('button',{name:'Agriculture & Food',exact:true});
+   await foodBranch.getByText('1 / 4 known',{exact:true}).waitFor();
+   assert.equal(await foodBranch.locator('.research-nav-progress').evaluate(node=>node.style.getPropertyValue('--research-completion')),'0.25');
+   await dossier.locator('.tech-reward-row').getByText('Starter barley · 4 kg',{exact:true}).waitFor();
+   const path=research.getByRole('button',{name:'Show technology path'});
+   await path.click();
+   assert.equal(await path.getAttribute('aria-pressed'),'true');
+   await research.locator('[data-tech=field-notes]').waitFor();
+   assert.equal(await research.locator('[data-tech=fishing]').count(),0);
+   await path.click();
+   assert.equal(await path.getAttribute('aria-pressed'),'false');
+   assert.equal(await research.locator('[data-tech=field-notes]').count(),0);
+
+   const barleyPhoto=dossier.getByRole('img',{name:/ripe six-row barley/i});
+   await barleyPhoto.waitFor();
+   await page.waitForFunction(()=>document.querySelector('.tech-photograph img')?.naturalWidth===720);
+   assert.match(await dossier.locator('.tech-photograph figcaption').innerText(),/Alexander von Halem.*CC BY 2.0/s);
    const frame=await viewport.boundingBox(),info=await dossier.boundingBox();
    assert.ok(frame.x+frame.width<=info.x+1,'desktop dossier should sit beside the tree');
+   const startButton=await dossier.getByRole('button',{name:'Research Cultivation',exact:true}).boundingBox();
+   const bottom=await page.locator('#atlas-app footer').boundingBox();
+   assert.ok(startButton.y+startButton.height<=bottom.y,'research action should be visible without scrolling page');
+
    const topButtons=await research.locator('.tech-tools button:visible').evaluateAll(buttons=>buttons.map(button=>button.offsetWidth));
    assert.ok(topButtons.every(width=>width<160),'tree controls should not span the panel');
    await cultivationNode.hover();
@@ -235,6 +266,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    const rpMax=await research.getByRole('progressbar',{name:'Cultivation RP'}).evaluate(node=>node.max);
    current=await step(Math.ceil((rpMax-8)/(8*8)),10);
    assert.ok(current.nations[0].knowledge.includes('cultivation'));
+   await foodBranch.getByText('2 / 4 known',{exact:true}).waitFor();
    await activate(action('Collect starter barley'));
    assert.equal(inventory(await read())['barley-crop'],4);
    await place('Farm',45,0);

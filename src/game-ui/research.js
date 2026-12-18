@@ -1,10 +1,14 @@
-import {capabilities,categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies} from '../definitions/technologies.js';
+import {capabilities,categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies,researchProgress} from '../definitions/technologies.js';
 import {researchView,eligible,projectedResearch,projectedResearchForCrew} from '../simulation/research.js';
 import {researchId,workforceSummary} from '../simulation/economy.js';
 import {calendar} from '../simulation/clock.js';
+import {formatQuantity} from '../simulation/quantity.js';
 import {element,button,progress} from './ui.js';
-import {catalogueLink,cataloguePreview} from './catalogue.js';
+import {bindCatalogueReference,catalogueLink,cataloguePreview,illustratedLabel} from './catalogue.js';
 import {researchTooltip} from './research-tooltip.js';
+import {technologyPhotograph} from './research-media.js';
+import {layout,researchEdges,researchFitZoom,visibleResearchItems} from './research-layout.js';
+export {layout} from './research-layout.js';
 import {addHelpPreview} from './help-tooltip.js';
 import {crops} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
@@ -25,7 +29,18 @@ function technologyIcon(d){
  }
  return icon;
 }
-const nodeWidth=190,nodeHeight=72,stepX=240,stepY=94,inset=18;
+const byCategory=new Map([...categories.keys()].map(key=>[key,all.filter(d=>d.category===key)]));
+const researchPayoffs=new Map();
+function payoff(d){
+ if(!researchPayoffs.has(d.id)){
+  const unlock=d.unlocks[0],effect=d.effects[0],planned=d.plans?.[0];
+  const place=id=>cataloguePreview(id,'place')?.title??id;
+  const label=unlock?('Unlocks '+(unlock.type==='capability'?capabilities.get(unlock.id).label:place(unlock.id))):
+   effect?('+'+Math.round(effect.bonus*100)+'% '+effect.target.replaceAll('-',' ')):planned?'Planned: '+place(planned):'';
+  researchPayoffs.set(d.id,label);
+ }
+ return researchPayoffs.get(d.id);
+}
 const searchIndex=new Map();
 function searchable(d){
  if(!searchIndex.has(d.id)){
@@ -36,6 +51,7 @@ function searchable(d){
 }
 const resourceLimitNote=new Set(['food-gathering','fishing','hunting']);
 const number=n=>Number(n.toFixed(2));
+const cost=n=>n.toLocaleString(undefined,{maximumFractionDigits:2});
 const action=(label,fn)=>button(label,fn,'entity-action');
 const line=text=>element('p',text,'muted');
 const names=['All technologies','Researched','Available now','Reachable future','In progress','Discoverable through experience'];
@@ -49,21 +65,6 @@ function relatives(id,links){
  return found;
 }
 
-// Keep each layer in registry order, with cross-category edges in the inspector.
-export function layout(rows){
- const points=new Map(),counts=[];
- let height=1;
- for(const d of rows){
-  const depth=d.prerequisites.reduce((max,id)=>Math.max(max,(points.get(id)?.depth??-1)+1),0);
-  counts[depth]=(counts[depth]??0)+1;
-  height=Math.max(height,counts[depth]);
-  points.set(d.id,{depth,x:inset+depth*stepX,y:inset+(counts[depth]-1)*stepY});
- }
- // Center shorter layers against the tallest one (e.g. one prerequisite
- // feeding three branches), without overlaps or altering topological order.
- for(const point of points.values())point.y+=(height-counts[point.depth])*stepY/2;
- return {points,width:Math.max(0,counts.length-1)*stepX+nodeWidth+2*inset,height:(height-1)*stepY+nodeHeight+2*inset};
-}
 export function researchPanel(root,api){
  const intro=element('div',null,'tech-overview'),toolbar=element('div',null,'tech-tools'),search=element('input'),filter=element('select');
  search.type='search';search.placeholder='Find technology';search.setAttribute('aria-label',search.placeholder);
@@ -73,16 +74,23 @@ export function researchPanel(root,api){
  const detail=element('div',null,'tech-detail'),workspace=element('div',null,'tech-workspace');
  const main=element('div',null,'tech-main'),heading=element('h2','Research','tech-view-heading');
  const kicker=element('span','Technology atlas','tech-kicker');
- const header=element('div',null,'tech-heading');header.append(kicker,heading);
+ const header=element('div',null,'tech-heading'),titleRow=element('div',null,'tech-branch-heading');
+ const count=element('span',null,'tech-knowledge-count');
+ titleRow.append(heading,count);header.append(kicker,titleRow);
+ const pathBanner=element('p',null,'tech-path-banner');pathBanner.hidden=true;
  viewport.setAttribute('aria-label','Technology diagram');
  detail.setAttribute('aria-label','Selected technology');
  const legend=element('div',null,'tech-legend');
- for(const [label,key] of [['Known','known'],['Available','available'],['Locked','locked'],['Planned','planned']]){
+ for(const [label,key] of [['Known','known'],['Available','available'],['Locked','locked'],['Planned','planned'],['Alternative prerequisite','alternative']]){
   const item=element('span',label);item.dataset.legend=key;legend.append(item);
  }
  viewport.append(canvas);
  let state,selected,zoom=1,list=false,drag,support;
- let introKey,treeKey,detailKey,introLive=[],detailLive=[],live,extent,nodeViews=[],edgeViews=[],selectionKey;
+ let introKey,treeKey,detailKey,introLive=[],detailLive=[],live,extent,viewKey,manualZoom=false;
+ let pathTarget=null,previousSelection=null,pathMembers=new Set(),focusId,ancestors=new Set(),descendants=new Set();
+ let rowById=new Map(),links=[],nodeViews=new Map(),edgeViews=new Map(),layer,noMatches,virtual=false;
+ let refreshFrame=0;
+ const setText=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
  // Rebuild only when the controls or graph change. Live counters and dates
  // update in place, so a game day cannot replace the controls mid-interaction.
  function replace(host,content){
@@ -96,7 +104,7 @@ export function researchPanel(root,api){
  }
  const setMode=next=>{
   if(list===next)return;
-  list=next;viewport.scrollTo(0,0);render();
+  list=next;viewport.scrollTo(0,0);render();if(!list&&focusId)reveal(focusId);
  };
  const modeTree=action('Tree',()=>setMode(false)),modeList=action('List',()=>setMode(true));
  modeTree.setAttribute('aria-label','Show technology tree');modeList.setAttribute('aria-label','Show technology list');
@@ -104,23 +112,33 @@ export function researchPanel(root,api){
  const resize=(next,center=true)=>{
   const x=(viewport.scrollLeft+(center?viewport.clientWidth/2:0))/zoom;
   const y=(viewport.scrollTop+(center?viewport.clientHeight/2:0))/zoom;
-  zoom=Math.max(.45,Math.min(1.7,next));
-  canvas.style.zoom=zoom;
-  zoomLabel.textContent=Math.round(zoom*100)+'%';
+  zoom=Math.max(.55,Math.min(1.8,next));
+  canvas.style.zoom=list?1:zoom;
+  setText(zoomLabel,Math.round(zoom*100)+'%');
   if(center)viewport.scrollTo(x*zoom-viewport.clientWidth/2,y*zoom-viewport.clientHeight/2);
   else viewport.scrollTo(0,0);
+  queueScene();
  };
- const zoomOut=action('−',()=>resize(zoom-.15)),zoomIn=action('+',()=>resize(zoom+.15));
- const fit=action('Fit',()=>{if(extent)resize(Math.min(1,viewport.clientWidth/extent.width,viewport.clientHeight/extent.height),false);});
+ const zoomOut=action('−',()=>{manualZoom=true;resize(zoom-.15);});
+ const zoomIn=action('+',()=>{manualZoom=true;resize(zoom+.15);});
+ function fitDiagram(){
+  if(!extent||list||!viewport.clientWidth||!viewport.clientHeight)return;
+  resize(researchFitZoom(extent,viewport.clientWidth,viewport.clientHeight),false);
+ }
+ const fit=action('Fit',()=>{manualZoom=false;fitDiagram();if(focusId)reveal(focusId);});
+ const jump=action('Locate',()=>{if(focusId)reveal(focusId,true);});
+ jump.setAttribute('aria-label','Locate selected technology');
+ const pathButton=action('Path',()=>setPath(pathTarget?null:focusId));
+ pathButton.setAttribute('aria-label','Show technology path');
  zoomOut.setAttribute('aria-label','Zoom out');zoomIn.setAttribute('aria-label','Zoom in');
  fit.setAttribute('aria-label','Fit technology tree');
  const modes=element('div',null,'tech-toolbar-group tech-mode');
  const magnify=element('div',null,'tech-toolbar-group tech-zoom');
  modes.setAttribute('role','group');modes.setAttribute('aria-label','View');
  magnify.setAttribute('role','group');magnify.setAttribute('aria-label','Diagram zoom');
- modes.append(modeTree,modeList);magnify.append(zoomOut,zoomLabel,zoomIn,fit);
+ modes.append(modeTree,modeList,pathButton);magnify.append(zoomOut,zoomLabel,zoomIn,fit,jump);
  toolbar.append(search,filter,modes,magnify);
- main.append(toolbar,viewport,legend);workspace.append(main,detail);
+ main.append(toolbar,pathBanner,viewport,legend);workspace.append(main,detail);
  root.append(header,intro,workspace);
  viewport.onpointerdown=e=>{
   if(list||e.pointerType==='touch'||e.button!==0||e.target.closest('button'))return;
@@ -131,33 +149,153 @@ export function researchPanel(root,api){
   if(drag)viewport.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY);
  };
  viewport.onlostpointercapture=()=>drag=null;
- search.oninput=filter.onchange=()=>{selected=null;render();};
- new MutationObserver(()=>render()).observe(root,{attributes:true,attributeFilter:['hidden','data-category']});
- function select(id,event){
-  selected=id;
-  const d=graph.get(id);
-  if(!canvas.querySelector('[data-tech="'+id+'"]')){
-   search.value='';filter.selectedIndex=0;
+ viewport.addEventListener('scroll',queueScene,{passive:true});
+ new ResizeObserver(()=>{
+  if(!manualZoom&&!list&&extent&&viewport.clientWidth&&viewport.clientHeight){
+   const next=researchFitZoom(extent,viewport.clientWidth,viewport.clientHeight);
+   if(Math.abs(next-zoom)>.01)resize(next);
   }
-  if(root.dataset.category&&root.dataset.category!==d.category){
-   api.openPage('research-'+d.category);
+  queueScene();
+ }).observe(viewport);
+ search.oninput=filter.onchange=()=>{selected=null;render();if(focusId)reveal(focusId);};
+ new MutationObserver(records=>{
+  if(pathTarget&&records.some(r=>r.attributeName==='data-category'&&r.oldValue!==root.dataset.category)){
+   pathTarget=null;pathMembers.clear();
   }
   render();
-  const node=canvas.querySelector('[data-tech="'+id+'"]');
-  if(node&&(!event||!canvas.contains(event.currentTarget))){
-   const box=node.getBoundingClientRect(),frame=viewport.getBoundingClientRect();
-   if(box.left<frame.left||box.right>frame.right)viewport.scrollLeft+=box.left-frame.left-12;
-   if(box.top<frame.top||box.bottom>frame.bottom)viewport.scrollTop+=box.top-frame.top-12;
+ }).observe(root,{attributes:true,attributeOldValue:true,attributeFilter:['hidden','data-category']});
+ function setPath(id){
+  if(id&&!pathTarget)previousSelection=selected;
+  pathTarget=id;
+  selected=id??previousSelection;
+  pathMembers=id?new Set([id,...relatives(id,key=>graph.get(key).prerequisites),...children.get(id)]):new Set();
+  render();
+  if(id)reveal(id);
+ }
+ function select(id,event){
+  const d=graph.get(id);
+  if(!d)return;
+  selected=id;
+  if(!pathTarget&&(!rowById.has(id)||root.dataset.category&&root.dataset.category!==d.category)){
+   search.value='';filter.selectedIndex=0;
   }
+  if(!pathTarget&&root.dataset.category&&root.dataset.category!==d.category)api.openPage('research-'+d.category);
+  render();
+  if(!event||!canvas.contains(event.currentTarget))reveal(id);
   if(event?.detail===0)detail.querySelector('h3[tabindex]')?.focus({preventScroll:true});
+ }
+ // The scrollable graph retains its true dimensions. Only its nearby cards and
+ // edges are mounted, and the connector SVG itself never exceeds the view slice.
+ function bounds(){
+  const frame=viewport.getBoundingClientRect(),box=canvas.getBoundingClientRect();
+  const left=Math.max(0,(frame.left+viewport.clientLeft-box.left)/zoom);
+  const top=Math.max(0,(frame.top+viewport.clientTop-box.top)/zoom);
+  return {left,top,right:Math.min(extent.width,left+viewport.clientWidth/zoom),
+   bottom:Math.min(extent.height,top+viewport.clientHeight/zoom)};
+ }
+ function queueScene(){
+  if(refreshFrame)return;
+  refreshFrame=requestAnimationFrame(()=>{refreshFrame=0;paintScene();});
+ }
+ function reveal(id,center=false){
+  const point=extent?.points.get(id);
+  if(!point)return;
+  if(list){
+   nodeViews.get(id)?.node.scrollIntoView({block:'nearest'});
+   return;
+  }
+  const b=bounds();
+  if(center||point.x<b.left||point.x+extent.nodeWidth>b.right)
+   viewport.scrollLeft=Math.max(0,(point.x+extent.nodeWidth/2)*zoom-viewport.clientWidth/2);
+  if(center||point.y<b.top||point.y+extent.nodeHeight>b.bottom)
+   viewport.scrollTop=Math.max(0,(point.y+extent.nodeHeight/2)*zoom-viewport.clientHeight/2);
+  paintScene();
+ }
+ function updateNodes(){
+  for(const {id,node,badge,bar,d,phase} of nodeViews.values()){
+   const pressed=id===focusId,related=ancestors.has(id)||descendants.has(id);
+   const path=pressed?'selected':related?'related':focusId?'muted':'';
+   if(node.getAttribute('aria-pressed')!==String(pressed))node.setAttribute('aria-pressed',String(pressed));
+   if(node.dataset.path!==path)node.dataset.path=path;
+   const points=live.points[id]??{};
+   const ratio=Math.min(1,Math.max(d.rp?(points.rp??0)/d.rp:0,d.xp?(points.xp??0)/d.xp:0));
+   const percent=Math.floor(ratio*100);
+   setText(badge,phase+(percent&&!live.known.has(id)?' · '+percent+'%':''));
+   if(bar.dataset.percent!==String(percent)){
+    bar.dataset.percent=String(percent);bar.style.width=percent+'%';
+   }
+   bar.hidden=!percent||live.known.has(id);
+  }
+  for(const {path,parent,child} of edgeViews.values()){
+   const highlight=String((child===focusId||ancestors.has(child))&&ancestors.has(parent)||
+    (parent===focusId||descendants.has(parent))&&descendants.has(child));
+   if(path.dataset.highlight!==highlight)path.dataset.highlight=highlight;
+  }
+ }
+ function paintScene(retainId){
+  if(root.hidden||!extent||!live||!viewport.clientWidth)return;
+  const b=list?null:bounds();
+  const windowed=!list&&virtual?visibleResearchItems(extent,links,b):null;
+  const ids=windowed?new Set([...windowed.ids].filter(id=>rowById.has(id))):new Set(rowById.keys());
+  // Never unmount the keyboard's active card just because the pointer panned.
+  const active=document.activeElement?.closest('.tech-canvas button[data-tech]');
+  if(active&&canvas.contains(active)&&rowById.has(active.dataset.tech))ids.add(active.dataset.tech);
+  if(retainId&&rowById.has(retainId))ids.add(retainId);
+  if(layer&&!list){
+   const left=Math.max(0,b.left-150),top=Math.max(0,b.top-150);
+   const w=Math.max(1,Math.min(extent.width,b.right+150)-left),h=Math.max(1,Math.min(extent.height,b.bottom+150)-top);
+   layer.setAttribute('viewBox',left+' '+top+' '+w+' '+h);
+   layer.setAttribute('width',w);layer.setAttribute('height',h);
+   layer.style.left=left+'px';layer.style.top=top+'px';
+   const visible=windowed?.edges??links;
+   const edgeKeys=new Set(visible.map(e=>e.parent+':'+e.child));
+   for(const [id,item] of edgeViews)if(!edgeKeys.has(id)){item.path.remove();edgeViews.delete(id);}
+   for(const edge of visible){
+    const key=edge.parent+':'+edge.child;
+    if(edgeViews.has(key))continue;
+    const path=document.createElementNS(svgNS,'path');
+    path.setAttribute('d',edge.path);path.setAttribute('class','tech-edge');
+    path.dataset.conditional=String(requiredCount(graph.get(edge.child))<graph.get(edge.child).prerequisites.length);
+    layer.append(path);edgeViews.set(key,{...edge,path});
+   }
+  }
+  for(const [id,view] of nodeViews)if(!ids.has(id)){view.node.remove();nodeViews.delete(id);}
+  for(const id of ids){
+   if(nodeViews.has(id))continue;
+   const {d,phase}=rowById.get(id),{x,y}=extent.points.get(id);
+   const node=action(null,event=>select(id,event));
+   node.dataset.tech=id;node.dataset.status=phase;node.dataset.researchFocus='node:'+id;
+   const title=element('span',null,'tech-node-name'),copy=element('span',null,'tech-node-copy');
+   const badge=element('small',phase),label=payoff(d);
+   const pay=label?element('span',label,'tech-node-payoff'):null;
+   copy.append(element('span',d.name,'tech-node-title'),badge);
+   if(pay)copy.append(pay);
+   title.append(technologyIcon(d),copy);
+   const bar=element('span',null,'tech-node-progress');bar.setAttribute('aria-hidden','true');
+   node.append(title,bar);
+   if(!list){node.style.left=x+'px';node.style.top=y+'px';}
+   addHelpPreview(node,researchTooltip(d,()=>live,()=>state));
+   canvas.append(node);nodeViews.set(id,{id,node,badge,bar,d,phase});
+  }
+  if(noMatches)noMatches.hidden=Boolean(rowById.size);
+  updateNodes();
  }
  function render(){
   if(root.hidden||!state?.playerId)return;
   const {nation,project,rewards,progress:points,rates}=researchView(state);
   if(!nation)return;
   const category=root.dataset.category,known=new Set(nation.knowledge);
+  const branch=byCategory.get(category)??all;
+  const progressSummary=researchProgress(nation.knowledge).get(category||'');
   const title=categories.get(category)??'Research overview';
-  if(heading.textContent!==title)heading.textContent=title;
+  setText(heading,title);
+  setText(count,progressSummary.total?progressSummary.known+' / '+progressSummary.total+' known':'');
+  count.hidden=!progressSummary.total;
+  pathButton.setAttribute('aria-pressed',String(Boolean(pathTarget)));
+  pathButton.textContent=pathTarget?'Exit path':'Path';
+  pathBanner.hidden=!pathTarget;
+  if(pathTarget)setText(pathBanner,'Path to '+graph.get(pathTarget).name+' · includes prerequisites and direct successors');
+  search.disabled=filter.disabled=Boolean(pathTarget);
   const reachable=filter.selectedIndex===3?reachableTechnologies(known):null;
   const holderId=researchId(nation.id),workers=state.assignments[holderId]?.workers??0;
   const towns=state.settlements.filter(t=>t.ownerId===nation.id);
@@ -183,7 +321,7 @@ export function researchPanel(root,api){
     const speed=path==='xp'?rate:project?.id===d.id?projectedResearch(state,nation):0;
     bar.value=value;
     const duration=speed?Math.ceil(Math.max(0,total-value)/speed):0;
-    text.textContent=number(value)+' / '+total+' '+path.toUpperCase()+
+    text.textContent=cost(value)+' / '+cost(total)+' '+path.toUpperCase()+
      (rate?' · +'+number(rate)+' last day':'')+
      (path==='rp'&&speed?' · '+number(speed)+' RP/day':'')+
      (!known.has(d.id)&&duration?' · ~'+duration+' days ('+date(state.day+duration)+')':'');
@@ -235,81 +373,54 @@ export function researchPanel(root,api){
   }
   for(const update of introLive)update(live);
   const query=search.value.trim().toLowerCase();
-  const rows=all.filter(d=>(!category||category===d.category)&&
-   (!query||searchable(d).includes(query))&&
+  const scope=pathTarget?all.filter(d=>pathMembers.has(d.id)):branch;
+  const rows=pathTarget?scope:scope.filter(d=>(!query||searchable(d).includes(query))&&
    [true,known.has(d.id),status(d)==='Available',reachable?.has(d.id)&&status(d)==='Locked',
     !known.has(d.id)&&(project?.id===d.id||points[d.id]?.rp||points[d.id]?.xp),!!d.xp][filter.selectedIndex]);
   const focus=rows.find(d=>d.id===selected)?.id??rows.find(d=>d.id===project?.id)?.id??
    rows.find(d=>status(d)==='Available')?.id??rows[0]?.id??null;
-  const rowStatuses=rows.map(d=>[d.id,status(d)]);
-  const shape=JSON.stringify([list,rowStatuses]);
+  pathButton.disabled=!focus&&!pathTarget;
+  jump.disabled=!focus;
+  if(focus!==focusId){
+   focusId=focus;
+   ancestors=focus?relatives(focus,id=>graph.get(id).prerequisites):new Set();
+   descendants=new Set(focus?children.get(focus):[]);
+  }
+  const rowStatuses=rows.map(d=>[d,status(d)]);
+  const location=pathTarget?'path:'+pathTarget:'branch:'+category;
+  const changedLocation=viewKey!==location;
+  const shape=JSON.stringify([location,list,rowStatuses.map(([d,phase])=>[d.id,phase])]);
+  if(changedLocation){viewKey=location;manualZoom=false;}
   if(shape!==treeKey){
    treeKey=shape;
-   extent=layout(rows);
-   const {points:coords,width,height}=extent;
+   extent=layout(scope);
+   rowById=new Map(rowStatuses.map(([d,phase])=>[d.id,{d,phase}]));
+   links=researchEdges(rows,extent);
+   virtual=scope.length>85;
    modeTree.setAttribute('aria-pressed',String(!list));modeList.setAttribute('aria-pressed',String(list));
-   magnify.hidden=list;nodeViews=[];edgeViews=[];selectionKey=null;
+   magnify.hidden=list;
    viewport.classList.toggle('tech-list-view',list);
    canvas.classList.toggle('tech-list',list);
    canvas.style.zoom=list?1:zoom;
-   canvas.style.width=list?'auto':width+'px';
-   canvas.style.height=list?'auto':height+'px';
-   const content=document.createDocumentFragment();
-   if(!rows.length)content.append(line('No matching technologies.'));
-   for(const [id,phase] of rowStatuses){
-    const d=graph.get(id),{x,y}=coords.get(id);
-    const node=action(null,event=>select(id,event));
-    const title=element('span',null,'tech-node-name');
-    title.append(technologyIcon(d),element('span',d.name));node.append(title);
-    node.dataset.tech=id;
-    node.dataset.status=phase;
-    node.dataset.researchFocus='node:'+id;
-    const badge=element('small',phase);
-    const bar=element('span',null,'tech-node-progress');bar.setAttribute('aria-hidden','true');
-    node.append(badge,bar);nodeViews.push({id,node,badge,bar,d,phase});
-    addHelpPreview(node,researchTooltip(d,()=>live,()=>state));
-    if(!list){
-     node.style.left=x+'px';node.style.top=y+'px';
-     for(const id of d.prerequisites){
-      const parent=coords.get(id);
-      if(!parent)continue;
-      const edge=document.createElementNS(svgNS,'svg');
-      const path=document.createElementNS(edge.namespaceURI,'path');
-      const left=parent.x+nodeWidth,top=Math.min(y,parent.y)+nodeHeight/2-2;
-      const w=x-left,h=Math.abs(y-parent.y)+4,from=parent.y+nodeHeight/2-top,to=y+nodeHeight/2-top;
-      edge.setAttribute('aria-hidden','true');edge.setAttribute('class','tech-edge');
-      edge.setAttribute('width',w);edge.setAttribute('height',h);
-      edge.style.left=left+'px';edge.style.top=top+'px';
-      path.setAttribute('d','M 0 '+from+' C '+w*.55+' '+from+' '+w*.45+' '+to+' '+w+' '+to);
-      edge.append(path);edgeViews.push({edge,parent:id,child:d.id});
-      content.append(edge);
-     }
-    }
-    content.append(node);
+   canvas.style.width=list?'auto':extent.width+'px';
+   canvas.style.height=list?'auto':extent.height+'px';
+   canvas.style.setProperty('--tech-node-width',extent.nodeWidth+'px');
+   canvas.style.setProperty('--tech-node-height',extent.nodeHeight+'px');
+   const active=canvas.contains(document.activeElement)?document.activeElement.dataset.tech:null;
+   const fragment=document.createDocumentFragment();
+   layer=null;
+   if(!list){
+    layer=document.createElementNS(svgNS,'svg');
+    layer.setAttribute('aria-hidden','true');layer.setAttribute('class','tech-connections');
+    fragment.append(layer);
    }
-   replace(canvas,content);
-  }
-  if(selectionKey!==focus){
-   selectionKey=focus;
-   const ancestors=focus?relatives(focus,id=>graph.get(id).prerequisites):new Set();
-   const descendants=focus?relatives(focus,id=>children.get(id)):new Set();
-
-   for(const {id,node} of nodeViews){
-    node.setAttribute('aria-pressed',String(id===focus));
-    node.classList.toggle('related',ancestors.has(id)||descendants.has(id));
-   }
-   for(const {edge,parent,child} of edgeViews){
-    edge.dataset.highlight=String((child===focus||ancestors.has(child))&&ancestors.has(parent)||
-     (parent===focus||descendants.has(parent))&&descendants.has(child));
-   }
-  }
-  for(const {id,badge,bar,d,phase} of nodeViews){
-   const progress=Math.min(1,Math.max(d.rp?(points[id]?.rp??0)/d.rp:0,d.xp?(points[id]?.xp??0)/d.xp:0));
-   const percent=Math.floor(progress*100);
-   const label=phase+(percent&&!known.has(id)?' · '+percent+'%':'');
-   if(badge.textContent!==label){badge.textContent=label;bar.style.width=percent+'%';}
-   bar.hidden=!percent||known.has(id);
-  }
+   noMatches=element('p','No matching technologies.','muted');fragment.append(noMatches);
+   nodeViews.clear();edgeViews.clear();canvas.replaceChildren(fragment);
+   if(changedLocation&&!list)fitDiagram();
+   // A state change can replace a card (e.g. research finishing) while it has focus.
+   paintScene(active);
+   if(active)(nodeViews.get(active)?.node??search).focus({preventScroll:true});
+  }else updateNodes();
   const cards=focus?[graph.get(focus)]:[];
   const inspectorShape=JSON.stringify([cards.map(d=>[d.id,status(d)]),project,towns.map(t=>[t.id,t.name]),rewards,nation.knowledge]);
   if(inspectorShape!==detailKey){
@@ -323,6 +434,15 @@ export function researchPanel(root,api){
    if(reset)detail.scrollTop=0;
   }
   for(const update of detailLive)update(live);
+  function relation(id,category){
+   const target=graph.get(id),node=reference(id);
+   if(target.category!==category){
+    node.setAttribute('aria-label',node.textContent);
+    node.setAttribute('aria-description','Research category: '+categories.get(target.category));
+    node.append(element('small',categories.get(target.category),'tech-reference-category'));
+   }
+   return node;
+  }
   function inspector(d){
    const card=element('section',null,'cultivation-unlock'), actions=element('div',null,'tech-actions');
    const active=project?.id===d.id,done=known.has(d.id);
@@ -335,26 +455,46 @@ export function researchPanel(root,api){
    headingCopy.append(element('span',categories.get(d.category),'tech-kicker'),heading);
    headingRow.append(technologyIcon(d),headingCopy);
    card.append(headingRow,badge,line(d.description));
+   const photograph=technologyPhotograph(d.imageTexture);
+   if(photograph)card.append(photograph);
    const link=catalogueLink(d.id,'World Catalogue','knowledge');
    link.dataset.researchFocus='catalogue:'+d.id;
    const places=d.unlocks.filter(u=>u.type==='place');
    const grants=new Set(d.unlocks.filter(u=>u.type==='capability').map(u=>u.id));
-   const benefits=element('div',null,'tech-unlocks');
-   if(places.length)benefits.append(element('h4','Unlocks placement'),...places.map(u=>catalogueLink(u.id,null,'place')));
+   const benefits=element('div',null,'tech-rewards');
+   function rewardRow(label,hint,id,type){
+    const row=element(id?'button':'div',null,'tech-reward-row');
+    if(id){row.type='button';bindCatalogueReference(row,id,type);}
+    const labelNode=id?illustratedLabel(id,label):element('strong',label);
+    row.append(labelNode,element('small',hint));
+    benefits.append(row);
+   }
+   for(const {id} of places)rewardRow(cataloguePreview(id,'place')?.title??id,'Unlocks placement',id,'place');
    for(const id of grants){
     const capability=capabilities.get(id);
-    benefits.append(element('h4','Unlocks '+capability.label),line(capability.description));
+    rewardRow('Unlocks '+capability.label,capability.description);
+   }
+   for(const [id,amount] of Object.entries(d.starterGoods??{})){
+    const name=[...crops.values()].find(c=>c.seedGood===id)?.name??registry.definitions.get(id)?.name??id;
+    const label='Starter '+name.toLowerCase()+' · '+formatQuantity(id,amount);
+    rewardRow(label,done&&!rewards.includes(d.id)?'Already claimed':rewards.includes(d.id)?'Ready to collect':'One-time claim after research',id,'good');
    }
    for(const e of d.effects){
-    benefits.append(element('h4',effectText(e)));
-    if(e.type==='productivity'&&resourceLimitNote.has(e.target))
-     benefits.append(line('Harvests faster while resources are available. Regrowth and hauling can limit long-term deliveries.'));
+    rewardRow(effectText(e),e.type==='productivity'&&resourceLimitNote.has(e.target)?
+     'Harvests faster when resources are available. Regrowth and hauling still limit deliveries.':'Improves output when this technology is known.');
    }
-   if(benefits.childElementCount)card.append(benefits);
+   if(benefits.childElementCount){
+    benefits.prepend(element('h4','What it unlocks'));
+    card.append(benefits);
+   }
    if(d.prerequisites.length){
     const requirements=element('div',null,'tech-requirements');
-    requirements.append(element('h4','Prerequisites · '+d.prerequisites.filter(id=>known.has(id)).length+' / '+requiredCount(d)+' met'),
-     ...d.prerequisites.map(reference));card.append(requirements);
+    const needed=requiredCount(d),met=d.prerequisites.filter(id=>known.has(id)).length;
+    requirements.append(element('h4','Prerequisites · '+Math.min(met,needed)+' / '+needed+' met'));
+    if(needed<d.prerequisites.length)requirements.append(line('Any '+needed+' of these '+d.prerequisites.length+' count.'));
+    const refs=element('div',null,'tech-cross-links');
+    for(const id of d.prerequisites)refs.append(relation(id,d.category));
+    requirements.append(refs);card.append(requirements);
    }
    for(const [id,amount] of Object.entries(d.materials??{}))card.append(line('Capital stock · '+amount+' '+id));
    for(const id of d.infrastructure??[])card.append(line('Requires established'),catalogueLink(id,null,'place'));
@@ -475,7 +615,13 @@ export function researchPanel(root,api){
    const related=element('details',null,'tech-related');
    related.append(element('summary','Catalogue & related technologies'),link);
    if(d.recipes?.length)related.append(element('h4','Operating knowledge for'),...d.recipes.map(id=>catalogueLink(id,null,'place')));
-   if(children.get(d.id).length)related.append(element('h4','Leads to'),...children.get(d.id).map(reference));
+   const successors=children.get(d.id);
+   if(successors.length){
+    const next=element('div',null,'tech-cross-links');
+    next.append(...successors.map(id=>relation(id,d.category)));
+    // Cross-category successors are useful even with the local branch selected.
+    body.append(element('h4','Leads to'),next);
+   }
    body.append(related);card.append(body);
    if(actions.childElementCount)card.append(actions);
    return card;
@@ -486,6 +632,7 @@ export function researchPanel(root,api){
   open(id){
    const d=graph.get(id);
    if(!d||!api.openPage('research-'+d.category))return false;
+   pathTarget=null;pathMembers.clear();
    search.value='';filter.selectedIndex=0;
    select(id);
    detail.querySelector('h3[tabindex]')?.focus({preventScroll:true});

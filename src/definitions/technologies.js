@@ -1,3 +1,4 @@
+import {researchImages} from './research-images.js';
 import {capabilities} from './capabilities.js';
 import {registry} from '../resources/registry.js';
 import {extractionRecipeContent} from './extraction-content.js';
@@ -128,8 +129,24 @@ export function compileGraph(rows){
  if(order.length!==graph.size)throw Error('Circular technology prerequisites');
  return {graph,children,sources,order,recipeGates,capabilitySources};
 }
-export const {graph,children,sources,order,recipeGates,capabilitySources}=compileGraph(definitions.map(row=>({...row,iconId:row.id})));
+export const {graph,children,sources,order,recipeGates,capabilitySources}=compileGraph(definitions.map(row=>({...row,iconId:row.id,imageTexture:researchImages.get(row.id)})));
 // Derive capabilities from saved knowledge rather than persisting duplicate flags.
+// Totals measure actual technology, not plans. Inherited knowledge counts:
+// this is the nation's capability, not just projects it has run.
+const countableTechnologies=[...graph.values()].filter(d=>!d.planned);
+const knowledgeProgress=new WeakMap();
+export function researchProgress(knowledge){
+ if(knowledge&&knowledgeProgress.has(knowledge))return knowledgeProgress.get(knowledge);
+ const learned=new Set(knowledge);
+ const progressByCategory=new Map([['',{known:0,total:0}],...[...categories.keys()].map(id=>[id,{known:0,total:0}])]);
+ for(const d of countableTechnologies){
+  const known=Number(learned.has(d.id)),category=progressByCategory.get(d.category),overview=progressByCategory.get('');
+  category.total++;category.known+=known;overview.total++;overview.known+=known;
+ }
+ if(knowledge)knowledgeProgress.set(knowledge,progressByCategory);
+ return progressByCategory;
+}
+
 export function hasCapability(nation,id,grants=capabilitySources){
  const known=nation?.knowledge;
  return Array.isArray(known)&&(grants.get(id)?.some(source=>known.includes(source.id))??false);

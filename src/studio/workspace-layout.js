@@ -1,4 +1,5 @@
 import {clamp} from '../geo.js';
+import {researchProgress} from '../definitions/technologies.js';
 import {$} from './dialog.js';
 import {dockWidths,leftMinimum,rightMinimum} from './dock-widths.js';
 
@@ -91,11 +92,12 @@ export class WorkspaceLayout {
 
  setContext(context,force=false) {
   const available=availableDepartments(context);
+  this.researchProgress=context.nation?researchProgress(context.nation.knowledge):null;
   // Learning a technology with no navigation effect must not rebuild the controls.
   const matches=!force&&this.departments?.length===available.length&&available.every((department,i)=>
    department.id===this.departments[i].id&&department.pages.length===this.departments[i].pages.length&&
    department.pages.every((page,j)=>page===this.departments[i].pages[j]));
-  if(matches)return [];
+  if(matches){this.paintResearchProgress();return [];}
   const focusedRail=document.activeElement?.dataset.workspace;
   const focusedPage=document.activeElement?.dataset.managementPage;
   const previous=new Set(this.departments?.flatMap(d=>d.pages.map(p=>p.id))??[]);
@@ -206,6 +208,15 @@ export class WorkspaceLayout {
    control.dataset.managementPage=page.id;
    control.setAttribute('aria-controls',page.component);
    if(page.id===this.page)control.setAttribute('aria-current','page');
+   if(department.id==='research'&&page.category){
+    control.dataset.researchCategory=page.category;
+    control.setAttribute('aria-label',page.label);
+    const progress=element('span',null,'research-nav-progress'),track=element('span',null,'research-nav-track');
+    track.append(element('span'));
+    progress.setAttribute('aria-hidden','true');
+    progress.append(element('span',null,'research-nav-count'),track);
+    control.append(progress);
+   }
    if(page.children.length)control.classList.add('current-branch');
    item.append(control);
    if(page.children.length){
@@ -216,6 +227,21 @@ export class WorkspaceLayout {
    return item;
   });
   navigation.replaceChildren(...branch(pageTree(department.pages,this.page)));
+  this.paintResearchProgress();
+ }
+
+ paintResearchProgress(){
+  if(this.section!=='research'||!this.researchProgress)return;
+  for(const control of $('management-pages').querySelectorAll('[data-research-category]')){
+   const {known,total}=this.researchProgress.get(control.dataset.researchCategory);
+   const progress=control.querySelector('.research-nav-progress');
+   progress.hidden=!total;
+   const label=known+' / '+total+' known';
+   progress.querySelector('.research-nav-count').textContent=label;
+   progress.style.setProperty('--research-completion',String(total?known/total:0));
+   if(total)control.setAttribute('aria-description',label);
+   else control.removeAttribute('aria-description');
+  }
  }
 
  preferredWidth(){
