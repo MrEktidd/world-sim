@@ -138,12 +138,6 @@
 #research-page .tech-detail .tech-primary:hover {border-color:var(--accent)}
 #research-page .tech-detail select {width:100%;background:var(--field);color:var(--text);border:1px solid var(--line);padding:7px;margin-top:7px}
 #research-page progress {display:block;width:100%;height:5px;margin:4px 0 7px;accent-color:var(--accent)}
-.tech-forecast {margin-block:8px}
-.tech-forecast-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-.tech-forecast-option {display:grid;padding:6px;border:1px solid var(--line);background:var(--surface-inset)}
-.tech-forecast-option span {font-size:11px}
-.tech-forecast-option strong {color:var(--text);font-variant-numeric:tabular-nums}
-.tech-forecast-limited {opacity:.65}
 .tech-related {padding-top:7px;border-top:1px solid var(--line)}
 .tech-tip-facts {display:grid;gap:4px;margin-top:6px}
 .tech-tip-facts p strong {color:var(--text)}
@@ -220,3 +214,39 @@
 .tech-photograph figcaption {padding:3px 6px;color:var(--muted);font-size:10px;line-height:1.4}
 .tech-photograph a {color:var(--secondary);text-decoration-color:var(--edge);text-underline-offset:2px}
 .tech-photograph a:hover {color:var(--text)}
+
+
+/* Decision support lives on the cards and in the crew planner, not in more chrome. */
+.tech-node-status-row {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px}
+.tech-node-cost {color:var(--secondary);font-size:10px;font-variant-numeric:tabular-nums}
+#research-page .tech-canvas button[data-blocked=true] .tech-node-payoff {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#research-page .tech-canvas button[data-status=Available]:not([aria-pressed=true]) .tech-node-icon {border-color:var(--highlight-rule);color:var(--accent)}
+#research-page .tech-canvas button[data-status=Locked] .tech-node-icon {border-style:dashed;color:var(--muted)}
+#research-page .tech-canvas button[data-status=Researching] .tech-node-progress {height:4px}
+.tech-legend [data-legend=active]::before {background:var(--accent);border-color:var(--accent);height:4px}
+#research-page .tech-current-progress {flex:0 0 100%;height:4px;margin:1px 0 2px}
+.tech-research-label {display:flex;align-items:center;gap:5px}
+#research-page .tech-research-label .help-tip-trigger {flex:none;min-height:18px;padding:0 4px;margin:0;border:1px solid var(--line)}
+.tech-crew-plan {margin-block:8px 10px;padding:8px;border:1px solid var(--line);background:var(--surface-inset)}
+#research-page .tech-detail .tech-crew-plan h4 {margin:0 0 7px}
+.tech-crew-fields {display:flex;flex-wrap:wrap;align-items:end;gap:4px 9px}
+.tech-crew-fields>* {min-width:0}
+.tech-crew-town {flex:1 1 135px}
+#management-content #research-page .tech-crew-plan label {display:block;margin:0 0 3px;color:var(--secondary);font-size:11px}
+#research-page .tech-crew-plan select {height:32px;margin:4px 0 0;padding:4px;font-size:12px}
+.tech-crew-stepper {display:flex;align-items:center;gap:3px}
+#research-page .tech-crew-plan .tech-crew-stepper button {
+ width:26px;min-width:26px;height:32px;margin:0;padding:0;display:grid;place-items:center
+}
+#research-page .tech-crew-stepper input {
+ width:36px;height:32px;margin:0;padding:0;text-align:center;color:var(--text);background:var(--field);border:1px solid var(--line);appearance:textfield
+}
+.tech-crew-stepper input::-webkit-inner-spin-button,.tech-crew-stepper input::-webkit-outer-spin-button {appearance:none;margin:0}
+.tech-crew-timing {display:grid;gap:2px;padding-block:6px 4px;border-block:1px solid var(--line);margin-top:5px;color:var(--secondary)}
+.tech-crew-timing strong {color:var(--accent);font-variant-numeric:tabular-nums}
+#research-page .tech-crew-plan p {margin:4px 0 0;font-size:11px}
+#research-page .tech-crew-plan .tech-crew-shortage {color:var(--warning)}
+#research-page .tech-actions .tech-primary {
+ color:var(--ink);background:var(--focus);border-color:var(--focus);padding-inline:10px
+}
+#research-page .tech-actions .tech-primary:not(:disabled):hover {background:var(--accent);border-color:var(--accent)}

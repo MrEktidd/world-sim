@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.823 — Research Paths
+# World Sim — Alpha 0.3.824 — Research Decisions
 
 [First-year playtest and results](docs/first-year-playtest.md)
 

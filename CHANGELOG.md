@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.824 · Research Decisions
+
+- Select a supporting settlement and 1–8 researchers before starting or switching. The plan shows the completion date and free workers that would remain, and links to Workforce when short. Staff are never taken from other jobs automatically.
+- Cards show RP or XP costs and explain why a technology is locked. Current progress and the primary research action are easier to spot. Research pacing, rules, and saves are unchanged.
+
 ## 0.3.823 · Research Paths
 
 - Larger technology cards preview the unlock, and the dossier shows real rewards and links to their Catalogue entries. Branch headings and submenu progress bars count playable technologies known.

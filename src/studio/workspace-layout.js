@@ -235,12 +235,11 @@ export class WorkspaceLayout {
   for(const control of $('management-pages').querySelectorAll('[data-research-category]')){
    const {known,total}=this.researchProgress.get(control.dataset.researchCategory);
    const progress=control.querySelector('.research-nav-progress');
-   progress.hidden=!total;
-   const label=known+' / '+total+' known';
+   const label=total?known+' / '+total+' known':'Planned content only';
+   progress.querySelector('.research-nav-track').hidden=!total;
    progress.querySelector('.research-nav-count').textContent=label;
    progress.style.setProperty('--research-completion',String(total?known/total:0));
-   if(total)control.setAttribute('aria-description',label);
-   else control.removeAttribute('aria-description');
+   control.setAttribute('aria-description',label);
   }
  }
 

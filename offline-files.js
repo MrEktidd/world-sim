@@ -31,6 +31,8 @@ export const OFFLINE_FILES = [
  "./src/definitions/technologies.js",
  "./src/definitions/capabilities.js",
  "./src/game-ui/research.js",
+ "./src/game-ui/research-comparison.js",
+ "./src/game-ui/research-crew.js",
  "./src/game-ui/research-media.js",
  "./src/definitions/research-images.js",
  "./assets/research/CREDITS.md",
