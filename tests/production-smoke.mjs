@@ -184,7 +184,17 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.equal(await panel.locator('.equipment-slot-icon').first().evaluate(node=>
     getComputedStyle(node).maskImage.includes('hafted-axe.svg')),true);
    assert.match(await panel.innerText(),/Crew harvest rate\s*\+6%/);
+   const policy=panel.getByRole('checkbox',{name:'Keep this crew equipped'});
+   await policy.check();
+   await panel.getByText('Target 2',{exact:true}).waitFor();
+   const raise=panel.getByRole('button',{name:'Raise equipment target'});
+   for(let i=0;i<3;i++)await activate(raise);
+   await panel.getByText('Target 5',{exact:true}).waitFor();
+   await panel.getByText('Waiting for local spares',{exact:true}).waitFor();
+   assert.match(await panel.innerText(),/3 of 6 equipped/);
    await step(2);
+   assert.match(await panel.innerText(),/4 of 6 equipped/);
+   assert.match(await panel.innerText(),/worker-hours? cutting/);
    const delivered=inspector.locator('.worksite-last-delivery');
    await delivered.getByText('Last delivery to Millbank',{exact:true}).waitFor();
    await delivered.getByRole('button',{name:'oak logs',exact:true}).waitFor();
@@ -193,8 +203,10 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await save();
    await panel.evaluate(node=>node.scrollIntoView({block:'center'}));
    await page.screenshot({path:process.env.WORLD_SIM_TOOLS});
+   await policy.uncheck();
+   assert.match(await panel.innerText(),/4 of 6 equipped/);
    await activate(panel.getByRole('button',{name:'Return',exact:true}));
-   assert.match(await panel.innerText(),/1 of 6 equipped/);
+   assert.match(await panel.innerText(),/3 of 6 equipped/);
    assert.deepEqual(errors,[]);
    return;
   }

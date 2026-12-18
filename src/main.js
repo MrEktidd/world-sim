@@ -50,10 +50,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.833'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.834'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.833'){
-  current.searchParams.set('release','0.3.833');
+ if(current.searchParams.get('release')!=='0.3.834'){
+  current.searchParams.set('release','0.3.834');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});

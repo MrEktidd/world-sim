@@ -1,5 +1,6 @@
 import {equipmentBySite} from '../definitions/equipment.js';
 import {hasCapability} from '../definitions/technologies.js';
+import {geographicDefinitions} from '../definitions/geographic.js';
 import {economicCommand,economicIndex,localInventories,supportedWorksite} from './economy.js';
 import {availableQuantity} from './inventory.js';
 
@@ -8,10 +9,29 @@ const holds=(state,id)=>state.equipment?.[id]??[];
 const reservation=(state,ref)=>state.inventories[ref.inventoryId]?.reservations[ref.reservationId];
 const count=(state,id,good)=>holds(state,id).reduce((sum,ref)=>{
  const row=reservation(state,ref);
- return sum+(row.resourceId===good?row.amount:0);
+ return sum+(row?.resourceId===good?row.amount:0);
 },0);
 const limit=(workers,rule)=>Math.ceil(workers/rule.workersPerUnit);
 const covered=(units,workers,rule)=>Math.min(workers,units*rule.workersPerUnit);
+const targetFor=(state,id,good)=>state.equipmentTargets?.[id]?.[good]??null;
+const limitFor=rule=>limit(geographicDefinitions.get(rule.site).staffing.maximum,rule);
+const validTarget=(units,rule)=>Number.isSafeInteger(units)&&units>=1&&units<=limitFor(rule);
+const record=value=>Boolean(value)&&typeof value==='object'&&!Array.isArray(value);
+const knows=(state,site,rule)=>hasCapability(state.nations.find(nation=>nation.id===site.ownerId),rule.capability);
+const localSpareCount=(inventories,good)=>inventories.reduce((sum,inventory)=>
+ sum+availableQuantity(inventory,good),0);
+
+function saveTarget(state,id,good,units){
+ if(targetFor(state,id,good)===units)return state;
+ const targets={...state.equipmentTargets};
+ const site={...targets[id]};
+ if(units===null)delete site[good];
+ else site[good]=units;
+ if(Object.keys(site).length)targets[id]=site;
+ else delete targets[id];
+ return {...state,equipmentTargets:targets};
+}
+
 
 export function equipmentFactor(state,site,workers){
  if(!workers||!state.equipment?.[site.id])return 1;
@@ -24,11 +44,10 @@ export function equipmentFactor(state,site,workers){
 export function equipmentReport(state,site,rule,radius){
  const workers=state.assignments[site.id]?.workers??0;
  const units=count(state,site.id,rule.good);
- const nation=state.nations.find(n=>n.id===site.ownerId);
- const available=localInventories(state,site.settlementId,radius)
-  .reduce((sum,inv)=>sum+availableQuantity(inv,rule.good),0);
+ const available=localSpareCount(localInventories(state,site.settlementId,radius),rule.good);
  return {workers,units,available,equipped:covered(units,workers,rule),maximum:limit(workers,rule),
-  unlocked:hasCapability(nation,rule.capability)&&supportedWorksite(site,economicIndex(state).holders.get(site.settlementId))};
+  target:targetFor(state,site.id,rule.good),
+  unlocked:knows(state,site,rule)&&supportedWorksite(site,economicIndex(state).holders.get(site.settlementId))};
 }
 
 // A hold keeps the unit and its storage space at the supporting settlement.
@@ -69,10 +88,80 @@ export function equip(state,{id,good,units},world){
  const report=equipmentReport(state,site,rule,world.radius);
  if(!report.unlocked||!Number.isSafeInteger(units)||units<0||units>report.maximum)
   throw Error('Check crew size and equipment knowledge.');
- return resize(state,id,good,units-report.units,world);
+ if(units===report.units)return state;
+ const next=resize(state,id,good,units-report.units,world);
+ return report.target===null?next:saveTarget(next,id,good,units||null);
+}
+
+export function setEquipmentTarget(state,{id,good,units},world){
+ const site=economicIndex(state).holders.get(id);
+ const rule=equipmentBySite.get(site?.definitionId)?.get(good);
+ if(!rule||site.ownerId!==state.playerId)throw Error('Choose a compatible worksite.');
+ if(units===null)return saveTarget(state,id,good,null);
+ const report=equipmentReport(state,site,rule,world.radius);
+ if(!report.unlocked||!validTarget(units,rule))throw Error('Choose a valid local equipment target.');
+ const delta=Math.min(report.available,Math.min(units,report.maximum)-report.units);
+ return saveTarget(delta?resize(state,id,good,delta,world):state,id,good,units);
+}
+
+// Allocate only real, unreserved local stock. Round-robin spare units among
+// competing opt-in sites with a daily rotating starting position, then post
+// one bulk reservation per site. No work is done for unopened policies.
+export function replenishEquipment(state,world){
+ const targets=state.equipmentTargets;
+ if(!targets)return state;
+ const ids=Object.keys(targets).sort();
+ if(!ids.length)return state;
+ const {holders}=economicIndex(state),groups=new Map(),networks=new Map();
+ for(const id of ids){
+  const site=holders.get(id),town=holders.get(site?.settlementId);
+  const workers=state.assignments[id]?.workers??0;
+  if(!workers||!supportedWorksite(site,town))continue;
+  for(const [good,units] of Object.entries(targets[id])){
+   const rule=equipmentBySite.get(site.definitionId)?.get(good);
+   if(!rule||!knows(state,site,rule))continue;
+   const shortage=Math.min(units,limit(workers,rule))-count(state,id,good);
+   if(shortage<=0)continue;
+   const key=town.id+'/'+good;
+   if(!groups.has(key))groups.set(key,{townId:town.id,good,requests:[]});
+   groups.get(key).requests.push({id,shortage,grant:0});
+  }
+ }
+ for(const {townId,good,requests} of groups.values()){
+  if(!networks.has(townId))networks.set(townId,localInventories(state,townId,world.radius));
+  let spare=localSpareCount(networks.get(townId),good);
+  const start=state.day%requests.length;
+  while(spare>0){
+   let placed=0;
+   for(let i=0;i<requests.length&&spare>0;i++){
+    const request=requests[(i+start)%requests.length];
+    if(request.grant>=request.shortage)continue;
+    request.grant++;
+    spare--;
+    placed++;
+   }
+   if(!placed)break;
+  }
+  for(const {id,grant} of requests)if(grant)state=resize(state,id,good,grant,world);
+ }
+ return state;
+}
+
+function reconcileTargets(before,state){
+ if(!state.equipmentTargets||before.facilities===state.facilities&&before.settlements===state.settlements)return state;
+ const prior=economicIndex(before).holders,next=economicIndex(state).holders;
+ let targets=state.equipmentTargets;
+ for(const id of Object.keys(targets)){
+  const site=next.get(id);
+  if(site&&site.settlementId===prior.get(id)?.settlementId&&site.ownerId===state.playerId)continue;
+  if(targets===state.equipmentTargets)targets={...targets};
+  delete targets[id];
+ }
+ return targets===state.equipmentTargets?state:{...state,equipmentTargets:targets};
 }
 
 export function reconcileEquipment(before,state,world,checkNetwork=false){
+ if(checkNetwork&&before)state=reconcileTargets(before,state);
  if(!before?.equipment||before.assignments===state.assignments&&before.facilities===state.facilities&&before.settlements===state.settlements)return state;
  for(const id of Object.keys(before.equipment)){
   const old=economicIndex(before).holders.get(id),site=economicIndex(state).holders.get(id);
@@ -92,6 +181,18 @@ export function reconcileEquipment(before,state,world,checkNetwork=false){
 
 export function validEquipment(state,world){
  const seen=new Set();
+ if(state.equipmentTargets!==undefined){
+  if(!record(state.equipmentTargets))return false;
+  const {holders}=economicIndex(state);
+  for(const [id,targets] of Object.entries(state.equipmentTargets)){
+   const site=holders.get(id);
+   if(!site?.region||site.ownerId!==state.playerId||!record(targets)||!Object.keys(targets).length)return false;
+   for(const [good,units] of Object.entries(targets)){
+    const rule=equipmentBySite.get(site.definitionId)?.get(good);
+    if(!rule||!validTarget(units,rule)||!knows(state,site,rule)||count(state,id,good)>units)return false;
+   }
+  }
+ }
  if(state.equipment!==undefined&&(!state.equipment||typeof state.equipment!=='object'||Array.isArray(state.equipment)))return false;
  for(const [id,refs] of Object.entries(state.equipment??{})){
   const site=economicIndex(state).holders.get(id);

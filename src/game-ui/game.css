@@ -508,6 +508,18 @@
 .equipment-coverage {font-size:12px;font-variant-numeric:tabular-nums;color:var(--text)}
 .equipment-actions {margin-inline-start:auto}
 .equipment-actions .entity-action {margin:0;padding:4px 8px}
+.equipment-policy {
+ display:flex;align-items:center;gap:5px 8px;flex-wrap:wrap;min-width:0;
+ padding:5px 0;border-top:1px solid var(--line)
+}
+.equipment-policy-toggle {display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.equipment-policy-toggle input {margin:0;accent-color:var(--focus)}
+.equipment-target {display:flex;align-items:center;gap:6px;margin-inline-start:auto;font-size:11px}
+.equipment-target .entity-action {margin:0;padding:2px 6px}
+.equipment-target output {min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+.equipment-policy-status,.equipment-last-use {font-size:11px;color:var(--muted)}
+.equipment-policy-status {flex-basis:100%}
+.equipment-policy-status.is-short {color:var(--warning,var(--text))}
 .equipment-slots {display:flex;flex-wrap:wrap;gap:3px}
 .equipment-slots:empty,.equipment-note:empty {display:none}
 .equipment-slot {
