@@ -588,12 +588,15 @@
  padding:4px 8px;border:1px solid var(--line);background:var(--field);color:var(--text);font:inherit;
 }
 #atlas-thematic-mode-trigger {width:145px}
+#speed-menu {--picker-width:92px}
+/* The header is normally below the map toolbar. Lift only its open picker. */
+#atlas-app .top:has(#speed-trigger[aria-expanded=true]) {z-index:7}
 .button-select-label {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .button-select-arrow {flex:none;color:var(--muted)}
 #atlas-app .button-select-trigger[aria-expanded=true] {border-color:var(--highlight-rule);background:var(--selected)}
 .button-select-menu {
  position:absolute;z-index:7;inset-block-start:calc(100% + 4px);inset-inline-start:0;
- min-width:max(100%,152px);max-width:calc(100vw - 16px);max-height:min(44vh,310px);overflow:auto;
+ min-width:max(100%,var(--picker-width,174px));max-width:calc(100vw - 16px);max-height:min(44vh,310px);overflow:auto;
  background:var(--panel);border:1px solid var(--line);padding:4px;box-shadow:var(--floating);
 }
 .button-select-menu[data-align=end] {inset-inline-start:auto;inset-inline-end:0}

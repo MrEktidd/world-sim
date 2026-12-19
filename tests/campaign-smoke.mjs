@@ -712,7 +712,10 @@ export async function checkCampaign(browser,url){
   await page.selectOption("#atlas-thematic-mode","7");
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
   await page.selectOption("#atlas-thematic-mode","4");
-  await page.selectOption('#speed','10');
+  await page.locator('#speed-trigger').click();
+  await page.locator('#speed-menu').getByRole('menuitemradio',{name:'10×',exact:true}).click();
+  assert.equal(await page.inputValue('#speed'),'10');
+  assert.equal(await page.locator('#speed-menu').isVisible(),false);
   // Stop on the first date change. A software renderer can take an entire
   // food reserve to schedule a second Playwright pointer click at 10×.
   await page.evaluate(()=>{
