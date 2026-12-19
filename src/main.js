@@ -1088,7 +1088,10 @@ $('terrain-photos').onchange=e=>{
  dirty=true;
 };
 
-function reportAtlasLoading(message){$('loading-detail').textContent=message;}
+function reportAtlasLoading(message){
+ $('loading-detail').textContent=message;
+ if($('world-creation').open)$('world-creation-stage').textContent=message;
+}
 reducedMotion.addEventListener('change',()=>{dirty=true;});
 new ResizeObserver(()=>{dirty=true;}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
 let last=0,weatherTime=0;
@@ -1212,7 +1215,7 @@ async function mountProject(record,saveSetup){
  $('atlas-app').inert=true;
  $('loading').hidden=false;
  $('projects-back').disabled=true;
- reportAtlasLoading('Preparing campaign geography…');
+ reportAtlasLoading('Preparing terrain for the globe…');
  try{
   initializeRenderer();
   loadTerrainRelief(true);
@@ -1220,6 +1223,7 @@ async function mountProject(record,saveSetup){
   reset();
   setMapMode(0,false,false);
   await setSurface(record);
+  reportAtlasLoading('Preparing globe controls…');
   if(!saveSetup)projects.use(record);
   worldCatalogue.resetView();
   if(record.legacySimulation){
@@ -1243,6 +1247,7 @@ async function mountProject(record,saveSetup){
   pendingPointer=null;
   adaptive=.72;
   dirty=true;
+  reportAtlasLoading('Drawing the globe…');
   await new Promise((resolve,reject)=>{
    frameRequest=requestAnimationFrame(ms=>{
     try{
@@ -1254,6 +1259,7 @@ async function mountProject(record,saveSetup){
    });
   });
   if(saveSetup){
+   reportAtlasLoading('Saving the campaign…');
    await saveSetup();
    projects.use(record);
   }

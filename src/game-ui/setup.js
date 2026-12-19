@@ -174,11 +174,13 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   const next=$('setup-next');
   next.disabled=true;
   $('setup-error').textContent='';
+  const stage=$('world-creation-stage');
+  stage.textContent='Applying campaign settings…';
   this.loading.showModal();
   try{
    // Give the loading screen time to reach the display before blocking work.
    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,100)));
-   await this.launch(config);
+   await this.launch(config,message=>{stage.textContent=message;});
    this.finish(true);
   }catch(error){
    $('setup-error').textContent='Could not create your world. '+(error.message||'World loading failed.')+' Select Enter campaign to retry.';

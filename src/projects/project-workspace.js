@@ -60,12 +60,13 @@ export class ProjectWorkspace {
   }
   prepareCampaign(record);
   progress('Configure your new world.');
-  return this.setup.open(record,async config=>{
+  return this.setup.open(record,async (config,reportStage)=>{
    // Keep the original geography and edits available for a fresh attempt.
    const attempt={...record,project:{...record.project},edits:{...record.edits}};
    this.configure(attempt,config);
-   await this.applyPlacement(attempt,progress);
-   await this.applyHydrology(attempt,progress);
+   await this.applyPlacement(attempt,reportStage);
+   await this.applyHydrology(attempt,reportStage);
+   reportStage('Preparing the campaign…');
    prepareCampaign(attempt);
    await this.mount(attempt,()=>save(attempt));
   });
