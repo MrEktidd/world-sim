@@ -77,4 +77,5 @@
 <symbol id="guilds" viewBox="0 0 24 24"><path d="M2 5H14V10H2ZM7 10V21H10V10M17 3V16L20 21L22 16V3Z"/></symbol>
 <symbol id="councils" viewBox="0 0 24 24"><path d="M2 9L12 2L22 9ZM3 21H21M5 10V19M12 10V19M19 10V19"/></symbol>
 <symbol id="armoury" viewBox="0 0 24 24"><path d="M4 21L16 9L14 7L22 2L18 11L16 9M4 3L20 21M4 3L6 10L10 7Z"/></symbol>
+<symbol id="welcoming-customs" viewBox="0 0 24 24"><path d="M3 19V8l9-5 9 5v11M1 19h22M9 19v-7h6v7M3 15h3m12 0h3"/></symbol>
 </svg>

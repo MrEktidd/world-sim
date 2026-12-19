@@ -346,13 +346,16 @@ function depositIntoNetwork(state,town,input,radius){
 
 // A simulation day stages all production and deliveries in one inventory draft.
 export function worksiteLedger(state,radius){
- const {holders}=economicIndex(state),networks=new Map(),events=[],food=new Map();
+ const {holders,bySettlement}=economicIndex(state),networks=new Map(),collection=new Map(),events=[],food=new Map();
  let inventories=state.inventories;
+ const network=townId=>{
+  if(!networks.has(townId))networks.set(townId,localInventories(state,townId,radius).map(inv=>inv.id));
+  return networks.get(townId);
+ };
  const destinationPlan=(site,resourceId,ticks)=>{
   const town=holders.get(site.settlementId);
   if(!deliveryRoute(state,site,town,radius))return null;
-  if(!networks.has(town.id))networks.set(town.id,localInventories(state,town.id,radius).map(inv=>inv.id));
-  return localDepositPlan(networks.get(town.id).map(id=>inventories[id]),resourceId,ticks);
+  return localDepositPlan(network(town.id).map(id=>inventories[id]),resourceId,ticks);
  };
  const write=inventory=>{
   if(inventories===state.inventories)inventories={...inventories};
@@ -364,6 +367,26 @@ export function worksiteLedger(state,radius){
    const to=this.inventory(site);
    write(changeInventory(to,'deposit',resourceId,amount));
    events.push(transaction(state,'deposit','production',resourceId,amount,{to}));
+  },
+  collectionCapacity(site,resourceId,target){
+   const townId=site.settlementId;
+   if(!collection.has(townId))collection.set(townId,new Map());
+   const goods=collection.get(townId);
+   if(!goods.has(resourceId)){
+    // Staged field stock and reservations already occupy real space.
+    let stocked=0;
+    for(const id of network(townId))stocked+=quantityTicks(resourceId,inventories[id].goods[resourceId]??0);
+    for(const field of bySettlement.get(townId)??[]){
+     if(field.region)stocked+=quantityTicks(resourceId,this.inventory(field)?.goods[resourceId]??0);
+    }
+    goods.set(resourceId,stocked);
+   }
+   return Math.max(0,target-goods.get(resourceId));
+  },
+  collect(site,resourceId,ticks){
+   this.harvest(site,resourceId,quantityFromTicks(resourceId,ticks));
+   const goods=collection.get(site.settlementId);
+   goods.set(resourceId,goods.get(resourceId)+ticks);
   },
   deliveryCapacity(site,resourceId,ticks){
    const plan=destinationPlan(site,resourceId,ticks);

@@ -2,7 +2,7 @@ import {strategicIssues} from '../simulation/advisories.js';
 import {element,button,stats,progress,revealWorkspace} from './ui.js';
 import {illustratedLabel} from './catalogue.js';
 import {council,completed,capacity,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker,caravanOutcomeText} from '../simulation/council.js';
-import {policies,agreements,ranks,priorities,militia,parties} from '../definitions/civilization.js';
+import {policies,agreements,priorities,militia,parties} from '../definitions/civilization.js';
 import {graph} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {inventoryId,availableQuantity} from '../simulation/inventory.js';
@@ -10,6 +10,8 @@ import {workforceSummary} from '../simulation/economy.js';
 import {settlementFood} from '../simulation/food.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {registry} from '../resources/registry.js';
+import {immigrationRules} from '../definitions/immigration.js';
+import {annualImmigrationLimit,immigrationOutlook} from '../simulation/immigration.js';
 
 export const civicPages=Object.freeze({
  council:'Council',policies:'Policies','civic-settlements':'Settlements',
@@ -63,8 +65,11 @@ function reconcileCouncil(parent,next){
    for(const {name,value} of desired.attributes)if(node.getAttribute(name)!==value)node.setAttribute(name,value);
    if(node.tagName==='BUTTON')node.onclick=desired.onclick;
    if(node.tagName==='SELECT')node.onchange=desired.onchange;
+   if(node.tagName==='FORM'){
+    node.oninput=desired.oninput;node.onchange=desired.onchange;node.onsubmit=desired.onsubmit;
+   }
    reconcileCouncil(node,desired);
-   if(node.tagName==='SELECT'&&node.value!==desired.value)node.value=desired.value;
+   if((node.tagName==='SELECT'||node.tagName==='INPUT')&&node.value!==desired.value)node.value=desired.value;
   }
   if(node!==cursor)parent.insertBefore(node,cursor);
   keep.add(node);
@@ -75,7 +80,7 @@ function reconcileCouncil(parent,next){
 
 export function bindCouncil(app){
  const panels=Object.entries(civicPages).map(([id,title])=>({id,title,node:document.getElementById(id+'-page')}));
- const context={partner:null,world:null,showUnavailable:new Set(),dispatch:null,caravanHistory:null};
+ const context={partner:null,world:null,showUnavailable:new Set(),dispatch:null,caravanHistory:null,immigrationDraft:null,immigrationNotice:''};
  const shell=document.getElementById('atlas-app');
  let wasExpanded;
  const refresh=()=>{
@@ -83,7 +88,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;
+   context.world=app.record.world;context.partner=null;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -96,6 +101,119 @@ export function bindCouncil(app){
  for(const {node} of panels)if(node)observer.observe(node,{attributes:true,attributeFilter:['hidden']});
  if(shell)observer.observe(shell,{attributes:true,attributeFilter:['class']});
  return refresh;
+}
+
+// A policy edit belongs to this campaign and stays separate from the saved
+// policy whilst the clock refreshes available households and local supplies.
+function immigrationSettings({box,report,context,refresh,save,research}){
+ const rules=immigrationRules;
+ box.note('Welcome households into one settlement. The yearly limit is a ceiling, not a promise.');
+ if(!report.unlocked){
+  box.actions().addControl('tech:'+rules.technologyId,'Research '+techName(rules.technologyId),()=>research(rules.technologyId));
+  return;
+ }
+ const {policy}=report;
+ const destination=report.townOptions.find(town=>town.id===policy.townId);
+ box.note('Saved policy · Year '+report.year+' · '+(destination?.name??'No receiving settlement'),'civic-kicker');
+ box.row([['Annual allowance',report.annualLimit],['Admitted this year',report.admitted],['Places left',report.remaining]]);
+ if(report.annualLimit>0){
+  const bar=progress('Yearly immigration allowance used');
+  bar.max=report.annualLimit;bar.value=Math.min(report.admitted,report.annualLimit);
+  box.host.append(bar);
+ }
+ if(destination){
+  box.row([['Open shelter places',report.freeBeds],['Local food reserves',report.foodDays===null?Math.floor(report.foodRations)+' rations stocked':report.foodDays.toLocaleString(undefined,{maximumFractionDigits:1})+' days']]);
+ }
+ if(policy.percentage>0){
+  if(report.availableHouseholds){
+   box.note(report.eligibleHouseholds+' nearby households match your age rules · '+report.eligiblePeople+' people · '+report.eligibleWorkers+' eligible to work.');
+  }
+  if(report.canWelcomePeople>0)
+   box.note('Could welcome '+report.canWelcomePeople+' on the next review with today’s supplies · '+report.canWelcomeWorkers+' eligible to work.');
+  if(report.recentPantryChange<-.5&&destination)
+   box.note('Local food stocks have been falling by about '+Math.abs(report.recentPantryChange).toFixed(1)+
+    ' rations per day, before adding more households. Check ongoing food deliveries before growing intake.','civic-warning');
+  if(Number.isInteger(report.nextReviewDay))box.note('Next review: day '+report.nextReviewDay+'.');
+ }
+ if(report.status)box.note(report.status);
+ const form=keyNode(element('form',null,'civic-immigration-form'),'immigration-form');
+ const saved={
+  percentage:String(policy.percentage),
+  minAge:policy.minAge==null?'':String(policy.minAge),
+  maxAge:policy.maxAge==null?'':String(policy.maxAge),
+  townId:destination?.id??''
+ };
+ const draft={...saved,...context.immigrationDraft};
+ if(!report.townOptions.some(town=>town.id===draft.townId))draft.townId=saved.townId;
+ function input(name,labelText,min,max,placeholder){
+  const label=element('label',labelText,'civic-picker');
+  const field=element('input');
+  field.type='number';field.name=name;field.min=min;field.max=max;field.step=1;
+  field.placeholder=placeholder;field.value=draft[name];
+  label.append(field);
+  return {label,field};
+ }
+ const percent=input('percentage','Annual intake limit (%)',0,rules.maximumPercentage);
+ percent.field.required=true;
+ const receiving=element('label','Receiving settlement','civic-picker');
+ const select=element('select');select.name='townId';select.required=true;
+ if(!destination)select.append(new Option('Choose a settlement','',false,!draft.townId));
+ for(const {id,name} of report.townOptions)select.append(new Option(name,id,false,id===draft.townId));
+ receiving.append(select);
+ const intake=element('div',null,'civic-immigration-fields');
+ intake.append(percent.label,receiving);form.append(intake);
+ const draftAllowance=value=>{
+  const percentage=Number(value);
+  if(value===''||!Number.isInteger(percentage)||percentage<0||percentage>rules.maximumPercentage)
+   return 'Enter an annual limit from 0% to '+rules.maximumPercentage+'%.';
+  const people=annualImmigrationLimit(report.openingPopulation,percentage);
+  return 'At '+percentage+'% the yearly ceiling is '+people+' '+(people===1?'person':'people')+'. Set 0% to pause intake.';
+ };
+ const quotaHelp=element('p',draftAllowance(draft.percentage),'civic-copy');
+ quotaHelp.id='immigration-quota-help';
+ percent.field.setAttribute('aria-describedby',quotaHelp.id);form.append(quotaHelp);
+ const ages=element('fieldset',null,'civic-immigration-ages');
+ ages.append(element('legend','Lead applicant age'));
+ const ageFields=element('div',null,'civic-immigration-fields');
+ const min=input('minAge','Minimum age',rules.minimumLeadAge,rules.maximumLeadAge,'No minimum');
+ const max=input('maxAge','Maximum age',rules.minimumLeadAge,rules.maximumLeadAge,'No maximum');
+ const ageHelp=element('p','Leave either limit blank for no restriction on that end. Dependents can come regardless of age; everyone counts toward the limit.','civic-copy');
+ ageHelp.id='immigration-age-help';
+ for(const entry of [min,max]){
+  entry.field.setAttribute('aria-describedby',ageHelp.id);ageFields.append(entry.label);
+ }
+ ages.append(ageFields,ageHelp);form.append(ages);
+ const actions=element('div',null,'civic-actions');
+ const apply=element('button','Apply immigration policy','primary');
+ apply.type='submit';actions.append(apply);form.append(actions);
+ const feedback=element('p',context.immigrationNotice,'civic-copy');
+ feedback.setAttribute('role','status');feedback.hidden=!context.immigrationNotice;form.append(feedback);
+ const remember=event=>{
+  const {name,value}=event.target;
+  if(!Object.hasOwn(saved,name))return;
+  context.immigrationDraft={...context.immigrationDraft,[name]:value};
+  if(name==='percentage')event.currentTarget.querySelector('#immigration-quota-help').textContent=draftAllowance(value);
+  context.immigrationNotice='';
+  const status=event.currentTarget.querySelector('[role=status]');
+  status.hidden=true;status.textContent='';
+ };
+ form.oninput=remember;form.onchange=remember;
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const fields=new FormData(event.currentTarget);
+  const age=name=>fields.get(name)===''?null:Number(fields.get(name));
+  const minAge=age('minAge'),maxAge=age('maxAge');
+  if(minAge!=null&&maxAge!=null&&minAge>maxAge){
+   context.immigrationNotice='Minimum age must be at or below maximum age.';
+   refresh();
+   event.currentTarget.elements.namedItem('maxAge').focus({preventScroll:true});
+   return;
+  }
+  if(!save({type:'immigration',percentage:Number(fields.get('percentage')),minAge,maxAge,townId:fields.get('townId')}))return;
+  context.immigrationDraft=null;context.immigrationNotice='Immigration policy saved.';
+  refresh();
+ };
+ box.host.append(form);
 }
 
 function render(app,{id:page,title,node:panel},context,refresh){
@@ -241,14 +359,21 @@ function render(app,{id:page,title,node:panel},context,refresh){
   links.link('Manage settlements','civic-settlements');
   links.link('Plan public works','build-infrastructure');
  }else if(page==='policies'){
-  top.note('Adopt a policy to change how your civilization operates. Every effect stays in force until revoked.');
+  top.note('Policies change how your civilization operates.');
+  const migration=immigrationOutlook(s,w);
+  const intakeOn=migration.unlocked&&migration.policy.percentage>0;
+  immigrationSettings({
+   box:card('immigration','Immigration',migration.unlocked?(intakeOn?'Intake open':'Intake paused'):'Research required',intakeOn?'active':undefined),
+   report:migration,context,refresh,save:input=>app.economic(input),research
+  });
   for(const [key,[name,tech,detail]] of Object.entries(policies)){
    const active=c.policies[key],locked=!known(tech),standDown=key==='recruitment'&&c.force;
-   const box=card(key,name,active?'Active':locked?'Research required':'Inactive',active?'active':undefined);
-   box.note(detail+'.');
+   const label=key==='migration'?'Internal resettlement':name;
+   const box=card(key,label,active?'Active':locked?'Research required':'Inactive',active?'active':undefined);
+   box.note(detail+(key==='migration'?' within your nation. This does not add new residents to your nation.':'.'));
    const actions=box.actions();
    if(locked)actions.addControl('tech:'+tech,'Research '+techName(tech),()=>research(tech));
-   else actions.action((active?'Revoke ':'Adopt ')+name,'policy',{key},Boolean(standDown),!active);
+   else actions.action((active?'Revoke ':'Adopt ')+label,'policy',{key},Boolean(standDown),!active);
    if(standDown)box.note('Stand down the militia before changing this policy.');
   }
  }else if(page==='civic-settlements'){
@@ -257,8 +382,34 @@ function render(app,{id:page,title,node:panel},context,refresh){
    const report=townReport(s,town,w),box=card(town.id,town.name,report.rank);
    box.row([['Sheltered',Math.min(report.people,town.housing)+' of '+report.people],['Wellbeing',report.wellbeing+' / 100'],
     ['Food reserves',report.days.toFixed(1)+' days'],['Main industry',geographicDefinitions.get(report.focus)?.name??pretty(report.focus)]]);
-   const target=ranks[ranks.findIndex(([name])=>name===report.rank)-1];
-   if(target)box.note('Next rank: '+target[0]+' · '+target[1]+' residents, '+target[2]+' established sites, '+target[3]+' staffed industries.');
+   const promotion=report.promotion;
+   if(promotion){
+    const details=keyNode(element('section',null,'civic-rank-promotion'),'promotion:'+town.id);
+    details.append(element('h4','Next rank: '+promotion.name));
+    const renderChecks=checks=>{
+     const list=element('ul',null,'civic-rank-checks');
+     for(const {label,value,target,met} of checks){
+      const row=element('li');row.dataset.met=String(met);
+      const amount=Number.isInteger(value)?value:value.toFixed(1);
+      row.append(element('span',label),element('strong',amount+' / '+target));
+      list.append(row);
+     }
+     details.append(list);
+    };
+    renderChecks(promotion.checks);
+    if(promotion.roleOptions.length){
+     details.append(element('p','Qualify through either livelihood below.','civic-copy'));
+     for(const role of promotion.roleOptions){
+      details.append(element('h5',role.name+(role.met?' · Ready':'')));
+      renderChecks(role.checks);
+     }
+    }
+    if(promotion.reviewRequired){
+     const copy=promotion.met?'On track for the next monthly review.':'Meet the requirements to start or continue your review.';
+     details.append(element('p',promotion.reviewCount+' / '+promotion.reviewRequired+' consecutive reviews passed. '+copy,'civic-copy'));
+    }
+    box.host.append(details);
+   }
    report.alerts.forEach(text=>box.note(text,'civic-warning'));
    const focus=box.actions();
    for(const [key,{label}] of Object.entries(priorities)){

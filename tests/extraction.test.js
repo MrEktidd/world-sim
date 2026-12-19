@@ -94,6 +94,41 @@ test('harvesting consumes only deposited lots across overlapping crews and campa
  }
 });
 
+test('wild byproducts reserve useful stock across crews without stopping food or touching reservations',()=>{
+ const {world,state,run,add,town}=fixture({densities:{apples:12000}});
+ const id='apples-seed',capital=inventoryId(town.id),crop='apples-crop';
+ const keep=extractionRecipes.get('food-gathering').get('apples').incidental[id];
+ let ready=add(add(state,'food-gathering',['apples'],{workers:8,region:500}),
+  'food-gathering',['apples'],{workers:8,region:500});
+ ready=run(ready,{type:'deposit-goods',inventoryId:capital,resourceId:id,amount:keep-.01});
+ ready=run(ready,{type:'reserve-goods',inventoryId:capital,resourceId:id,amount:1,
+  purpose:'Hold planting stock',requester:{type:'project',id:'seed-test'}});
+ const first=advanceCampaign(ready,1,world);
+ assert.equal(quantityTicks(id,sumGoods(first,id)),quantityTicks(id,keep));
+ assert.equal(Object.values(first.inventories[capital].reservations)[0].amount,1);
+ const again=advanceCampaign(first,14,world);
+ assert.equal(quantityTicks(id,sumGoods(again,id)),quantityTicks(id,keep));
+ assert.ok(totals(again,crop,'production')>totals(first,crop,'production'));
+ assert.equal(totals(again,id,'loss'),0);
+ const used=run(again,{type:'withdraw-goods',inventoryId:capital,resourceId:id,amount:1,reason:'consumption'});
+ const replenished=advanceCampaign(used,14,world);
+ assert.equal(quantityTicks(id,sumGoods(replenished,id)),quantityTicks(id,keep));
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(replenished)),world),replenished);
+});
+
+test('a main harvest fits even when there is no room for its incidental output',()=>{
+ const {world,state,add}=fixture({densities:{apples:12000}});
+ // Use an isolated field with precisely one gram of storage so nothing is
+ // delivered and even one seed tick would have stopped the old harvest.
+ const ready=add({...state,logistics:{...state.logistics,worksiteDeliveryM:100}},
+  'food-gathering',['apples'],{workers:8,region:500});
+ const id=ready.facilities.at(-1).id,fieldId=inventoryId(id),field=ready.inventories[fieldId];
+ const cramped={...ready,inventories:{...ready.inventories,[fieldId]:{...field,capacity:{massKg:.001}}}};
+ const harvest=advanceCampaign(cramped,1,world);
+ assert.equal(harvest.inventories[fieldId].goods['apples-crop'],.001);
+ assert.equal(harvest.inventories[fieldId].goods['apples-seed'],undefined);
+});
+
 test('staffing, technology and absence block production and multiple targets divide labour',()=>{
  const {world,state,run,add}=fixture({densities:{blueberries:12000,apples:12000,limestone:30000}});
  const ready=add(state,'food-gathering',['blueberries'],{workers:2,region:500});

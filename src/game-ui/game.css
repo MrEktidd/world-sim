@@ -671,6 +671,22 @@
 .civic-parcel > strong {font-variant-numeric:tabular-nums;font-size:.72rem}
 .civic-picker {display:grid;gap:5px;font-size:.73rem;color:var(--secondary)}
 .civic-picker select {min-width:0;max-width:100%;padding:4px;background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
+.civic-immigration-form {
+ display:grid;gap:8px;min-width:0;border-top:1px solid var(--line);padding-top:8px;
+}
+.civic-immigration-fields {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:7px;
+}
+.civic-immigration-fields .civic-picker {min-width:0}
+.civic-immigration-form :is(input,select) {
+ min-width:0;width:100%;min-height:30px;box-sizing:border-box;padding:4px 6px;
+ background:var(--panel-2);color:var(--text);border:1px solid var(--line);
+}
+.civic-immigration-ages {
+ display:grid;gap:6px;min-inline-size:0;margin:0;border:1px solid var(--line);padding:6px 8px 8px;
+}
+.civic-immigration-ages legend {padding:0 4px;font-size:.73rem;color:var(--secondary)}
+
 @media (max-width:390px){
  .civic-card {padding:8px}
  .civic-checks,.civic-cargo {grid-template-columns:minmax(0,1fr)}
@@ -705,3 +721,12 @@
 .provisioning-source-inspect[data-tone=attention] .provisioning-source-status {color:var(--warning)}
 .provisioning-source-inspect[data-tone=moving] .provisioning-source-status {color:var(--accent)}
 .provisioning-source-controls {display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+
+.civic-rank-promotion {display:grid;gap:4px;border-top:1px solid var(--line);padding-top:8px}
+.civic-rank-promotion :is(h4,h5,p) {margin:0}
+.civic-rank-promotion h4 {font-size:.88rem}
+.civic-rank-promotion h5 {font-size:.76rem}
+.civic-rank-checks {display:grid;gap:2px;margin:0;padding:0;list-style:none;font-size:.76rem}
+.civic-rank-checks li {display:flex;gap:12px;justify-content:space-between;color:var(--muted)}
+.civic-rank-checks strong {white-space:nowrap;font-variant-numeric:tabular-nums}
+.civic-rank-checks li[data-met=true] strong {color:var(--accent)}

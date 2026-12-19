@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {destination} from '../src/world/operating-region.js';
+import {landRecord} from '../scripts/benchmark-food-labour.mjs';
+import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {townReport} from '../src/simulation/council.js';
+import {housingId} from '../src/simulation/economy.js';
+import {reviewSettlementRanks,settlementRecognition} from '../src/simulation/settlement-rank.js';
+
+const world=landRecord.world;
+const act=(s,type,input)=>command(s,{type,...input},world);
+const found=(scenario={})=>{
+ const draft=landRecord.edits.simulation;
+ return act({...draft,scenario:{...draft.scenario,population:130,...scenario}},'found',
+  {nation:'Vale',capital:'Port',color:'#113355',cell:130,rivals:0});
+};
+const reload=s=>restore(JSON.parse(JSON.stringify(s)),world);
+const report=s=>townReport(s,s.settlements[0],world);
+const month=(s,day)=>reviewSettlementRanks({...s,day},world.radius);
+
+function mixed(scenario){
+ let s=found(scenario);
+ const town=s.settlements[0];
+ for(const [i,[definitionId,target]] of [['food-gathering','apples'],['hunting','deer'],
+  ['wood-gathering','oak'],['stone-gathering','salt']].entries()){
+  const position=destination(town.position,1300+i*100,i*.7,world.radius);
+  s=act(s,'place-entity',{definitionId,position,resourceTargets:[target],region:{type:'circle',radiusM:750}});
+  s=act(s,'assign-workers',{holderId:s.facilities.at(-1).id,workers:3});
+ }
+ return s;
+}
+
+test('Town requires actual delivered goods, complete shelter and pantry; working alternatives are explicit',()=>{
+ const s=mixed(),town=s.settlements[0];
+ assert.deepEqual(report(s).promotion.roleOptions.map(r=>r.met),[false,false]);
+ const facts={people:130,established:4,industries:4,jobs:{},worksites:['food','food','materials','materials'],
+  staffed:4,recentDeliveries:new Set(['food','materials']),recentProcessing:false};
+ const get=(days,settings={},f=facts)=>settlementRecognition(s,{...town,...settings},days,f).promotion;
+ assert.equal(get(22).met,true);
+ assert.equal(get(20).met,false,'stored food below 21 days is not enough');
+ assert.equal(get(22,{housing:129}).met,false,'only completed shelter counts');
+ assert.equal(get(22,{}, {...facts,recentDeliveries:new Set(['food'])}).met,false,'stockpiled materials at the site do not count');
+ assert.equal(get(22,{}, {...facts,people:124}).met,false);
+ const workshop=get(22,{}, {...facts,worksites:['food','food'],recentProcessing:true});
+ assert.equal(workshop.roleOptions[1].met,true);
+ assert.equal(workshop.met,true);
+});
+
+test('saved earned ranks cannot be lost and malformed review records are rejected',()=>{
+ const s=mixed(),town=s.settlements[0];
+ const city=reload({...s,settlements:[{...town,rank:'City'}]});
+ assert.equal(month(city,30).settlements[0].rank,'City');
+ assert.throws(()=>reload({...s,settlements:[{...town,rank:'Unknown'}]}));
+ assert.throws(()=>reload({...s,settlements:[{...town,rank:'Village',rankReview:{month:2,streak:1}}]}));
+});
+
+test('advanceCampaign awards Town after two monthly reviews, including a reload and real shelter construction',()=>{
+ let s=advanceCampaign(mixed({population:140,foodDays:100}),30,world);
+ assert.equal(s.settlements[0].rank,'Village');
+ assert.deepEqual(s.settlements[0].rankReview,{month:1,streak:1});
+ assert.deepEqual(month(s,30).settlements[0].rankReview,{month:1,streak:1});
+ const town=s.settlements[0];
+ assert.equal(advanceCampaign(s,30,world).settlements[0].rankReview,undefined,
+  'the second review fails if the new residents lack shelter');
+ s=act(s,'queue-housing',{settlementId:town.id});
+ s=act(s,'assign-workers',{holderId:housingId(town.id),workers:2});
+ s=advanceCampaign(reload(s),30,world);
+ assert.equal(s.settlements[0].rank,'Town');
+ assert.equal(s.settlements[0].rankReview,undefined);
+ assert.ok(s.events.some(e=>e.type==='settlement-rank'&&e.day===60&&e.text.includes('Town')));
+ s=act(s,'assign-workers',{holderId:s.facilities.at(-1).id,workers:0});
+ assert.equal(reload(advanceCampaign(s,30,world)).settlements[0].rank,'Town');
+});

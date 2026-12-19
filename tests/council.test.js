@@ -322,7 +322,7 @@ test('barter preview and dispatch both protect travel rations from outgoing food
  assert.equal(s.council.missions.length,0);
 });
 
-test('recognition depends on staffed economic breadth as well as population and infrastructure',()=>{
+test('legacy City recognition survives a reload; size alone does not promote a new settlement',()=>{
  let s=found(0);
  const town=s.settlements[0];
  const rank=()=>townReport(s,s.settlements[0],w).rank;
@@ -335,9 +335,11 @@ test('recognition depends on staffed economic breadth as well as population and 
   s=command(s,{type:'place-entity',definitionId,position,resourceTargets:[target],region:{type:'circle',radiusM:750}},w);
   s=command(s,{type:'assign-workers',holderId:s.facilities.at(-1).id,workers:3},w);
   if(i===1)assert.equal(rank(),'Village');
-  if(i===3)assert.equal(rank(),'Town');
+  if(i===3)assert.equal(rank(),'Village');
  }
- s=reload(s);
+ assert.equal(rank(),'Village');
+ const {rank:savedRank,...legacyTown}=s.settlements[0];
+ s=reload({...s,settlements:[legacyTown]});
  assert.equal(rank(),'City');
 });
 
