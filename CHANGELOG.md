@@ -2,7 +2,7 @@
 
 ## 0.3.853 · Button Feedback
 
-- Buttons across setup and gameplay use shared hover feedback: a soft fill followed by one light sweep. Leaving resets the fill; clicks remain immediate.
+- Buttons across setup and gameplay use shared hover feedback: a player-highlight fill with a clear progress edge and one light sweep. Leaving resets the fill; clicks remain immediate.
 - Keep keyboard focus, touch, disabled and high-contrast states intact. Respect reduced motion without changing the game or save data.
 
 ## 0.3.852 · Click to Consequence

@@ -91,6 +91,20 @@ export async function checkCampaign(browser,url){
   assert.deepEqual(await hoverMotion(nextButton),{
    hovered:true,content:'""',animation:'button-hover-light',count:'1',pointerEvents:'none'
   },'a regular setup control inherits one light sweep without intercepting clicks');
+  const hoverColors=await nextButton.evaluate(el=>{
+   const input=document.querySelector('#ui-highlight'),original=input.value;
+   const shade=color=>{
+    input.value=color;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    const layer=getComputedStyle(el,'::before');
+    return [layer.backgroundColor,layer.backgroundImage];
+   };
+   const colors=[shade('#bb7030'),shade('#4276e4')];
+   shade(original);
+   return colors;
+  });
+  assert.notEqual(hoverColors[0][0],hoverColors[1][0],'the fill follows the player highlight');
+  assert.notEqual(hoverColors[0][1],hoverColors[1][1],'the edge and sweep follow the player highlight');
   await nextButton.evaluate(el=>{el.disabled=true;});
   assert.equal((await hoverMotion(nextButton)).content,'none','disabled controls omit the decoration');
   await nextButton.evaluate(el=>{el.disabled=false;});

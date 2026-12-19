@@ -445,6 +445,14 @@ body.launcher-open{overflow:auto}
   isolation:isolate;
   --button-fill-time:460ms;
   --button-light-time:360ms;
+  --button-hover-color:color-mix(in srgb,var(--highlight) 88%,white);
+  --button-fill-tint:color-mix(in srgb,var(--button-hover-color) 26%,transparent);
+  --button-light-tint:color-mix(in srgb,var(--focus) 36%,transparent);
+  --button-progress-edge:color-mix(in srgb,var(--button-hover-color) 72%,transparent);
+ }
+ /* Light primary controls need a darker accent edge, not a white-on-white strip. */
+ :where(button.primary) {
+  --button-progress-edge:color-mix(in srgb,var(--highlight) 62%,var(--ink));
  }
  :where(button)::before {
   content:"";
@@ -453,11 +461,12 @@ body.launcher-open{overflow:auto}
   inset:0;
   border-radius:inherit;
   pointer-events:none;
-  background-color:var(--button-fill-tint,color-mix(in srgb,currentColor 12%,transparent));
-  background-image:linear-gradient(110deg,transparent 38%,var(--button-light-tint,color-mix(in srgb,currentColor 17%,transparent)) 50%,transparent 62%);
-  background-size:300% 100%;
+  background-color:var(--button-fill-tint);
+  background-image:linear-gradient(110deg,transparent 39%,var(--button-light-tint) 50%,transparent 61%),
+   linear-gradient(var(--button-progress-edge),var(--button-progress-edge));
+  background-size:300% 100%,100% 2px;
   background-repeat:no-repeat;
-  background-position:100% 0;
+  background-position:100% 0,0 100%;
   transform-origin:left;
   scale:0 1;
   transition:scale 150ms ease-out;
@@ -472,6 +481,6 @@ body.launcher-open{overflow:auto}
  :where(button:is(:disabled,[aria-disabled=true]))::before {content:none}
 }
 @keyframes button-hover-light {
- from {background-position:100% 0}
- to {background-position:0% 0}
+ from {background-position:100% 0,0 100%}
+ to {background-position:0% 0,0 100%}
 }
