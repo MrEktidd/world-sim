@@ -237,7 +237,7 @@ export async function checkGeographic(browser,url){
   const sawBirch=relationship('made-by').getByRole('button',{name:'Saw birch',exact:true});
   assert.equal(await sawBirch.count(),1);
   assert.equal(await relationship('made-by').getByText('Planned',{exact:true}).count(),0);
-  assert.equal(await relationship('used-in-recipes').count(),0);
+  await relationship('used-in-recipes').getByRole('button',{name:'Make pack frame',exact:true}).waitFor();
   await relationship('used-in-construction').getByRole('button',{name:'Plank Storehouse',exact:true}).waitFor();
   await sawBirch.click();
   await catalogue.locator('.catalogue-facts').getByRole('button',{name:'birch logs',exact:true}).click();
