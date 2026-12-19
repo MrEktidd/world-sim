@@ -1,7 +1,7 @@
 import {spoilCargo} from './perishables.js';
 import {splitAges,validAges} from './stock-age.js';
 import {exchangeRules} from '../definitions/exchange.js';
-import {dynamicMarket,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange} from './exchange.js';
+import {rivalFoodInvitation,invitationBlocker,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange} from './exchange.js';
 import {registry} from '../resources/registry.js';
 import {worksiteSpatial} from './geographic.js';
 import {manageSurplus} from './rivals.js';
@@ -147,9 +147,9 @@ export function exchangeTravel(state,world,key,from,to){
  const n=state.nations.find(n=>n.id===key),{origin,destination}=tradeTowns(state,key,from,to);
  return n&&origin?.ownerId===state.playerId&&destination?.ownerId===key?caravanDays(state,world,n,origin,destination):null;
 }
-function sendExchange(state,w,terms,command,contract=false){
+function sendExchange(state,w,terms,command){
  const days=exchangeTravel(state,w,terms.key,terms.from,terms.to);
- const {origin,destination}=validateDeal(state,w,terms,days,{contract});
+ const {origin,destination}=validateDeal(state,w,terms,days);
  // Quotes include travel rations. Commit the parcels before drawing those
  // rations so the same food cannot pay both purposes.
  let next=state,out,back;
@@ -324,7 +324,13 @@ export function civicCommand(state,input,w,command){
     check(!c.contracts?.some(row=>row.from===from&&row.to===to&&row.give===give&&row.get===get),'This exchange already has a recurring agreement.');
     s=sendExchange(s,w,terms,command);
     c.contracts=[...(c.contracts??[]),{...terms,interval,due:s.day+interval,paused:false}];
-   }else s=sendExchange(s,w,terms,command);
+   }else{
+    if(input.invitationDay!==undefined){
+     const reason=invitationBlocker(s,w,{...terms,invitationDay:input.invitationDay},exchangeTravel(s,w,key,from,to));
+     check(!reason,reason);
+    }
+    s=sendExchange(s,w,terms,command);
+   }
    if(action==='exchange'&&c.invitations)c.invitations=c.invitations.filter(offer=>offer.key!==key);
   }else if(action==='cede-dispute'){
    check(rel.dispute!==undefined&&c.claims[rel.dispute],'There is no outstanding territorial demand.');
@@ -448,7 +454,7 @@ export function civicDay(state,w,command){
   const n=state.nations[i];
   if(strategies[n.personality]&&state.day>60&&(state.day-i)%strategies[n.personality].interval===0)rivals.push(n);
  }
- const outreach=state.ageOfExchange&&state.day%14===0&&Object.keys(prior.relations).length>0;
+ const outreach=state.ageOfExchange&&state.day%exchangeRules.invitationReviewDays===0&&Object.keys(prior.relations).length>0;
  const agreementIndex=prior.contracts?.findIndex(deal=>!deal.paused&&deal.due<=state.day&&prior.relations[deal.key]?.tradePact&&!prior.relations[deal.key].embargo)??-1;
  if(!outreach&&agreementIndex<0&&!rivals.length&&!prior.missions.some(m=>m.due<=state.day||m.cargo?.some(p=>p.ages?.some(a=>a.expiry<=state.day)))&&!(monthly&&(prior.force||prior.policies.migration||prior.policies.reserves)))return state;
  const c=structuredClone(prior);
@@ -504,9 +510,13 @@ export function civicDay(state,w,command){
   const busy=c.missions.some(m=>m.negotiated&&m.originId===agreement.from&&m.key===agreement.key);
   try{
    if(busy)throw Error('Previous caravan still underway.');
-   s=sendExchange(s,w,agreement,command,true);
+   s=sendExchange(s,w,agreement,command);
    agreement.due=s.day+agreement.interval;
-  }catch{agreement.due=s.day+7;}
+   delete agreement.lastSkip;
+  }catch(error){
+   agreement.lastSkip=String(error?.message??'The exchange could not depart.').slice(0,160);
+   agreement.due=s.day+7;
+  }
  }
  if(monthly&&c.force){
   try{s=provision(s,capital(s),c.force*(c.patrol?6:3),command,w);}
@@ -517,16 +527,12 @@ export function civicDay(state,w,command){
  if(monthly&&c.policies.migration)s=migrate(s,w);
  for(const n of rivals)s=expand(s,c,n,w,command);
  if(outreach){
-  const ids=Object.keys(c.relations),key=ids[Math.floor(s.day/14)%ids.length];
+  const ids=Object.keys(c.relations),key=ids[Math.floor(s.day/exchangeRules.invitationReviewDays)%ids.length];
   const partner=s.nations.find(n=>n.id===key);
   const a=capital(s),b=capital(s,partner),days=caravanDays(s,w,partner,a,b);
-  const proposal=dynamicMarket(s,w,key,a,b,days)[0];
-  c.invitations=(c.invitations??[]).filter(offer=>offer.key!==key&&offer.day+42>s.day);
-  if(proposal&&c.relations[key].standing>=0){
-   const {give,get,q,k}=proposal;
-   c.invitations.push({day:s.day,key,from:a.id,to:b.id,give,get,q,k});
-   c.invitations=c.invitations.slice(-12);
-  }
+  const proposal=rivalFoodInvitation(s,w,key,a,b,days);
+  c.invitations=(c.invitations??[]).filter(offer=>offer.key!==key&&offer.day+exchangeRules.invitationLifetime>s.day);
+  if(proposal)c.invitations=[...c.invitations,proposal].slice(-exchangeRules.invitationLimit);
  }
  return s;
 }

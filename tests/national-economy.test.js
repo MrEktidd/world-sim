@@ -13,8 +13,8 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 import {withRemainingResearch} from './research-fixture.js';
 
-function fixture({rivals=0,population=60,latitude=0}={}){
- const width=24,height=6,side=.16;
+function fixture({rivals=0,population=60,latitude=0,height=6}={}){
+ const width=24,side=.16;
  const world=foundation(buildCellData({features:Array.from({length:width*height},(_,id)=>{
   const col=id%width,row=Math.floor(id/width),x=col*side,y=latitude+row*side;
   return {properties:{id,type:'land',suitability:100-row,neighbors:[
@@ -52,7 +52,8 @@ function fixture({rivals=0,population=60,latitude=0}={}){
  };
  const reload=()=>state=restore(JSON.parse(JSON.stringify(state)),world);
  const report=()=>assessNation(state,world);
- return {world,home,act,tick,research,place,settle,assign,build,report,reload,stock,put,resizeStorage,get state(){return state;}};
+ const fork=()=>restore(JSON.parse(JSON.stringify(state)),world);
+ return {world,home,act,tick,research,place,settle,assign,build,report,reload,fork,stock,put,resizeStorage,get state(){return state;}};
 }
 
 function audit(state,id){
@@ -451,4 +452,65 @@ test('a northern farm trades its surplus and supplies its capital after an in-fl
  assert.equal(received.k,1);
  for(const good of ['barley-crop','cooked-grain','stone'])audit(f.state,good);
  workforceNeverDuplicated(f.state);
+});
+
+
+test('a shortage invitation makes accepting, declining, and embargoing different physical choices',async()=>{
+ const {exchangeTravel}=await import('../src/simulation/council.js');
+ const f=fixture({rivals:1,population:90,height:20}),partner=f.state.nations[1];
+ const foreign=f.state.settlements.find(t=>t.id===partner.capitalId);
+ const supplier=f.settle('Ridge supplies',43000,0,16,7);
+ f.put(supplier,'stone',120);
+ f.put(supplier,'dried-apples',120);
+ f.act('council',{action:'scout',cell:foreign.cell});f.tick(16);
+ assert.ok(f.state.council.relations[partner.id]);
+ while(f.state.day%14!==13)f.tick();
+ const store=inventoryId(foreign.id);
+ for(const [resourceId,amount] of Object.entries(f.state.inventories[store].goods))
+  if(amount)f.act('withdraw-goods',{inventoryId:store,resourceId,amount,ownerId:foreign.ownerId,reason:'loss'});
+ f.put(foreign,'dried-apples',20);f.put(foreign,'stone',120);
+ f.tick();
+ const offer=f.state.council.invitations?.find(o=>o.key===partner.id);
+ assert.equal(offer?.need?.kind,'food');
+ assert.equal(offer.get,'stone');
+ const travel=exchangeTravel(f.state,f.world,offer.key,offer.from,offer.to);
+ assert.ok(travel>0);
+ const order=(state,type,args)=>command(state,{type,...args},f.world);
+ const civic=(state,action,args)=>order(state,'council',{action,...args});
+ const go=(state,n)=>advanceCampaign(state,n,f.world);
+ const baseline=f.fork();
+ const terms={...offer,invitationDay:offer.day};
+ const loaded=civic(f.fork(),'exchange',terms);
+ const closure=civic(f.fork(),'embargo',{key:partner.id});
+ assert.throws(()=>civic(closure,'exchange',terms),/embargo|suspended|offer|invitation/i);
+ assert.equal(closure.council.missions.filter(m=>m.negotiated).length,0);
+ const moving=loaded.council.missions.find(m=>m.negotiated);
+ assert.ok(moving?.cargo.length===2);
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(loaded)),f.world).council.missions,loaded.council.missions);
+ const alreadySent=civic(loaded,'embargo',{key:partner.id});
+ const horizon=travel+14;
+ const [comparison,traded,embargoed,inFlightEmbargo]=[baseline,loaded,closure,alreadySent].map(s=>go(s,horizon));
+ const imports=s=>s.council.tradeHistory?.filter(t=>t.key===partner.id).length??0;
+ assert.deepEqual([comparison,traded,embargoed,inFlightEmbargo].map(imports),[0,1,0,1]);
+ const stone=s=>s.inventories[inventoryId(f.home.id)].goods.stone??0;
+ assert.equal(stone(traded)-stone(comparison),offer.k);
+ const consumed=s=>economicSeries(s.economicHistory,'annual',{resourceId:offer.give,settlementId:foreign.id})
+  .flatMap(p=>p.rows).filter(r=>r.category==='consumption').reduce((n,r)=>n+r.amount,0);
+ assert.ok(consumed(traded)>consumed(comparison),'the rival ate supplied food, not just receiving cargo');
+ const domestic=order(f.fork(),'configure-route',{originId:supplier.id,destinationId:f.home.id,resourceId:'stone',
+  workers:3,targetLoad:offer.k,stockTarget:stone(baseline)+offer.k});
+ const alternative=go(domestic,horizon);
+ assert.ok(alternative.transportRoutes[0].lastDelivery,'no foreign deal is required to supply the capital');
+ assert.equal(alternative.transportRoutes[0].lastDelivery.amount,offer.k);
+ assert.ok(alternative.transportRoutes[0].lastDelivery.day>traded.council.tradeHistory.at(-1).day);
+ assert.ok(alternative.transportRoutes[0].workers>moving.crew);
+ if(process.env.WORLD_SIM_EXCHANGE_PROOF)console.log(JSON.stringify({offered:{give:offer.give,quantity:offer.q,
+  get:offer.get,returnQuantity:offer.k},etaDays:travel,rivalFoodConsumed:{declined:consumed(comparison),accepted:consumed(traded)},
+  playerStone:{declined:stone(comparison),accepted:stone(traded),domestic:stone(alternative)},
+  domesticWorkers:alternative.transportRoutes[0].workers,tradeWorkers:moving.crew,
+  domesticFirstDeliveryDay:alternative.transportRoutes[0].lastDelivery.day-baseline.day,
+  tradeDeliveryDay:traded.council.tradeHistory.at(-1).day-baseline.day}));
+ for(const state of [comparison,traded,embargoed,inFlightEmbargo,alternative]){
+  audit(state,'stone');audit(state,offer.give);workforceNeverDuplicated(state);
+ }
 });

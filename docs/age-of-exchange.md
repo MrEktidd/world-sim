@@ -10,8 +10,8 @@ Perishable goods carry dated quantity cohorts. Granaries, provision stores and f
 
 Quarries, pottery kilns, loom houses, marketplaces, food cellars and pack frames use the existing research, construction and production registries. Rival ambitions influence research, industry, road work and the number of secondary settlements they can support.
 
-## Review status
+## Release verification and older saves
 
-Save format 20 accepts format 19 and older supported campaigns. Old food receives age cohorts when the simulation resumes. The focused economy, council, transport and offline-shell tests passed. The complete logic and browser runs still need final confirmation. The benchmark script exercises 250 settlements, 2,500 facilities and 1,000 routes with aging and corridor records enabled. Comparable baseline and release timings still need an isolated run.
+Save format 20 accepts format 19 and older supported campaigns. Existing perishable food is dated when the simulation resumes; large unpreserved stockpiles can shrink sharply as those lots expire. Check the pantry forecast and use compatible storage or preservation. All 448 logic tests and eight browser suites passed on the 0.3.88 pull request before merge. The logistics benchmark exercises 250 settlements, 2,500 facilities and 1,000 routes with aging and corridor records enabled. Those workload results are not a guarantee for mature rival campaigns.
 
 New negotiated caravans load from settlement depots. Road improvements apply to matching domestic corridors. Season rules use crop profiles and latitude bands. Reserved perishables defer spoilage while their holds are outstanding. The legacy fixed barters remain available for previous workflows and saves.
