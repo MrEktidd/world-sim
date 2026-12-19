@@ -38,6 +38,12 @@
 }
 .setup-dialog form { display:grid; grid-template-rows:auto auto minmax(0,1fr) auto; max-height:calc(var(--setup-height) - 2px); }
 .setup-dialog [hidden] { display:none!important; }
+#world-creation {
+ position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+ margin:0; border:0; padding:0; background:var(--field); color:var(--text); text-align:center;
+}
+#world-creation .loading { padding:24px; }
+#world-creation-title { font:600 clamp(24px,4vw,36px)/1.15 Spectral,Georgia,serif; }
 .setup-header,.setup-footer { display:flex; align-items:center; gap:12px; padding:14px 22px; }
 .setup-header { justify-content:space-between; border-bottom:1px solid var(--line); }
 .setup-header h2 { font:600 clamp(23px,3vw,32px)/1.12 Spectral,Georgia,serif; margin:3px 0 0; }

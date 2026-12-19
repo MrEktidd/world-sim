@@ -15,11 +15,7 @@ async function loadLayers(edits,progress){
 
 export class ProjectWorkspace {
  constructor(mount,setup){this.mount=mount;this.setup=setup;}
- async configure(record,progress){
-  if(record.edits.simulation.playerId)return true;
-  progress('Configure your new world.');
-  const config=await this.setup.open(record);
-  if(!config)return false;
+ configure(record,config){
   record.project.name=config.name;
   record.project.keepCultures=config.keepCultures;
   record.project.planet={radiusKm:config.radius};
@@ -31,8 +27,6 @@ export class ProjectWorkspace {
   record.edits.planet={...planet,radius:config.radius,placement:config.placement,hydrology};
   record.edits.generation=config.generation;
   record.edits.simulation=simulate(record.edits.simulation,{type:'configure-scenario',scenario:config.scenario},record.world);
-  record.world.radius=config.radius;
-  return true;
  }
  async applyPlacement(record,progress){
   const p=record.edits.planet.placement;
@@ -56,19 +50,25 @@ export class ProjectWorkspace {
   planet.hydrology={...settings,features};
   record.surface={...record.surface,hydrology,cellData:{...cellData,lakeArea}};
  }
- async initialize(record,progress){
+ async initialize(record,progress,save){
   if(record.edits.simulation?.playerId){
    await this.applyPlacement(record,progress);
    await this.applyHydrology(record,progress);
    prepareCampaign(record);
-   return true;
+   await save?.(record);
+   return this.mount(record);
   }
   prepareCampaign(record);
-  if(!await this.configure(record,progress))return false;
-  await this.applyPlacement(record,progress);
-  await this.applyHydrology(record,progress);
-  prepareCampaign(record);
-  return true;
+  progress('Configure your new world.');
+  return this.setup.open(record,async config=>{
+   // Keep the original geography and edits available for a fresh attempt.
+   const attempt={...record,project:{...record.project},edits:{...record.edits}};
+   this.configure(attempt,config);
+   await this.applyPlacement(attempt,progress);
+   await this.applyHydrology(attempt,progress);
+   prepareCampaign(attempt);
+   await this.mount(attempt,()=>save(attempt));
+  });
  }
  async open(id,progress){
   const record=await store.openProject(id);
@@ -97,20 +97,20 @@ export class ProjectWorkspace {
   record.mapLayers=await loadLayers(record.edits,progress);
   const legacy=!record.project.simulationVersion;
   if(legacy)record.project.name=record.project.name.slice(0,85)+' (Dawn)';
-  if(!await this.initialize(record,progress))return;
-  if(!record.edits.simulation.playerId){
-   if(legacy){
-    const keepCultures=record.project.keepCultures;
-    record.project=await store.duplicateProject(id,record.project.name,null,()=>record.edits);
-    await store.updateMetadata(record.project.id,{keepCultures});
-    record.project.keepCultures=keepCultures;
+  let legacyCopy;
+  await this.initialize(record,progress,async attempt=>{
+   if(attempt.edits.simulation.playerId)return;
+   const {name,keepCultures,planet,revision}=attempt.project;
+   if(legacy&&!legacyCopy){
+    legacyCopy=await store.duplicateProject(id,name,null,()=>attempt.edits);
+    await store.updateMetadata(legacyCopy.id,{keepCultures});
+    attempt.project={...legacyCopy,keepCultures};
    }else{
-    const {name,keepCultures,planet,revision}=record.project;
-    record.project=await store.saveEdits(id,revision,{planet:record.edits.planet,generation:record.edits.generation,
-     simulation:record.edits.simulation},{name,keepCultures,planet});
+    const {planet:settings,generation,simulation}=attempt.edits;
+    attempt.project=await store.saveEdits(legacyCopy?.id??id,legacyCopy?.revision??revision,
+     {planet:settings,generation,simulation},{name,keepCultures,planet});
    }
-  }
-  await this.mount(record);
+  });
  }
  async create(files,progress,previous){
   validateSourceFiles(files);
@@ -139,11 +139,11 @@ export class ProjectWorkspace {
   const mapLayers=previous?await loadLayers(edits,progress):layers;
   validateSourceFiles([...sourceFiles,...Object.values(edits.layers)]);
   const record={project,foundation,edits,surface,mapLayers};
-  if(!await this.initialize(record,progress))return;
-  progress('Saving the new campaign…');
-  await store.createProject(record);
-  store.cacheSurface(foundation.id,surface).catch(()=>{});
-  await this.mount(record);
+  await this.initialize(record,progress,async attempt=>{
+   progress('Saving the new campaign…');
+   await store.createProject(attempt);
+   store.cacheSurface(foundation.id,surface).catch(()=>{});
+  });
  }
  async import(file,progress){
   const restored=await readArchive(file,fraction=>progress('Checking archive · '+Math.round(fraction*100)+'%'));
@@ -167,11 +167,11 @@ export class ProjectWorkspace {
   const mapLayers=await loadLayers(restored.edits,progress);
   const record={project,foundation,edits:restored.edits,surface,mapLayers};
   project.keepCultures=restored.project.keepCultures===true;
-  if(!await this.initialize(record,progress))return;
-  progress('Saving the imported campaign…');
-  await store.createProject(record);
-  if(foundation.type==='source')store.cacheSurface(foundation.id,surface).catch(()=>{});
-  await this.mount(record);
+  await this.initialize(record,progress,async attempt=>{
+   progress('Saving the imported campaign…');
+   await store.createProject(attempt);
+   if(foundation.type==='source')store.cacheSurface(foundation.id,surface).catch(()=>{});
+  });
  }
  async export(id,progress,active){
   const {project,foundation,edits}=active??await store.openProject(id);
