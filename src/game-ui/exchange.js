@@ -40,7 +40,7 @@ export function invitationPreview(state,world,deal){
  const {origin,destination}=tradeTowns(state,deal.key,deal.from,deal.to);
  const travel=exchangeTravel(state,world,deal.key,deal.from,deal.to);
  return {origin,destination,travel,pantry:origin?localPantry(state,world,origin):null,
-  blocker:invitationBlocker(state,world,{...deal,invitationDay:deal.day})||dealBlocker(state,world,deal,travel,origin?availableTravelRations(state,origin,world.radius):0)};
+  blocker:invitationBlocker(state,world,{...deal,invitationDay:deal.day},travel)||dealBlocker(state,world,deal,travel,origin?availableTravelRations(state,origin,world.radius):0)};
 }
 
 export function exchangeTerms(give,q,get,k){
