@@ -32,7 +32,7 @@ const guideKey='world-sim-first-settlement-guide';
 const foodOutput=def=>Object.keys(def.outputs).some(edible);
 const harvestGoods=new Set([...crops.values()].map(crop=>crop.harvestGood));
 const cropRecipes=Map.groupBy([...processingRecipes.values()].flatMap(recipe=>
- foodOutput(recipe)?Object.keys(recipe.inputs).filter(id=>harvestGoods.has(id)).map(good=>({good,recipe})):[]),row=>row.good);
+ foodOutput(recipe)?Object.keys(recipe.inputs??{}).filter(id=>harvestGoods.has(id)).map(good=>({good,recipe})):[]),row=>row.good);
 const goodName=id=>registry.definitions.get(id)?.name??id;
 
 export function settlementOutlook(state,world,town,provisioning=null){

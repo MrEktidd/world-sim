@@ -1,4 +1,4 @@
-import {crops,maxPlotArea} from '../definitions/cultivation.js';
+import {crops} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {researchPanel} from './research.js';
@@ -166,7 +166,7 @@ export class GeographicEdit {
 
  radiusLimit(id,existing){
   const definition=geographicDefinitions.get(id);
-  const {maxAreaM2,maxDistanceM}=operatingLimits(this.world,definition,existing?.ownerId??this.state.playerId,existing);
+  const {maxAreaM2,maxDistanceM}=operatingLimits(this.world,definition,existing?.ownerId??this.state.playerId,existing,this.state);
   // Round down to the centimetre so the displayed maximum is always legal.
   const exactRadiusM=circleRadiusForArea(maxAreaM2,this.world.radius);
   return {maxAreaM2,maxDistanceM,exactRadiusM,maxRadiusM:Math.floor(exactRadiusM*100)/100};
@@ -506,7 +506,7 @@ export class GeographicEdit {
    (result.deliveryPlan.kind==='aquatic'?'Aquatic delivery':'Land trail'+(result.deliveryPlan.crossings?' · '+result.deliveryPlan.crossings+' stream crossing(s)':''))]);
   if(result.cropPlot){
    const {area:plot,fertility,yield:expected,seed,cropId}=result.cropPlot,crop=crops.get(cropId);
-   rows.push(['Usable plot (max. '+format(maxPlotArea(crop)/10000,2)+' ha)',area(plot)],[crop.name+' suitability',format(fertility*100,0)+'%'],
+   rows.push(['Usable plot (max. '+format(result.cropPlot.maxAreaM2/10000,2)+' ha)',area(plot)],[crop.name+' suitability',format(fertility*100,0)+'%'],
     ['Expected harvest',formatQuantity(crop.harvestGood,expected)],['Seed needed',formatQuantity(crop.seedGood,seed)]);
   }
   if(result.supportId&&!result.supportActive)rows.push(['Supporting building','Planned · distance uses settlement']);

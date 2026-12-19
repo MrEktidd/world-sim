@@ -1,0 +1,142 @@
+import {landTrail} from '../world/land-trail.js';
+import {distanceM} from '../world/operating-region.js';
+import {assessNation} from './economic-assessment.js';
+import {localDepositPlan} from './economy.js';
+import {foodRations} from './food-outlook.js';
+import {measurement,quantityFromTicks,quantityTicks} from './quantity.js';
+import {routeCrews,transportCapacity,transportTrailDays} from './transport.js';
+
+const candidateLimit=5,carrierLimit=12;
+const planningDistanceM=180000;
+const urgentFoodDays=7;
+const approvalFields=['workers','targetLoad','stockTarget','originReserve','priority'];
+const toUnits=(id,amount,direction=Math.floor)=>quantityFromTicks(id,
+ Math.min(Number.MAX_SAFE_INTEGER,direction(Math.max(0,amount)*10**measurement(id).precision+(direction===Math.ceil?-1e-8:1e-8))));
+const loadLimit=(network,id,value)=>localDepositPlan(network,id,quantityTicks(id,value)).accepted;
+
+function proposalsFor(report,town,radius){
+ const requests=[],materials=new Map();
+ for(const job of town.jobs){
+  if(job.kind!=='materials')continue;
+  const match=job.alternates.find(option=>report.resources.get(option.id)?.some(({town:origin,row})=>
+   origin!==town&&row.exportable>=option.amount&&distanceM(origin.town.position,town.town.position,radius)<=planningDistanceM));
+  const {id,amount}=match??job;
+  materials.set(id,(materials.get(id)??0)+amount);
+ }
+ for(const [id,amount] of materials){
+  const wanted=amount-(town.goods.get(id)?.inbound??0);
+  if(wanted>0)requests.push({id,wanted,priority:'normal'});
+ }
+ for(const row of town.goods.values()){
+  const wanted=Math.max(row.objective-row.available-row.inbound,
+   row.seed-row.available-row.inbound,
+   row.processingPerDay>0?row.projectedUse*urgentFoodDays+row.constructionCommitted-row.available-row.inbound:0);
+  if(wanted>0)requests.push({id:row.id,wanted,priority:row.seed>row.available?'high':'normal'});
+ }
+ // Aim for an explicit reserve, or flag a town with less than a week of food.
+ const {food}=town;
+ const floor=Math.max(food.target,food.demand*urgentFoodDays);
+ const need=Math.max(0,floor-food.rations-food.incoming);
+ if(need){
+  for(const [id,rows] of report.resources){
+   const nutrition=foodRations(id,1);
+   if(!nutrition||!rows.some(({row})=>row.exportable>0))continue;
+   requests.push({id,wanted:need/nutrition,priority:'high',food:true});
+  }
+ }
+ return requests;
+}
+
+function planFor(state,world,destination,origin,row,request,existing){
+ const id=row.id;
+ if(existing?.trip||existing?.paused)return {kind:'route',route:existing,reason:existing.paused?'Route is paused':'Wait for the current trip'};
+ const input={type:'configure-route',originId:origin.town.id,destinationId:destination.town.id,resourceId:id};
+ const destinationRow=destination.goods.get(id);
+ let surplus=row.exportable;
+ const nutrition=request.food?foodRations(id,1):0;
+ if(nutrition){
+  const safety=Math.max(origin.food.target,origin.food.demand*urgentFoodDays);
+  surplus=Math.min(surplus,Math.max(0,origin.food.rations-safety)/nutrition);
+ }
+ const free=Math.min(carrierLimit,origin.workforce.unassigned+(existing?.workers??0));
+ if(!free&&surplus>0)return {kind:'crew',town:origin.town,id};
+ const possible=toUnits(id,Math.min(surplus,transportCapacity(id,free)));
+ if(!possible)return null;
+ const desired=toUnits(id,request.wanted,Math.ceil);
+ const load=loadLimit(destination.network,id,Math.min(possible,desired));
+ if(!load)return {kind:'storage',town:destination.town,id};
+ const trail=existing?.trail??landTrail(world,origin.town.position,destination.town.position,
+  {maxDistanceM:planningDistanceM,maxNodes:1000,maxSamples:12000});
+ const days=transportTrailDays(trail);
+ if(!days)return null;
+ let workers=1;
+ while(transportCapacity(id,workers)<load)workers++;
+ const available=destinationRow?.available??0;
+ const stockTarget=toUnits(id,available+(destinationRow?.inbound??0)+desired,Math.ceil);
+ const safetyReserve=nutrition?Math.max(0,origin.food.demand*urgentFoodDays-(origin.food.rations-row.available*nutrition))/nutrition:0;
+ const originReserve=Math.max(existing?.originReserve??0,row.objective,toUnits(id,safetyReserve,Math.ceil));
+ const cargo={...input,...(existing?{id:existing.id}:{}),workers,targetLoad:load,minLoad:0,stockTarget,
+  originReserve,priority:request.priority};
+ if(existing&&existing.workers===workers&&existing.targetLoad===load&&existing.stockTarget===stockTarget&&
+    existing.originReserve===originReserve&&existing.minLoad===0&&existing.priority===cargo.priority)
+  return {kind:'route',route:existing,reason:'Route already set to meet this need'};
+ const missedMeals=request.food&&destination.food.forecast.firstShortage!==null&&destination.food.forecast.firstShortage<days;
+ const rate=load/(2*days);
+ return {kind:existing?'adjust-route':'new-route',origin:origin.town,destination:destination.town,id,days,load,workers,
+  rate,missedMeals,cargo};
+}
+
+export function distributionPlans(state,world,{ownerId=state.playerId,townId,resourceId,limit=6}={}){
+ const report=assessNation(state,world,ownerId);
+ const destinations=townId?[report.byId.get(townId)].filter(Boolean):report.towns;
+ const advice=[],routes=routeCrews(state);
+ for(const town of destinations){
+  const selected=[],loading=new Map();
+  for(const route of routes.byDestination.get(town.town.id)??[]){
+   if(route.trip?.phase==='blocked')selected.push({kind:'route',route,reason:'Cargo is waiting for compatible storage'});
+   const key=route.originId+'|'+route.resourceId;
+   if(!loading.has(key)||loading.get(key).paused&&!route.paused)loading.set(key,route);
+  }
+  const requests=proposalsFor(report,town,world.radius).filter(row=>!resourceId||resourceId===row.id);
+  const unique=new Map();
+  for(const request of requests){
+   const old=unique.get(request.id);
+   if(!old||request.food||request.wanted>old.wanted)unique.set(request.id,request);
+  }
+  let foodChosen=false,attempted=0;
+  const ranked=[...unique.values()].sort((a,b)=>Number(b.food??false)-Number(a.food??false)||
+   Number(b.priority==='high')-Number(a.priority==='high'));
+  for(const request of ranked){
+   if(selected.length>=limit||attempted++>=limit*3)break;
+   if(foodChosen&&request.food)continue;
+   const candidates=(report.resources.get(request.id)??[]).filter(entry=>entry.town!==town&&entry.row.exportable>0)
+    .map(({town:origin,row})=>({origin,row,km:distanceM(origin.town.position,town.town.position,world.radius)}))
+    .filter(({km})=>km<=planningDistanceM).sort((a,b)=>a.km-b.km).slice(0,candidateLimit);
+   const choices=[];
+   for(const {origin,row} of candidates){
+    const existing=loading.get(origin.town.id+'|'+request.id);
+    const plan=planFor(state,world,town,origin,row,request,existing);
+    if(plan)choices.push(plan);
+   }
+   const actionable=choices.filter(plan=>plan.cargo).sort((a,b)=>
+    Number(b.kind==='adjust-route')-Number(a.kind==='adjust-route')||b.rate-a.rate||a.days-b.days)[0];
+   const fallback=choices.find(plan=>plan.kind==='route')??choices[0]??
+    {kind:'source',town:town.town,id:request.id,amount:request.wanted};
+   if(request.food&&!actionable&&unique.size>1&&fallback.kind==='source')continue;
+   if(request.food&&actionable)foodChosen=true;
+   selected.push(actionable??fallback);
+  }
+  if(!resourceId&&!foodChosen&&town.food.demand>0&&town.food.rations+town.food.incoming<town.food.demand*urgentFoodDays&&selected.length<limit)
+   selected.push({kind:'food',town:town.town});
+  advice.push(...selected.slice(0,limit));
+ }
+ return advice;
+}
+
+export function approveDistributionPlan(state,world,{townId,resourceId,originId,routeId,expected},command){
+ const plan=distributionPlans(state,world,{townId,resourceId,limit:6}).find(item=>
+  item.cargo&&item.origin.id===originId&&(item.cargo.id??null)===(routeId??null));
+ if(!plan||approvalFields.some(key=>expected?.[key]!==plan.cargo[key]))
+  throw Error('This proposal has changed. Find supply options again.');
+ return command(state,plan.cargo,world);
+}

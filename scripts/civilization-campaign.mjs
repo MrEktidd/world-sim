@@ -38,9 +38,9 @@ for(const [index,rivals] of [[0,1],[2,4]]){
    s=restore(JSON.parse(JSON.stringify(s)),w);
    assert.equal(s.day,year*month/12);
    console.log(plan.name,month/12,'years',s.facilities.length,'sites',Object.keys(s.owners).length,'cells');
-   console.table(s.settlements.map((t,i)=>{
+   console.table(s.settlements.map(t=>{
     const {rank,people,days}=townReport(s,t,w);
-    return {name:t.name,rank,people,days:Math.round(days),tech:s.nations[i].knowledge.length};
+    return {name:t.name,rank,people,days:Math.round(days),tech:s.nations.find(n=>n.id===t.ownerId).knowledge.length};
    }));
    assert.equal(s.nations.length,rivals+1);
    assert.ok(s.nations.slice(1).every(n=>n.knowledge.length>6&&s.facilities.some(a=>a.ownerId===n.id)));

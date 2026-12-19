@@ -65,3 +65,8 @@ for exact quantities and up to eight nearest storage locations. Distances
 are straight-line indications, not delivery route lengths. Stock in fields
 or in other towns cannot be sown locally until it arrives in the supporting
 settlement's storage. Cargo in transit does not count as stored.
+
+
+## 0.3.87 · Field Systems and food distribution
+
+Cultivation still starts at one hectare. Field Systems expands eligible plots to eight hectares, with seed, planting and harvest labour scaling with area. Crop-specific climate factors and elevation still determine usable yield. The field ledger and trails cap delivery of a large harvest. Seed stays protected unless you explicitly release the reserve. Granaries provide dedicated room for grain, seeds and preserved food. Drying Sheds reduce the weight of apples and fish for shipping. Grain Kitchens process bulk batches of barley, wheat, maize or rice using fuel and a staffed crew. [National food planning and validation](connected-nation.md)

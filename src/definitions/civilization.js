@@ -6,7 +6,7 @@ export const studies=[
  ['charters','Town charters','society','record-keeping','Administer four more frontier districts.'],
  ['drill','Formation drill','military','hunting','Double militia strength in border clashes.'],
  ['palisades','Palisades','engineering','woodworking','Build a defensive enclosure to protect frontier claims.'],
- ['granaries','Granaries','food','gathering','Enable measured rations during shortages.'],
+ ['granaries','Granaries','food','gathering','Build dedicated grain and seed storage and enable measured rations during shortages.'],
  ['colonies','Colonization','exploration','pathfinding','Send settlers to surveyed frontier cells.'],
  ['guilds','Craft guilds','industry','woodworking','Adopt skilled labour specialization.'],
  ['councils','Councils','society','charters','Build a council hall to extend administration.'],

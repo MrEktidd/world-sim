@@ -24,6 +24,14 @@ export function stats(list, rows) {
  list.replaceChildren(content);
 }
 
+export function metricTiles(list,rows){
+ list.replaceChildren(...rows.map(([label,value])=>{
+  const tile=element('div');
+  tile.append(element('dt',label),element('dd',typeof value==='number'?value.toLocaleString():value));
+  return tile;
+ }));
+}
+
 export function readPreference(key) {
  try { return JSON.parse(localStorage.getItem(key)) ?? {}; }
  catch { return {}; }

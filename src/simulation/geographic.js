@@ -1,4 +1,4 @@
-import {cropKnows,cropSeed,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
+import {cropKnows,cropSeed,cropYield,farmAreaLimit,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {cropPlot,overlapFarm} from './crop-plot.js';
 import {inventoryContainsGoods,inventoryId,inventoryRelocationError} from './inventory.js';
@@ -72,8 +72,14 @@ export function distanceOutsideTerritory(state,world,ownerId,position){
  return metres<=borderReportingRangeM?metres:null;
 }
 
-export function operatingLimits(world,definition,ownerId,existing){
- return {...definition.limits,...world.geography?.limits?.(definition,ownerId,existing)};
+export function operatingLimits(world,definition,ownerId,existing,state){
+ const configured=world.geography?.limits?.(definition,ownerId,existing);
+ const limits={...definition.limits,...configured};
+ if(definition.cultivation&&state){
+  const allowed=farmAreaLimit(state.nations.find(nation=>nation.id===ownerId));
+  limits.maxAreaM2=Math.min(allowed,configured?.maxAreaM2??allowed);
+ }
+ return limits;
 }
 
 function association(state,world,draft,existing,definition){
@@ -89,7 +95,7 @@ function association(state,world,draft,existing,definition){
  const activeSupport=support?.lifecycle==='established'?support:null;
  const region=draft.region??existing?.region;
  const rank=town=>world.geography?.accessCost?.(position,town.position)??distanceM(position,town.position,world.radius);
- const limits=operatingLimits(world,definition,ownerId,existing);
+ const limits=operatingLimits(world,definition,ownerId,existing,state);
  const distance=town=>farthestDistance((activeSupport??town).position,position,region,world.radius);
  const suitable=town=>!region||!limits.maxDistanceM||distance(town)<=limits.maxDistanceM+.001;
  const nearest=list=>list.reduce((best,town)=>!best||rank(town)<rank(best)?town:best,null);
@@ -275,7 +281,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
   updateAssociations({...state,facilities},world,state.settlements,ownerId,site=>site.supportId===existing.id);
  }catch(error){errors.push(error.message);}
  if(category!=='worksite')return result;
- const limits=operatingLimits(world,definition,ownerId,existing);
+ const limits=operatingLimits(world,definition,ownerId,existing,state);
  result.permittedM2=limits.maxAreaM2;
  result.maxDistanceM=limits.maxDistanceM;
  if(!region){errors.push('Set an operating region.');return result;}
@@ -306,7 +312,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
  if(definition.cultivation){
   const crop=farmCrop(existing,input.cropId);
   if(!crop){errors.push('Choose a valid crop.');return result;}
-  result.cropPlot=cropPlot(cells,position,spatial,productive,crop);
+  result.cropPlot=cropPlot(cells,position,spatial,productive,crop,limits.maxAreaM2);
   if(terrain!=='land'||!result.cropPlot.valid)errors.push('Choose suitable dry land for '+crop.name+' (at least '+crop.minAreaM2+' m²).');
   if(!farmSurvey&&!errors.length&&state.facilities.some(site=>site.id!==existing?.id&&site.definitionId==='farm'&&
     overlapFarm(position,region,site,radius,spatial)))errors.push('Farms cannot overlap. Choose a different plot.');
@@ -323,6 +329,8 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
  inspectDelivery();
  return result;
 }
+
+export const farmPotential=({yield:amount,plantHours,harvestHours})=>({yield:amount,plantHours,harvestHours});
 
 export function applyGeographicCommand(state,input,world,identify){
  const result=inspectPlacement(state,input,world);
@@ -350,7 +358,7 @@ export function applyGeographicCommand(state,input,world,identify){
  if(category==='worksite'){
   entity.region=structuredClone(input.region??existing.region);
   if(result.cropPlot)entity.farming={cropId:result.cropPlot.cropId,seed:result.cropPlot.seed,
-   protectSeed:existing?.farming?.protectSeed??true,repeat:existing?.farming?.repeat??false};
+   protectSeed:existing?.farming?.protectSeed??true,repeat:existing?.farming?.repeat??false,potential:farmPotential(result.cropPlot)};
   entity.resourceTargets=definition.cultivation?[]:[...(input.resourceTargets??existing?.resourceTargets??[])];
  }
  const list=category==='settlement'?'settlements':'facilities';
@@ -439,16 +447,27 @@ export function validGeographicState(state,world){
   }
   if(entity.farming!==undefined){
    const crop=farmCrop(entity,entity.farming?.cropId);
+   const limit=crop&&maxPlotArea(crop,farmAreaLimit(state.nations.find(nation=>nation.id===entity.ownerId)));
+   const potential=entity.farming?.potential;
+   if(potential!==undefined&&(!potential||!crop||!Number.isSafeInteger(potential.yield)||potential.yield<1||
+    potential.yield>cropYield(crop,limit)||!Number.isSafeInteger(potential.plantHours)||potential.plantHours<crop.minPlantHours||
+    potential.plantHours>Math.ceil(limit/10000*crop.plantHoursPerHa)||
+    !Number.isSafeInteger(potential.harvestHours)||potential.harvestHours<crop.minHarvestHours||
+    potential.harvestHours>Math.ceil(limit/10000*crop.harvestHoursPerHa)))return false;
    if(entity.definitionId!=='farm'||!crop||entity.farming?.cropId!==crop.id||
     !cropKnows(state,entity,crop)||!Number.isSafeInteger(entity.farming.seed)||
-    entity.farming.seed<1||entity.farming.seed>cropSeed(crop,maxPlotArea(crop))||
+    entity.farming.seed<1||entity.farming.seed>cropSeed(crop,limit)||
     typeof entity.farming.protectSeed!=='boolean'||typeof entity.farming.repeat!=='boolean')return false;
   }
   if(category==='worksite'){
    const targets=entity.resourceTargets??[];
    const eligible=eligibleResources(geographicDefinitions.get(entity.definitionId));
    if(!Array.isArray(targets)||new Set(targets).size!==targets.length||targets.some(id=>!eligible.some(resource=>resource.id===id)))return false;
-   try{regionGeometry(entity.position,entity.region,world?.radius??10000000);}
+   try{
+    const geometry=regionGeometry(entity.position,entity.region,world?.radius??10000000);
+    if(world&&geographicDefinitions.get(entity.definitionId).cultivation&&
+     geometry.areaM2>operatingLimits(world,geographicDefinitions.get(entity.definitionId),entity.ownerId,entity,state).maxAreaM2+.001)return false;
+   }
    catch{return false;}
   }else if(entity.region!==undefined)return false;
   if(world&&world.cells.data.ids[world.cells.pick(...entity.position)]!==(entity.cell??undefined)&&!entity.placementWarning)return false;

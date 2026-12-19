@@ -162,6 +162,11 @@ export const OFFLINE_FILES = [
  "./src/definitions/scenarios.js",
  "./src/simulation/demographics.js",
  "./src/simulation/inventory.js",
+ "./src/definitions/national-economy.js",
+ "./src/simulation/economic-policy.js",
+ "./src/simulation/economic-assessment.js",
+ "./src/simulation/distribution-plans.js",
+ "./src/game-ui/national-economy.js",
  "./src/simulation/economy.js",
  "./src/game-ui/economy.js",
 

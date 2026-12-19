@@ -3,7 +3,7 @@ import {foodSecurity as rules} from '../definitions/food-security.js';
 import {cohortTotal} from './demographics.js';
 import {rationScale} from './food.js';
 import {foodRations,pantryTrend} from './food-outlook.js';
-import {transportReport} from './transport.js';
+import {routeCrews,transportReport} from './transport.js';
 import {worksiteFoodTrip,worksiteReserveSignals,worksiteFoodDecline} from './extraction.js';
 import {economicIndex} from './economy.js';
 
@@ -11,15 +11,14 @@ export {worksiteReserveSignals};
 
 // Only existing, non-blocked shipments and underway worksite trips count.
 // No forecast from planted acreage, remote storage, or hypothetical harvests.
-export function incomingFood(state,town){
+export function incomingFood(state,town,{includeWorksites=true,includeRoutes=true}={}){
  const shipments=[];
- for(const route of state.transportRoutes??[]){
+ for(const route of (includeRoutes?routeCrews(state).inboundByDestination.get(town.id)??[]:[])){
   const trip=route.trip;
-  if(route.destinationId!==town.id||!trip||!['outbound','blocked'].includes(trip.phase))continue;
   const rations=foodRations(route.resourceId,trip.cargo);
   if(rations>0)shipments.push({rations,days:transportReport(state,route).etaDays,kind:'route',id:route.id});
  }
- for(const site of economicIndex(state).bySettlement.get(town.id)??[]){
+ for(const site of (includeWorksites?economicIndex(state).bySettlement.get(town.id)??[]:[])){
   if(!site.region)continue;
   const delivery=worksiteFoodTrip(state,site);
   if(delivery)shipments.push({...delivery,kind:'site',id:site.id});

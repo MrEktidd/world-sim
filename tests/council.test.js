@@ -239,7 +239,7 @@ test('local economic priorities affect only the supporting town and survive relo
 test('last release saves upgrade without introducing foreign settlements',()=>{
  const old={...found(0),version:17};
  const s=reload(old);
- assert.equal(s.version,18);
+ assert.equal(s.version,19);
  assert.equal(days(s,30).nations.length,1);
  assert.equal(s.council,undefined);
 });

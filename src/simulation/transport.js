@@ -1,3 +1,4 @@
+import {foodReserveDays,stockObjective} from './economic-policy.js';
 import {seedReserveTargets} from './seed-reserves.js';
 import {registry} from '../resources/registry.js';
 import {cohortTotal,eligibleWorkers} from './demographics.js';
@@ -40,7 +41,7 @@ function idleStatus(route,capacity=cargoLimit(route)){
 export function routeCrews(state){
  const list=routes(state);
  if(!assignedRouteCrews.has(list)){
-  const byOrigin=new Map(),towns=new Map(),byId=new Map(),active=new Map(),inboundByDestination=new Map();
+  const byOrigin=new Map(),towns=new Map(),byId=new Map(),active=new Map(),inboundByDestination=new Map(),byDestination=new Map();
   for(const r of list){
    // Validation also inspects imported records; malformed routes do not count here.
    if(!r||!Number.isSafeInteger(r.workers)||r.workers<0)continue;
@@ -48,13 +49,15 @@ export function routeCrews(state){
    byId.set(r.id,r);
    if(!byOrigin.has(r.originId))byOrigin.set(r.originId,[]);
    byOrigin.get(r.originId).push(r);
+   if(!byDestination.has(r.destinationId))byDestination.set(r.destinationId,[]);
+   byDestination.get(r.destinationId).push(r);
    if(r.trip)active.set(r.originId,(active.get(r.originId)??0)+r.workers);
    if(r.trip?.cargo>0&&(r.trip.phase==='outbound'||r.trip.phase==='blocked')){
     if(!inboundByDestination.has(r.destinationId))inboundByDestination.set(r.destinationId,[]);
     inboundByDestination.get(r.destinationId).push(r);
    }
   }
-  assignedRouteCrews.set(list,{towns,byId,active,byOrigin,inboundByDestination});
+  assignedRouteCrews.set(list,{towns,byId,active,byOrigin,inboundByDestination,byDestination});
  }
  return assignedRouteCrews.get(list);
 }
@@ -308,7 +311,7 @@ export function dispatchTransport(state,world,protectedStock){
   const protectedGoods=protectedStock?.get(originId);
   const unreserved=stocked(originId,resource,candidates);
   const constructionFloor=protectedGoods?.get(resource)??0;
-  const reserve=reserves.get(key)??0;
+  const reserve=Math.max(reserves.get(key)??0,quantityTicks(resource,stockObjective(origin,resource)));
   const seed=seeds.get(originId)?.get(resource)??0,localFloor=constructionFloor+seed;
   let stock=Math.max(0,unreserved-Math.max(localFloor,reserve));
   let unavailable=unreserved>0&&stock===0?
@@ -321,7 +324,7 @@ export function dispatchTransport(state,world,protectedStock){
     const value=foodValue(id);
     if(value&&ticks>0)protectedRations+=quantityFromTicks(id,Math.min(ticks,stocked(originId,id,candidates)))*value;
    }
-   const foodSurplus=Math.max(0,Math.floor((rations-protectedRations-(meal?.credit??0)/1000-demand)*scale/hunger+1e-8));
+   const foodSurplus=Math.max(0,Math.floor((rations-protectedRations-(meal?.credit??0)/1000-demand*Math.max(1,foodReserveDays(origin)))*scale/hunger+1e-8));
    if(stock&&!foodSurplus)unavailable='food-reserve';
    stock=Math.min(stock,foodSurplus);
   }
@@ -450,7 +453,7 @@ export function validTransport(state){
   seen.add(r.id);
   const o=town(state,r.originId),d=town(state,r.destinationId);
   if(o)origins.add(o);
-  if(!o||!d||o===d||o.ownerId!==state.playerId||d.ownerId!==state.playerId||
+  if(!o||!d||o===d||o.ownerId!==d.ownerId||
    !equals(r.trail?.points?.[0],o.position)||!equals(r.trail?.points?.at(-1),d.position)||!Number.isSafeInteger(r.workers)||r.workers<0||!validLoad(r.resourceId,r.targetLoad)||
    !(r.waypoint===null||position(r.waypoint))||!validPath(r.trail)||r.travelHours!==travelHours(r.trail)||typeof r.paused!=='boolean')return false;
   if((r.stockTarget!=null&&!validLoad(r.resourceId,r.stockTarget))||

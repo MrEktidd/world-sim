@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.87 · The Connected Nation
+
+- Nation → National economy compares settlements and the flow of individual goods. Set a designated role and stock objectives, inspect actual specializations, and approve supply recommendations with explicit crews and loads.
+- Settlement assessments distinguish production and consumption history, local inventory, commitments, loaded deliveries, and stock projections. Domestic routes apply settlement reserves alongside existing seed, meal, construction, and route protections.
+- Field Systems unlocks plots up to eight hectares. Granaries store seed, grain, and preserved food. Drying Sheds and Grain Kitchens add preservation and bulk cooking.
+- Growth planning shows housing, food runway, and eligible workers separately from total population and prospective immigration. Rival civilizations can found secondary settlements in owned districts using existing settlers, provisions, trails, and construction rules.
+- Save format 19, World Catalogue, research, and the offline shell include the new content. [Implementation, verification, and remaining limits](docs/connected-nation.md)
+
 ## 0.3.86 · A Town Worth Settling
 
 - Keep useful local stocks of wild seeds and other incidental goods without letting surplus byproducts shut down food gathering.

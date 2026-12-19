@@ -1,0 +1,276 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {advanceCampaign,command,restore,SIMULATION_VERSION} from '../src/simulation/engine.js';
+import {assessNation} from '../src/simulation/economic-assessment.js';
+import {distributionPlans} from '../src/simulation/distribution-plans.js';
+import {economicSeries} from '../src/simulation/economic-history.js';
+import {workforceSummary} from '../src/simulation/economy.js';
+import {foundation} from '../src/simulation/foundation.js';
+import {immigrationOutlook} from '../src/simulation/immigration.js';
+import {inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
+import {quantityTicks} from '../src/simulation/quantity.js';
+import {buildCellData} from '../src/world/cell-data.js';
+import {destination} from '../src/world/operating-region.js';
+import {withRemainingResearch} from './research-fixture.js';
+
+function fixture({rivals=0,population=60}={}){
+ const width=24,height=6,side=.16;
+ const world=foundation(buildCellData({features:Array.from({length:width*height},(_,id)=>{
+  const col=id%width,row=Math.floor(id/width),x=col*side,y=row*side;
+  return {properties:{id,type:'land',suitability:100-row,neighbors:[
+   ...(col?[id-1]:[]),...(col+1<width?[id+1]:[]),...(row?[id-width]:[]),...(row+1<height?[id+width]:[])]},
+   geometry:{type:'Polygon',coordinates:[[[x,y],[x+side,y],[x+side,y+side],[x,y+side],[x,y]]]}};
+ })}),1180);
+ let state;
+ const act=(type,args={})=>state=command(state??null,{type,...args},world);
+ act('initialize',{id:'economic-campaign',seed:25});
+ act('configure-scenario',{scenario:{...state.scenario,foodDays:365,population,shelterPercent:200,logs:40,stone:85}});
+ act('found',{cell:50,nation:'Vale',capital:'Hearth',color:'#676a99',rivals});
+ const home=state.settlements[0];
+ const stock=(town,id)=>state.inventories[inventoryId(town.id)].goods[id]??0;
+ const put=(town,resourceId,amount)=>act('deposit-goods',{inventoryId:inventoryId(town.id),resourceId,amount,reason:'initialization'});
+ const tick=(days=1)=>state=advanceCampaign(state,days,world);
+ const research=id=>{
+  act('start-research',{id,workers:1});state=withRemainingResearch(state,id,8);tick();
+ };
+ const point=(town,meters,bearing)=>destination(town.position,meters,bearing,world.radius);
+ const place=(definitionId,town,meters,bearing,options={})=>{
+  act('place-entity',{definitionId,position:point(town,meters,bearing),settlementId:town.id,associationMode:'manual',...options});
+  return state.facilities.at(-1);
+ };
+ const settle=(name,meters,bearing,population,foodDays=7)=>{
+  act('place-entity',{definitionId:'settlement',name,position:point(home,meters,bearing)});
+  const town=state.settlements.at(-1);
+  act('send-founders',{originId:home.id,destinationId:town.id,population,foodDays});
+  return town;
+ };
+ const assign=(site,workers)=>act('assign-workers',{holderId:site.id,workers});
+ const build=(site,workers)=>{act('queue-construction',{id:site.id});assign(site,workers);};
+ const resizeStorage=(town,capacity)=>{
+  const id=inventoryId(town.id);
+  state={...state,inventories:{...state.inventories,[id]:{...state.inventories[id],capacity}}};
+ };
+ const reload=()=>state=restore(JSON.parse(JSON.stringify(state)),world);
+ const report=()=>assessNation(state,world);
+ return {world,home,act,tick,research,place,settle,assign,build,report,reload,stock,put,resizeStorage,get state(){return state;}};
+}
+
+function audit(state,id){
+ const series=economicSeries(state.economicHistory,'annual',{resourceId:id,groupBy:'nation'});
+ let ledger=0;
+ for(const {rows} of series)for(const {category,amount} of rows){
+  if(['production','initialization'].includes(category))ledger+=quantityTicks(id,amount);
+  if(['consumption','loss'].includes(category))ledger-=quantityTicks(id,amount);
+ }
+ const shelves=Object.values(state.inventories).reduce((total,inv)=>total+quantityTicks(id,inv.goods[id]??0),0);
+ const cargo=state.transportRoutes.reduce((total,route)=>total+quantityTicks(id,route.resourceId===id?route.trip?.cargo??0:0),0);
+ assert.equal(shelves+cargo,ledger,id+' conservation');
+}
+function workforceNeverDuplicated(state){
+ for(const town of state.settlements){
+  const {assigned,eligible,activeCarriers}=workforceSummary(state,town);
+  assert.ok(assigned<=Math.max(eligible,activeCarriers),town.name);
+ }
+}
+const approve=(f,plan)=>f.act('approve-distribution-plan',{townId:plan.destination.id,resourceId:plan.id,
+ originId:plan.origin.id,routeId:plan.cargo.id,expected:plan.cargo});
+
+test('designation is reversible and leaves real output and eligibility to established sites',()=>{
+ const f=fixture();
+ f.act('set-economic-plan',{townId:f.home.id,specialization:'agriculture',foodDays:21,resourceId:'stone',amount:12});
+ const first=f.report();
+ assert.equal(f.report(),first);
+ assert.equal(first.towns[0].specialization.designated,'agriculture');
+ assert.equal(first.towns[0].specialization.actual,'generalist');
+ assert.equal(first.towns[0].goods.get('stone').objective,12);
+ assert.throws(()=>f.act('set-economic-plan',{townId:f.home.id,specialization:'unknown'}),/specialization/);
+ assert.throws(()=>f.act('set-economic-plan',{townId:f.home.id,resourceId:'stone',amount:.5}),/quantity/);
+ assert.throws(()=>f.act('set-economic-plan',{townId:f.home.id,foodDays:366}),/reserve/);
+ const old=JSON.parse(JSON.stringify(f.state));old.version=18;delete old.settlements[0].economicPlan;
+ assert.equal(restore(old,f.world).version,SIMULATION_VERSION);
+ const corrupt=structuredClone(f.state);corrupt.settlements[0].economicPlan.goods.stone=-2;
+ assert.throws(()=>restore(corrupt,f.world),/Invalid campaign/);
+ f.reload();
+ f.act('set-economic-plan',{townId:f.home.id,specialization:'forestry',resourceId:'stone',amount:0});
+ assert.equal(f.report().towns[0].specialization.actual,'generalist');
+ assert.equal(f.report().towns[0].goods.get('stone').objective,0);
+});
+
+test('recommendations require approval and committed blocked shipments stay outside stock and forecasts',()=>{
+ const f=fixture(),ridge=f.settle('Stone Ridge',4000,0,12,0);
+ f.put(ridge,'stone',24);
+ f.act('set-economic-plan',{townId:ridge.id,foodDays:21});
+ const plans=distributionPlans(f.state,f.world,{townId:ridge.id});
+ const plan=plans.find(row=>row.cargo?.resourceId==='dried-apples');
+ assert.ok(plan);
+ assert.equal(f.state.transportRoutes.length,0);
+ assert.equal(f.report().byId.get(ridge.id).food.forecast.firstShortage,1);
+ approve(f,plan);
+ assert.equal(f.state.transportRoutes.length,1);
+ assert.throws(()=>approve(f,plan),/proposal has changed/);
+ f.tick();
+ const moving=f.report().byId.get(ridge.id).goods.get('dried-apples');
+ assert.equal(moving.available,0);
+ assert.equal(moving.inbound,plan.load);
+ const outbound=f.report().byId.get(f.home.id).goods.get('dried-apples');
+ assert.equal(outbound.outbound,plan.load);
+ f.resizeStorage(ridge,{massKg:inventoryUsage(f.state.inventories[inventoryId(ridge.id)]).massKg});
+ f.tick(plan.days);
+ const blocked=f.report().byId.get(ridge.id).goods.get('dried-apples');
+ assert.equal(blocked.blocked,plan.load);
+ assert.equal(blocked.inbound,0);
+ assert.equal(f.report().byId.get(ridge.id).food.forecast.firstShortage,1);
+ f.reload();
+ audit(f.state,'dried-apples');workforceNeverDuplicated(f.state);
+ f.resizeStorage(ridge,{});
+ f.tick();
+ const received=f.report().byId.get(ridge.id).goods.get('dried-apples');
+ assert.ok(received.history.imported>0&&received.available>0);
+ assert.equal(f.report().byId.get(ridge.id).goods.get('stone').stored,24);
+ audit(f.state,'dried-apples');
+});
+
+test('two years of farm cycles support a workshop capital and a materials outpost',()=>{
+ const f=fixture({population:84});
+ const granaryTown=f.settle('Fieldstead',3100,Math.PI,30),ridge=f.settle('Stone Ridge',3700,0,16);
+ f.research('cultivation');
+ f.act('claim-research-supplies',{id:'cultivation'});
+ assert.throws(()=>f.place('farm',granaryTown,365,1,{region:{type:'circle',radiusM:155}}),/operating area/);
+ f.research('field-systems');f.research('granaries');f.research('grain-processing');
+ f.research('wedges');f.research('axes');f.research('food-preservation');
+ f.act('set-economic-plan',{townId:granaryTown.id,specialization:'agriculture',resourceId:'barley-crop',amount:32});
+ f.act('set-economic-plan',{townId:f.home.id,specialization:'manufacturing'});
+ f.act('set-economic-plan',{townId:ridge.id,specialization:'extraction',foodDays:14});
+ f.put(granaryTown,'pine-logs',10);f.put(granaryTown,'stone',16);f.put(granaryTown,'tools',2);
+ f.put(granaryTown,'barley-crop',32);f.put(granaryTown,'pine-billets',300);
+ f.put(ridge,'stone',200);f.put(f.home,'pine-billets',350);
+ const farm=f.place('farm',granaryTown,365,1,{region:{type:'circle',radiusM:155}});
+ assert.ok(farm.farming.seed>4&&farm.farming.potential.yield>400);
+ f.assign(farm,4);
+ f.act('configure-farm',{id:farm.id,repeat:true});
+ f.act('sow-farm',{id:farm.id});
+ const granary=f.place('granary',granaryTown,77,0);
+ const kitchen=f.place('grain-kitchen',granaryTown,100,2);
+ const tools=f.place('toolmaker',f.home,190,0);
+ const shelter=f.place('woodworking-shelter',f.home,160,2);
+ f.build(granary,1);f.build(kitchen,1);f.build(tools,2);f.build(shelter,2);f.tick(8);
+ f.assign(kitchen,1);
+ f.act('set-facility-recipe',{id:kitchen.id,recipeId:'cook-bulk-barley'});
+ f.act('set-facility-recipe',{id:tools.id,recipeId:'haft-stone'});
+ f.act('set-facility-recipe',{id:shelter.id,recipeId:'saw-pine'});
+ for(const town of [f.home,ridge])f.act('configure-route',{originId:granaryTown.id,destinationId:town.id,
+  resourceId:'cooked-grain',workers:1,targetLoad:8,stockTarget:18});
+ f.act('configure-route',{originId:ridge.id,destinationId:f.home.id,resourceId:'stone',workers:1,targetLoad:16,stockTarget:30,originReserve:10});
+ f.tick(353);f.reload();
+ assert.ok(f.state.transportRoutes.filter(route=>route.resourceId==='cooked-grain').every(route=>route.lastDelivery));
+ assert.ok(f.report().byId.get(granaryTown.id).goods.get('cooked-grain').outputCapacity>0);
+ assert.equal(f.report().byId.get(granaryTown.id).specialization.actual,'agriculture');
+ assert.equal(f.report().byId.get(f.home.id).specialization.actual,'manufacturing');
+ assert.ok(f.stock(f.home,'hafted-stone-axe')>30);
+ f.tick(360);f.reload();
+ for(const good of ['barley-crop','dried-apples','cooked-grain','pine-billets','hafted-stone-axe','stone'])audit(f.state,good);
+ workforceNeverDuplicated(f.state);
+ const history=economicSeries(f.state.economicHistory,'annual',{resourceId:'barley-crop',settlementId:granaryTown.id}).flatMap(row=>row.rows);
+ assert.ok(history.filter(row=>row.category==='production').reduce((sum,row)=>sum+row.amount,0)>2000);
+});
+
+test('immigration alongside industry and domestic logistics reports residents and eligible workers separately',()=>{
+ const f=fixture({population:60}),town=f.settle('Junction',4500,0,12);
+ f.research('welcoming-customs');
+ f.put(town,'dried-apples',1000);
+ f.act('immigration',{...immigrationOutlook(f.state,f.world).policy,townId:f.home.id,percentage:25});
+ f.act('set-economic-plan',{townId:f.home.id,specialization:'commerce',foodDays:21});
+ f.act('set-economic-plan',{townId:town.id,resourceId:'stone',amount:45});
+ const plan=distributionPlans(f.state,f.world,{townId:town.id,resourceId:'stone'}).find(row=>row.cargo);
+ assert.ok(plan);
+ approve(f,plan);
+ let admissions=0;
+ for(let month=0;month<24;month++){
+  const before=f.report().byId.get(f.home.id).workforce;
+  f.tick(30);
+  const after=f.report().byId.get(f.home.id).workforce;
+  const immigration=immigrationOutlook(f.state,f.world);
+  assert.ok(immigration.admitted<=immigration.annualLimit);
+  assert.ok(after.eligible<=after.population);
+  if(f.state.immigration.admissions.length>admissions&&month<4)assert.ok(after.population>=before.population);
+  admissions=f.state.immigration.admissions.length;
+  if(month===11)f.reload();
+ }
+ assert.ok(admissions>1);
+ assert.equal(f.state.transportRoutes[0].lastDelivery.amount>0,true);
+ assert.ok(f.report().byId.get(f.home.id).workforce.population>0);
+ audit(f.state,'stone');workforceNeverDuplicated(f.state);f.reload();
+});
+
+test('rivals research and found secondary settlements on owned reachable land with normal cohorts and cargo',()=>{
+ const f=fixture({rivals:3,population:70});
+ assert.equal(f.state.nations.length,4);
+ assert.throws(()=>f.act('set-economic-plan',{townId:f.state.settlements[1].id,foodDays:7}),/your settlements/);
+ f.tick(310);f.reload();
+ const rivals=f.state.nations.slice(1);
+ const departures=f.state.events.filter(event=>event.type==='send-founders');
+ assert.ok(departures.length>=2,JSON.stringify(rivals.map(n=>n.knowledge)));
+ for(const event of departures){
+  const town=f.state.settlements.find(t=>t.id===event.entityId);
+  const owner=rivals.find(n=>n.id===event.ownerId);
+  assert.ok(owner.knowledge.includes('colonies'));
+  assert.equal(f.state.owners[town.cell],town.ownerId);
+  assert.ok(!town.capital);
+ }
+ f.tick(420);f.reload();
+ workforceNeverDuplicated(f.state);
+ audit(f.state,'dried-apples');
+});
+
+test('granaries accept reserve goods and preservation converts rather than cloning food',()=>{
+ const f=fixture();
+ f.research('granaries');f.research('food-preservation');
+ const granary=f.place('granary',f.home,200,0);
+ const dryer=f.place('drying-shed',f.home,250,1);
+ f.build(granary,2);f.build(dryer,2);f.tick(3);
+ f.act('set-facility-recipe',{id:dryer.id,recipeId:'dry-apples'});
+ f.put(f.home,'apples-crop',150);
+ f.act('deposit-local-goods',{settlementId:f.home.id,resourceId:'barley-crop',amount:12,reason:'initialization'});
+ assert.equal(f.state.inventories[inventoryId(granary.id)].goods['barley-crop'],12);
+ assert.equal(f.stock(f.home,'barley-crop'),0);
+ assert.throws(()=>f.act('deposit-goods',{inventoryId:inventoryId(granary.id),resourceId:'stone',amount:1}),/storage/i);
+ f.tick(3);f.reload();
+ const produced=Object.values(f.state.economicHistory.daily).flatMap(Object.entries)
+  .filter(([key])=>key.includes('"dried-apples","production"')).reduce((sum,[,amount])=>sum+amount,0);
+ assert.ok(produced>=2);
+ assert.ok((f.state.inventories[inventoryId(granary.id)].goods['dried-apples']??0)>0);
+ audit(f.state,'apples-crop');audit(f.state,'dried-apples');
+});
+
+test('waiting jobs share partial construction stock and the export floor protects it',()=>{
+ const f=fixture(),town=f.settle('Ridge',4000,0,12);
+ f.put(town,'stone',5);
+ const first=f.place('woodworking-shelter',town,190,0),second=f.place('woodworking-shelter',town,190,2);
+ f.build(first,0);f.build(second,0);
+ const stone=f.report().byId.get(town.id).goods.get('stone');
+ assert.equal(stone.available,5);
+ assert.equal(stone.constructionCommitted,5);
+ assert.equal(stone.constructionMissing,3);
+ assert.equal(stone.exportable,0);
+ f.act('configure-route',{originId:town.id,destinationId:f.home.id,resourceId:'stone',workers:1,targetLoad:2});
+ f.tick();
+ assert.equal(f.state.transportRoutes[0].status,'construction-reserve');
+ assert.equal(f.stock(town,'stone'),5);
+});
+
+test('a building can source an interchangeable construction input in its own unit',()=>{
+ const f=fixture(),town=f.settle('Ridge',4000,0,12);
+ f.put(town,'pine-logs',2);
+ f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'stone',amount:f.stock(f.home,'stone'),reason:'loss'});
+ f.put(f.home,'limestone-raw',1);
+ const workshop=f.place('woodworking-shelter',town,190,0);
+ f.build(workshop,0);
+ const plan=distributionPlans(f.state,f.world,{townId:town.id}).find(row=>row.cargo?.resourceId==='limestone-raw');
+ assert.ok(plan);
+ assert.equal(plan.load,.04);
+ approve(f,plan);
+ f.assign(workshop,1);
+ f.tick(6);
+ assert.equal(f.state.facilities.find(site=>site.id===workshop.id).lifecycle,'established');
+ audit(f.state,'limestone-raw');
+});

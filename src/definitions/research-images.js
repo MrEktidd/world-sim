@@ -2,6 +2,12 @@ import {studies} from "./civilization.js";
 // Source and license are shown in the dossier. Each local crop retains its own license.
 const rows=[
  ...studies.map(([id,label])=>[id,id+".webp",label,"World Sim","Original artwork","https://github.com/MrEktidd/world-sim/tree/main/assets/research",label+" emblem"]),
+ ["field-systems","field-systems.webp","Field Systems","World Sim","Original artwork",
+  "https://github.com/MrEktidd/world-sim/tree/main/assets/research","Rows across layered fields"],
+ ["food-preservation","food-preservation.webp","Food Preservation","World Sim","Original artwork",
+  "https://github.com/MrEktidd/world-sim/tree/main/assets/research","A fish hanging from a drying rack"],
+ ["grain-processing","grain-processing.webp","Grain Processing","World Sim","Original artwork",
+  "https://github.com/MrEktidd/world-sim/tree/main/assets/research","A grain bowl with rising steam"],
  ["welcoming-customs", "welcoming-customs.webp", "Neolithic farmstead and house (detail)", "Albolandwex", "CC BY-SA 4.0",
   "https://commons.wikimedia.org/wiki/File:Neolithic_farmstead_and_house.jpg", "A close crop of the entrance to a thatched Neolithic dwelling"],
  ["cultivation", "cultivation-barley.webp", "Golden Barley", "Alexander von Halem", "CC BY 2.0",

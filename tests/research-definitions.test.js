@@ -80,5 +80,5 @@ test('built-in research textures are small, distinct and attributed offline asse
   assert.equal(readFileSync(asset).subarray(8,12).toString(),'WEBP',id);
   bytes+=size;
  }
- assert.ok(bytes<=750_000,'initial research collection size: '+bytes);
+ assert.ok(bytes<=775_000,'initial research collection size: '+bytes);
 });

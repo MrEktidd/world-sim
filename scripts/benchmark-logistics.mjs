@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {geographicDefinitions} from '../src/definitions/geographic.js';
+import {assessNation} from '../src/simulation/economic-assessment.js';
 import {advanceCampaign} from '../src/simulation/engine.js';
 import {initialEconomy} from '../src/simulation/economy.js';
 import {inventoryId,makeInventory} from '../src/simulation/inventory.js';
@@ -11,7 +12,7 @@ const resource='oak-logs',cargo='pine-billets';
 function scenario(size,sitesPerTown,routeCount){
  const settlements=Array.from({length:size},(_,i)=>({
   id:'town-'+i,definitionId:'settlement',ownerId:'player',name:'Town '+i,cohorts:{30:120},
-  position:[i*.01,0],lifecycle:'established'
+  position:[i*.01,0],lifecycle:'established',establishedDay:0,housing:140
  }));
  const facilities=[],assignments={},inventories={},transportRoutes=[];
  for(const [i,town] of settlements.entries()){
@@ -43,7 +44,7 @@ function scenario(size,sitesPerTown,routeCount){
   }
  }
  assert.equal(transportRoutes.length,routeCount);
- return {...initialEconomy(),version:10,day:0,playerId:'player',settlements,facilities,assignments,inventories,transportRoutes,
+ return {...initialEconomy(),version:10,day:0,playerId:'player',settlements,facilities,assignments,inventories,transportRoutes,farmCycles:{},foodOutlook:{},
   nations:[{id:'player',knowledge:['woodworking','primitive-shelter']}],events:[],stocks:{},stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{},crews:{},idle:{}}};
 }
 const total=(state,id)=>Object.values(state.inventories).reduce((n,inv)=>n+quantityTicks(id,inv.goods[id]??0),0)+
@@ -54,11 +55,22 @@ for(const [label,size,facilities,routes] of [['Early civilization',3,10,5],['Reg
  const start=performance.now();
  const final=advanceCampaign(warmed,days,world);
  const elapsed=performance.now()-start;
+ const samples=[];
+ for(let sample=0;sample<5;sample++){
+  const snapshot={...final};
+  const start=performance.now();
+  const report=assessNation(snapshot,world);
+  samples.push(performance.now()-start);
+  assert.equal(report.towns.length,size);
+  assert.equal(report.resources.get(cargo).length,size);
+  assert.equal(report,assessNation(snapshot,world));
+ }
+ const assessmentMs=Number(samples.slice(1).sort((a,b)=>a-b)[2].toFixed(2));
  assert.equal(total(final,cargo),total(initial,cargo),'Stored and in-transit pine billets must balance');
  assert.ok(final.facilities.some(site=>site.lastBatchDay>5),'no manufacturing completed');
  assert.ok(final.facilities.some(site=>site.definitionId==='plank-storehouse'&&site.lifecycle==='established'),'no construction completed');
  assert.ok(final.transportRoutes.some(route=>route.lastDelivery?.day>5),'no recent shipments delivered');
  assert.ok(final.inventories[inventoryId(final.settlements[0].id)]);
  console.log(JSON.stringify({scenario:label,settlements:size,facilities:size*facilities,routes,days,
-  meanDayMs:Number((elapsed/days).toFixed(2)),saveMiB:Number((Buffer.byteLength(JSON.stringify(final))/2**20).toFixed(2))}));
+  meanDayMs:Number((elapsed/days).toFixed(2)),assessmentMs,saveMiB:Number((Buffer.byteLength(JSON.stringify(final))/2**20).toFixed(2))}));
 }

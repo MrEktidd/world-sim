@@ -55,6 +55,17 @@ const toolRecipes=[['stone',1],['limestone-raw',.001],['obsidian-raw',.001],['gy
 }));
 const spears={id:'make-spears',name:'Militia spear kit',site:'spear-workshop',workClass:'manufacturing',
  knowledge:recipeKnowledge('spear-workshop'),hours:12,days:2,inputs:{stone:4},ingredients:[timberBillets(2)],outputs:{'spear-kit':1}};
-export const processingRecipes=new Map([spears,...saw,...split,...cook,porridge,...toolRecipes].map(recipe=>[recipe.id,recipe]));
+const preserved=[
+ {id:'dry-apples',name:'Dry apples',hours:8,days:2,inputs:{'apples-crop':8},outputs:{'dried-apples':2}},
+ {id:'smoke-fish',name:'Smoke fish',hours:8,days:2,ingredients:[
+  {goods:species.filter(row=>['Freshwater','Marine'].includes(row.group)).map(row=>row.id+'-catch'),amount:6,label:'Any fresh fish'},
+  timberBillets(1)],outputs:{'smoked-fish':3}}
+].map(recipe=>({...recipe,site:'drying-shed',workClass:'food',knowledge:recipeKnowledge('drying-shed')}));
+const grain=['barley','wheat','maize','rice'].map(id=>({
+ id:'cook-bulk-'+id,name:'Cook '+id+' in bulk',site:'grain-kitchen',workClass:'food',
+ knowledge:recipeKnowledge('grain-kitchen'),hours:16,days:1,inputs:{[id+'-crop']:16},
+ ingredients:[timberBillets(2)],outputs:{'cooked-grain':16}
+}));
+export const processingRecipes=new Map([spears,...saw,...split,...cook,porridge,...toolRecipes,...preserved,...grain].map(recipe=>[recipe.id,recipe]));
 export const siteRecipes=Map.groupBy(processingRecipes.values(),recipe=>recipe.site);
 export const plankGoods=saw.map(recipe=>Object.keys(recipe.outputs)[0]);

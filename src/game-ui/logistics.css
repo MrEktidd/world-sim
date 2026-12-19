@@ -36,3 +36,21 @@
 .logistics-panel .logistics-note {color:var(--muted);font-size:11px}
 .logistics-panel .logistics-overview dd {text-align:start}
 .logistics-filters>input {margin:0}
+.national-economy-panel>section,.national-economy-panel>form {margin:0}
+.national-economy-panel .national-economy-field {display:grid;gap:4px;margin:0}
+.national-economy-panel .national-economy-field :is(select,input) {margin:0;min-width:0}
+.national-economy-panel .national-economy-table {overflow-x:auto}
+.national-economy-panel .ui-table {min-width:360px;width:100%;font-size:12px}
+.national-economy-panel .ui-table th {font-size:11px}
+.national-economy-panel .ui-table button {margin:0;min-height:29px;padding:3px 6px;text-align:start}
+.national-economy-panel .catalogue-group {margin:4px 0}
+.national-economy-panel .geographic-actions {align-items:center;flex-wrap:wrap}
+.national-economy-panel .geographic-actions[hidden] {display:none}
+.national-economy-panel h3 {margin-block:2px}
+
+.national-economy-panel .national-economy-stats {
+ display:grid;grid-template-columns:minmax(110px,1fr) minmax(100px,1fr);gap:4px 10px;font-size:12px
+}
+.national-economy-panel .national-economy-stats dt {color:var(--muted)}
+.national-economy-panel .national-economy-stats dd {text-align:start}
+.national-economy-panel .catalogue-group[open]>summary {margin-bottom:6px}

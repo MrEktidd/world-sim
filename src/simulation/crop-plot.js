@@ -3,7 +3,7 @@ import {cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
 import {intersectConvex,regionGeometry,regionContains} from '../world/operating-region.js';
 
 // Map climate is a yield modifier, independent of wild seed availability.
-export function cropPlot(cells,position,geometry,terrain,crop){
+export function cropPlot(cells,position,geometry,terrain,crop,limit){
  const surface=cells.placementSurface;
  let suitable=0;
  for(const point of terrain.samples){
@@ -14,10 +14,10 @@ export function cropPlot(cells,position,geometry,terrain,crop){
    (1-clamp((tile.height-start)/scale,0,max)):crop.unmappedFertility;
   suitable+=point.areaKm2*1e6*fertility;
  }
- const area=Math.min(terrain.landM2,maxPlotArea(crop));
+ const area=Math.min(terrain.landM2,maxPlotArea(crop,limit));
  const fertility=terrain.landM2?clamp(suitable/terrain.landM2,0,1):0;
  const scale=area/10000,yieldAmount=cropYield(crop,area,fertility);
- return {cropId:crop.id,area,fertility,seed:cropSeed(crop,area),
+ return {cropId:crop.id,maxAreaM2:maxPlotArea(crop,limit),area,fertility,seed:cropSeed(crop,area),
   yield:yieldAmount,valid:regionContains(geometry,position)&&area>=crop.minAreaM2-.01&&yieldAmount>0,
   plantHours:Math.max(crop.minPlantHours,Math.ceil(scale*crop.plantHoursPerHa)),
   harvestHours:Math.max(crop.minHarvestHours,Math.ceil(scale*crop.harvestHoursPerHa))};

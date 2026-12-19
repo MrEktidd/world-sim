@@ -2,7 +2,7 @@ import {registry} from '../resources/registry.js';
 import {formatScaledQuantity,quantityTicks,measurement} from '../simulation/quantity.js';
 import {transportReport} from '../simulation/transport.js';
 import {catalogueLink} from './catalogue.js';
-import {button,element} from './ui.js';
+import {button,element,metricTiles} from './ui.js';
 
 const labels={
  ready:'Ready to dispatch',paused:'Paused',outbound:'On the trail',returning:'Returning empty',
@@ -52,7 +52,8 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
  const filter=element('select');
  filter.setAttribute('aria-label','Filter supply routes');
  filter.append(new Option('All routes',''),new Option('Needs attention','attention'),new Option('On the move','moving'),new Option('Idle or supplied','idle'));
- filters.append(search,filter);
+ const clearFocus=button('Show all routes',()=>applyFilters());
+ filters.append(search,filter,clearFocus);
  const progress=element('p',null,'logistics-note');
  const cards=element('div',null,'logistics-cards');
  const pages=element('div',null,'geographic-actions logistics-pagination');
@@ -66,11 +67,12 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
   root.append(link);
  }
  root.append(routesTitle,filters,progress,cards,pages);
- let page=0,state,models=[],previousRoutes,previousTowns,previousMeals,signature='',shortfalls=[];
+ let routeFocus=null,page=0,state,models=[],previousRoutes,previousTowns,previousMeals,signature='',shortfalls=[];
 
  function render(){
+  clearFocus.hidden=!routeFocus;
   const query=search.value.trim().toLocaleLowerCase();
-  const matched=models.filter(model=>(!filter.value||filter.value===model.group)&&model.search.includes(query));
+  const matched=models.filter(model=>(!routeFocus||routeFocus===model.route.id)&&(!filter.value||filter.value===model.group)&&model.search.includes(query));
   page=Math.min(page,Math.max(0,Math.ceil(matched.length/pageSize)-1));
   const start=page*pageSize,visible=matched.slice(start,start+pageSize);
   const metrics=[
@@ -86,11 +88,7 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
   ])]);
   if(signature===key)return;
   signature=key;
-  overview.replaceChildren(...metrics.map(([label,value])=>{
-   const tile=element('div');
-   tile.append(element('dt',label),element('dd',count(value)));
-   return tile;
-  }));
+  metricTiles(overview,metrics);
   progress.textContent=matched.length?(matched.length>pageSize?count(start+1)+'–'+count(start+visible.length)+' of '+count(matched.length)+' routes':count(matched.length)+' '+(matched.length===1?'route':'routes')):'';
   progress.hidden=!matched.length;
   const active=document.activeElement;
@@ -158,9 +156,14 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
   card.append(travelDetail,actions);
   return card;
  }
- function applyFilters(){page=0;render();}
+ function applyFilters(){routeFocus=null;page=0;render();}
  search.oninput=applyFilters;filter.onchange=applyFilters;
- root.resetLogistics=()=>{search.value=filter.value='';page=0;signature='';};
+ root.resetLogistics=()=>{
+  routeFocus=null;search.value=filter.value='';page=0;signature='';};
+ root.focusRoute=id=>{
+  routeFocus=id;search.value='';filter.value='';page=0;render();
+  cards.querySelector('button')?.focus();
+ };
  root.updateLogistics=current=>{
   state=current;
   if(previousRoutes===state.transportRoutes&&previousTowns===state.settlements&&previousMeals===state.meals)return;

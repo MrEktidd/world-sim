@@ -1,6 +1,7 @@
+import {specializations,stockObjectives} from '../definitions/national-economy.js';
 import {policies} from "../definitions/civilization.js";
 import {capabilities,effectText,categories as techCategories,requiredCount} from '../definitions/technologies.js';
-import {crops,cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
+import {crops,cropSeed,cropYield,fieldSystemsAreaLimitM2,maxPlotArea} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {processingRecipes,recipeMaterials,recipeInputGoods,siteRecipes} from '../definitions/production.js';
 import {formatQuantity,measurement} from '../simulation/quantity.js';
@@ -13,7 +14,7 @@ import {contentIcon,mapIconManifest} from './content-icons.js';
 import {addHelpPreview} from './help-tooltip.js';
 
 const categories=['Items and goods','Geology and resources','Flora and fauna','Buildings and worksites',
- 'Infrastructure','Technologies and knowledge','Production recipes','Starting scenarios'];
+ 'Infrastructure','Technologies and knowledge','Production recipes','Starting scenarios','Economic planning'];
 const sections=[
  ['What goes into storage, meals, and production','items'],
  ['Minerals, deposits, and other natural materials','geology'],
@@ -22,7 +23,8 @@ const sections=[
  ['Routes and transport networks','infrastructure'],
  ['Starting knowledge and future discoveries','knowledge'],
  ['Harvest methods and material transformations','production'],
- ['Campaign premise and starting supplies','scenarios']
+ ['Campaign premise and starting supplies','scenarios'],
+ ['Settlement roles and reserve targets','planning']
 ];
 const sectionByName=new Map(categories.map((name,i)=>[name,sections[i]]));
 const compare=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
@@ -38,7 +40,7 @@ function add(type,category,definition,extra={}){
   type==='place'?({building:'Buildings',worksite:'Worksites',settlement:'Settlements',infrastructure:'Transport'}[place]??'Other'):
   type==='knowledge'?extra.future?'Future technologies':extra.learned?'Learnable knowledge':'Inherited knowledge':
   type==='recipe'?extra.active?geographicDefinitions.get(definition.site)?.name??'Extraction':'Processing and crafting':
-  'Playable scenarios';
+  type==='specialization'?'Settlement specializations':type==='objective'?'Stock objectives':'Playable scenarios';
  const search=normal([id,name??pretty(id),description,heading,subgroup,...tags??[],...capabilities??[],
   ...components?.food?.groups??[]].filter(Boolean).join(' '));
  const entry={type,key:key(type,id),category:heading,subgroup,definition,search,...extra};
@@ -54,6 +56,8 @@ for(const def of inheritedKnowledge.values())add('knowledge',5,def);
 for(const def of learnedKnowledge.values())add('knowledge',5,def,{learned:true});
 for(const def of futureTechnologies.values())add('knowledge',5,def,{future:true});
 for(const def of scenarios.values())add('scenario',7,def);
+for(const def of specializations.values())add('specialization',8,def);
+for(const def of stockObjectives)add('objective',8,def);
 const activeRecipes=[...extractionRecipes.values()].flatMap(recipes=>[...recipes.values()]);
 for(const def of registry.recipes.values())add('recipe',6,def);
 for(const def of activeRecipes)add('recipe',6,def,{active:true});
@@ -155,7 +159,7 @@ export function catalogueKey(id){
  return entries.has(key('good',id))?key('good',id):entries.has(key('natural',id))?key('natural',id):key('place',id);
 }
 
-const typeOrder=['good','natural','place','knowledge','recipe','scenario'];
+const typeOrder=['good','natural','place','knowledge','recipe','scenario','specialization','objective'];
 const naturalOutputs=new Map(),previewCache=new Map();
 for(const recipe of activeRecipes)for(const id of Object.keys(recipe.outputs)){
  if(!naturalOutputs.has(id))naturalOutputs.set(id,new Set());
@@ -197,7 +201,8 @@ export function cataloguePreview(id,type){
    copy=def.capabilities.length?'Used for '+def.capabilities.join(', ')+'.':'A '+def.category+' listed in the World Catalogue.';
    if(def.upcoming)copy+=' Not available to place yet.';
    if(def.planningOnly)copy+=' You can mark a site, but it cannot hire workers or produce goods yet.';
-  }else if(entry.type==='knowledge')copy=def.description;
+  }else if(entry.type==='knowledge'||entry.type==='specialization')copy=def.description;
+  else if(entry.type==='objective')copy='Set this local reserve in Nation → National economy.';
   else copy='A starting scenario for a new campaign.';
  }
  const preview={ref:entry.key,title,text:copy,color,sourceId:source?.id};
@@ -490,7 +495,10 @@ export class Catalogue {
    if(def.construction)rows.push(['Construction materials',catalogueMaterials(def.construction.materials)],
     ['Builder labour',text(def.construction.hours)+' worker-hours']);
    for(const recipe of siteRecipes.get(def.id)??[])add(recipe.id,recipe.name,'recipe');
-   if(def.cultivation)for(const recipe of growing)add(recipe.id,recipe.name,'recipe');
+   if(def.cultivation){
+    rows.push(['Expanded operating area',this.references([['field-systems','Up to '+text(fieldSystemsAreaLimitM2/10000)+' ha','knowledge']])]);
+    for(const recipe of growing)add(recipe.id,recipe.name,'recipe');
+   }
   }
   if(type==='knowledge'){
    for(const [name,tech,details] of Object.values(policies))if(tech===def.id)rows.push([name,details]);
@@ -506,6 +514,16 @@ export class Catalogue {
    for(const id of def.prerequisites)add(id,futureTechnologies.get(id)?.name??inheritedKnowledge.get(id)?.name??pretty(id),'knowledge');
    for(const place of geographicDefinitions.values())if(place.technology?.includes(def.id))add(place.id,place.name,'place');
    for(const recipe of playableRecipes.filter(row=>row.knowledge===def.id))add(recipe.id,recipe.name,'recipe');
+  }
+  if(type==='specialization'){
+   rows.push(['Designation','A planning choice. Actual roles follow workforce, facilities and operating activity.']);
+   if(def.sites.length)rows.push(['Related facilities',this.references(def.sites.map(id=>[id,null,'place']))]);
+   if(def.technology.length)rows.push(['Related knowledge',this.references(def.technology.map(id=>[id,null,'knowledge']))]);
+  }
+  if(type==='objective'){
+   rows.push(['Management','Nation → National economy'],['Example target',def.suggested+(def.unit?' '+def.unit:' units')]);
+   if(def.unit)rows.push(['Reserve basis','Full daily rations for every local resident']);
+   else rows.push(['Good',catalogueLink(def.id,null,'good')]);
   }
   if(type==='scenario'){
    rows.push(['Functionality','Playable'],['Default population',def.defaults.population],

@@ -1,3 +1,4 @@
+import {nationalEconomyPanel} from './national-economy.js';
 import {syncButtonSelect} from './button-select.js';
 import {rivalCount} from '../simulation/rivals.js';
 import {visibleCampaign} from './contacts.js';
@@ -36,6 +37,16 @@ export class Campaign {
    api.selectSettlement(town,tab);
   };
   this.foodAlert=foodAlertPanel(openSettlement);
+  const economyHost=$('national-economy-page');
+  this.nationalPlanning=nationalEconomyPanel({
+   openTown:openSettlement,
+   openSite:site=>{if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);},
+   openRoute:route=>{api.layout.openPage('logistics');this.refreshLogistics();this.logistics.focusRoute(route.id);},
+   openPage:id=>api.layout.openPage(id),
+   submit:input=>this.economic(input)
+  });
+  economyHost.append(this.nationalPlanning);
+  new MutationObserver(()=>this.refreshNationalPlanning()).observe(economyHost,{attributes:true,attributeFilter:['hidden']});
   const openOutlookAction=(action,town)=>{
    if(action.type==='site'){
     const site=this.state.facilities.find(site=>site.id===action.id);
@@ -93,6 +104,7 @@ export class Campaign {
  }
  mount(record){
   this.economicPaint=null;
+  this.nationalPlanning.reset();
   this.foodAlert.close();
   this.checkFoodCrisis=foodCrisisMonitor();
   this.logistics.resetLogistics();
@@ -119,6 +131,7 @@ export class Campaign {
   clearInterval(this.timer);
   this.clock?.pause();
   $('pause').textContent='Resume';
+  this.refreshNationalPlanning();
  }
  tick(){
   if(document.hidden)return this.pause();
@@ -137,6 +150,7 @@ export class Campaign {
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);
   this.refreshOutlook();
+  this.refreshNationalPlanning(true);
   this.refreshCouncil();
   const demographicsChanged=previous.settlements!==this.state.settlements;
   const monthChanged=populationMonth(previous.day)!==populationMonth(this.state.day);
@@ -265,6 +279,7 @@ export class Campaign {
   $('nation-title').textContent=nation.name;
   $('capital-focus').textContent='Capital · '+capital.name;
   this.refreshOutlook();
+  this.refreshNationalPlanning();
   this.refreshCouncil();
   this.refreshPeopleSummary(state,report);
   if(!$('settlement-trends-page').hidden)this.updateTrends(state);
@@ -348,6 +363,13 @@ export class Campaign {
    else if(panels.inventory)$('inventory').replaceChildren(panels.inventory);
   }
   return report;
+ }
+ refreshNationalPlanning(fromClock=false){
+  if(!this.state?.playerId||$('national-economy-page').hidden)return;
+  const now=performance.now();
+  if(fromClock&&now-(this.planningPaintAt??0)<350)return;
+  this.planningPaintAt=now;
+  this.nationalPlanning.update(this.state,this.record.world);
  }
  refreshLogistics(){
   if(this.state?.playerId&&!$('logistics-page').hidden)this.logistics.updateLogistics(this.state);

@@ -21,7 +21,7 @@ const descriptions={
  'minimum-over-capacity':'Minimum load exceeds the assigned crew’s capacity',
  'seed-reserve':'Stock held back for sowing',
  'construction-reserve':'Stock held back for queued construction',
- 'origin-reserve':'Origin stock reserve reached','food-reserve':'Stock held back for local meals',
+ 'origin-reserve':'Origin stock reserve reached','food-reserve':'Stock held back for local meals and food reserves',
  'target-below-minimum':'Destination needs less than the minimum load',
  outbound:'Cargo on the trail',blocked:'Waiting for space to unload',returning:'Carriers returning empty',
  'target-met':'Destination stock target covered','below-minimum':'Waiting for minimum load',

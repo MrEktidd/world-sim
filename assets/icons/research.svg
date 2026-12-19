@@ -78,4 +78,7 @@
 <symbol id="councils" viewBox="0 0 24 24"><path d="M2 9L12 2L22 9ZM3 21H21M5 10V19M12 10V19M19 10V19"/></symbol>
 <symbol id="armoury" viewBox="0 0 24 24"><path d="M4 21L16 9L14 7L22 2L18 11L16 9M4 3L20 21M4 3L6 10L10 7Z"/></symbol>
 <symbol id="welcoming-customs" viewBox="0 0 24 24"><path d="M3 19V8l9-5 9 5v11M1 19h22M9 19v-7h6v7M3 15h3m12 0h3"/></symbol>
+<symbol id="field-systems" viewBox="0 0 24 24"><path d="M2 9L10 4L22 8L14 12ZM2 14L10 9M5 16L13 11M9 18L17 13M13 20L21 15M2 14L13 20L21 15"/></symbol>
+<symbol id="food-preservation" viewBox="0 0 24 24"><path d="M3 3V21M21 3V21M2 5H22M12 5V9M7 14Q12 6 17 14Q12 22 7 14ZM7 14L4 11V17ZM14 13h1"/></symbol>
+<symbol id="grain-processing" viewBox="0 0 24 24"><path d="M3 13H21Q20 20 12 21Q4 20 3 13ZM7 13v-2M16 13v-3M9 9q4-2 1-5M14 8q4-2 1-5M2 13h20"/></symbol>
 </svg>

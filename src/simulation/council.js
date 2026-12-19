@@ -15,7 +15,7 @@ import {distanceM} from '../world/operating-region.js';
 import {landArea} from '../world/hydrology.js';
 import {worksiteFoodDecline} from './extraction.js';
 import {synchronizePopulationDynamics} from './population.js';
-import {foundingPartyPlan} from './founders.js';
+import {establishOutpost,foundingPartyPlan} from './founders.js';
 import {settlementRankFacts,settlementRecognition} from './settlement-rank.js';
 
 export const council=s=>s.council??{policies:{},relations:{},surveyed:[],claims:{},missions:[],duty:{},force:0,trades:0};
@@ -231,7 +231,7 @@ export function civicCommand(state,input,w,command){
   const scouting=action==='scout'||action==='expedition';
   const options=scouting?explorationFrontier(s,w):frontier(s,w);
   check(options.includes(cell)||action==='outpost'&&s.owners[cell]===s.playerId,'Select an adjacent land cell.');
-  const {position,days,stone}=frontierPlan(s,w,cell);
+  const {days,stone}=frontierPlan(s,w,cell);
   check(days,'Beyond land supply range. Research Pathfinding or adopt Frontier mandate.');
   const foreign=s.nations.find(n=>n.id===s.owners[cell]&&n.id!==s.playerId);
   if(scouting){
@@ -240,11 +240,7 @@ export function civicCommand(state,input,w,command){
   }else{
    check(c.surveyed.includes(cell),'Survey this cell first.');
    if(action==='outpost'){
-    requireStudy('colonies');
-    check(s.owners[cell]===s.playerId,'Claim the cell first.');
-    check(!s.settlements.some(a=>a.cell===cell),'A settlement already occupies this district.');
-    s=command(s,{type:'place-entity',definitionId:'settlement',position,name:'March '+cell},w);
-    s=command(s,{type:'send-founders',originId:t.id,destinationId:s.settlements.at(-1).id,population:12,foodDays:7},w);
+    s=establishOutpost(s,w,{originId:t.id,cell,rangeM:reach(s),population:12,foodDays:7,name:'March '+cell},command);
    }else{
     check(Object.keys(c.claims).length<capacity(s),'Administration at capacity. Research Town charters.');
     check(free>=3,'Free three workers for the claim.');

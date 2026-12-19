@@ -4,6 +4,7 @@ import {recordEconomicTransactions} from './economic-history.js';
 import {edibleStock,rationScale} from './food.js';
 import {changeInventory} from './inventory.js';
 import {quantityFromTicks} from './quantity.js';
+import {settlementPosition} from './foundation.js';
 import {landTrail} from '../world/land-trail.js';
 import {foundingShelterCapacity} from '../definitions/housing.js';
 
@@ -80,4 +81,21 @@ export function sendFounders(state,{originId,destinationId,population,foodDays=7
   day:state.day,type:'send-founders',entityId:destination.id,ownerId:state.playerId,
   text:population+' people settled '+destination.name+' from '+origin.name+'.'
  }]},events);
+}
+
+
+// Both council and rival planners use this atomic sequence. A failed
+// departure leaves no empty plan and spends no resources.
+export function establishOutpost(state,world,{originId,cell,rangeM,population,foodDays,name},command){
+ const origin=state.settlements.find(town=>town.id===originId);
+ const nation=state.nations.find(owner=>owner.id===state.playerId);
+ if(!nation?.knowledge.includes('colonies'))throw Error('Research Colonization first.');
+ if(!origin||origin.ownerId!==nation.id||state.owners[cell]!==nation.id)
+  throw Error('Claim the district before settling it.');
+ if(state.settlements.some(town=>town.cell===cell))throw Error('A settlement already occupies this district.');
+ const position=settlementPosition(world.cells,cell);
+ const trail=landTrail(world,origin.position,position,{maxDistanceM:rangeM,maxNodes:1500,maxSamples:24000});
+ if(!trail||trail.effortM>rangeM)throw Error('No verified land trail within settlement supply range.');
+ const planned=command(state,{type:'place-entity',definitionId:'settlement',position,name},world);
+ return command(planned,{type:'send-founders',originId,destinationId:planned.settlements.at(-1).id,population,foodDays},world);
 }

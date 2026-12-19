@@ -104,7 +104,7 @@ function planInputs(network,requirements,available,{protectPartial=false}={}){
 // Plan the outstanding claim of each waiting project against the same goods
 // once per inventory. This is not a persistent reservation: cancelled jobs and
 // goods consumed by construction do not constrain the next allocation pass.
-function constructionClaims(state,radius,{sites=economicIndex(state).jobSites,network,available=availableQuantity,origins}={}){
+function constructionClaims(state,radius,{sites=economicIndex(state).jobSites,network,available=availableQuantity,origins,onQuote}={}){
  const totals=new Map(),claimed=new Map();
  if(origins&&!origins.size)return {totals,claimed};
  const {holders}=economicIndex(state),networks=new Map();
@@ -113,9 +113,11 @@ function constructionClaims(state,radius,{sites=economicIndex(state).jobSites,ne
   const town=holders.get(site.settlementId);
   if(!connected(state,site,town,radius))continue;
   if(!networks.has(town.id))networks.set(town.id,network?network(town):localInventories(state,town.id,radius));
-  const {debits}=planInputs(networks.get(town.id),definition(site).construction.materials,
+  const requirements=definition(site).construction.materials;
+  const {debits,missing}=planInputs(networks.get(town.id),requirements,
    (inventory,id)=>addQuantity(id,available(inventory,id),-(claimed.get(inventory.id)?.get(id)??0)),
    {protectPartial:true});
+  onQuote?.(site,requirements,debits,missing);
   if(!debits.length)continue;
   if(!totals.has(town.id))totals.set(town.id,new Map());
   const goods=totals.get(town.id);
@@ -358,6 +360,43 @@ export function facilityDay(state,radius){
  return reconcileLabour(next,operational,{type:'complete-construction'});
 }
 
+// A fresh batch needs both elapsed days and enough worker-hours.
+function productionTiming(state,site,recipe){
+ const workLoss=manufacturingWorkLoss(state,site,recipe);
+ const minimumDays=processingDays(recipe,workLoss);
+ const hoursPerWorker=hauling.hoursPerWorker*(1-workLoss);
+ const crewHours=(state.assignments[site.id]?.workers??0)*hoursPerWorker;
+ const expectedDays=recipe&&crewHours>0?Math.max(minimumDays,Math.ceil(recipe.hours/crewHours-1e-9)):null;
+ const workersForFastestBatch=recipe?Math.ceil(recipe.hours/(minimumDays*hoursPerWorker)-1e-9):null;
+ return {workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch};
+}
+
+export function staffedProductionDays(state,site,recipe){
+ return productionTiming(state,site,recipe).expectedDays;
+}
+
+export function constructionDemand(state,town,network,radius){
+ const sites=(economicIndex(state).jobs.get(town.id)??[]).filter(site=>site.construction?.phase==='waiting')
+  .sort((a,b)=>a.id.localeCompare(b.id));
+ const rows=[];
+ constructionClaims(state,radius,{sites,network:()=>network,onQuote(site,requirements,debits,missing){
+  const partial=new Map();
+  for(const {id,amount} of debits)partial.set(id,addQuantity(id,partial.get(id)??0,amount));
+  for(const [id,committed] of partial)rows.push({site,id,committed,required:committed,missing:0});
+  for(const requirement of missing){
+   const options=[requirement,requirement.alternative].filter(Boolean);
+   const covered=option=>option.goods.reduce((sum,id)=>sum+(partial.get(id)??0),0);
+   const preferred=options.reduce((best,option)=>covered(option)/option.amount>covered(best)/best.amount?option:best);
+   const id=preferred.goods[0],needed=addQuantity(id,preferred.amount,-covered(preferred));
+   const alternates=options.flatMap(option=>option.goods.map(resource=>({
+    id:resource,amount:option===preferred?needed:option.amount
+   })));
+   rows.push({site,id,committed:0,required:needed,missing:needed,alternates});
+  }
+ }});
+ return rows;
+}
+
 export function facilityReport(state,site,radius){
  const town=economicIndex(state).holders.get(site.settlementId);
  const workers=state.assignments[site.id]?.workers??0;
@@ -387,14 +426,7 @@ export function facilityReport(state,site,radius){
   status=seedFirst?'Inputs held back for seed':constructionFirst?'Inputs held back for queued construction':missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs)?'Output storage is full':
    site.batch?'Batch in progress':'Ready for the next day';
  }
- const workLoss=manufacturingWorkLoss(state,site,recipe);
- const minimumDays=processingDays(recipe,workLoss);
- const hoursPerWorker=hauling.hoursPerWorker*(1-workLoss),crewHours=workers*hoursPerWorker;
- // The forecast is for a fresh batch with steady staffing and sufficient
- // supplies. A single processing slot is independent of the labour budget.
- const expectedDays=recipe&&crewHours>0?Math.max(minimumDays,Math.ceil(recipe.hours/crewHours-1e-9)):null;
- const workersForFastestBatch=recipe?Math.ceil(recipe.hours/(minimumDays*hoursPerWorker)-1e-9):null;
- return {status,workers,recipe,missing,workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch};
+ return {status,workers,recipe,missing,...productionTiming(state,site,recipe)};
 }
 
 export function housingReport(state,town,radius){

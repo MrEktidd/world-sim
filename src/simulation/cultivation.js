@@ -1,10 +1,10 @@
 import {seedStocks} from './seed-sources.js';
-import {crops,cropKnows,cropYield,cultivationKnowledge,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
+import {crops,cropKnows,cropYield,cultivationKnowledge,farmAreaLimit,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
 import {economicIndex,localInventories,transaction} from './economy.js';
 import {availableQuantity,changeInventory,depositCapacityTicks} from './inventory.js';
 import {formatQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 import {recordEconomicTransactions} from './economic-history.js';
-import {inspectPlacement} from './geographic.js';
+import {farmPotential,inspectPlacement} from './geographic.js';
 import {supportedWorksite,worksiteDeliveryPlan} from './worksite-route.js';
 
 export const cultivationActions=new Set(['sow-farm','cancel-farm','configure-farm']);
@@ -85,7 +85,7 @@ export function cultivationCommand(state,input,world){
   if(typeof protectSeed!=='boolean'||typeof repeat!=='boolean')throw Error('Choose valid farming settings.');
   const plot=farmPlot(state,world,site,crop.id);
   if(!plot?.valid)throw Error('This plot is not suitable for '+crop.name+'.');
-  return setFarm(state,site,{cropId:crop.id,seed:plot.seed,protectSeed,repeat});
+  return setFarm(state,site,{cropId:crop.id,seed:plot.seed,protectSeed,repeat,potential:farmPotential(plot)});
  }
  if(current)throw Error('Finish the current crop before sowing again.');
  const placement=inspectPlacement(state,{type:'edit-worksite',id:site.id},world);
@@ -93,7 +93,8 @@ export function cultivationCommand(state,input,world){
  if(placement.errors.length||!plot?.valid)throw Error(placement.errors.join(' ')||'Choose suitable land before sowing.');
  const draft=sowingDraft(state,world.radius);
  if(!draft.sow(site,town,crop,plot))throw Error('This settlement needs '+formatQuantity(crop.seedGood,plot.seed)+' of unreserved '+crop.name.toLowerCase()+' seed to sow.');
- return draft.finish();
+ const next=draft.finish();
+ return site.farming?.potential?next:setFarm(next,site,{cropId:crop.id,seed:plot.seed,protectSeed:true,repeat:false,potential:farmPotential(plot)});
 }
 
 // Repeat orders share one physical stock draft. Rotate first claim between
@@ -171,10 +172,11 @@ export function validFarmCycles(state){
  return Object.entries(rows).every(([id,cycle])=>{
   const site=holders.get(id),crop=crops.get(cycle?.cropId);
   if(site?.definitionId!=='farm'||!crop||!cropKnows(state,site,crop)||farmCrop(site)?.id!==crop.id)return false;
+  const limit=maxPlotArea(crop,farmAreaLimit(state.nations.find(nation=>nation.id===site.ownerId)));
   const {startedDay,maturesDay,plantHours,harvestHours,work,expected,remaining}=cycle;
-  if(!day(startedDay)||!Number.isInteger(plantHours)||plantHours<crop.minPlantHours||plantHours>Math.max(crop.minPlantHours,Math.ceil(maxPlotArea(crop)/10000*crop.plantHoursPerHa))||
-     !Number.isInteger(harvestHours)||harvestHours<crop.minHarvestHours||harvestHours>Math.max(crop.minHarvestHours,Math.ceil(maxPlotArea(crop)/10000*crop.harvestHoursPerHa))||
-     !Number.isInteger(expected)||expected<1||expected>cropYield(crop,maxPlotArea(crop))||
+  if(!day(startedDay)||!Number.isInteger(plantHours)||plantHours<crop.minPlantHours||plantHours>Math.max(crop.minPlantHours,Math.ceil(limit/10000*crop.plantHoursPerHa))||
+     !Number.isInteger(harvestHours)||harvestHours<crop.minHarvestHours||harvestHours>Math.max(crop.minHarvestHours,Math.ceil(limit/10000*crop.harvestHoursPerHa))||
+     !Number.isInteger(expected)||expected<1||expected>cropYield(crop,limit)||
      !Number.isFinite(work)||work<0||!Number.isFinite(remaining)||remaining<=0||remaining>expected)return false;
   try{quantityTicks(crop.harvestGood,remaining);}catch{return false;}
   if(maturesDay===null)return work<plantHours&&remaining===expected;

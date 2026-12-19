@@ -1,10 +1,16 @@
-# World Sim — Alpha 0.3.86 — A Town Worth Settling
+# World Sim — Alpha 0.3.87 — The Connected Nation
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## The Connected Nation
+
+Open **Nation → National economy** to compare settlement roles, workers, activity for individual goods, and the food each town can reach. Give a settlement a role and reserve targets, then use **Find supply options** to review loads, carriers, travel time, and stock targets before approving a route. A loaded or blocked delivery stays outside local stock until the carriers unload.
+
+Research **Field Systems** to work larger plots, **Granaries** for dedicated storage, and **Grain Processing** or **Food Preservation** to turn harvests into food you can distribute. Keep an established food source while your first fields mature. [Player guide, simulation rules and validation](docs/connected-nation.md)
 
 ## The Birth of Civilization
 

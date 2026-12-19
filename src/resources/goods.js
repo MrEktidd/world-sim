@@ -11,13 +11,13 @@ goods.push({id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
  {id:'hafted-stone-axe',name:'Hafted stone axe',kind:'manufactured',group:'Equipment',unit:'axes',iconFile:'hafted-axe.svg'},
  {id:'spear-kit',name:'Militia spear kit',kind:'manufactured',group:'Equipment',unit:'sets'},
  {id:'tools',name:'Primitive tool sets',kind:'manufactured',group:'Equipment',unit:'sets'});
-goods.push({id:'dried-apples',name:'Dried apples',kind:'processed',group:'Food',unit:'kg'});
+goods.push({id:'dried-apples',name:'Dried apples',kind:'processed',group:'Food',unit:'kg',tags:['preserved']});
 add('cooked-fish','Food','processed');
 add('cooked-game','Food','processed');
 goods.push({id:'barley-porridge',name:'Barley porridge',kind:'processed',group:'Food',unit:'kg'});
 export const starterFood='dried-apples';
 const edible={
- 'cooked-fish':[11,['protein']], 'cooked-game':[9,['protein']], 'barley-porridge':[12,['grains']],
+ 'smoked-fish':[18,['protein']], 'cooked-grain':[10,['grains']], 'cooked-fish':[11,['protein']], 'cooked-game':[9,['protein']], 'barley-porridge':[12,['grains']],
  food:[1,[]], // Provisions from existing saves.
  'dried-apples':[12,['fruit']],bread:[8,['grains']],
  'tomatoes-crop':[2,['vegetables']], 'carrots-crop':[3,['vegetables']],
@@ -88,6 +88,9 @@ for(const id of timberSpecies)goods.push({
  description:'Small pieces split from '+id+' logs for hearth fuel and tool handles.',
  tags:['timber-billet'],components:{storage:{massKg:1,volumeM3:.002}}
 });
+
+goods.push({id:'smoked-fish',name:'Smoked fish',kind:'processed',group:'Food',unit:'kg',tags:['preserved']},
+ {id:'cooked-grain',name:'Cooked grain',kind:'processed',group:'Food',unit:'kg',tags:['grain']});
 
 // Volumes are packed or loose bulk estimates. Livestock volumes represent
 // standing space with clearance. Metal estimates include room between ingots.

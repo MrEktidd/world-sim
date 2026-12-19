@@ -8,7 +8,7 @@ import {calendar} from '../simulation/clock.js';
 import {farmCropPicker} from './crop-picker.js';
 import {cropUnlocked,farmCrop} from '../definitions/cultivation.js';
 import {seedStocks} from '../simulation/seed-sources.js';
-import {processingRecipes} from '../definitions/production.js';
+import {processingRecipes,recipeInputGoods} from '../definitions/production.js';
 import {farmSeedStatus} from '../simulation/seed-reserves.js';
 import {farmPlot,farmStage} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
@@ -24,7 +24,7 @@ import {bindCatalogueReference,catalogueLink,illustratedLabel} from './catalogue
 const number=new Intl.NumberFormat(undefined,{maximumSignificantDigits:3});
 const edible=id=>registry.definitions.get(id)?.components.food;
 const foodRecipesByInput=Map.groupBy([...processingRecipes.values()].flatMap(recipe=>
- Object.keys(recipe.outputs).some(edible)?Object.keys(recipe.inputs).map(id=>({id,recipe})):[]),row=>row.id);
+ Object.keys(recipe.outputs).some(edible)?recipeInputGoods(recipe).map(id=>({id,recipe})):[]),row=>row.id);
 
 function outputs(values,empty){
  const list=element('ul',undefined,'worksite-output');

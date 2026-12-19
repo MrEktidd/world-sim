@@ -6,6 +6,7 @@ export const storageProfiles=Object.freeze({
  settlement:{massKg:12000,volumeM3:30},
  stockpile:{massKg:5000,volumeM3:15},
  warehouse:{massKg:35000,volumeM3:100},
+ granary:{massKg:16000,volumeM3:30,tags:['grain','seed','preserved'],preferCompatible:true},
  provisions:{massKg:2500,volumeM3:6,tags:['provisions','grain']},
  field:{massKg:500,volumeM3:2}
 });

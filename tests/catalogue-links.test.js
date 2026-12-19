@@ -11,7 +11,7 @@ test('every Catalogue entry resolves by type and contains a useful preview',()=>
   assert.ok(preview.text.length>preview.title.length||preview.text!==preview.title);
   types.add(type);
  }
- assert.deepEqual([...types].sort(),['good','knowledge','natural','place','recipe','scenario']);
+ assert.deepEqual([...types].sort(),['good','knowledge','natural','objective','place','recipe','scenario','specialization']);
 });
 
 test('ore and its mapped deposit keep distinct destinations and share a colour',()=>{

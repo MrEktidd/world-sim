@@ -24,3 +24,7 @@ The separately bundled photographs are cropped, resized to 720 × 270 and encode
 - **route-surveying.webp**: [*Surveyor’s vernier compass*](https://commons.wikimedia.org/wiki/File:Surveyor%27s_vernier_compass%2C_1846-1854%2C_made_by_Levi_Colton%2C_New_York_City_-_National_Museum_of_American_History_-_DSC06199.JPG) by **Daderot**. [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - **road-construction.webp**: [*Roman pavement at Ostia Antica*](https://commons.wikimedia.org/wiki/File:Ostia_Antica_Roman_road_stones.jpg) by **Dcrjsr**. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - **welcoming-customs.webp**: [*Neolithic farmstead and house*](https://commons.wikimedia.org/wiki/File:Neolithic_farmstead_and_house.jpg) by **Albolandwex**. Detail cropped from the bundled derivative. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+- **field-systems.webp**. Original World Sim artwork. Rows across layered fields.
+- **food-preservation.webp**. Original World Sim artwork. A fish hanging from a drying rack.
+- **grain-processing.webp**. Original World Sim artwork. A grain bowl with rising steam.

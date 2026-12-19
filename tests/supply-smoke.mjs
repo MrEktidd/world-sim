@@ -249,6 +249,33 @@ export async function checkSupply(browser,url){
   assert.equal(finished.facilities.length,before.facilities.length);
   await housing.getByText((initial+12)+' shelter places completed',{exact:true}).waitFor();
   assert.equal(await housing.locator('.housing-pending').isVisible(),false);
+  await dept('atlas');
+  await page.locator('[data-management-page="national-economy"]').click();
+  const economy=$('national-economy-page');
+  await economy.getByRole('combobox',{name:'Inspect settlement'}).selectOption(outpost.id);
+  await economy.getByRole('combobox',{name:'Designated specialization'}).selectOption('extraction');
+  await economy.getByRole('spinbutton',{name:'Food reserve in days'}).fill('14');
+  await economy.getByRole('combobox',{name:'Stock objective good'}).selectOption('stone');
+  await economy.getByRole('spinbutton',{name:/Target quantity/}).fill('8');
+  await economy.getByRole('button',{name:'Save objectives'}).click();
+  assert.deepEqual((await read()).settlements.find(t=>t.id===outpost.id).economicPlan,
+   {specialization:'extraction',foodDays:14,goods:{stone:8}});
+  await economy.getByRole('combobox',{name:'Compare a resource'}).selectOption('dried-apples');
+  await economy.getByRole('table',{name:'Resource activity by settlement'}).getByRole('columnheader',{name:'Imported'}).waitFor();
+  await economy.getByRole('button',{name:'Find supply options'}).click();
+  await economy.getByText(/Route is paused/).waitFor();
+  const beforeApproval=await read();
+  await economy.locator('article').filter({hasText:/stone/i}).getByRole('button',{name:'Approve supply route'}).click();
+  const afterApproval=await read();
+  assert.equal(afterApproval.transportRoutes.length,beforeApproval.transportRoutes.length+1);
+  assert.equal(afterApproval.transportRoutes.at(-1).resourceId,'stone');
+  assert.deepEqual(afterApproval.inventories,beforeApproval.inventories);
+  await economy.getByRole('button',{name:'Find supply options'}).click();
+  await economy.getByText(/Route is paused/).locator('..').getByRole('button',{name:'Inspect route'}).click();
+  await dashboard.locator('[data-logistics-route="'+routeId+'"]').waitFor();
+  assert.equal(await dashboard.locator('.logistics-card').count(),1);
+  await dashboard.getByRole('button',{name:'Show all routes'}).click();
+  assert.equal(await dashboard.locator('.logistics-card').count(),afterApproval.transportRoutes.length);
   assert.deepEqual(errors,[]);
   console.log('Supply campaign: 120-person founding, real stock shipment, land preview, save/reopen in transit, same-day meals, cargo recall, founding shelter preview and completed housing passed.');
  }finally{await page.close();}

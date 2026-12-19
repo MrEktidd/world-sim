@@ -6,7 +6,7 @@ const DAYS_PER_MONTH=30;
 const MONTHS_PER_YEAR=12;
 const MONTHS_RETAINED=24;
 const DAYS_RETAINED_MONTHS=3;
-const activityKinds=new Set(['initialization','production','consumption','loss','distributed-in','distributed-out']);
+const activityKinds=new Set(['initialization','production','consumption','loss','distributed-in','distributed-out','imported','exported']);
 const operations=new Map([
  ['deposit',new Set(['initialization','production'])],
  ['withdraw',new Set(['consumption','loss'])],
@@ -53,6 +53,10 @@ export function recordEconomicTransactions(state,events){
   if(event.reason==='distribution'){
    add(event.source,'distributed-out');
    add(event.destination,'distributed-in');
+   if(event.source.settlementId!==event.destination.settlementId||event.source.nationId!==event.destination.nationId){
+    add(event.source,'exported');
+    add(event.destination,'imported');
+   }
   }else add(event.source??event.destination,event.reason);
  }
  const economicHistory=totals?{...state.economicHistory,daily:{...state.economicHistory.daily,[state.day]:totals}}:state.economicHistory;
@@ -82,6 +86,27 @@ export function compactEconomicHistory(history,day){
 
 // Daily and monthly reports contain only periods still retained at their
 // requested detail. Annual reports also include those finer buckets.
+// Reuse parsed immutable day buckets across planning turns and UI refreshes.
+const dayIndexes=new WeakMap();
+export function economicDays(history,ownerId,first,last){
+ const result=[];
+ for(let day=first;day<=last;day++){
+  const bucket=history.daily[day];
+  if(!bucket)continue;
+  if(!dayIndexes.has(bucket)){
+   const rows=new Map();
+   for(const [key,amount] of Object.entries(bucket)){
+    const [owner,town,id,category]=JSON.parse(key);
+    if(!rows.has(owner))rows.set(owner,[]);
+    rows.get(owner).push({day,town,id,category,amount});
+   }
+   dayIndexes.set(bucket,rows);
+  }
+  result.push(...(dayIndexes.get(bucket).get(ownerId)??[]));
+ }
+ return result;
+}
+
 export function economicSeries(history,interval,{nationId,settlementId,resourceId,groupBy='settlement'}={}){
  const scales={daily:1,monthly:DAYS_PER_MONTH,annual:DAYS_PER_MONTH*MONTHS_PER_YEAR};
  if(!Object.hasOwn(scales,interval)||!['settlement','nation'].includes(groupBy))throw Error('Unknown economic reporting view.');
@@ -92,7 +117,7 @@ export function economicSeries(history,interval,{nationId,settlementId,resourceI
    for(const [key,amount] of Object.entries(rows)){
     const [owner,town,resource,category]=JSON.parse(key);
     if(nationId!==undefined&&owner!==nationId||settlementId!==undefined&&town!==settlementId||
-     resourceId!==undefined&&resource!==resourceId)continue;
+     resourceId!==undefined&&resource!==resourceId||category==='imported'||category==='exported')continue;
     const bucket=Math.floor(Number(period)*scale/scales[interval]);
     if(!periods.has(bucket))periods.set(bucket,new Map());
     const entries=periods.get(bucket);

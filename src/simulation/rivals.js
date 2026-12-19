@@ -1,3 +1,10 @@
+import {rivalPlanning} from '../definitions/national-economy.js';
+import {defaultFarmCropId,crops} from '../definitions/cultivation.js';
+import {assessNation} from './economic-assessment.js';
+import {distributionPlans} from './distribution-plans.js';
+import {establishOutpost,foundingPartyPlan} from './founders.js';
+import {localCropStock} from './seed-reserves.js';
+import {availableQuantity,inventoryUsage} from './inventory.js';
 import {afterSeedReserve} from './seed-reserves.js';
 import {landArea} from '../world/hydrology.js';
 import {registry} from '../resources/registry.js';
@@ -81,38 +88,129 @@ function survey(s,world,type,position,radius){
  return [...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a)).slice(0,2);
 }
 
-export function develop(state,world,nation,command){
- const playerId=state.playerId;
- let s={...state,playerId:nation.id};
- const town=economicIndex(s).holders.get(nation.capitalId);
+const territories=new WeakMap();
+function ownedDistricts(state,nation){
+ if(!territories.has(state.owners))territories.set(state.owners,Map.groupBy(Object.keys(state.owners),
+  cell=>state.owners[cell]));
+ return territories.get(state.owners).get(nation.id)??[];
+}
+
+function developSite(state,world,town,definitionId,position,command,{region,targets,workers}={}){
+ const created=command(state,{type:'place-entity',definitionId,position,region,resourceTargets:targets,
+  associationMode:'manual',settlementId:town.id},world);
+ const site=created.facilities.at(-1);
+ let next=created;
+ if(site.construction)next=command(next,{type:'queue-construction',id:site.id},world);
+ if(workers)next=command(next,{type:'assign-workers',holderId:site.id,workers},world);
+ return next;
+}
+
+function improveTown(s,world,nation,town,command,phase){
  const sites=economicIndex(s).bySettlement.get(town.id)??[];
  const food=settlementFood(s,town,world.radius);
- const free=()=>workforceSummary(s,town).unassigned;
- const act=input=>command(s,input,world);
- s=manageSurplus(s,town,command,world);
- if(food.demand&&!town.housingProject&&workforceSummary(s,town).population>=town.housing-3&&free()>=2&&
-    nation.knowledge.includes('primitive-shelter')){
-  s=act({type:'queue-housing',settlementId:town.id});
-  s=act({type:'assign-workers',holderId:housingId(town.id),workers:2});
+ const free=workforceSummary(s,town).unassigned;
+ const stock=s.inventories[inventoryId(town.id)];
+ const attempt=action=>{try{return action();}catch{return s;}};
+ if(!town.housingProject&&workforceSummary(s,town).population>=town.housing-3&&free>=2&&nation.knowledge.includes('primitive-shelter')){
+  const housed=attempt(()=>command(command(s,{type:'queue-housing',settlementId:town.id},world),
+   {type:'assign-workers',holderId:housingId(town.id),workers:2},world));
+  if(housed!==s)return housed;
  }
- const need=food.days<35;
- if(free()>=6&&sites.length<(need?6:4)){
-  const i=sites.length,phase=Math.floor(s.day/12);
-  const definitionId=i===3&&!need?'wood-gathering':i===1||phase%5===4?'hunting':'food-gathering';
-  const region={type:'circle',radiusM:definitionId==='hunting'?1500:790};
-  const position=destination(town.position,1300+i*380,(phase+i)*2.4,world.radius);
-  const targets=survey(s,world,definitionId,position,region.radiusM);
-  if(targets.length)try{
-   const placed=act({type:'place-entity',definitionId,position,region,resourceTargets:targets});
-   s=command(placed,{type:'assign-workers',holderId:placed.facilities.at(-1).id,workers:Math.min(8,free())},world);
-  }catch{/* A blocked site is retried on another bearing. */}
+ const farmers=sites.filter(site=>site.definitionId==='farm');
+ const farm=crops.get(defaultFarmCropId);
+ if(nation.knowledge.includes(farm.knowledge)&&free>=3&&food.days>=12&&farmers.length<2&&
+   localCropStock(s,town,world.radius,farm.seedGood)>=4){
+  const field=attempt(()=>{
+   const position=destination(town.position,450+farmers.length*140,phase*2.4,world.radius);
+   const next=developSite(s,world,town,'farm',position,command,{region:{type:'circle',radiusM:56},workers:3});
+   const id=next.facilities.at(-1).id;
+   return command(command(next,{type:'configure-farm',id,repeat:true},world),{type:'sow-farm',id},world);
+  });
+  if(field!==s)return field;
  }
- if(free()>=3&&!s.research[nation.id]?.project){
+ const hearth=sites.find(site=>site.definitionId==='communal-hearth');
+ if(farmers.length&&!hearth&&free>=2&&availableQuantity(stock,'stone')>=8){
+  const next=attempt(()=>developSite(s,world,town,'communal-hearth',destination(town.position,40,phase*2.4,world.radius),command,{workers:2}));
+  if(next!==s)return next;
+ }
+ if(hearth?.lifecycle==='established'&&!hearth.recipeId)
+  return attempt(()=>command(s,{type:'set-facility-recipe',id:hearth.id,recipeId:'make-barley-porridge'},world));
+ const usage=inventoryUsage(stock);
+ if(usage.volumeM3>usage.capacity.volumeM3*.8&&!sites.some(site=>site.definitionId==='stockpile')){
+  const expanded=attempt(()=>developSite(s,world,town,'stockpile',destination(town.position,55,phase*2.4,world.radius),command));
+  if(expanded!==s)return expanded;
+ }
+ if(free<3)return s;
+ const wild=sites.filter(site=>site.resourceTargets?.length);
+ const needsFood=food.days<35;
+ const hasPoorGround=wild.some(site=>s.worksiteActivity[site.id]?.status==='depleted');
+ const maxWild=needsFood?(town.capital?6:3):4;
+ if(wild.length>=maxWild&&!hasPoorGround)return s;
+ const lacksStone=availableQuantity(stock,'stone')<8&&!wild.some(site=>site.definitionId==='stone-gathering');
+ const lacksTimber=!wild.some(site=>site.definitionId==='wood-gathering');
+ const i=wild.length;
+ const definitionId=!needsFood&&lacksStone?'stone-gathering':!needsFood&&lacksTimber?'wood-gathering':
+  i===1||phase%5===4?'hunting':'food-gathering';
+ const region={type:'circle',radiusM:definitionId==='hunting'?1500:790};
+ const position=destination(town.position,1300+i*380,(phase+i)*2.4,world.radius);
+ const targets=survey(s,world,definitionId,position,region.radiusM);
+ return targets.length?attempt(()=>developSite(s,world,town,definitionId,position,command,{region,targets,workers:Math.min(8,free)})):s;
+}
+
+function settleDistrict(s,world,nation,capital,command,phase,settings){
+ if(!nation.knowledge.includes('colonies'))return s;
+ const food=settlementFood(s,capital,world.radius);
+ const departure=foundingPartyPlan(s,capital,settings.founders);
+ if(!departure||departure.assigned>departure.workersRemaining||departure.workersMoving<3||
+   food.rations<departure.residentsRemaining*settings.capitalFoodDays+settings.founders*settings.departureFoodDays)return s;
+ const occupied=new Set(economicIndex(s).settlementsByOwner.get(nation.id).map(town=>town.cell));
+ const district=ownedDistricts(s,nation).map(Number).filter(cell=>!occupied.has(cell));
+ if(!district.length)return s;
+ const rangeM=nation.knowledge.includes('pathfinding')?170000:85000;
+ for(let offset=0;offset<Math.min(3,district.length);offset++){
+  const cell=district[(phase+offset)%district.length];
+  try{
+   const position=settlementPosition(world.cells,cell);
+   if(distanceM(position,capital.position,world.radius)<2500)continue;
+   return establishOutpost(s,world,{originId:capital.id,cell,rangeM,population:settings.founders,
+    foodDays:settings.departureFoodDays,name:nation.name+' March '+cell},command);
+  }catch{/* Retry a different eligible district on a later turn. */}
+ }
+ return s;
+}
+
+export function develop(state,world,nation,command,settings=rivalPlanning,slot=1){
+ const playerId=state.playerId;
+ let s={...state,playerId:nation.id};
+ const towns=economicIndex(s).settlementsByOwner.get(nation.id);
+ const capital=economicIndex(s).holders.get(nation.capitalId);
+ const phase=Math.floor(s.day/settings.interval);
+ const town=towns[phase%towns.length];
+ s=manageSurplus(s,town,command,world,true);
+ if(s.research[nation.id]?.rewards.includes('cultivation')){
+  try{s=command(s,{type:'claim-research-supplies',id:'cultivation'},world);}catch{/* Full storage leaves the reward available. */}
+ }
+ s=improveTown(s,world,nation,town,command,phase);
+ if(towns.length>1){
+  const report=assessNation(s,world,nation.id),townReport=report.byId.get(town.id);
+  if(townReport.food.days<10||townReport.jobs.some(job=>job.kind==='materials')){
+   const plan=distributionPlans(s,world,{ownerId:nation.id,townId:town.id,limit:2}).find(plan=>plan.cargo);
+   if(plan)try{s=command(s,plan.cargo,world);}catch{/* Reassess after staffing or storage changes. */}
+  }
+ }
+ if(workforceSummary(s,capital).unassigned>=3&&!s.research[nation.id]?.project){
   const priority=strategies[nation.personality].study;
   const options=[...learnedKnowledge.values()].filter(d=>d.rp&&!nation.knowledge.includes(d.id)&&eligible(s,nation,d));
-  const study=options.find(d=>d.id===priority)??options[0];
-  if(study)s=act({type:'start-research',id:study.id,workers:3});
+  const wantsExpansion=towns.length<settings.maxSettlements;
+  const order=[priority,...(wantsExpansion?['pathfinding','colonies']:[]),'cultivation','granaries','field-systems'];
+  const study=order.map(id=>options.find(d=>d.id===id)).find(Boolean)??options[0];
+  if(study)s=command(s,{type:'start-research',id:study.id,workers:3},world);
  }
+ // At most one bounded land survey per expansion window, staggered along
+ // the development schedule. District ownership was paid for separately.
+ const window=Math.max(1,Math.ceil(settings.outpostInterval/settings.interval));
+ if(towns.length<settings.maxSettlements&&Math.floor((s.day-slot)/settings.interval)%window===0)
+  s=settleDistrict(s,world,nation,capital,command,phase,settings);
  return {...s,playerId};
 }
 

@@ -57,6 +57,17 @@ export const geographicDefinitions=new Map([
   storageProfile:'warehouse',staffing:null,
   construction:{materials:[{goods:plankGoods,amount:6},constructionStone(4)],hours:32}
  }),
+ building('granary','logistics','Granary','storage','stockpile',['Storage','Seed reserves'],{
+  storageProfile:'granary',staffing:null,
+  construction:{materials:[constructionLogs(4),constructionStone(5)],hours:32}
+ }),
+ building('drying-shed','processing','Drying Shed','workshops','stockpile',['Food preservation'],{
+  construction:{materials:[constructionLogs(3),constructionStone(4)],hours:24},staffing:{required:1,maximum:3}
+ }),
+ building('grain-kitchen','processing','Grain Kitchen','workshops','stockpile',['Bulk cooking'],{
+  construction:{materials:[constructionLogs(3),constructionStone(8),{goods:['tools','hafted-stone-axe'],amount:1}],hours:32},
+  staffing:{required:1,maximum:4}
+ }),
  building('food-storage','logistics','Primitive food storage','storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
  worksite('farm','food','Farm','stockpile','land',farmAreaLimitM2,8000,['Plants'],['Cultivation','Employment'],{cultivation:true,staffing:{required:1,maximum:8}}),
  worksite('quarry','materials','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],

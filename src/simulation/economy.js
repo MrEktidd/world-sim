@@ -10,7 +10,7 @@ import {geographicDefinitions,geographicRules} from '../definitions/geographic.j
 import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,learnedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts,MAX_AGE} from './demographics.js';
 import {availableQuantity,changeInventory,depositCapacityTicks,depositParcel,inventoryId,inventoryRelocationError,inventoryUsage,
- makeInventory,reserveInventory,reservedTotals,settleReservation,splitCondition,validInventory,validRequester,withdrawParcel} from './inventory.js';
+ makeInventory,reserveInventory,reservedTotals,settleReservation,splitCondition,storageProfiles,validInventory,validRequester,withdrawParcel} from './inventory.js';
 import {emptyEconomicHistory,recordEconomicTransactions,RECENT_TRANSACTIONS,validEconomicHistory,validTransaction} from './economic-history.js';
 import {addQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 
@@ -47,6 +47,7 @@ export function economicIndex(state){
   return cached;
  }
  const holders=new Map([...state.settlements,...key].map(entity=>[entity.id,entity])),bySettlement=new Map();
+ const settlementsByOwner=Map.groupBy(state.settlements,town=>town.ownerId);
  for(const site of key){
   if(!bySettlement.has(site.settlementId))bySettlement.set(site.settlementId,[]);
   bySettlement.get(site.settlementId).push(site);
@@ -73,7 +74,7 @@ export function economicIndex(state){
   holders.set(site.id,site);
   jobs.set(settlementId,[...(jobs.get(settlementId)??[]),site]);
  }
- const next={holders,bySettlement,jobs,research:state.research,jobSites,housingSites,farmSites,settlements:state.settlements};
+ const next={holders,bySettlement,settlementsByOwner,jobs,research:state.research,jobSites,housingSites,farmSites,settlements:state.settlements};
  indexes.set(key,next);
  return next;
 }
@@ -320,7 +321,10 @@ export function localDepositPlan(inventories,resource,requested){
  const scale=10**measurement(resource).precision;
  let outstanding=requested;
  const placements=[];
- for(const inventory of inventories){
+ const hasDedicatedStorage=inventories.some(inventory=>storageProfiles[inventory.profile]?.preferCompatible);
+ const ordered=hasDedicatedStorage?inventories.toSorted((a,b)=>
+  Number(!!storageProfiles[b.profile]?.preferCompatible)-Number(!!storageProfiles[a.profile]?.preferCompatible)):inventories;
+ for(const inventory of ordered){
   if(!outstanding)break;
   const ticks=depositCapacityTicks(inventory,resource,outstanding);
   if(!ticks)continue;
