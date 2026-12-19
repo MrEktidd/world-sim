@@ -633,7 +633,7 @@ export async function checkCampaign(browser,url){
   await page.emulateMedia({reducedMotion:'no-preference'});
   await click('show-layers');
   assert.equal(await layers.evaluate(el=>getComputedStyle(el).animationName),'dropdown-reveal');
-  const clouds=layers.locator('#clouds'),cloudLabel=layers.locator('label').filter({has:clouds});
+  const clouds=page.locator('#clouds'),cloudLabel=layers.locator('label').filter({has:clouds});
   const cloudState=await clouds.isChecked();
   await cloudLabel.click();
   assert.equal(await clouds.isChecked(),!cloudState);
