@@ -84,7 +84,10 @@ export function activityLog(){
 }
 export const experience=(amount,scale)=>scale*Math.log1p(amount/scale);
 export function researchDay(state,totals=new Map()){
- let next=state;
+ // All nations draw on disjoint crews. Stage the day once, including
+ // simultaneous completions, then release workers in a single reconciliation.
+ let labour,index,research,assignments;
+ const discoveries=new Map(),chronicle=[];
  for(const nation of state.nations){
   const id=nation.id,row=state.research?.[id]??empty,active=row.project&&!row.project.paused?learnedKnowledge.get(row.project.id):null;
   const evidence=totals.get(id)??new Map();
@@ -98,11 +101,12 @@ export function researchDay(state,totals=new Map()){
    const old=progress[d.id]??{rp:0,xp:0};
    let rp=0,xp=0;
    if(active===d){
-    const index=economicIndex(next),site=index.holders.get(researchId(id)),town=index.holders.get(project.settlementId);
-    const labour=labourForDay(next),factor=productivity(nation,'research');
-    const hours=Math.min((d.rp-old.rp)/factor,budgetFor(next,labour,site,town,next.assignments[site.id]?.workers??0));
+    index??=economicIndex(state);
+    labour??=labourForDay(state);
+    const site=index.holders.get(researchId(id)),town=index.holders.get(project.settlementId);
+    const factor=productivity(nation,'research');
+    const hours=Math.min((d.rp-old.rp)/factor,budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0));
     spend(labour,site,town,hours);
-    next={...next,worksiteLabour:labour};
     rp=Math.min(d.rp-old.rp,hours*factor);
    }
    if(evidence.has(d))xp=Math.min(d.xp-old.xp,experience(evidence.get(d),d.scale));
@@ -116,12 +120,25 @@ export function researchDay(state,totals=new Map()){
    events.push({day:state.day,type:deliberate?'research-complete':'discovery',nationId:id,technology:d.id,
     text:nation.name+(deliberate?' completed research: ':' discovered through practice: ')+d.name+'.'});
   }
-  const result={project,progress,rates,rewards};
-  next=row.project&&!project?release(next,id,result):update(next,id,result);
-  if(events.length)next={...next,events:[...next.events,...events],nations:next.nations.map(n=>n.id!==id?n:
-   {...n,knowledge:[...n.knowledge,...events.map(e=>e.technology)]})};
+  research??={...state.research};
+  research[id]={project,progress,rates,rewards};
+  if(row.project&&!project){
+   assignments??={...state.assignments};
+   delete assignments[researchId(id)];
+  }
+  if(events.length){
+   chronicle.push(...events);
+   discoveries.set(id,events.map(e=>e.technology));
+  }
  }
- return next;
+ if(!research)return state;
+ const next={...state,research,worksiteLabour:labour??state.worksiteLabour};
+ if(chronicle.length){
+  next.events=[...state.events,...chronicle];
+  next.nations=state.nations.map(n=>discoveries.has(n.id)?
+   {...n,knowledge:[...n.knowledge,...discoveries.get(n.id)]}:n);
+ }
+ return assignments?reconcileLabour(next,{...next,assignments},{}):next;
 }
 export function migrateResearch(state){
  const research={};

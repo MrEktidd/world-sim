@@ -1,3 +1,4 @@
+import {strategicIssues} from '../simulation/advisories.js';
 import {projectedResearch} from '../simulation/research.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {crops,farmCrop} from '../definitions/cultivation.js';
@@ -60,7 +61,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
   return site.resourceTargets?.some(id=>recipes.has(id)&&foodOutput(recipes.get(id)));
  });
  const firstFoodSite=foodSites[0]??foodCandidates[0];
- const issues=[];
+ const issues=strategicIssues(state,town,workforce);
  const add=(rank,key,title,detail,action)=>issues.push({rank,key,title,detail,action});
  const low=food.days!==null&&food.days<=shortageDays;
  const decline=decliningFoodRisk(state,town,{...food,shortfall:food.meal?.shortfall},()=>inbound);

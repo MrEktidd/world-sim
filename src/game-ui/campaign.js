@@ -1,3 +1,6 @@
+import {rivalCount} from '../simulation/rivals.js';
+import {visibleCampaign} from './contacts.js';
+import {bindCouncil} from "./council.js";
 import {settlementTrendsPanel} from './settlement-trends.js';
 import {foodCrisisMonitor} from '../simulation/food-security.js';
 import {foodAlertPanel} from './food-alert.js';
@@ -50,6 +53,7 @@ export class Campaign {
     this.refreshOutlook();
    },25);
   });
+  this.refreshCouncil=bindCouncil(this);
   const refresh=()=>this.refreshOutlook();
   const outlookObserver=new MutationObserver(refresh);
   for(const id of ['nation-page','capital-outlook-page'])
@@ -64,6 +68,7 @@ export class Campaign {
   });
   logisticsHost.append(this.logistics);
   new MutationObserver(()=>this.refreshLogistics()).observe($('logistics-page'),{attributes:true,attributeFilter:['hidden']});
+  $('rivals').oninput=$('rival-area').onchange=()=>this.refreshRivals();
   $('founding').onsubmit=e=>{e.preventDefault();this.found();};
   $('capital-focus').onclick=()=>api.focus(this.state);
   $('stockpile-capital').onclick=()=>api.focus(this.state);
@@ -128,16 +133,17 @@ export class Campaign {
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);
   this.refreshOutlook();
+  this.refreshCouncil();
   const demographicsChanged=previous.settlements!==this.state.settlements;
   const monthChanged=populationMonth(previous.day)!==populationMonth(this.state.day);
   if(previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||demographicsChanged||
     previous.transportRoutes!==this.state.transportRoutes||monthChanged){
    const report=this.refreshEconomy();
-   if(demographicsChanged)this.refreshPeopleSummary(this.state,report);
+   if(demographicsChanged||previous.council?.duty!==this.state.council?.duty)this.refreshPeopleSummary(this.state,report);
   }
   this.debug();
   if(!$('settlement-trends-page').hidden)this.updateTrends(this.state);
-  if(previous.events!==this.state.events)$('chronicle').textContent=this.state.events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
+  if(previous.events!==this.state.events)$('chronicle').textContent=visibleCampaign(this.state).events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
   if(previous.facilities!==this.state.facilities||previous.worksiteActivity!==this.state.worksiteActivity||previous.inventories!==this.state.inventories||previous.meals!==this.state.meals||previous.settlements!==this.state.settlements)this.api.productionChanged?.();
  }
  debug(){
@@ -194,9 +200,15 @@ export class Campaign {
   }
   $('founding-guide-status').textContent=$('site').textContent;
  }
+ refreshRivals(){
+  const amount=$('rivals').valueAsNumber;
+  $('rival-limit').textContent=$('rivals').validity.valid&&Number.isInteger(amount)?
+   'Up to '+rivalCount(this.record.world,amount,Number($('rival-area').value))+' rival nations on dry, unoccupied land. Choose 0 for solitude.':
+   'Choose a whole number from 0 to 200.';
+ }
  found(){
   try{
-   this.state=command(this.state,{type:'found',cell:this.cell,nation:$('nation').value,
+   this.state=command(this.state,{type:'found',rivalArea:Number($('rival-area').value),rivals:Number($('rivals').value),cell:this.cell,nation:$('nation').value,
     capital:$('capital').value,color:$('color').value,position:this.sitePosition??undefined},this.record.world);
   }catch(error){this.api.toast(error.message);return;}
   this.api.projects.update({simulation:this.state});
@@ -239,9 +251,9 @@ export class Campaign {
   $('planet-open').setAttribute('aria-expanded','false');
   for(const id of ['planet-apply','planet-restore','planet-units','planet-radius','planet-relief'])
    $(id).disabled=active;
-  $('chronicle').textContent=state.events.map(e=>date(e.day)+'\n'+e.text).join('\n\n')||'Found your nation to begin its chronicle.';
+  $('chronicle').textContent=visibleCampaign(state).events.map(e=>date(e.day)+'\n'+e.text).join('\n\n')||'Found your nation to begin its chronicle.';
   this.debug();
-  if(!active)return;
+  if(!active){this.refreshRivals();return;}
   const nation=state.nations[0],capital=state.settlements[0];
   const report=this.refreshEconomy();
   $('date').textContent=date(state.day);
@@ -249,6 +261,7 @@ export class Campaign {
   $('nation-title').textContent=nation.name;
   $('capital-focus').textContent='Capital · '+capital.name;
   this.refreshOutlook();
+  this.refreshCouncil();
   this.refreshPeopleSummary(state,report);
   if(!$('settlement-trends-page').hidden)this.updateTrends(state);
  }
@@ -307,11 +320,11 @@ export class Campaign {
   const oldRoutes=prior?.state.transportRoutes??[],newRoutes=state.transportRoutes??[];
   const newRoster=routeChange&&(oldRoutes.length!==newRoutes.length||
    newRoutes.some((r,i)=>r.id!==oldRoutes[i].id||r.workers!==oldRoutes[i].workers||r.originId!==oldRoutes[i].originId||Boolean(r.trip)!==Boolean(oldRoutes[i].trip)));
-  const workforce=demographics||newRoster||prior.state.assignments!==state.assignments||
+  const workforce=demographics||prior.state.council?.duty!==state.council?.duty||newRoster||prior.state.assignments!==state.assignments||
    prior.state.laborPolicy!==state.laborPolicy;
   const inventory=!prior||prior.state.inventories!==state.inventories;
-  const transit=routeChange?cargoByGood(state.transportRoutes??[],new Set(state.settlements
-   .filter(town=>town.ownerId===state.playerId).map(town=>town.id))):prior.transit;
+  const transit=routeChange||prior.state.council?.missions!==state.council?.missions?cargoByGood(state.transportRoutes??[],new Set(state.settlements
+   .filter(town=>town.ownerId===state.playerId).map(town=>town.id)),state.council?.missions):prior.transit;
   const transitChange=!prior||prior.transit.size!==transit.size||[...transit].some(([id,value])=>prior.transit.get(id)!==value);
   const report=workforce||inventory?nationalEconomy(state):prior.report;
   const demographicsHost=$('national-demographics');

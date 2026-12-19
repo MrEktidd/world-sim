@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.85 · The Birth of Civilization
+
+- Set a rival count when founding. Independent nations survey resources, hire crews, gather food, build shelters, pursue research and compete for land.
+- Send scouts or larger expeditions. Claim connected land, provision an outpost, negotiate access or risk a border clash. Discovered nations appear on the map and in the chronicle.
+- Use the Council to review needs, settlement ranks, objectives and six policies. Monthly migration transfers existing residents and their ages.
+- Exchange physical goods by caravan, offer gifts and negotiate passage or non-aggression. Militia, survey parties and traders share civilian workforce limits.
+- Added 11 studies, bringing the playable tree to 28 including inherited knowledge. New public works include palisades, council halls and spear workshops. Spear kits use the existing construction, production and inventory systems.
+- Added campaign, archive and rival benchmarks. See the [strategy guide](docs/birth-of-civilization.md).
+
 ## 0.3.842 · Along the Trail
 
 - **Show trail** follows the active supply crew on the saved land trail, one marker per route. Crews return on the same trail; blocked cargo stays on the map at the storage site and is not counted as delivered.

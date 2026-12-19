@@ -1,3 +1,5 @@
+import {locations,develop,rivalCount} from './rivals.js';
+import {civicCommand,civicDay,validCouncil} from './council.js';
 import {migrateTimber} from './timber-migration.js';
 import {equip,reconcileEquipment,replenishEquipment,setEquipmentTarget,validEquipment,wearEquipment} from './equipment.js';
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
@@ -69,6 +71,7 @@ export function command(state,input,world){
  return reconcileEquipment(state,applyCommand(state,input,world),world,geographyChanged);
 }
 function applyCommand(state,input,world){
+ if(input?.type==='council')return civicCommand(state,input,world,command);
  if(input?.type==='initialize'){
   const stockResolutionM=input.stockResolutionM??DEFAULT_STOCK_RESOLUTION_M;
   if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM)||input.logistics!==undefined&&!validLogistics(input.logistics))throw Error('Invalid campaign initialization.');
@@ -131,21 +134,34 @@ function applyCommand(state,input,world){
   cohorts:seedCohorts(state.scenario.population,state.scenario.weights,state.scenario.ageBias),
   housing:Math.round(state.scenario.population*state.scenario.shelterPercent/100)},state.day);
  const country={id:playerId,name:nation.trim(),color,capitalId,knowledge:[...scenarios.get(state.scenario.id).knowledge]};
- return initializePopulationDynamics(establishEconomy({...state,populationDynamics:undefined,random,playerId,nations:[country],settlements:[settlement],
+ let next=initializePopulationDynamics(establishEconomy({...state,populationDynamics:undefined,random,playerId,nations:[country],settlements:[settlement],
   owners:Object.fromEntries(ids.map(id=>[id,playerId])),
   events:[{type:'found',day:state.day,nationId:playerId,settlementId:capitalId,
    text:country.name+' was founded at '+settlement.name+'.'}]},settlement));
+ const count=rivalCount(world,input.rivals,input.rivalArea);
+ if(!count)return next;
+ for(const site of locations(world,next,count)){
+  const [id,step]=identity(next.random),[townId,random]=identity(step);
+  const town=settlementMetadata({...settlement,id:townId,name:site.name+' Vale',cell:site.cell,position:site.position,
+   cohorts:{...settlement.cohorts},stateId:id},state.day);
+  const rival={id,capitalId:townId,name:site.name,color:site.color,personality:site.personality,knowledge:[...country.knowledge]};
+  const owners={...next.owners};
+  for(const cell of claim(world,site.cell,state.rules,owners).ids)owners[cell]=id;
+  next=establishEconomy({...next,random,owners,nations:[...next.nations,rival],settlements:[...next.settlements,town]},town);
+ }
+ return initializePopulationDynamics({...next,populationDynamics:undefined});
+
 }
 
-export const SIMULATION_VERSION=17;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,SIMULATION_VERSION];
+export const SIMULATION_VERSION=18;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<11)state={...state,farmCycles:{}};
@@ -215,7 +231,7 @@ export function restore(saved,world){
   });
   state={...state,settlements,events};
  }
- if(!validGeographicState(state,world))fail();
+ if(!validCouncil(state,world)||!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
  if(saved.version<15)state=migrateResearch(state);
@@ -230,6 +246,9 @@ export function restore(saved,world){
 export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true}={}){
  return advance(state,days,{
   daily(next){
+   for(let i=1+(next.day-1)%12;i<next.nations.length;i+=12)
+    if(next.nations[i].personality)next=develop(next,world,next.nations[i],command);
+   next=civicDay(next,world,command);
    const activity=practicalDiscovery?activityLog():null;
    const delivered=wearEquipment(extractDay(next,world,activity?.record));
    const arrivals=reconcileArrivedStaffing(delivered,advanceTransport(delivered,world));

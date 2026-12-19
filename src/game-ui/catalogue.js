@@ -1,3 +1,4 @@
+import {policies} from "../definitions/civilization.js";
 import {capabilities,effectText,categories as techCategories,requiredCount} from '../definitions/technologies.js';
 import {crops,cropSeed,cropYield,maxPlotArea} from '../definitions/cultivation.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
@@ -490,6 +491,7 @@ export class Catalogue {
    if(def.cultivation)for(const recipe of growing)add(recipe.id,recipe.name,'recipe');
   }
   if(type==='knowledge'){
+   for(const [name,tech,details] of Object.values(policies))if(tech===def.id)rows.push([name,details]);
    rows.push(['Progression',entry.future?'Defined for a future update':
     nation?.knowledge.includes(def.id)?entry.learned?'Known by your nation':'Inherited by your nation':
     entry.learned?[def.rp&&def.rp+' RP',def.xp&&def.xp+' XP'].filter(Boolean).join(' or '):'Inherited in the early tribe scenario'],

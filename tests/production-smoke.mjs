@@ -56,7 +56,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    if(speed===1)assert.equal(current.day,start+days);
    else assert.ok(current.day>=start+days&&current.day<=start+days+1,'Unexpected accelerated day count: '+current.day+' (start '+start+', expected '+days+' days)');
    return current;
-  }finally{await page.clock.resume();}
+  }finally{await page.clock.resume();afterClock=true;}
  };
  const staff=async(name,count)=>{
   await staffView();

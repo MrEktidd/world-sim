@@ -242,7 +242,8 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
   condition.hidden=Boolean(definition.cultivation);
   stateLine.hidden=condition.hidden;
   condition.classList.toggle('is-blocked',['idle','staffing','storage','locked','knowledge','depleted','targets'].includes(status));
-  const metrics=[...(productivity(nation,site.definitionId)>1?[['Knowledge bonus','+'+Math.round((productivity(nation,site.definitionId)-1)*100)+'% productivity']]:[]),
+  const bonus=Math.round((productivity(nation,site.definitionId,town)-1)*100);
+  const metrics=[...(bonus?[['Knowledge and policy',(bonus>0?'+':'')+bonus+'% productivity']]:[]),
    ['Crew',definition.planningOnly?(workers?workers+' assigned · can be released':'Staffing unavailable'):workers+' assigned · '+definition.staffing.required+' needed'],
    ['Delivers to',town?.name??'No supporting settlement'],
    ['Delivery',!hasRoute?deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected']:

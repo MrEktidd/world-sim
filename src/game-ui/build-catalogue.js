@@ -11,7 +11,7 @@ const intros={
  storage:'Place stockpiles and storehouses for goods and provisions.',
  workshops:'Plan buildings that turn raw goods into materials or meals.',
  worksites:'Choose what to gather, fish, hunt, or cultivate, then mark its operating area.',
- infrastructure:'Browse planned roads and other infrastructure as they become available.'
+ infrastructure:'Build public works for administration and defence.'
 };
 
 function buildStatus(definition,nation){

@@ -1,10 +1,16 @@
-# World Sim — Alpha 0.3.842 — Along the Trail
+# World Sim — Alpha 0.3.85 — The Birth of Civilization
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## The Birth of Civilization
+
+Set a rival count or density per land area at founding, up to 200 civilizations. The default is three. A larger field costs more simulation time. Keep a few workers free for a survey and start local food production before the founding provisions run out.
+
+Open **Government → Council** for settlement needs, optional milestones and policies. Use **Territory → Frontier** to locate a neighbouring district, compare supply costs and dispatch a survey. Contact opens **Diplomacy** and **Trade**. In **Military**, recruits leave the civilian labour pool until you stand them down. [Campaign guide and simulation rules](docs/birth-of-civilization.md)
 
 ## Make room to grow
 
@@ -18,7 +24,7 @@ Open a wood gathering area with at least three workers. Choose **Equip** once pe
 
 ## Develop knowledge
 
-Open **Research** after founding. Choose a settlement, select Fishing Methods or Cultivation, and review the estimated completion date for your chosen crew. More researchers advance the project faster but leave fewer workers for other jobs. Claim the starter barley after Cultivation and place a farm through Build. Productive fieldwork can uncover Field notes and raise future research output by 10%.
+Open **Research** after founding. Choose a settlement, select a study such as Pathfinding, Fishing Methods or Cultivation, and review the estimated completion date for your chosen crew. More researchers advance the project faster but leave fewer workers for other jobs. Claim the starter barley after Cultivation and place a farm through Build. Productive fieldwork can uncover Field notes and raise future research output by 10%.
 
 Explore the full graph or choose a category. Select a node to inspect prerequisites, follow links, or compare deliberate research with practical discovery. [Research rules and extension guide](docs/research.md)
 
@@ -73,7 +79,7 @@ The inspector shows missing stock, crew, progress and available recipes. After l
 
 ## Development
 
-Use Node 22 or newer. Run `npm test` for the Node suite and `npm run benchmark:world` for a 300,000-cell synthetic benchmark with 2,001 entities. Pass `npm run benchmark:world -- --100k` for the 100,000-cell scenario. These fixtures also measure 1,000 and 250 active extraction crews respectively. Run `npm run benchmark:logistics` for a separate synthetic daily simulation with processing, construction and physical shipments at three scales (up to 250 settlements and 1,000 routes). For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
+Use Node 22 or newer. Run `npm test` for the Node suite, `npm run playtest:civilization` for the ten-year campaigns, `npm run benchmark:rivals` for AI scaling and `npm run benchmark:world` for a 300,000-cell synthetic benchmark with 2,001 entities. Pass `npm run benchmark:world -- --100k` for the 100,000-cell scenario. These fixtures also measure 1,000 and 250 active extraction crews respectively. Run `npm run benchmark:logistics` for a separate synthetic daily simulation with processing, construction and physical shipments at three scales (up to 250 settlements and 1,000 routes). For browser checks, start the server above, install Playwright with `npm install --no-save --package-lock=false playwright@1.56.1`, and run `npm run test:browser`. The driver uses Chrome by default. Set `WORLDBUILDER_CHROMIUM` to a Chromium executable or `WORLDBUILDER_TEST_URL` to another local server. The suite retains a standalone renderer regression fixture and exercises the current campaign UI. Older Studio smoke scripts are historical fixtures.
 
 See [the simulation guide](docs/simulation.md), [legacy data notes](docs/world-data.md), [material credits](docs/materials.md), [Spectral license](assets/fonts/Spectral-OFL.txt) and [fflate license](src/vendor/fflate-LICENSE.txt).
 

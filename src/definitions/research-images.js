@@ -1,5 +1,7 @@
+import {studies} from "./civilization.js";
 // Source and license are shown in the dossier. Each local crop retains its own license.
 const rows=[
+ ...studies.map(([id,label])=>[id,id+".webp",label,"World Sim","Original artwork","https://github.com/MrEktidd/world-sim/tree/main/assets/research",label+" emblem"]),
  ["cultivation", "cultivation-barley.webp", "Golden Barley", "Alexander von Halem", "CC BY 2.0",
   "https://commons.wikimedia.org/wiki/File:Hordeum_vulgare_f._hexastichon%2C_ripe_ear.jpg", "Ripe six-row barley with long, pale awns"],
  ["fire-making", "fire-making.webp", "A Hadza man starting a fire", "BrixL", "CC BY-SA 4.0",
@@ -45,6 +47,7 @@ const rows=[
 ];
 
 const licenses={
+ "Original artwork":"https://github.com/MrEktidd/world-sim",
  "CC BY 2.0": "https://creativecommons.org/licenses/by/2.0/",
  "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
  "CC BY-SA 2.0": "https://creativecommons.org/licenses/by-sa/2.0/",

@@ -236,7 +236,7 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   const {richness,reserveShare}=targetRichness(id,tiles,stocks,site.definitionId);
   if(reserveShare!==undefined)target.reserveShare=reserveShare;
   target.abundance=report.abundance[id]=richness;
-  const rate=recipe.rate*productivity(nation,site.definitionId)*factor*report.efficiency*richness/(hauling.hoursPerWorker*lot);
+  const rate=recipe.rate*productivity(nation,site.definitionId,town)*factor*report.efficiency*richness/(hauling.hoursPerWorker*lot);
   if(!(rate>EPS))continue;
   const progress=prior[id]??0;
   const wanted=Math.max(1,Math.floor(progress+budget*rate+EPS));
@@ -526,7 +526,7 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
  const resources=world.geography?.resources?.(state);
  const nation=state.nations.find(nation=>nation.id===site.ownerId);
  if(!resources||recipes.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return {...base,reason:'unavailable'};
- const technologyFactor=productivity(nation,site.definitionId);
+ const technologyFactor=productivity(nation,site.definitionId,town);
  let cache=foodForecasts.get(site);
  if(cache?.state!==state||cache.world!==world||cache.radius!==world.radius){
   const geometry=productionGeometry(state,world,site,town,resources),stocks=stockDraft(state);

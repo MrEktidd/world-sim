@@ -53,6 +53,8 @@ const toolRecipes=[['stone',1],['limestone-raw',.001],['obsidian-raw',.001],['gy
  id:'haft-'+material,name:'Hafted stone axe · '+material.replaceAll('-',' '),site:'toolmaker',workClass:'manufacturing',
  knowledge:recipeKnowledge('toolmaker'),hours:12,days:2,inputs:{[material]:amount},ingredients:[timberBillets(2)],outputs:{'hafted-stone-axe':1}
 }));
-export const processingRecipes=new Map([...saw,...split,...cook,porridge,...toolRecipes].map(recipe=>[recipe.id,recipe]));
+const spears={id:'make-spears',name:'Militia spear kit',site:'spear-workshop',workClass:'manufacturing',
+ knowledge:recipeKnowledge('spear-workshop'),hours:12,days:2,inputs:{stone:4},ingredients:[timberBillets(2)],outputs:{'spear-kit':1}};
+export const processingRecipes=new Map([spears,...saw,...split,...cook,porridge,...toolRecipes].map(recipe=>[recipe.id,recipe]));
 export const siteRecipes=Map.groupBy(processingRecipes.values(),recipe=>recipe.site);
 export const plankGoods=saw.map(recipe=>Object.keys(recipe.outputs)[0]);

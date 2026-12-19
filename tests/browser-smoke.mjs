@@ -1,3 +1,4 @@
+import {checkCouncil} from './council-smoke.mjs';
 import {createRequire} from 'node:module';
 import {checkGeographic} from './geographic-smoke.mjs';
 import {checkWorksiteRecovery} from './worksite-recovery-smoke.mjs';
@@ -34,6 +35,7 @@ async function checkRendering(browser,baseUrl){
 const suites=new Map([
  ['rendering',checkRendering],
  ['campaign',checkCampaign],
+ ['council',checkCouncil],
  ['geography',async(browser,url)=>{
   await checkGeographic(browser,url);
   await checkWorksiteRecovery(browser,url);

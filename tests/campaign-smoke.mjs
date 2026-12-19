@@ -590,9 +590,19 @@ export async function checkCampaign(browser,url){
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
   await page.selectOption("#atlas-thematic-mode","4");
   await page.selectOption('#speed','10');
+  // Stop on the first date change. A software renderer can take an entire
+  // food reserve to schedule a second Playwright pointer click at 10×.
+  await page.evaluate(()=>{
+   const date=document.querySelector('#date'),pause=document.querySelector('#pause');
+   const observer=new MutationObserver(()=>{
+    if(date.textContent.startsWith('Day 1 ·'))return;
+    observer.disconnect();
+    if(pause.textContent==='Pause')pause.click();
+   });
+   observer.observe(date,{childList:true});
+  });
   await click('pause');
   await page.waitForFunction(()=>!document.querySelector('#date').textContent.startsWith('Day 1 ·'));
-  await click('pause');
   const date=await text('date');
   await verify(date);
   await page.click('[data-workspace=settings]');
@@ -661,8 +671,16 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.locator('.rail #help').count(),0);
   const departments=page.locator('#department-navigation > button');
   assert.deepEqual(await departments.allTextContents(),[
-   'Nation','Population','Economy','Logistics','Territory','Build','Research','Chronicle'
+   'Nation','Population','Government','Economy','Logistics','Trade','Territory','Build','Research','Diplomacy','Military','Chronicle'
   ]);
+  for(const [workspace,panel] of [['government','council'],['trade','barter'],['diplomacy','relations'],['military','forces']]){
+   await page.locator('[data-workspace='+workspace+']').click();
+   await page.locator('#'+panel+'-page h2').waitFor();
+   if(panel==='council'){
+    await page.getByRole('button',{name:'Adopt · Frontier mandate'}).click();
+    await page.getByRole('button',{name:'✓ Active · Frontier mandate'}).click();
+   }
+  }
   await page.locator('[data-workspace=research]').click();
   assert.equal(await page.locator('#research-page').isVisible(),true);
   await page.locator('[data-workspace=logistics]').click();
@@ -706,7 +724,7 @@ export async function checkCampaign(browser,url){
    const result=await fetch(url);
    return result.ok&&result.headers.get('content-type')?.includes('image/svg+xml');
   })));
-  assert.deepEqual(await railAssets(),Array(11).fill(true));
+  assert.deepEqual(await railAssets(),Array(15).fill(true));
   await click('global-search-open');
   assert.equal(await page.locator('#global-search-query').evaluate(el=>document.activeElement===el),true);
   await page.keyboard.press('Escape');
@@ -755,7 +773,7 @@ export async function checkCampaign(browser,url){
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
   await ready();
   assert.equal(await page.locator('#source-page').isVisible(),true);
-  assert.deepEqual(await railAssets(),Array(11).fill(true));
+  assert.deepEqual(await railAssets(),Array(15).fill(true));
   await verify(date);
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');

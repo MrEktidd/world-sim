@@ -1,3 +1,4 @@
+import {projects} from './civilization.js';
 import {graph} from './technologies.js';
 import {farmAreaLimitM2} from './cultivation.js';
 import {registry} from '../resources/registry.js';
@@ -36,6 +37,11 @@ export const geographicDefinitions=new Map([
  building('worker-camp','services','Worker camp','settlements','workforce',['Accommodation','Worksite support']),
  building('stockpile','logistics','Basic stockpile','storage','stockpile',['Storage','Worksite support'],{storageProfile:'stockpile',activation:'immediate'}),
  building('warehouse','logistics','Warehouse','storage','stockpile',['Storage','Worksite support'],{significance:1,storageProfile:'warehouse'}),
+ ...Object.values(projects).map(({id,name,logs,stone,hours,category,effect})=>
+  building(id,category,name,id==='spear-workshop'?'workshops':'infrastructure',category==='military'?'forces':'council',[effect],{
+   construction:{materials:[constructionLogs(logs),constructionStone(stone)],hours},
+   staffing:id==='spear-workshop'?{required:1,maximum:3}:null
+  })),
  building('toolmaker','processing','Toolmaker’s Workshop','workshops','stockpile',['Processing'],{
   construction:{materials:[constructionLogs(2),constructionStone(2)],hours:16},staffing:{required:1,maximum:2}
  }),

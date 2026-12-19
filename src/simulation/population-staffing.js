@@ -46,7 +46,7 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
  if(!constrained.size)return {state,cuts:noCuts};
  for(const route of state.transportRoutes??[])constrained.get(route.originId)?.routeList.push(route);
  const routeChanges=new Map(),cuts=new Map(),losses=[],chronicle=[];
- let assignments=state.assignments;
+ let assignments=state.assignments,council=state.council;
  for(const {town,population,eligible,activeCarriers,assigned,routeList} of constrained.values()){
   const report={released:0,routes:0,workplaces:0,lostShipments:0,details:[]};
   const active=routeList.filter(route=>route.trip).sort(routePriority);
@@ -81,6 +81,33 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
    activeCount-=removed;remainingJobs-=removed;
   }
   let shortage=Math.max(0,remainingJobs-Math.max(eligible,activeCount));
+  // Release militia before closing civilian jobs. If remaining missions
+  // cannot be staffed even after all cuts, recall complete parties.
+  if(council?.duty[town.id]&&shortage){
+   council=structuredClone(council);
+   const released=Math.min(shortage,council.force);
+   if(released){
+    council.force-=released;
+    council.duty[town.id]-=released;
+    if(!council.force)council.patrol=false;
+    shortage-=released;
+    cut('duty:military','workplace','Militia',released);
+   }
+   const room=Math.max(0,eligible-activeCount);
+   while(council.duty[town.id]>room&&council.missions.length){
+    const mission=council.missions.pop();
+    council.duty[town.id]-=mission.crew;
+    shortage=Math.max(0,shortage-mission.crew);
+    cut('duty:logistics','workplace','Expedition',mission.crew);
+    for(const parcel of mission.cargo??[]){
+     const owner=lookup().holders.get(parcel.from);
+     losses.push({day:state.day,operation:'withdraw',reason:'loss',resourceId:parcel.id,amount:parcel.amount,
+      from:'cargo:caravan',source:{nationId:owner.ownerId,settlementId:owner.id}});
+    }
+    chronicle.push({type:'council',day:state.day,text:'Too few workers to maintain the '+mission.action+
+     (mission.cargo?'. Its cargo was lost.':'. The party returned.')});
+   }
+  }
   const reduceIdle=route=>{
    if(!shortage)return;
    const removed=Math.min(route.workers,shortage);
@@ -108,7 +135,7 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
   if(report.released)cuts.set(town.id,report);
  }
  if(!cuts.size)return {state,cuts};
- const next={...state,assignments,
+ const next={...state,assignments,...(council?{council}:{}),
   ...(routeChanges.size?{transportRoutes:state.transportRoutes.map(route=>routeChanges.get(route.id)??route)}:{}),
   ...(chronicle.length?{events:[...(state.events??[]),...chronicle]}:{})};
  return {state:recordEconomicTransactions(next,losses),cuts};

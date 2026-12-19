@@ -168,6 +168,12 @@ function fundedJob(site){
  return Boolean(site?.batch||site?.construction?.phase==='building'||site?.construction?.holds?.length);
 }
 
+// Passage permits temporary gathering and hunting, never permanent
+// structures or cultivation. The host retains jurisdiction.
+function hasPassage(state,ownerId,host,definition){
+ return ownerId===state.playerId&&definition.category==='worksite'&&!definition.cultivation&&
+  state.council?.relations[host]?.access===true;
+}
 export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurvey=false,skipDelivery=false}={}){
  const errors=[],warnings=[],result={errors,warnings};
  const existing=input.id?geographicEntity(state,input.id):null;
@@ -229,7 +235,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
  const {row,terrain}=placementTerrain(cells,position),cell=cells.data.ids[row]??null;
  const jurisdictionId=state.owners[cell]??null;
  Object.assign(result,{cell,jurisdictionId,extraterritorial:jurisdictionId===null,terrain});
- if(jurisdictionId&&ownerId!==jurisdictionId)errors.push('This position lies in another nation’s territory.');
+ if(jurisdictionId&&ownerId!==jurisdictionId&&!hasPassage(state,ownerId,jurisdictionId,definition))errors.push('This position lies in another nation’s territory.');
  if(existing?.capital&&jurisdictionId!==ownerId)errors.push('A capital must remain inside its nation’s territory.');
  if(category!=='worksite'&&terrain!==definition.terrain)errors.push('Choose suitable dry land away from water, glaciers and high peaks.');
  if(category!=='worksite'){
@@ -289,7 +295,7 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
   let coveredM2=0,foreign=false;
   for(const hit of spatial.intersections){
    const owner=state.owners[hit.cell];
-   foreign ||= Boolean(owner&&owner!==ownerId);
+   foreign ||= Boolean(owner&&owner!==ownerId&&!hasPassage(state,ownerId,owner,definition));
    if(owner===ownerId)coveredM2+=hit.areaM2;
   }
   result.intersections=spatial.intersections;
@@ -419,7 +425,8 @@ export function validGeographicState(state,world){
    typeof entity.extraterritorial!=='boolean'||!['planned','established'].includes(entity.lifecycle)||
    (entity.lifecycle==='planned'?category!=='building'||entity.establishedDay!==null:!isDay(entity.establishedDay,state)))return false;
   if((state.owners[entity.cell]??null)!==entity.jurisdictionId||!entity.jurisdictionId&&!entity.extraterritorial||
-   entity.jurisdictionId!==null&&entity.jurisdictionId!==entity.ownerId)return false;
+   entity.jurisdictionId!==null&&entity.jurisdictionId!==entity.ownerId&&
+   !hasPassage(state,entity.ownerId,entity.jurisdictionId,geographicDefinitions.get(entity.definitionId)))return false;
   if(town&&(entity.ownerId!==entity.stateId||entity.cell===null||
     (entity.capital&&state.owners[entity.cell]!==entity.ownerId)))return false;
   if(entity.placementWarning!==undefined&&(typeof entity.placementWarning!=='string'||!town))return false;

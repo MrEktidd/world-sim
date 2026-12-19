@@ -42,7 +42,10 @@ const researchJob={labourCategory:'research',staffing:{required:1,maximum:maxRes
 export function economicIndex(state){
  const key=state.facilities,cached=indexes.get(key);
  if(cached?.settlements===state.settlements&&(cached.research===state.research||
-  state.nations.every(n=>cached.research?.[n.id]?.project===state.research?.[n.id]?.project)))return cached;
+  state.nations.every(n=>cached.research?.[n.id]?.project===state.research?.[n.id]?.project))){
+  cached.research=state.research;
+  return cached;
+ }
  const holders=new Map([...state.settlements,...key].map(entity=>[entity.id,entity])),bySettlement=new Map();
  for(const site of key){
   if(!bySettlement.has(site.settlementId))bySettlement.set(site.settlementId,[]);
@@ -104,7 +107,7 @@ export function validateStartingSupplies(scenario){
 export function establishEconomy(state,capital){
  const goods=startingSupplies(state.scenario);
  const inventory={...makeInventory(capital,'settlement'),goods};
- return recordEconomicTransactions({...state,inventories:{[inventory.id]:inventory}},
+ return recordEconomicTransactions({...state,inventories:{...state.inventories,[inventory.id]:inventory}},
   Object.entries(goods).map(([resourceId,amount])=>({
    day:state.day,reason:'initialization',operation:'deposit',resourceId,amount,to:inventory.id,
    destination:{nationId:capital.ownerId,settlementId:capital.id}
@@ -149,7 +152,7 @@ function assignedBySettlement(assignments){
 }
 
 export function assignedWorkplaceWorkers(state,townId){
- return assignedBySettlement(state.assignments??noAssignments).get(townId)??0;
+ return (assignedBySettlement(state.assignments??noAssignments).get(townId)??0)+(state.council?.duty?.[townId]??0);
 }
 
 export function workforceSummary(state,town){
@@ -194,6 +197,14 @@ export function workforceReport(state,town){
   if(!groups.has(job.category))groups.set(job.category,[]);
   groups.get(job.category).push(job);
  }
+ const duty=state.council?.duty?.[town.id]??0;
+ if(duty){
+  const force=state.council.force;
+  for(const [name,workers,category] of [['Militia',force,'military'],['Scouts and caravans',duty-force,'logistics']]){
+   if(workers)add({site:{name,id:'duty:'+category},workers,category,required:workers,maximum:workers,
+    committed:true,duty:true,status:force&&category==='military'?'Manage in Military':'Committed until return'});
+  }
+ }
  for(const site of index.jobs.get(town.id)??[]){
   const job=workplaceReport(state,site);
   if(!job)continue;
@@ -226,7 +237,7 @@ export function nationalEconomy(state,ownerId=state.playerId){
  // An inventory change alone does not invalidate any headcounts.
  const previous=nationalLabour.get(population);
  let totals=previous?.totals;
- if(!previous||previous.assignments!==state.assignments||previous.routes!==state.transportRoutes||previous.policy!==state.laborPolicy){
+ if(!previous||previous.assignments!==state.assignments||previous.routes!==state.transportRoutes||previous.duty!==state.council?.duty||previous.policy!==state.laborPolicy){
   totals={eligible:0,assigned:0,activeCarriers:0,overcommitted:0,unassigned:0};
   for(const town of population.towns){
    const labour=workforceSummary(state,town);
@@ -236,7 +247,7 @@ export function nationalEconomy(state,ownerId=state.playerId){
    totals.overcommitted+=labour.overcommitted;
    totals.unassigned+=labour.unassigned;
   }
-  nationalLabour.set(population,{assignments:state.assignments,routes:state.transportRoutes,policy:state.laborPolicy,totals});
+  nationalLabour.set(population,{duty:state.council?.duty,assignments:state.assignments,routes:state.transportRoutes,policy:state.laborPolicy,totals});
  }
  return {...population,...totals,
   inventories:Object.values(state.inventories).filter(inventory=>inventory.ownerId===ownerId)};
@@ -264,7 +275,7 @@ export function reconcileEconomy(previous,next){
   const profile=holderProfile(holder),id=inventoryId(holder.id);
   if(profile&&!inventories[id])editableInventories()[id]=makeInventory(holder,profile);
  }
- const remaining=new Map(next.settlements.map(town=>[town.id,Math.max(0,eligibleWorkers(town.cohorts,next.laborPolicy)-transportWorkers(next,town.id))])),assignments={};
+ const remaining=new Map(next.settlements.map(town=>[town.id,Math.max(0,eligibleWorkers(town.cohorts,next.laborPolicy)-(next.council?.duty?.[town.id]??0)-transportWorkers(next,town.id))])),assignments={};
  for(const [id,assignment] of Object.entries(next.assignments).sort(([a],[b])=>a.localeCompare(b))){
   const site=index.holders.get(id),capacity=workplace(site);
   if(!capacity||site.settlementId!==assignment.settlementId)continue;
@@ -539,7 +550,7 @@ export function validEconomy(state){
    !assignment.workers||assignment.workers>capacity.maximum)return false;
   counts.set(site.settlementId,(counts.get(site.settlementId)??0)+assignment.workers);
  }
- if(state.settlements.some(town=>!transportStaffingValid(state,town,counts.get(town.id)??0)))return false;
+ if(state.settlements.some(town=>!transportStaffingValid(state,town,(counts.get(town.id)??0)+(state.council?.duty?.[town.id]??0))))return false;
  return state.transactions.every((event,i)=>validTransaction(event,state.day)&&
   (event.reservationId===undefined||/^reservation:[1-9][0-9]*$/.test(event.reservationId)&&
    Number(event.reservationId.split(':')[1])<state.nextReservationId)&&

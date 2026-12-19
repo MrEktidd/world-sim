@@ -149,12 +149,12 @@ export class GeographicEdit {
   this.catalogue();
  }
 
- bind(state,world){
+ bind(state,world,visible=state){
   const changed=this.world!==world||this.state?.settlements!==state.settlements||!sameFacilityPresentation(this.state?.facilities,state.facilities);
   const changedKnowledge=this.state?.nations!==state.nations;
   this.state=state;this.world=world;
   this.research.update(state);
-  this.overlay.bind(state.facilities,world.radius,state.nations);
+  this.overlay.bind(visible.facilities,world.radius,visible.nations);
   if(changed||changedKnowledge)this.catalogue();
  }
 
