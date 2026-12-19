@@ -193,7 +193,7 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
  const root=element('section',undefined,'economic-panel'),summary=element('dl');
  stats(summary,[['Population',report.population],['Eligible workers',report.eligible],
   ['Assigned',report.assigned],['Free · unassigned',report.unassigned],
-  ['Committed · included in assigned',report.activeCarriers]]);
+  ['Supply carriers away · included in assigned',report.activeCarriers]]);
  root.append(summary);
  if(report.overcommitted)root.append(element('p',report.overcommitted+' more carriers committed than locally eligible. Free labour elsewhere cannot cover this shortfall.','geographic-warning'));
  const jobs=report.workplaces;

@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.3.85 — The Birth of Civilization
+# World Sim — Alpha 0.3.851 — Civic Workspace
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 

@@ -22,7 +22,8 @@ export const departments = [
   {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded}
  ]},
  {id:'territory', label:'Territory', order:40, pages:[
-  {id:'frontier',width:455,label:'Frontier',component:'frontier-page',keywords:'policies expansion scouts outposts trade agreements defence',available:founded},
+  {id:'frontier',width:475,label:'Frontier',component:'frontier-page',keywords:'scout survey claim district frontier outpost contest',available:founded},
+  {id:'expeditions',width:455,label:'Expeditions',component:'expeditions-page',keywords:'active scout survey expedition progress return',available:founded},
   {id:'holdings', label:'Holdings', component:'holdings-page', keywords:'claimed land area borders settlements', available:founded},
   {id:'source', label:'World data', component:'source-page', keywords:'geography import cells rivers source'}
  ]},
@@ -32,7 +33,9 @@ export const departments = [
   ...buildGroups.map(({id,label})=>({id:'build-'+id,label,component:'development-page',width:480,buildGroup:id,available:founded}))
  ]},
  {id:'government',label:'Government',order:25,pages:[
-  {id:'council',width:455,label:'Council',component:'council-page',keywords:'policies expansion scouts outposts trade agreements defence',available:founded},
+  {id:'council',width:475,label:'Council',component:'council-page',keywords:'advisories objectives milestones government',available:founded},
+  {id:'policies',width:475,label:'Policies',component:'policies-page',keywords:'guild labour measured rations migration protect reserves frontier mandate levy',available:founded},
+  {id:'civic-settlements',width:475,label:'Settlements',component:'civic-settlements-page',keywords:'ranks wellbeing settlement priorities encampment village town city',available:founded},
   planned('government-laws','Laws','Review and change the rules that govern your nation.'),
   planned('government-institutions','Institutions','Manage the institutions that carry out those policies.'),
   planned('government-revenue','Revenue','Review how public revenue is raised and spent.')
@@ -41,7 +44,8 @@ export const departments = [
   {id:'logistics',width:470,label:'Supply routes',component:'logistics-page',keywords:'supply routes carriers cargo deliveries stock transport logistics',available:founded}
  ]},
  {id:'trade',label:'Trade',order:34,pages:[
-  {id:'barter',width:455,label:'Barter',component:'barter-page',keywords:'policies expansion scouts outposts trade agreements defence',available:founded},
+  {id:'barter',width:505,label:'Barter',component:'barter-page',keywords:'trade proposals exchange offers buy sell',available:founded},
+  {id:'caravans',width:475,label:'Caravans',component:'caravans-page',keywords:'active shipments cargo arrival recall barter gifts',available:founded},
   planned('trade-markets','Markets','Compare what is available to buy and where there is demand.'),
   planned('trade-contracts','Contracts','Manage recurring exchanges and review what is still owed.'),
   planned('trade-history','Trade history','Review completed exchanges and their value.')
@@ -52,13 +56,14 @@ export const departments = [
    keywords:[...graph.values()].filter(d=>d.category===category).map(d=>d.name).join(' '),component:'research-page',available:founded}))
  ]},
  {id:'diplomacy',label:'Diplomacy',order:47,pages:[
-  {id:'relations',width:455,label:'Relations',component:'relations-page',keywords:'policies expansion scouts outposts trade agreements defence',available:founded},
+  {id:'relations',width:475,label:'Contacts',component:'relations-page',keywords:'foreign relations nations neighbours first contact gifts standing',available:founded},
+  {id:'treaties',width:475,label:'Treaties',component:'treaties-page',keywords:'agreement passage territorial access nonaggression pact envoys',available:founded},
   planned('diplomacy-relations','Relations','Review the nations you know and your standing with them.'),
   planned('diplomacy-treaties','Treaties','Review agreements and obligations between nations.'),
   planned('diplomacy-envoys','Envoys','Manage diplomatic contacts and offers.')
  ]},
  {id:'military',label:'Military',order:48,pages:[
-  {id:'forces',width:455,label:'Militia',component:'forces-page',keywords:'policies expansion scouts outposts trade agreements defence',available:founded},
+  {id:'forces',width:475,label:'Militia',component:'forces-page',keywords:'patrol recruit stand down combat defence equipment readiness',available:founded},
   planned('military-forces','Forces','Review the forces your nation has organized.'),
   planned('military-recruitment','Recruitment','Review who is eligible to serve and where recruits are assigned.'),
   planned('military-readiness','Readiness','Check whether your forces have the people and supplies they need.')

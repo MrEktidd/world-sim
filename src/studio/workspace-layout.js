@@ -4,7 +4,7 @@ import {$} from './dialog.js';
 import {dockWidths,leftMinimum,rightMinimum} from './dock-widths.js';
 
 import {availableDepartments, pageTree} from '../game-ui/departments.js';
-import {button, element, readPreference, savePreference} from '../game-ui/ui.js';
+import {button, element, readPreference, savePreference, revealWorkspace} from '../game-ui/ui.js';
 
 const defaultWidth=425, minWidth=300, maxWidth=850;
 const preferenceKey='world-sim.management.v1';
@@ -167,7 +167,7 @@ export class WorkspaceLayout {
     if(this.history.length>32)this.history.shift();
    }
   }
-  const previousPage=this.page;
+  const previousPage=this.page,wasExpanded=this.expanded();
   this.section=department.id;
   this.page=page.id;
   this.lastPages[this.section]=this.page;
@@ -195,6 +195,8 @@ export class WorkspaceLayout {
   if(remember)this.remember();
   this.updateDocks();
   this.onChange();
+  if(remember&&open&&previousPage&&(previousPage!==page.id||!wasExpanded))
+   revealWorkspace(this.pages.find(panel=>panel.id===page.component),{shift:page.component!=='research-page'});
  }
 
  renderPages(department){

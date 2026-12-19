@@ -41,7 +41,8 @@ export class Campaign {
     if(site){if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);}
    }else if(action.type==='inventory'||action.type==='workforce'||action.type==='population'||action.type==='housing'){
     openSettlement(town,action.type==='inventory'?'storage':action.type);
-   }else api.layout.openPage(action.type==='build'?'development':action.type);
+   }else if(action.type==='research'&&action.id&&api.openResearch?.(action.id))return;
+   else api.layout.openPage(action.type==='build'?'development':action.type);
   };
   this.outlook=settlementOutlookPanel(openOutlookAction);
   this.outlookSummary=capitalOutlookSummary(openOutlookAction,()=>api.layout.openPage('capital-outlook'));
@@ -61,6 +62,7 @@ export class Campaign {
   this.logistics=logisticsPanel({
    openOrigin:town=>openSettlement(town,'supply'),
    openFood:town=>openSettlement(town,'storage'),
+   openCaravans:()=>api.layout.openPage('caravans'),
    showTrail:(trail,routeId)=>{
     if(api.layout.mobile())api.layout.collapse();
     api.showSupplyTrail(trail,routeId);

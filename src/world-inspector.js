@@ -1,5 +1,5 @@
 import {resourceSurvey} from './game-ui/resource-survey.js';
-import {button, element as make, progress, readPreference, savePreference, status as statusMessage} from './game-ui/ui.js';
+import {button, element as make, progress, readPreference, savePreference, status as statusMessage, revealWorkspace} from './game-ui/ui.js';
 import {WorldEntities} from './world-entities.js';
 import {BIOMES} from './geo.js';
 import {unitKm} from './planet-model.js';
@@ -198,9 +198,11 @@ export class WorldInspector {
   }
 
   openTab(tab) {
+    const changed=this.entry.tab!==tab;
     this.entry.tab = tab;
     this.render();
     this.body.scrollTop = 0;
+    if(changed)revealWorkspace(this.body);
   }
 
   render() {

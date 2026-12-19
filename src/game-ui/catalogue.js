@@ -8,7 +8,7 @@ import {extractionRecipes} from '../definitions/extraction.js';
 import {futureTechnologies,inheritedKnowledge,learnedKnowledge,scenarios} from '../definitions/scenarios.js';
 import {isPlayerResource,registry} from '../resources/registry.js';
 import {storageProfiles} from '../simulation/inventory.js';
-import {button,element,stats} from './ui.js';
+import {button,element,stats,revealWorkspace} from './ui.js';
 import {contentIcon,mapIconManifest} from './content-icons.js';
 import {addHelpPreview} from './help-tooltip.js';
 
@@ -315,7 +315,8 @@ export class Catalogue {
   },'entity-action catalogue-back');
   root.append(this.browse,this.back,this.detail);
   creditsPanel(root);
-  this.search.oninput=this.category.onchange=()=>this.filterChanged();
+  this.search.oninput=()=>this.filterChanged();
+  this.category.onchange=()=>this.filterChanged({reveal:true});
   openEntry=ref=>{
    if(!entries.has(ref))return;
    this.open();
@@ -325,9 +326,10 @@ export class Catalogue {
   this.resetView();
  }
 
- filterChanged(){
+ filterChanged({reveal=false}={}){
   this.matchesExpanded.clear();
   this.results();
+  if(reveal)revealWorkspace(this.list);
  }
 
  resetView(){

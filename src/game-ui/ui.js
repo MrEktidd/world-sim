@@ -66,3 +66,17 @@ export function progress(label) {
  node.setAttribute('aria-label',label);
  return node;
 }
+
+// Only deliberate input handlers call this. Ordinary UI refreshes never
+// start motion or hold up focus, paint, or state changes.
+const pageReveals=new WeakMap();
+export function revealWorkspace(target,{shift=true}={}){
+ if(!target)return;
+ pageReveals.get(target)?.cancel();
+ pageReveals.delete(target);
+ if(typeof target.animate!=='function'||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;
+ const frames=shift?[{opacity:.82,translate:'0 3px'},{opacity:1,translate:'0 0'}]:[{opacity:.86},{opacity:1}];
+ const animation=target.animate(frames,{duration:150,easing:'cubic-bezier(.2,.7,.25,1)'});
+ animation.id='workspace-reveal';
+ pageReveals.set(target,animation);
+}

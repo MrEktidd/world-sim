@@ -105,7 +105,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
   else if(!workers&&(farm?.stage==='harvest'||farm?.stage==='planting'||fieldFood||fieldGrain))
    add(3,'crew:'+site.id,site.name+(farm?.stage==='harvest'?' is ready to harvest':' needs a crew'),
     farm?.stage==='harvest'?'The grain is still standing. Assign workers to harvest it.':'There are no workers assigned to plant or deliver goods.',
-    {type:'workforce',label:'Assign workers'});
+    {type:'site',id:site.id,label:'Inspect worksite crew'});
  }
  for(const [id,ticks] of seeds??[]){
   const repeating=farmSites.find(site=>site.farming?.repeat&&!state.farmCycles?.[site.id]&&
@@ -139,16 +139,17 @@ export function settlementOutlook(state,world,town,provisioning=null){
  const firstFarm=farmSites[0],idleFarm=farmSites.find(site=>!farmsById.has(site.id));
  let cultivationNext=null;
  const researchAction={type:'research',label:'Open Research'};
+ const cultivationAction={type:'research',id:'cultivation',label:'Open Cultivation'};
  if(project?.settlementId===town.id&&!project.paused&&!state.assignments[researchId(nation.id)]?.workers)
   add(5,'research-unstaffed','No researchers assigned','This project will not earn RP until a researcher is assigned.',researchAction);
  if(!canCultivate(nation)&&project?.id==='cultivation'){
   const rate=projectedResearch(state,nation),remaining=learnedKnowledge.get('cultivation').rp-(research.progress.cultivation?.rp??0);
   cultivationNext={title:project.paused?'Resume Cultivation research':'Cultivation is underway',
    detail:rate?days(Math.ceil(remaining/rate))+' of research left. Keep gathering food while research runs.':
-    'Assign researchers to continue. '+remaining.toFixed(1)+' RP remaining.',action:researchAction};
+    'Assign researchers to continue. '+remaining.toFixed(1)+' RP remaining.',action:cultivationAction};
  }else if(research?.rewards.includes('cultivation')){
   cultivationNext={title:'Collect the starter seed',
-   detail:'Cultivation is ready. Claim the one-time starter seed at the capital in Research.',action:researchAction};
+   detail:'Cultivation is ready. Claim the one-time starter seed at the capital in Research.',action:cultivationAction};
  }else if(canCultivate(nation)&&!firstFarm){
   cultivationNext={title:'Survey a farm plot',detail:'Compare fertile sites with a delivery trail to town.',
    action:{type:'build-worksites',label:'Find farms in Build'}};
@@ -231,6 +232,44 @@ export function settlementOutlookPanel(open){
  heading.append(title,runway,trend,flow);
  const detail=element('dl',undefined,'settlement-outlook-metrics');
  const priority=element('div',undefined,'settlement-outlook-priorities');
+ const primaryIssue=element('div'),otherIssues=element('details'),otherTitle=element('summary'),otherRows=element('div');
+ otherIssues.append(otherTitle,otherRows);
+ priority.append(element('h4','What needs attention'),primaryIssue,otherIssues);
+ const issueNodes=new Map();
+ function paintPriorities(issues){
+  const focus=document.activeElement,wasInside=priority.contains(focus);
+  const rows=issues.map(issue=>{
+   let row=issueNodes.get(issue.key);
+   if(!row){
+    const root=element('article',undefined,'settlement-outlook-issue');
+    root.dataset.issue=issue.key;
+    row={root,title:element('strong'),detail:element('p'),link:button('',null,'entity-action')};
+    root.append(row.title,row.detail,row.link);
+    issueNodes.set(issue.key,row);
+   }
+   row.title.textContent=issue.title;
+   row.detail.textContent=issue.detail;
+   row.link.textContent=issue.action.label;
+   row.link.onclick=()=>open(issue.action,town);
+   return row.root;
+  });
+  const first=rows.shift();
+  if(first&&primaryIssue.firstChild!==first)primaryIssue.replaceChildren(first);
+  else if(!first)primaryIssue.replaceChildren(element('p','Nothing needs immediate attention.','muted'));
+  const expected=new Set(rows);
+  for(const node of [...otherRows.children])if(!expected.has(node))node.remove();
+  rows.forEach((node,index)=>{
+   if(otherRows.children[index]!==node)otherRows.insertBefore(node,otherRows.children[index]??null);
+  });
+  for(const [key,{root}] of issueNodes)if(root!==first&&!expected.has(root))issueNodes.delete(key);
+  otherTitle.textContent='More advisories ('+rows.length+')';
+  otherIssues.hidden=!rows.length;
+  if(wasInside&&!focus.closest('[hidden],details:not([open])')&&focus.isConnected){
+   if(document.activeElement!==focus)focus.focus({preventScroll:true});
+  }else if(wasInside&&document.activeElement!==focus){
+   (otherIssues.hidden?primaryIssue.querySelector('button'):otherTitle)?.focus({preventScroll:true});
+  }
+ }
  const population=element('aside',undefined,'settlement-outlook-population');
  const guide=element('details',undefined,'settlement-outlook-guide');
  const guideTitle=element('summary','First Settlement guide');guide.append(guideTitle);
@@ -239,7 +278,7 @@ export function settlementOutlookPanel(open){
  const actionLink=action=>button(action.label,()=>open(action,town),'entity-action');
  const foodPlan=provisioningCard(action=>open(action,town));
  const headroom=growthHeadroomCard(action=>open(action,town));
- root.append(heading,headroom.root,detail,foodPlan.root,priority,population,guide,alternate);
+ root.append(heading,priority,headroom.root,detail,foodPlan.root,population,guide,alternate);
  alternate.append(manage);
  let current,lastKey,lastIssues,lastGuide,lastPopulation,town,dismissed=false;
  function persist(hide){
@@ -255,6 +294,7 @@ export function settlementOutlookPanel(open){
   if(current!==recordId){
    current=recordId;dismissed=Boolean(readPreference(guideKey)?.[current]);guide.hidden=dismissed;
    guide.open=!dismissed;manage.textContent=dismissed?'Show First Settlement guide':'Hide First Settlement guide';
+   otherIssues.open=false;
    lastKey=lastIssues=lastGuide=lastPopulation=null;
   }
   const stable={...report,growing:report.growing?{remaining:report.growing.remaining,site:{name:report.growing.site.name}}:null,
@@ -279,13 +319,7 @@ export function settlementOutlookPanel(open){
   const issueKey=JSON.stringify(issues);
   if(lastIssues!==issueKey){
    lastIssues=issueKey;
-   const title=element('h4','What needs attention');
-   if(!issues.length)priority.replaceChildren(title,element('p','No urgent food or farm blockers.','muted'));
-   else priority.replaceChildren(title,...issues.slice(0,4).map(issue=>{
-    const row=element('article',undefined,'settlement-outlook-issue');
-    row.dataset.issue=issue.key;
-    row.append(element('strong',issue.title),element('p',issue.detail),actionLink(issue.action));return row;
-   }),...(issues.length>4?[element('p',fmt(issues.length-4)+' more in settlement and worksite inspectors.','muted')]:[]));
+   paintPriorities(issues);
   }
   const change=report.population??{};
   const populationKey=JSON.stringify(change);
