@@ -392,6 +392,8 @@ export async function checkCampaign(browser,url){
   await page.locator('#capital-outlook-page').waitFor();
   const outlook=page.locator('#capital-outlook');
   await outlook.getByText('30 days of food on hand',{exact:true}).waitFor();
+  assert.equal(await outlook.locator('.settlement-outlook-metric').filter({hasText:'Next expected delivery'}).locator('dd').textContent(),'None underway');
+  assert.equal(await outlook.locator('.settlement-outlook-priorities').evaluate(n=>n.nextElementSibling.classList.contains('growth-headroom')),true);
   const headroom=outlook.locator('.growth-headroom');
   await headroom.getByRole('heading',{name:'Growth & headroom'}).waitFor();
   assert.match(await headroom.innerText(),/completed places · [0-9]+ residents without shelter/);
@@ -678,7 +680,26 @@ export async function checkCampaign(browser,url){
    await page.locator('#'+panel+'-page h2').waitFor();
    if(panel==='council'){
     const nav=page.locator('#management-pages'),policies=page.locator('#policies-page');
+    await page.evaluate(()=>{
+     const animate=Element.prototype.animate;
+     window.workspaceReveals=[];
+     window.restoreWorkspaceAnimate=()=>{Element.prototype.animate=animate;};
+     Element.prototype.animate=function(frames,options){
+      const animation=animate.call(this,frames,options);
+      queueMicrotask(()=>{if(animation.id==='workspace-reveal')window.workspaceReveals.push(this.id);});
+      return animation;
+     };
+    });
     await nav.getByRole('button',{name:'Policies',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.workspaceReveals),[],'reduced motion suppresses the reveal');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await nav.getByRole('button',{name:'Council',exact:true}).click();
+    await nav.getByRole('button',{name:'Policies',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.workspaceReveals),['council-page','policies-page']);
+    await nav.getByRole('button',{name:'Policies',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.workspaceReveals),['council-page','policies-page'],'reselecting the active page does not replay motion');
+    await page.evaluate(()=>window.restoreWorkspaceAnimate());
+    await page.emulateMedia({reducedMotion:'reduce'});
     const policy=policies.locator('.civic-card').filter({has:page.getByRole('heading',{name:'Frontier mandate',exact:true})});
     await policy.getByRole('button',{name:'Adopt Frontier mandate',exact:true}).click();
     await policy.getByText('Active',{exact:true}).waitFor();
@@ -694,6 +715,10 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.locator('#research-page').isVisible(),true);
   await page.locator('[data-workspace=logistics]').click();
   assert.equal(await page.locator('#logistics-page').isVisible(),true);
+  await page.getByRole('button',{name:'Open Caravans',exact:true}).click();
+  await page.locator('#caravans-page').getByRole('heading',{name:'Caravans',exact:true}).waitFor();
+  await click('management-back');
+  await page.locator('#logistics-page').waitFor({state:'visible'});
   await page.setViewportSize({width:1140,height:420});
   const railList=page.locator('#department-navigation');
   const clippedLabels=()=>railList.evaluate(list=>[...list.querySelectorAll('button small')].flatMap(label=>{

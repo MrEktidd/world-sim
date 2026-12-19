@@ -38,7 +38,7 @@ export function cargoByGood(routes,towns,missions=[]){
  return new Map([...ticks].map(([id,total])=>[id,total/10**measurement(id).precision]));
 }
 
-export function logisticsPanel({openOrigin,openFood,showTrail}){
+export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
  const root=element('div',null,'logistics-panel');
  const overview=element('dl',null,'logistics-overview');
  const routesTitle=element('h3','Supply network');
@@ -59,7 +59,13 @@ export function logisticsPanel({openOrigin,openFood,showTrail}){
  const previous=button('Previous',()=>{page--;render();});
  const next=button('Next',()=>{page++;render();});
  pages.append(previous,next);
- root.append(overview,shortages,routesTitle,filters,progress,cards,pages);
+ root.append(overview,shortages);
+ if(openCaravans){
+  const link=element('div',null,'logistics-cross-link');
+  link.append(element('span','Foreign barter and gifts are tracked separately.','logistics-note'),button('Open Caravans',openCaravans));
+  root.append(link);
+ }
+ root.append(routesTitle,filters,progress,cards,pages);
  let page=0,state,models=[],previousRoutes,previousTowns,previousMeals,signature='',shortfalls=[];
 
  function render(){
@@ -141,6 +147,12 @@ export function logisticsPanel({openOrigin,openFood,showTrail}){
   const manage=button('Manage at origin',()=>openOrigin(origin));
   manage.dataset.logisticsAction='manage';
   actions.append(trail,manage);
+  if(route.trip?.phase==='blocked'||route.trip?.phase==='recall-blocked'){
+   const recalling=route.trip.phase==='recall-blocked';
+   const storage=button(recalling?'Open origin storage':'Open receiving storage',()=>openFood(recalling?origin:destination));
+   storage.dataset.logisticsAction='storage';
+   actions.append(storage);
+  }
   card.append(heading,load);
   if(journey)card.append(journey);
   card.append(travelDetail,actions);

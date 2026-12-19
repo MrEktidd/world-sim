@@ -624,9 +624,6 @@
 
 /* Civic workspace. State remains legible with motion off. */
 .civic-page {
- --civic-motion-fast: 110ms;
- --civic-motion-in: 160ms;
- --civic-ease-out: cubic-bezier(.2,.7,.25,1);
  min-width:0;
 }
 .civic-page:not([hidden]) {display:grid;align-content:start;gap:10px}
@@ -674,12 +671,15 @@
  .civic-checks,.civic-cargo {grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:no-preference){
- #atlas-app:not(.collapsed) .civic-page:not([hidden]) .civic-header {
-  animation:civic-enter var(--civic-motion-in) var(--civic-ease-out) both;
+ #atlas-app :where(.rail-btn,#management-pages button,.management-page button,#entity-tabs button,#entity-content button) {
+  transition:translate 110ms cubic-bezier(.2,.7,.25,1);
  }
- .civic-page .civic-card[data-state=active] .civic-badge {animation:civic-confirm var(--civic-motion-in) var(--civic-ease-out)}
- .civic-page button {transition:background-color var(--civic-motion-fast),border-color var(--civic-motion-fast),transform var(--civic-motion-fast)}
- .civic-page button:active:not(:disabled) {transform:translateY(1px)}
- @keyframes civic-enter {from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
- @keyframes civic-confirm {from{opacity:.55;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+ #atlas-app :where(.rail-btn,#management-pages button,.management-page button,#entity-tabs button,#entity-content button):active:not(:disabled) {
+  translate:0 1px;
+ }
 }
+.settlement-outlook-priorities {display:grid;gap:5px}
+.settlement-outlook-priorities details {border:1px solid var(--line);background:var(--surface-inset);padding:5px 8px}
+.settlement-outlook-priorities summary {cursor:pointer;color:var(--secondary);font-size:.75rem;font-weight:600}
+.logistics-cross-link {display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:6px}
+.settlement-outlook-priorities details[hidden] {display:none}

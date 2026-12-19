@@ -3,7 +3,7 @@ import {researchView,eligible,projectedResearch} from '../simulation/research.js
 import {maxResearchWorkers,researchId,workforceSummary} from '../simulation/economy.js';
 import {calendar,daysPerMonth} from '../simulation/clock.js';
 import {formatQuantity} from '../simulation/quantity.js';
-import {element,button,progress} from './ui.js';
+import {element,button,progress,revealWorkspace} from './ui.js';
 import {bindCatalogueReference,catalogueLink,cataloguePreview,illustratedLabel} from './catalogue.js';
 import {researchTooltip} from './research-tooltip.js';
 import {technologyPhotograph} from './research-media.js';
@@ -108,6 +108,7 @@ export function researchPanel(root,api){
  const setMode=next=>{
   if(list===next)return;
   list=next;viewport.scrollTo(0,0);render();if(!list&&focusId)reveal(focusId);
+  revealWorkspace(viewport,{shift:false});
  };
  const modeTree=action('Tree',()=>setMode(false)),modeList=action('List',()=>setMode(true));
  modeTree.setAttribute('aria-label','Show technology tree');modeList.setAttribute('aria-label','Show technology list');
@@ -208,12 +209,14 @@ export function researchPanel(root,api){
   render();
  }).observe(root,{attributes:true,attributeOldValue:true,attributeFilter:['hidden','data-category']});
  function setPath(id){
+  if(id===pathTarget)return;
   if(id&&!pathTarget)previousSelection=selected;
   pathTarget=id;
   selected=id??previousSelection;
   pathMembers=id?new Set([id,...relatives(id,key=>graph.get(key).prerequisites),...children.get(id)]):new Set();
   render();
   if(id)reveal(id);
+  revealWorkspace(viewport,{shift:false});
  }
  function select(id,event){
   const d=graph.get(id);

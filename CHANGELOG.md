@@ -4,7 +4,8 @@
 
 - Organize civic work into dedicated policies, settlements, expeditions, treaties, and caravans pages. Carry the selected neighbor between diplomacy and barter.
 - Show cargo with item icons, direction, expected arrival, and storage blockers. Add scan-friendly milestone, policy, frontier, and militia cards.
-- Add restrained panel and action feedback that respects reduced-motion settings. No simulation or save-format changes.
+- Add shared motion for department and submenu changes, inspector tabs, Research modes, Catalogue category selection, and button feedback. It respects reduced motion and does not play on day ticks.
+- Put the most urgent Outlook advisory first and link it to the relevant worksite or research. Logistics links directly to blocked storage and to foreign caravans; Workforce distinguishes domestic carriers from other commitments. No simulation or save-format changes.
 
 ## 0.3.85 · The Birth of Civilization
 
