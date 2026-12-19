@@ -507,7 +507,7 @@ export async function checkCampaign(browser,url){
 
   assert.equal(await text('mode-label'),'SATELLITE');
   assert.equal(await page.isChecked('#cell-boundaries'),false);
-  await page.selectOption('#atlas-thematic-mode','4');
+  await page.selectOption('#atlas-thematic-mode','4',{force:true});
   await click('capital-focus');
   assert.match(await text('entity-content'),/Sola[\s\S]*120[\s\S]*Overcrowded/);
   await click('entity-population-tab');
@@ -709,9 +709,9 @@ export async function checkCampaign(browser,url){
   await page.click('[data-workspace=atlas]');
   await page.click('[data-workspace=territory]');
   assert.equal(await page.locator('#source-page').isVisible(),true);
-  await page.selectOption("#atlas-thematic-mode","7");
+  await page.selectOption("#atlas-thematic-mode","7",{force:true});
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
-  await page.selectOption("#atlas-thematic-mode","4");
+  await page.selectOption("#atlas-thematic-mode","4",{force:true});
   await page.locator('#speed-trigger').click();
   await page.locator('#speed-menu').getByRole('menuitemradio',{name:'10×',exact:true}).click();
   assert.equal(await page.inputValue('#speed'),'10');

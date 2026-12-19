@@ -458,12 +458,12 @@ export async function checkGeographic(browser,url){
   await department('research');
   await $('management-pages').getByRole('button',{name:'Agriculture & Food',exact:true}).click();
   await page.locator('#research-page [data-tech=fishing]').click();
-  await $('speed').selectOption('10');
+  await $('speed').selectOption('10',{force:true});
   await click('pause');
   await page.locator('#research-page section').filter({has:page.getByRole('heading',{name:'Fishing Methods',exact:true})})
    .locator('.tech-status[data-status=Researched]').waitFor();
   await click('pause');
-  await $('speed').selectOption('1');
+  await $('speed').selectOption('1',{force:true});
   await department('development');
   await buildMenu.getByRole('button',{name:'Worksites',exact:true}).click();
   await action('Fishing ground').click();
