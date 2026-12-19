@@ -1,3 +1,4 @@
+import {roadLevels} from './exchange.js';
 import {projects} from './civilization.js';
 import {graph} from './technologies.js';
 import {farmAreaLimitM2} from './cultivation.js';
@@ -71,7 +72,23 @@ export const geographicDefinitions=new Map([
  building('food-storage','logistics','Primitive food storage','storage','stockpile',['Storage'],{storageProfile:'provisions',activation:'immediate',staffing:{required:1,maximum:4}}),
  worksite('farm','food','Farm','stockpile','land',farmAreaLimitM2,8000,['Plants'],['Cultivation','Employment'],{cultivation:true,staffing:{required:1,maximum:8}}),
  worksite('quarry','materials','Quarry','stockpile','land',1e6,16000,['Stone and soil'],['Extraction','Employment'],
-  {requiresDeposit:true,planningOnly:true}),
+  {requiresDeposit:true,operationKnowledge:'stone-extraction'}),
+ building('pottery-kiln','processing','Pottery Kiln','workshops','stockpile',['Ceramics'],{
+  construction:{materials:[constructionLogs(2),constructionStone(6)],hours:24},staffing:{required:1,maximum:3}
+ }),
+ building('loom-house','processing','Loom House','workshops','stockpile',['Textiles'],{
+  construction:{materials:[constructionLogs(3),constructionStone(3)],hours:24},staffing:{required:1,maximum:3}
+ }),
+ building('marketplace','logistics','Marketplace','infrastructure','barter',['Trade'],{
+  construction:{materials:[constructionLogs(3),constructionStone(6),{goods:['woven-cloth'],amount:2}],hours:32},staffing:null
+ }),
+ building('cellar','logistics','Food Cellar','storage','stockpile',['Food preservation'],{
+  construction:{materials:[constructionLogs(2),constructionStone(10),{goods:['ceramic-jar'],amount:4}],hours:36},
+  storageProfile:'cellar',staffing:null
+ }),
+ ...roadLevels.map(level=>building(level.id,'logistics',level.name+' works','infrastructure','logistics',['Transport'],{
+  staffing:null,construction:{materials:[constructionLogs(level.logs),constructionStone(level.stone)],hours:level.hours}
+ })),
  {id:'road',name:'Road',category:'infrastructure',buildGroup:'infrastructure',department:'holdings',upcoming:true,
   capabilities:['Transport']}
 ].map(definition=>[definition.id,definition]));

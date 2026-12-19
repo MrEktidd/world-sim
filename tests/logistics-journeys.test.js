@@ -53,7 +53,7 @@ test('projection is cached, filters foreign and invalid trips, and can request o
 test('overlay renders one blocked badge, avoids redraw on unchanged frames, and hides at orbit',()=>{
  const glyphs=[];
  let clears=0;
- const ctx={setTransform(){},clearRect(){clears++;},beginPath(){},arc(){},fill(){},stroke(){},fillRect(){},
+ const ctx={setTransform(){},clearRect(){clears++;},beginPath(){},arc(){},fill(){},stroke(){},fillRect(){},setLineDash(){},moveTo(){},lineTo(){},
   fillText(text){glyphs.push(text);}};
  const canvas={dataset:{},parentElement:{clientWidth:900,clientHeight:600},getContext:()=>ctx};
  const overlay=new LogisticsJourneyOverlay(canvas);

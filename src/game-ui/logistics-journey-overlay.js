@@ -1,3 +1,5 @@
+import {corridorLevel} from '../simulation/corridors.js';
+import {routeCrews} from '../simulation/transport.js';
 import {viewportProjector} from '../geo.js';
 import {metresPerPixel} from '../scale-ruler.js';
 import {createLogisticsJourneyModel} from './logistics-journeys.js';
@@ -51,10 +53,10 @@ export class LogisticsJourneyOverlay {
   }
   const {yaw,pitch,distance}=view,dpr=Math.min(globalThis.devicePixelRatio||1,2);
   const prev=this.previous;
-  if(prev&&prev.journeys===journeys&&prev.yaw===yaw&&prev.pitch===pitch&&prev.distance===distance&&
+  if(prev&&prev.journeys===journeys&&prev.corridors===state.corridors&&prev.facilities===state.facilities&&prev.yaw===yaw&&prev.pitch===pitch&&prev.distance===distance&&
      prev.w===w&&prev.h===h&&prev.dpr===dpr&&prev.selectedId===selectedId&&
      prev.showAll===showAll&&prev.accent===accent&&prev.revision===this.iconRevision)return;
-  this.previous={journeys,yaw,pitch,distance,w,h,dpr,selectedId,showAll,accent,revision:this.iconRevision};
+  this.previous={journeys,corridors:state.corridors,facilities:state.facilities,yaw,pitch,distance,w,h,dpr,selectedId,showAll,accent,revision:this.iconRevision};
 
   const project=viewportProjector(w,h,view);
   const visible=marker=>{
@@ -83,7 +85,7 @@ export class LogisticsJourneyOverlay {
    if(!canvas.hidden){
     this.hide();
     // Keep the negative viewport result cached until state or camera changes.
-    this.previous={journeys,yaw,pitch,distance,w,h,dpr,selectedId,showAll,accent,revision:this.iconRevision};
+    this.previous={journeys,corridors:state.corridors,facilities:state.facilities,yaw,pitch,distance,w,h,dpr,selectedId,showAll,accent,revision:this.iconRevision};
    }
    return;
   }
@@ -93,6 +95,20 @@ export class LogisticsJourneyOverlay {
   const ctx=canvas.getContext('2d');
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,w,h);
+  for(const [journey] of [...others,...(selectedPoint?[[selected,selectedPoint]]:[])]){
+   const route=routeCrews(state).byId.get(journey.id);
+   if(!route)continue;
+   const level=corridorLevel(state,route);
+   ctx.beginPath();ctx.lineWidth=1+level;ctx.globalAlpha=journey===selected ? .7 : .38;
+   ctx.strokeStyle=accent;ctx.setLineDash(level?[]:[3,4]);
+   let previous=null;
+   for(const point of route.trail.points){
+    const p=project(...point);
+    if(p&&previous&&Math.hypot(previous.x-p.x,previous.y-p.y)<w/2){ctx.moveTo(previous.x,previous.y);ctx.lineTo(p.x,p.y);}
+    previous=p;
+   }
+   ctx.stroke();ctx.globalAlpha=1;ctx.setLineDash([]);
+  }
   for(const [journey,p] of others)this.marker(ctx,journey,p,false,accent);
   if(selectedPoint)this.marker(ctx,selected,selectedPoint,true,accent);
   canvas.dataset.journeyCount=String(count);

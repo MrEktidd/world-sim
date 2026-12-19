@@ -14,6 +14,16 @@ const toUnits=(id,amount,direction=Math.floor)=>quantityFromTicks(id,
  Math.min(Number.MAX_SAFE_INTEGER,direction(Math.max(0,amount)*10**measurement(id).precision+(direction===Math.ceil?-1e-8:1e-8))));
 const loadLimit=(network,id,value)=>localDepositPlan(network,id,quantityTicks(id,value)).accepted;
 
+function foodNeed(food){
+ const floor=Math.max(food.target,food.demand*urgentFoodDays);
+ // An arrival after the first missing meal cannot cover that meal, even
+ // if its cargo is enough to fill the entire reserve. The forecast already
+ // excludes unreachable cargo and accounts for when current food goes bad.
+ const shortage=food.forecast.firstShortage;
+ const near=shortage!==null&&shortage<=Math.max(food.targetDays,urgentFoodDays);
+ return Math.max(0,floor-food.rations-food.incoming,near?food.demand:0);
+}
+
 function proposalsFor(report,town,radius){
  const requests=[],materials=new Map();
  for(const job of town.jobs){
@@ -33,10 +43,7 @@ function proposalsFor(report,town,radius){
    row.processingPerDay>0?row.projectedUse*urgentFoodDays+row.constructionCommitted-row.available-row.inbound:0);
   if(wanted>0)requests.push({id:row.id,wanted,priority:row.seed>row.available?'high':'normal'});
  }
- // Aim for an explicit reserve, or flag a town with less than a week of food.
- const {food}=town;
- const floor=Math.max(food.target,food.demand*urgentFoodDays);
- const need=Math.max(0,floor-food.rations-food.incoming);
+ const need=foodNeed(town.food);
  if(need){
   for(const [id,rows] of report.resources){
    const nutrition=foodRations(id,1);
@@ -47,7 +54,7 @@ function proposalsFor(report,town,radius){
  return requests;
 }
 
-function planFor(state,world,destination,origin,row,request,existing){
+function planFor(world,destination,origin,row,request,existing,limit=carrierLimit){
  const id=row.id;
  if(existing?.trip||existing?.paused)return {kind:'route',route:existing,reason:existing.paused?'Route is paused':'Wait for the current trip'};
  const input={type:'configure-route',originId:origin.town.id,destinationId:destination.town.id,resourceId:id};
@@ -58,7 +65,7 @@ function planFor(state,world,destination,origin,row,request,existing){
   const safety=Math.max(origin.food.target,origin.food.demand*urgentFoodDays);
   surplus=Math.min(surplus,Math.max(0,origin.food.rations-safety)/nutrition);
  }
- const free=Math.min(carrierLimit,origin.workforce.unassigned+(existing?.workers??0));
+ const free=Math.min(limit,carrierLimit,origin.workforce.unassigned+(existing?.workers??0));
  if(!free&&surplus>0)return {kind:'crew',town:origin.town,id};
  const possible=toUnits(id,Math.min(surplus,transportCapacity(id,free)));
  if(!possible)return null;
@@ -80,20 +87,23 @@ function planFor(state,world,destination,origin,row,request,existing){
  if(existing&&existing.workers===workers&&existing.targetLoad===load&&existing.stockTarget===stockTarget&&
     existing.originReserve===originReserve&&existing.minLoad===0&&existing.priority===cargo.priority)
   return {kind:'route',route:existing,reason:'Route already set to meet this need'};
- const missedMeals=request.food&&destination.food.forecast.firstShortage!==null&&destination.food.forecast.firstShortage<days;
+ // Transport departs after the next day's meal and first moves the day
+ // after dispatch. A one-day trail cannot feed tomorrow's settlement.
+ const firstDeliveryDay=days+1;
+ const missedMeals=request.food&&destination.food.forecast.firstShortage!==null&&destination.food.forecast.firstShortage<firstDeliveryDay;
  const rate=load/(2*days);
  return {kind:existing?'adjust-route':'new-route',origin:origin.town,destination:destination.town,id,days,load,workers,
-  rate,missedMeals,cargo};
+  rate,firstDeliveryDay,missedMeals,cargo};
 }
 
-export function distributionPlans(state,world,{ownerId=state.playerId,townId,resourceId,limit=6}={}){
+export function distributionPlans(state,world,{ownerId=state.playerId,townId,resourceId,limit=6,newRouteWorkerLimit}={}){
  const report=assessNation(state,world,ownerId);
  const destinations=townId?[report.byId.get(townId)].filter(Boolean):report.towns;
  const advice=[],routes=routeCrews(state);
  for(const town of destinations){
   const selected=[],loading=new Map();
   for(const route of routes.byDestination.get(town.town.id)??[]){
-   if(route.trip?.phase==='blocked')selected.push({kind:'route',route,reason:'Cargo is waiting for compatible storage'});
+   if(!newRouteWorkerLimit&&route.trip?.phase==='blocked')selected.push({kind:'route',route,reason:'Cargo is waiting for compatible storage'});
    const key=route.originId+'|'+route.resourceId;
    if(!loading.has(key)||loading.get(key).paused&&!route.paused)loading.set(key,route);
   }
@@ -103,31 +113,38 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
    const old=unique.get(request.id);
    if(!old||request.food||request.wanted>old.wanted)unique.set(request.id,request);
   }
-  let foodChosen=false,attempted=0;
+  let foodPlan,foodFallback,attempted=0;
+  const compare=(a,b)=>Number(a.missedMeals)-Number(b.missedMeals)||
+   (a.missedMeals?a.firstDeliveryDay-b.firstDeliveryDay:0)||
+   Number(b.kind==='adjust-route')-Number(a.kind==='adjust-route')||b.rate-a.rate||a.days-b.days;
   const ranked=[...unique.values()].sort((a,b)=>Number(b.food??false)-Number(a.food??false)||
    Number(b.priority==='high')-Number(a.priority==='high'));
   for(const request of ranked){
-   if(selected.length>=limit||attempted++>=limit*3)break;
-   if(foodChosen&&request.food)continue;
+   if((!request.food&&selected.length+(foodPlan?1:0)>=limit)||attempted>=limit*3)break;
+   if(foodPlan&&!foodPlan.missedMeals&&request.food)continue;
+   attempted++;
    const candidates=(report.resources.get(request.id)??[]).filter(entry=>entry.town!==town&&entry.row.exportable>0)
-    .map(({town:origin,row})=>({origin,row,km:distanceM(origin.town.position,town.town.position,world.radius)}))
-    .filter(({km})=>km<=planningDistanceM).sort((a,b)=>a.km-b.km).slice(0,candidateLimit);
+    .map(({town:origin,row})=>({origin,row,km:distanceM(origin.town.position,town.town.position,world.radius),
+     existing:loading.get(origin.town.id+'|'+request.id),cap:newRouteWorkerLimit?.(origin)??carrierLimit}))
+    .filter(({km,cap,existing})=>km<=planningDistanceM&&cap>0&&(!newRouteWorkerLimit||!existing))
+    .sort((a,b)=>a.km-b.km).slice(0,candidateLimit);
    const choices=[];
-   for(const {origin,row} of candidates){
-    const existing=loading.get(origin.town.id+'|'+request.id);
-    const plan=planFor(state,world,town,origin,row,request,existing);
+   for(const {origin,row,existing,cap} of candidates){
+    const plan=planFor(world,town,origin,row,request,existing,cap);
     if(plan)choices.push(plan);
    }
-   const actionable=choices.filter(plan=>plan.cargo).sort((a,b)=>
-    Number(b.kind==='adjust-route')-Number(a.kind==='adjust-route')||b.rate-a.rate||a.days-b.days)[0];
+   const actionable=choices.filter(plan=>plan.cargo).sort(compare)[0];
    const fallback=choices.find(plan=>plan.kind==='route')??choices[0]??
     {kind:'source',town:town.town,id:request.id,amount:request.wanted};
-   if(request.food&&!actionable&&unique.size>1&&fallback.kind==='source')continue;
-   if(request.food&&actionable)foodChosen=true;
-   selected.push(actionable??fallback);
+   if(request.food){
+    if(actionable&&(!foodPlan||compare(actionable,foodPlan)<0))foodPlan=actionable;
+    if(!foodFallback&&(resourceId||fallback.kind!=='source'||unique.size===1))foodFallback=fallback;
+   }else selected.push(actionable??fallback);
   }
-  if(!resourceId&&!foodChosen&&town.food.demand>0&&town.food.rations+town.food.incoming<town.food.demand*urgentFoodDays&&selected.length<limit)
-   selected.push({kind:'food',town:town.town});
+  if(foodPlan||foodFallback)selected.unshift(foodPlan??foodFallback);
+  const shortage=town.food.forecast.firstShortage;
+  if(!resourceId&&(!foodPlan||foodPlan.missedMeals)&&foodNeed(town.food)>0&&selected.length<limit)
+   selected.splice(foodPlan||foodFallback?1:0,0,{kind:'food',town:town.town,shortage});
   advice.push(...selected.slice(0,limit));
  }
  return advice;

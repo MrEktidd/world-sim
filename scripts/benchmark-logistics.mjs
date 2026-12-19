@@ -44,7 +44,7 @@ function scenario(size,sitesPerTown,routeCount){
   }
  }
  assert.equal(transportRoutes.length,routeCount);
- return {...initialEconomy(),version:10,day:0,playerId:'player',settlements,facilities,assignments,inventories,transportRoutes,farmCycles:{},foodOutlook:{},
+ return {...initialEconomy(),version:20,ageOfExchange:true,day:0,playerId:'player',settlements,facilities,assignments,inventories,transportRoutes,farmCycles:{},foodOutlook:{},
   nations:[{id:'player',knowledge:['woodworking','primitive-shelter']}],events:[],stocks:{},stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{},crews:{},idle:{}}};
 }
 const total=(state,id)=>Object.values(state.inventories).reduce((n,inv)=>n+quantityTicks(id,inv.goods[id]??0),0)+

@@ -237,7 +237,7 @@ export async function checkGeographic(browser,url){
   const sawBirch=relationship('made-by').getByRole('button',{name:'Saw birch',exact:true});
   assert.equal(await sawBirch.count(),1);
   assert.equal(await relationship('made-by').getByText('Planned',{exact:true}).count(),0);
-  assert.equal(await relationship('used-in-recipes').count(),0);
+  await relationship('used-in-recipes').getByRole('button',{name:'Make pack frame',exact:true}).waitFor();
   await relationship('used-in-construction').getByRole('button',{name:'Plank Storehouse',exact:true}).waitFor();
   await sawBirch.click();
   await catalogue.locator('.catalogue-facts').getByRole('button',{name:'birch logs',exact:true}).click();
@@ -511,7 +511,9 @@ export async function checkGeographic(browser,url){
   assert.equal(await $('cell-boundaries').isChecked(),false);
   await department('development');
   await $('development-search').fill('quarry');
-  await $('development-catalogue').getByText('Planned only · no production yet',{exact:true}).waitFor();
+  const quarry=$('development-catalogue').locator('.development-row').filter({has:action('Quarry')});
+  assert.ok(await quarry.getByRole('button',{name:'Quarry',exact:true}).isEnabled());
+  await quarry.getByText('Draw operating area',{exact:true}).waitFor();
   await $('development-search').fill('');
   await page.locator('#development-page details summary').click();
   await action('Eastern stockpile').click();

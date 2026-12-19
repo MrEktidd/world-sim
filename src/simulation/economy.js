@@ -1,3 +1,4 @@
+import {splitAges} from './stock-age.js';
 import {reconcilePopulationStaffing} from './population-staffing.js';
 import {primitiveHousing} from '../definitions/housing.js';
 import {deliveryRoute,storageReach} from './worksite-route.js';
@@ -10,7 +11,7 @@ import {geographicDefinitions,geographicRules} from '../definitions/geographic.j
 import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,learnedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts,MAX_AGE} from './demographics.js';
 import {availableQuantity,changeInventory,depositCapacityTicks,depositParcel,inventoryId,inventoryRelocationError,inventoryUsage,
- makeInventory,reserveInventory,reservedTotals,settleReservation,splitCondition,storageProfiles,validInventory,validRequester,withdrawParcel} from './inventory.js';
+ makeInventory,movedParcelAges,reserveInventory,reservedTotals,settleReservation,splitCondition,storageProfiles,validInventory,validRequester,withdrawParcel} from './inventory.js';
 import {emptyEconomicHistory,recordEconomicTransactions,RECENT_TRANSACTIONS,validEconomicHistory,validTransaction} from './economic-history.js';
 import {addQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 
@@ -173,9 +174,10 @@ export function workplaceReport(state,site){
  if(!capacity)return null;
  const workers=state.assignments[site.id]?.workers??0;
  const planningOnly=definition(site)?.planningOnly;
- const locked=definition(site)?.cultivation&&!state.nations.find(n=>n.id===site.ownerId)?.knowledge.includes('cultivation');
+ const gate=definition(site)?.operationKnowledge??(definition(site)?.cultivation?'cultivation':null);
+ const locked=gate&&!state.nations.find(n=>n.id===site.ownerId)?.knowledge.includes(gate);
  return {site,...capacity,workers,maximum:planningOnly||locked?workers:capacity.maximum,planningOnly:planningOnly||locked,
-  status:planningOnly?'Planned only · no production yet':locked?'Learn Cultivation first':workers>=capacity.required?'Fully staffed':'Understaffed'};
+  status:planningOnly?'Planned only · no production yet':locked?'Research the worksite technology first':workers>=capacity.required?'Fully staffed':'Understaffed'};
 }
 export const labourCategories=[
  ['food','Food Production'],
@@ -200,7 +202,7 @@ export function workforceReport(state,town){
  }
  const duty=state.council?.duty?.[town.id]??0;
  if(duty){
-  const force=state.council.force;
+  const force=town.capital?state.council.force:0;
   for(const [name,workers,category] of [['Militia',force,'military'],['Scouts and caravans',duty-force,'logistics']]){
    if(workers)add({site:{name,id:'duty:'+category},workers,category,required:workers,maximum:workers,
     committed:true,duty:true,status:force&&category==='military'?'Manage in Military':'Committed until return'});
@@ -297,7 +299,7 @@ function assign(state,input,owner){
   throw Error('Choose a valid workplace staffing level.');
  const town=economicIndex(state).holders.get(site.settlementId);
  const report=workforceSummary(state,town),current=state.assignments[site.id]?.workers??0;
- if(input.workers>current&&(definition(site)?.planningOnly||definition(site)?.cultivation&&!state.nations.find(n=>n.id===owner)?.knowledge.includes('cultivation')))throw Error('This worksite is planned only and cannot take workers yet.');
+ if(input.workers>current&&workplaceReport(state,site).planningOnly)throw Error('This worksite is planned only and cannot take workers yet.');
  if(input.workers>report.unassigned+current)throw Error('This settlement has too few unassigned eligible workers.');
  const assignments={...state.assignments};
  if(input.workers)assignments[site.id]={settlementId:town.id,workers:input.workers};
@@ -403,7 +405,7 @@ export function worksiteLedger(state,radius){
    if(!plan?.accepted)return 0;
    const parcel=withdrawParcel(from,resourceId,plan.accepted);
    write(parcel.inventory);
-   let condition=parcel.condition,left=plan.accepted;
+   let condition=parcel.condition,ages=parcel.ages,left=plan.accepted;
    for(const {inventory:to,amount} of plan.placements){
     let taken;
     if(condition){
@@ -412,7 +414,8 @@ export function worksiteLedger(state,radius){
      condition=part.remaining;
      left-=amount; // Condition-tracked goods are whole pieces.
     }
-    write(depositParcel(to,resourceId,amount,taken));
+    const age=splitAges(ages,resourceId,amount);ages=age.left;
+    write(depositParcel(to,resourceId,amount,taken,movedParcelAges(state,resourceId,amount,age.taken,from,to)));
     events.push(transaction(state,'delivery','distribution',resourceId,amount,{from,to}));
    }
    if(registry.definitions.get(resourceId).components.food){
@@ -531,8 +534,8 @@ export function economicCommand(state,input,world){
   if(!target||target===inventory||target.ownerId!==owner||!network.includes(inventory)||!network.includes(target)||
    distanceM(sourceHolder.position,index.holders.get(target.holderId).position,world.radius)>state.logistics.localStorageM)
    throw Error('Transfers require two inventories in the same settlement storage network.');
-  const {inventory:source,condition}=withdrawParcel(inventory,resourceId,amount);
-  const destination=depositParcel(target,resourceId,amount,condition);
+  const {inventory:source,condition,ages}=withdrawParcel(inventory,resourceId,amount);
+  const destination=depositParcel(target,resourceId,amount,condition,movedParcelAges(state,resourceId,amount,ages,inventory,target));
   const event=transaction(state,'transfer','distribution',resourceId,amount,{from:inventory,to:target});
   return recordEconomicTransactions({...state,inventories:{...state.inventories,[inventory.id]:source,[target.id]:destination}},[event]);
  }

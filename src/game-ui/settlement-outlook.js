@@ -8,6 +8,7 @@ import {formatQuantity,quantityFromTicks} from '../simulation/quantity.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {registry} from '../resources/registry.js';
 import {farmStage,canCultivate} from '../simulation/cultivation.js';
+import {farmWindow} from '../simulation/farm-calendar.js';
 import {economicIndex,researchId,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {inventoryId} from '../simulation/inventory.js';
@@ -41,11 +42,14 @@ export function settlementOutlook(state,world,town,provisioning=null){
  const farmSites=sites.filter(site=>site.definitionId==='farm');
  const farms=farmSites.filter(site=>state.farmCycles?.[site.id]).map(site=>{
   const cycle=state.farmCycles[site.id],stage=farmStage(cycle,state.day);
+  const harvest=stage==='harvest'?farmWindow(farmCrop(site,cycle.cropId),site.position,state.day,'harvest'):null;
+  if(harvest&&!harvest.open)return {site,cycle,stage:'awaiting-season',remaining:harvest.next-state.day};
   return {site,cycle,stage,remaining:stage==='growing'?cycle.maturesDay-state.day:null};
  });
  const growing=farms.filter(row=>row.stage==='growing').sort((a,b)=>a.remaining-b.remaining);
  const farmsById=new Map(farms.map(farm=>[farm.site.id,farm]));
  const ready=farms.find(row=>row.stage==='harvest');
+ const waitingSeason=farms.filter(row=>row.stage==='awaiting-season').sort((a,b)=>a.remaining-b.remaining)[0];
  const inbound=incomingFood(state,town);
  const nextDelivery=inbound.find(item=>item.days!==null)??null;
  const blocked=inbound.filter(item=>item.days===null);
@@ -135,7 +139,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
  }
  const nation=state.nations.find(n=>n.id===town.ownerId);
  const research=state.research?.[nation?.id],project=research?.project;
- const season=farms.find(row=>row.stage==='planting')??ready??growing[0];
+ const season=farms.find(row=>row.stage==='planting')??ready??waitingSeason??growing[0];
  const firstFarm=farmSites[0],idleFarm=farmSites.find(site=>!farmsById.has(site.id));
  let cultivationNext=null;
  const researchAction={type:'research',label:'Open Research'};
@@ -157,8 +161,10 @@ export function settlementOutlook(state,world,town,provisioning=null){
   const {site,stage,remaining}=season;
   const working=state.assignments[site.id]?.workers??0;
   if(stage!=='growing'||!working) cultivationNext={title:stage==='planting'?(working?'Plant the crop':'Staff the farm to finish planting'):
-    stage==='harvest'?(working?'Bring in the harvest':'Assign a harvest crew'):'Keep food coming while the crop grows',
+    stage==='harvest'?(working?'Bring in the harvest':'Assign a harvest crew'):
+    stage==='awaiting-season'?'Wait for the harvest window':'Keep food coming while the crop grows',
    detail:stage==='growing'?'Matures in '+days(remaining)+'. Growing doesn’t need workers, but harvesting and hauling do.':
+    stage==='awaiting-season'?'Mature crop standing. The harvest window opens in '+days(remaining)+'. Keep other food coming.':
     'The crop isn’t yet in the settlement’s food stores.',action:{type:'site',id:site.id,label:'Inspect farm'}};
  }else if(idleFarm){
   const crop=farmCrop(idleFarm);
@@ -185,7 +191,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
    action:researchAction}
  ];
  const shelter=housingReport(state,town,world.radius);
- return {food,workforce,headroom:growthHeadroom({shelter,workforce,food,provisioning}),population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,stored,nextDelivery,blocked:blocked.length,
+ return {food,workforce,headroom:growthHeadroom({shelter,workforce,food,provisioning}),population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,waitingSeason:waitingSeason??null,stored,nextDelivery,blocked:blocked.length,
   issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide,cultivationNext,provisioning};
 }
 
@@ -298,11 +304,11 @@ export function settlementOutlookPanel(open){
    lastKey=lastIssues=lastGuide=lastPopulation=null;
   }
   const stable={...report,growing:report.growing?{remaining:report.growing.remaining,site:{name:report.growing.site.name}}:null,
-   ready:report.ready?.site.name??null,food:{...report.food,meal:{shortfall:report.food.meal?.shortfall}}};
+   ready:report.ready?.site.name??null,waitingSeason:report.waitingSeason?.remaining??null,food:{...report.food,meal:{shortfall:report.food.meal?.shortfall}}};
   const key=JSON.stringify(stable);
   if(lastKey===key)return;
   lastKey=key;
-  const {food,workforce,growing,ready,stored,nextDelivery,blocked,issues,guide:steps,cultivationNext}=report;
+  const {food,workforce,growing,ready,waitingSeason,stored,nextDelivery,blocked,issues,guide:steps,cultivationNext}=report;
   foodPlan.update(report.provisioning);
   headroom.update(report.headroom,{provisioning:report.provisioning,change:report.population});
   runway.textContent=food.days===null?'No residents':days(food.days)+' of food on hand';
@@ -312,7 +318,9 @@ export function settlementOutlookPanel(open){
   flow.textContent=foodFlowText(food.flow);
   detail.replaceChildren(metric('Edible food in storage',fmt(food.rations)+' rations'),
    metric('Daily food demand',fmt(food.demand)+' rations'),metric('Unassigned workers',fmt(workforce.unassigned)),
-   ...(growing?[metric('Next crop matures',days(growing.remaining)+' · not yet food')]:ready?[metric('Standing crop','Ready to harvest · not yet food')]:[]),
+   ...(ready?[metric('Standing crop','Ready to harvest · not yet food')]:
+    waitingSeason?[metric('Standing crop','Harvest window opens in '+days(waitingSeason.remaining)+' · not yet food')]:
+    growing?[metric('Next crop matures',days(growing.remaining)+' · not yet food')]:[]),
    ...stored.map(({id,stock,held})=>metric(goodName(id),formatQuantity(id,stock)+(held?' · '+formatQuantity(id,held)+' held for seed':' · not yet food'))),
    metric('Next expected delivery',nextDelivery?rationCount(nextDelivery.rations)+' in ~'+foodDays(nextDelivery.days):
     blocked?'Food waiting to unload':'None underway'));

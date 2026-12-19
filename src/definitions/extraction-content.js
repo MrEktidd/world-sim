@@ -11,7 +11,8 @@ const families=[
  // New fishing placements require Fishing Methods; established grounds from earlier saves keep working.
  {site:'fishing',groups:['Freshwater','Marine'],rate:foodLabour.fishing.catchKgPerDay,recoveryDays:40},
  {site:'wood-gathering',groups:['Trees'],rate:.36,recoveryDays:2400},
- {site:'stone-gathering',groups:['Stone and soil'],rate:.028,recoveryDays:0}
+ {site:'stone-gathering',groups:['Stone and soil'],rate:.028,recoveryDays:0},
+ {site:'quarry',groups:['Stone and soil'],rate:.048,recoveryDays:0}
 ];
 // Keep useful incidental goods without treating them as mandatory cargo.
 const seedReserveSowings=2, incidentalStock={hide:6,feathers:6,wax:6};

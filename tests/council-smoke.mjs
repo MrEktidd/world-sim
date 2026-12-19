@@ -55,6 +55,12 @@ export async function checkCouncil(browser,url){
     editInventory({goods});
    };
    window.restoreExportTools=()=>editInventory({goods:capitalGoods});
+   window.provisionExchange=()=>{
+    editInventory({goods:{...capitalInventory().goods,'dried-apples':300}});
+    const council={...app.state.council,relations:Object.fromEntries(
+     Object.entries(app.state.council.relations).map(([id,relation])=>[id,{...relation,tradePact:true,standing:30}]))};
+    app.state={...app.state,council};
+   };
    window.blockReceivingStore=()=>{
     capitalCapacity=capitalInventory().capacity;
     editInventory({capacity:{...capitalCapacity,massKg:0}});
@@ -153,6 +159,7 @@ export async function checkCouncil(browser,url){
   const barter=page.locator('#barter-page');
   const receipt=barter.locator('.dispatch-receipt');
   const send=/2 tools ⇄ 6 stone/;
+  await barter.getByText('Fixed barter offers',{exact:true}).click();
   // Simulate an offer going stale between render and click. The real
   // simulation must reject it, and the UI must not issue a success receipt.
   await page.evaluate(()=>window.hideExportTools());
@@ -213,6 +220,28 @@ export async function checkCouncil(browser,url){
   assert.ok(force.patrol);
   await press('Stand down');
   assert.equal((await page.evaluate(()=>window.step())).force,0);
+  await page.evaluate(()=>{window.provisionExchange();window.commandError=null;window.openPanel('barter');});
+  await barter.getByRole('heading',{name:'Negotiate an exchange'}).waitFor();
+  const quote=barter.locator('form').filter({has:page.getByRole('button',{name:'Send negotiated caravan'})}).first();
+  const sendAmount=quote.getByRole('spinbutton',{name:/Send/});
+  await sendAmount.waitFor();
+  const interval=quote.getByRole('combobox',{name:'Recurring agreement'});
+  await interval.selectOption('90');
+  await page.evaluate(()=>window.step(1));
+  assert.equal(await interval.inputValue(),'90','a tick preserves an unsaved recurring exchange cadence');
+  const currentAmount=await sendAmount.inputValue(),sendNegotiated=quote.getByRole('button',{name:'Send negotiated caravan'});
+  await sendAmount.fill('0');
+  assert.ok(await sendNegotiated.isDisabled(),'a zero-quantity draft cannot dispatch');
+  await sendAmount.fill('1000000');
+  assert.ok(await sendNegotiated.isDisabled(),'an infeasible draft is flagged before dispatch');
+  assert.match(await quote.locator('[data-exchange-readiness]').textContent(),/carry|stock/);
+  await sendAmount.fill(currentAmount);
+  await quote.getByRole('button',{name:'Send negotiated caravan'}).click();
+  const exchange=await page.evaluate(()=>window.peekTrade());
+  assert.ok(exchange.mission?.negotiated,await page.evaluate(()=>window.commandError));
+  await barter.getByRole('heading',{name:'Caravan dispatched'}).waitFor();
+  assert.equal(exchange.trades,1);
+  await page.evaluate(()=>window.step());
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }

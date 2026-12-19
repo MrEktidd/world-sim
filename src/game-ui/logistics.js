@@ -1,6 +1,9 @@
+import {roadLevels} from '../definitions/exchange.js';
+import {workforceSummary} from '../simulation/economy.js';
+import {corridorFor} from '../simulation/corridors.js';
 import {registry} from '../resources/registry.js';
 import {formatScaledQuantity,quantityTicks,measurement} from '../simulation/quantity.js';
-import {transportReport} from '../simulation/transport.js';
+import {routeCrews,transportReport} from '../simulation/transport.js';
 import {catalogueLink} from './catalogue.js';
 import {button,element,metricTiles} from './ui.js';
 
@@ -38,7 +41,7 @@ export function cargoByGood(routes,towns,missions=[]){
  return new Map([...ticks].map(([id,total])=>[id,total/10**measurement(id).precision]));
 }
 
-export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
+export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submit}){
  const root=element('div',null,'logistics-panel');
  const overview=element('dl',null,'logistics-overview');
  const routesTitle=element('h3','Supply network');
@@ -67,7 +70,7 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
   root.append(link);
  }
  root.append(routesTitle,filters,progress,cards,pages);
- let routeFocus=null,page=0,state,models=[],previousRoutes,previousTowns,previousMeals,signature='',shortfalls=[];
+ let routeFocus=null,page=0,state,models=[],previousRoutes,previousTowns,previousMeals,previousCorridors,previousFacilities,signature='',shortfalls=[];
 
  function render(){
   clearFocus.hidden=!routeFocus;
@@ -84,7 +87,9 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
   const key=JSON.stringify([metrics,matched.length,start,...visible.map(({route,origin,destination})=>[
    route.id,route.status,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
    route.etaDays,route.recallDays,route.returnDays,route.oneWayDays,route.trip?.phase,route.trip?.remainingHours,
-   route.travelHours,route.lastDelivery,origin.name,destination.name
+   route.travelHours,route.lastDelivery,origin.name,destination.name,route.roadLevel,route.frames,route.frameHold,
+   corridorFor(state,route)?.project,workforceSummary(state,origin).unassigned,
+   state.nations.find(n=>n.id===state.playerId)?.knowledge
   ])]);
   if(signature===key)return;
   signature=key;
@@ -145,6 +150,29 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
   const manage=button('Manage at origin',()=>openOrigin(origin));
   manage.dataset.logisticsAction='manage';
   actions.append(trail,manage);
+  const nextRoad=roadLevels[route.roadLevel],nation=state.nations.find(n=>n.id===state.playerId);
+  const corridor=corridorFor(state,route),roadProject=corridor?.project&&corridor.upgrade>route.roadLevel;
+  if(roadProject)travelDetail.append(' · Road works queued');
+  if(nextRoad&&nation.knowledge.includes(nextRoad.knowledge)&&submit&&!roadProject){
+   const raw=routeCrews(state).byId.get(route.id),crew=2,free=workforceSummary(state,origin).unassigned;
+   const currentPace=roadLevels[route.roadLevel-1]?.pace??1;
+   const before=Math.max(1,Math.ceil(raw.travelHours/currentPace)),after=Math.max(1,Math.ceil(raw.travelHours/nextRoad.pace));
+   const improvement=before===after?'No travel-time change at this distance':before+' → '+after+' travel hours one way';
+   travelDetail.append(element('span',' · '+nextRoad.name+': '+nextRoad.logs+' logs, '+nextRoad.stone+
+    ' stone, '+nextRoad.hours+' builder-hours · '+improvement+' on future trips.'));
+   const order=button('Queue '+nextRoad.name.toLowerCase()+' works',()=>submit({type:'order-road',routeId:route.id,workers:crew}));
+   order.disabled=free<crew;order.dataset.logisticsAction='road';
+   if(order.disabled)travelDetail.append(' Needs '+crew+' free builders at '+origin.name+'.');
+   actions.append(order);
+  }
+  if((route.frameHold||nation.knowledge.includes('pack-trains'))&&submit){
+   const equip=button(route.frameHold?'Release pack frames':'Fit available pack frames',()=>submit({
+    type:'equip-route-frames',id:route.id,equipped:!route.frameHold}));
+   equip.disabled=Boolean(route.trip);
+   actions.append(equip);
+  }
+  const road=roadLevels[route.roadLevel-1];
+  load.append(' · '+(road?.name??'Footpath')+(route.frames?' · '+route.frames+' fitted frames':''));
   if(route.trip?.phase==='blocked'||route.trip?.phase==='recall-blocked'){
    const recalling=route.trip.phase==='recall-blocked';
    const storage=button(recalling?'Open origin storage':'Open receiving storage',()=>openFood(recalling?origin:destination));
@@ -166,8 +194,8 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
  };
  root.updateLogistics=current=>{
   state=current;
-  if(previousRoutes===state.transportRoutes&&previousTowns===state.settlements&&previousMeals===state.meals)return;
-  if(previousRoutes!==state.transportRoutes||previousTowns!==state.settlements){
+  if(previousRoutes===state.transportRoutes&&previousTowns===state.settlements&&previousMeals===state.meals&&previousCorridors===state.corridors&&previousFacilities===state.facilities)return;
+  if(previousRoutes!==state.transportRoutes||previousTowns!==state.settlements||previousCorridors!==state.corridors||previousFacilities!==state.facilities){
    const towns=new Map(state.settlements.filter(town=>town.ownerId===state.playerId).map(town=>[town.id,town]));
    models=(state.transportRoutes??[]).flatMap(raw=>{
     const origin=towns.get(raw.originId),destination=towns.get(raw.destinationId);
@@ -197,7 +225,7 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail}){
    }
    shortages.hidden=!next.length;
   }
-  previousRoutes=state.transportRoutes;previousTowns=state.settlements;previousMeals=state.meals;
+  previousRoutes=state.transportRoutes;previousTowns=state.settlements;previousMeals=state.meals;previousCorridors=state.corridors;previousFacilities=state.facilities;
   render();
  };
  return root;

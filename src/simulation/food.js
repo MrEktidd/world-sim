@@ -13,17 +13,29 @@ for(const {id,components} of registry.definitions.values()){
 }
 const maxCredit=Math.max(...foodValues.values())-1;
 
-export function* edibleStock(state,town,radius){
+export function* edibleStock(state,town,radius,{ordered=true}={}){
  const network=localInventories(state,town.id,radius).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
  const available=afterSeedReserve(state,town.id,network);
+ const shelf=[];
  for(const inventory of network){
   for(const id of Object.keys(inventory.goods).sort()){
    const hunger=foodValues.get(id);
    if(!hunger)continue;
    const ticks=quantityTicks(id,available(inventory,id));
-   if(ticks)yield {inventory,id,hunger,ticks};
+   if(!ticks)continue;
+   const ages=ordered&&state.ageOfExchange?inventory.ages?.[id]:null;
+   let remaining=ticks;
+   for(const age of ages??[]){
+    const take=Math.min(remaining,age.ticks);
+    if(take)shelf.push({inventory,id,hunger,ticks:take,born:age.born,expiry:age.expiry});
+    remaining-=take;
+    if(!remaining)break;
+   }
+   if(remaining)shelf.push({inventory,id,hunger,ticks:remaining,born:state.day});
   }
  }
+ if(ordered&&state.ageOfExchange)shelf.sort((a,b)=>a.born-b.born);
+ yield* shelf;
 }
 
 // Keep the recovery jobs untouched: applies only to non-food processing.
@@ -36,7 +48,7 @@ export function settlementFood(state,town,radius){
  const meal=state.meals?.[town.id];
  const demand=cohortTotal(town.cohorts);
  let available=meal?.credit??0;
- for(const {hunger,ticks} of edibleStock(state,town,radius))available+=hunger*ticks;
+ for(const {hunger,ticks} of edibleStock(state,town,radius,{ordered:false}))available+=hunger*ticks;
  return {meal,demand,rations:available/rationScale,days:demand?available/rationScale/demand:null,workLoss:foodWorkLoss(meal)};
 }
 

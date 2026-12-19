@@ -1,10 +1,14 @@
-# World Sim — Alpha 0.3.87 — The Connected Nation
+# World Sim — Alpha 0.3.88 — The Age of Exchange
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## The Age of Exchange
+
+Negotiate settlement-to-settlement trade, improve supply corridors, plan seasonal harvests and delegate local management. [Gameplay and validation notes](docs/age-of-exchange.md)
 
 ## The Connected Nation
 

@@ -91,3 +91,24 @@ test('the Cultivation follow-up advances from research to seed collection, farm 
  f.run('sow-farm',{id:site.id});
  assert.equal(f.report().cultivationNext.title,'Staff the farm to finish planting');
 });
+
+test('Outlook waits for the harvest window rather than prompting crews to harvest a mature crop out of season',()=>{
+ const f=fixture();
+ f.run('start-research',{id:'cultivation'});
+ f.nearCompletion('cultivation',8);f.step(1);
+ f.run('claim-research-supplies',{id:'cultivation'});
+ f.run('place-entity',{definitionId:'farm',position:f.at(200),region:{type:'circle',radiusM:50}});
+ const site=f.state.facilities.at(-1);
+ f.run('sow-farm',{id:site.id});
+ const state={...f.state,day:30,facilities:f.state.facilities.map(row=>row.id===site.id?
+  {...row,position:[row.position[0],50]}:row),
+  farmCycles:{...f.state.farmCycles,[site.id]:{...f.state.farmCycles[site.id],maturesDay:20}}};
+ const closed=settlementOutlook(state,f.world,f.town);
+ assert.equal(closed.ready,null);
+ assert.ok(closed.waitingSeason.remaining>0);
+ assert.equal(closed.cultivationNext.title,'Wait for the harvest window');
+ assert.ok(!closed.issues.some(issue=>issue.key==='crew:'+site.id));
+ const open=settlementOutlook({...state,day:150},f.world,f.town);
+ assert.equal(open.waitingSeason,null);
+ assert.equal(open.cultivationNext.title,'Assign a harvest crew');
+});

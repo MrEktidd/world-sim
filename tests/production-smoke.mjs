@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
+import {graph} from '../src/definitions/technologies.js';
 
 export async function checkProduction(browser,url,{cultivation=false}={}){
  const page=await browser.newPage({viewport:{width:1600,height:900},reducedMotion:'reduce',serviceWorkers:'block'});
@@ -345,10 +346,12 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await cultivationNode.press('Enter');
    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cultivation');
    assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'H3');
-   await research.locator('.tech-knowledge-count').getByText('1 / 5 known',{exact:true}).waitFor();
+   const totalFoodTechs=[...graph.values()].filter(tech=>tech.category==='food'&&!tech.planned).length;
+   const foodKnowledgeLabel=known=>known+' / '+totalFoodTechs+' known';
+   await research.locator('.tech-knowledge-count').getByText(foodKnowledgeLabel(1),{exact:true}).waitFor();
    const foodBranch=$('management-pages').getByRole('button',{name:'Agriculture & Food',exact:true});
-   await foodBranch.getByText('1 / 5 known',{exact:true}).waitFor();
-   assert.equal(await foodBranch.locator('.research-nav-progress').evaluate(node=>node.style.getPropertyValue('--research-completion')),'0.2');
+   await foodBranch.getByText(foodKnowledgeLabel(1),{exact:true}).waitFor();
+   assert.equal(await foodBranch.locator('.research-nav-progress').evaluate(node=>node.style.getPropertyValue('--research-completion')),String(1/totalFoodTechs));
    await dossier.locator('.tech-reward-row').getByText('Starter barley · 4 kg',{exact:true}).waitFor();
    const path=research.getByRole('button',{name:'Show technology path'});
    await path.click();
@@ -417,7 +420,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    const rpMax=await research.getByRole('progressbar',{name:'Cultivation RP'}).evaluate(node=>node.max);
    current=await step(Math.ceil((rpMax-24)/(8*8)),10);
    assert.ok(current.nations[0].knowledge.includes('cultivation'));
-   await foodBranch.getByText('2 / 5 known',{exact:true}).waitFor();
+   await foodBranch.getByText(foodKnowledgeLabel(2),{exact:true}).waitFor();
    await activate(action('Collect starter barley'));
    assert.equal(inventory(await read())['barley-crop'],4);
    await place('Farm',45,0);

@@ -9,9 +9,9 @@ const profiles=[
  ['extraction','Extraction','Develop local stone and mineral sources for other settlements.',
   ['stone-gathering','quarry'],['stone-tools','wedges']],
  ['manufacturing','Manufacturing','Use workshops to convert delivered materials into finished goods.',
-  ['woodworking-shelter','toolmaker','spear-workshop'],['woodworking','axes','guilds']],
+  ['woodworking-shelter','toolmaker','spear-workshop','pottery-kiln','loom-house'],['woodworking','axes','guilds']],
  ['commerce','Commerce & distribution','Move cargo through staffed routes and storage hubs.',
-  ['stockpile','warehouse','plank-storehouse'],['pack-trains']],
+  ['stockpile','warehouse','plank-storehouse','marketplace'],['pack-trains']],
  ['frontier','Frontier development','Establish a livelihood in a new outpost and build permanent infrastructure.',
   ['worker-camp','palisade','council-hall'],['pathfinding','colonies','charters']]
 ];

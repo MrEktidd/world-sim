@@ -1,3 +1,4 @@
+import {arrivingQuantity,splitAges} from './stock-age.js';
 import {equipmentFactor} from './equipment.js';
 import {productivity} from '../definitions/technologies.js';
 import {routeCrews} from './transport.js';
@@ -227,8 +228,9 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
  if(!supportedWorksite(site,town))return finish('unsupported');
  if(!targets.length)return finish('targets');
  const nation=state.nations.find(nation=>nation.id===site.ownerId);
- if(targets.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return finish('knowledge');
  const def=geographicDefinitions.get(site.definitionId);
+ if(def.operationKnowledge&&!nation?.knowledge.includes(def.operationKnowledge))return finish('locked');
+ if(targets.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return finish('knowledge');
  if(workers<def.staffing.required)return finish('staffing');
  if(!resources)return finish('unavailable');
  const geometry=priorGeometry??productionGeometry(state,world,site,town,resources);
@@ -715,18 +717,17 @@ export function worksiteTransitProgress(state,site,workers=state.assignments[sit
  const ticks=trip.ticks??Math.min(available,loadSize(trip.good).ticks);
  if(!ticks||available<ticks)return null;
  const quantity=quantityFromTicks(trip.good,ticks);
+ const days=blocked?null:Math.max(1,Math.ceil((duration-trip.hours)/(workers*hauling.hoursPerWorker)));
+ const ages=splitAges(inventory.ages?.[trip.good],trip.good,quantity).taken;
  return {good:trip.good,quantity,progress:trip.hours/duration,blocked,reason:!workers?'staffing':blocked?activity.delivery:null,
-  days:blocked?null:Math.max(1,Math.ceil((duration-trip.hours)/(workers*hauling.hoursPerWorker)))};
+  days,ages,arrivalQuantity:days===null?0:arrivingQuantity(trip.good,quantity,ages,state.day+days)};
 }
 
 export function worksiteFoodTrip(state,site){
- const activity=state.worksiteActivity[site.id],trip=activity?.trip;
- const workers=state.assignments[site.id]?.workers??0;
- const hunger=registry.definitions.get(trip?.good)?.components.food?.hunger;
- if(!workers||!hunger||!trip.ticks||!['in-transit','delivered'].includes(activity.delivery))return null;
- const remaining=loadSize(trip.good).crew*trip.duration-trip.hours;
- return {rations:quantityFromTicks(trip.good,trip.ticks)*hunger,
-  days:Math.max(1,Math.ceil(remaining/(workers*hauling.hoursPerWorker)))};
+ const load=worksiteTransitProgress(state,site);
+ const hunger=registry.definitions.get(load?.good)?.components.food?.hunger;
+ if(!hunger||!load.arrivalQuantity)return null;
+ return {rations:load.arrivalQuantity*hunger,days:load.days,good:load.good,amount:load.quantity,ages:load.ages};
 }
 
 export function worksiteProductionReport(state,id){

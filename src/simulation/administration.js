@@ -1,0 +1,102 @@
+import {administrationRules as rules} from '../definitions/exchange.js';
+import {economicIndex,workforceSummary,workplace} from './economy.js';
+import {facilityReport} from './production.js';
+import {distributionPlans} from './distribution-plans.js';
+import {cohortTotal} from './demographics.js';
+import {equipmentBySite} from '../definitions/equipment.js';
+
+export const responsibilities=Object.freeze([
+ ['staff','Staff established workplaces'],['reserves','Fill missing food reserve objectives'],
+ ['supply','Create domestic supply routes'],
+ ['construction','Fund placed construction plans']
+]);
+// Legacy saves may include the former equipment permission. Existing targets refill
+// through the normal equipment system, not settlement administration.
+const roles=new Set([...responsibilities.map(([id])=>id),'equipment']);
+const activeRoles=new Set(responsibilities.map(([id])=>id));
+const validPolicy=p=>p&&Array.isArray(p.roles)&&p.roles.length<=roles.size&&new Set(p.roles).size===p.roles.length&&
+ p.roles.every(id=>roles.has(id))&&Number.isInteger(p.keepFree)&&p.keepFree>=0&&p.keepFree<=100&&
+ Number.isInteger(p.carriers)&&p.carriers>=0&&p.carriers<=12&&['food','building','workforce'].includes(p.priority);
+
+export function administrationCommand(state,{townId,policy}){
+ const town=economicIndex(state).holders.get(townId),nation=state.nations.find(n=>n.id===state.playerId);
+ if(town?.definitionId!=='settlement'||town.ownerId!==nation?.id)throw Error('Choose one of your settlements.');
+ if(policy!==null&&(!nation.knowledge.includes(rules.knowledge)||!validPolicy(policy)||!policy.roles.every(id=>activeRoles.has(id))))
+  throw Error('Research Town charters and set valid limits for the administration.');
+ return {...state,settlements:state.settlements.map(row=>{
+  if(row!==town)return row;
+  const {administration,...base}=row;
+  return policy===null?base:{...base,administration:{...policy,roles:[...policy.roles]}};
+ })};
+}
+
+export function validAdministration(state){
+ const owners=new Map(state.nations.map(n=>[n.id,n]));
+ return state.settlements.every(town=>town.administration===undefined||
+  validPolicy(town.administration)&&owners.get(town.ownerId)?.knowledge.includes(rules.knowledge));
+}
+
+const orders={
+ food:['reserves','supply','staff','equipment','construction'],
+ building:['construction','staff','equipment','reserves','supply'],
+ workforce:['staff','equipment','reserves','supply','construction']
+};
+
+export function localDecision(state,world,town,policy,{rivalEquipment=false}={}){
+ const free=Math.max(0,workforceSummary(state,town).unassigned-policy.keepFree);
+ const sites=economicIndex(state).bySettlement.get(town.id)??[];
+ for(const role of orders[policy.priority]){
+  if(!policy.roles.includes(role))continue;
+  if(role==='reserves'&&!town.economicPlan){
+   return {type:'set-economic-plan',townId:town.id,foodDays:14};
+  }
+  if(role==='staff'&&free){
+   const site=sites.find(site=>{
+    const crew=state.assignments[site.id]?.workers??0;
+    return site.lifecycle==='established'&&!crew&&workplace(site)&&(!site.region||site.farming?.repeat||site.resourceTargets?.length);
+   });
+   if(site)return {type:'assign-workers',holderId:site.id,workers:Math.min(free,workplace(site).required)};
+  }
+  if(role==='construction'&&free){
+   const waiting=sites.find(site=>site.construction?.phase==='waiting'&&!state.assignments[site.id]&&
+    !facilityReport(state,site,world.radius).missing.length);
+   if(waiting)return {type:'assign-workers',holderId:waiting.id,workers:Math.min(2,free)};
+   const plan=sites.find(site=>site.construction?.phase==='plan');
+   if(plan)return {type:'queue-construction',id:plan.id};
+  }
+  if(role==='supply'&&policy.carriers){
+   const capForOrigin=origin=>{
+    const authority=origin.town.administration;
+    if(!authority?.roles.includes('supply'))return 0;
+    return Math.max(0,Math.min(policy.carriers,authority.carriers,origin.workforce.unassigned-authority.keepFree));
+   };
+   const plan=distributionPlans(state,world,{townId:town.id,limit:2,newRouteWorkerLimit:capForOrigin})
+    .find(plan=>plan.kind==='new-route');
+   if(plan)return plan.cargo;
+  }
+  if(role==='equipment'&&rivalEquipment&&state.nations.find(n=>n.id===town.ownerId)?.knowledge.includes('axes')){
+   const site=sites.find(site=>equipmentBySite.has(site.definitionId)&&state.assignments[site.id]?.workers&&
+    !state.equipmentTargets?.[site.id]);
+   if(site)return {type:'set-equipment-target',id:site.id,good:'hafted-stone-axe',units:state.assignments[site.id].workers};
+  }
+ }
+ return null;
+}
+
+const enabledBySettlement=new WeakMap();
+export function administrationDay(state,world,command){
+ let towns=enabledBySettlement.get(state.settlements);
+ if(!towns){
+  towns=state.settlements.filter(town=>town.administration?.roles.some(role=>activeRoles.has(role))&&cohortTotal(town.cohorts));
+  enabledBySettlement.set(state.settlements,towns);
+ }
+ let next=state;
+ const interval=Math.max(rules.interval,Math.ceil(towns.length/rules.maxActions));
+ for(let i=(state.day-1)%interval;i<towns.length;i+=interval){
+  const town=towns[i];
+  if(town.ownerId!==state.playerId)continue;
+  const action=localDecision(next,world,town,town.administration);
+  if(action)try{next=command(next,action,world);}catch{/* A later review uses updated conditions. */}
+ }
+ return next;
+}
