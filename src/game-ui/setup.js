@@ -30,6 +30,8 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
  export class CampaignSetup {
  constructor(){
   this.dialog=$('campaign-setup');
+  this.loading=$('world-creation');
+  this.loading.oncancel=e=>e.preventDefault();
   for(const key of ['diversity','isolation','guarantee']){
    const input=$('setup-'+key);
    input.oninput=()=>{
@@ -109,8 +111,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   $('setup-back').onclick=()=>this.show(this.step-1);
   $('setup-cancel').onclick=()=>this.finish(null);
   this.dialog.oncancel=e=>{e.preventDefault();this.finish(null);};
-  $('setup-form').onsubmit=e=>{
+  $('setup-form').onsubmit=async e=>{
    e.preventDefault();
+   if(this.loading.open)return;
    try{
     const radius=Number($('setup-radius').value);
     if(!validRadius(radius))throw Error('Enter a valid planetary radius.');
@@ -124,7 +127,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
     if(!validHydrology(hydrology))throw Error('Enter valid lake settings.');
     const scenario=this.startingCivilization();
     validateStartingSupplies(scenario);
-    this.finish({name,radius,placement,keepCultures:$('keep-cultures').checked,generation,hydrology,scenario});
+    await this.start({name,radius,placement,keepCultures:$('keep-cultures').checked,generation,hydrology,scenario});
    }catch(error){$('setup-error').textContent=error.message;}
   };
  }
@@ -132,9 +135,10 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   const enabled=$('setup-lakes-enabled').checked;
   for(const id of ['setup-lakes-abundance','setup-lakes-size','setup-lakes-seed'])$(id).disabled=!enabled;
  }
- open(record){
+ open(record,launch){
   if(this.resolve)throw Error('A campaign setup is already open.');
   this.record=record;
+  this.launch=launch;
   const {surface,edits,project}=record;
   this.importedRadius=surface.planet?.radiusKm??6371;
   this.bounds=mappedBounds(surface.cellData);
@@ -164,12 +168,37 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   this.dialog.showModal();
   return new Promise(resolve=>{this.resolve=resolve;});
  }
- finish(value){
+ async start(config){
   dismissHelpTip();
+  this.stopPreview();
+  const next=$('setup-next');
+  next.disabled=true;
+  $('setup-error').textContent='';
+  const stage=$('world-creation-stage');
+  stage.textContent='Applying campaign settings…';
+  this.loading.showModal();
+  try{
+   // Give the loading screen time to reach the display before blocking work.
+   await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,100)));
+   await this.launch(config,message=>{stage.textContent=message;});
+   this.finish(true);
+  }catch(error){
+   $('setup-error').textContent='Could not create your world. '+(error.message||'World loading failed.')+' Select Enter campaign to retry.';
+  }finally{
+   this.loading.close();
+   next.disabled=false;
+   (this.dialog.open?next:$('globe')).focus({preventScroll:true});
+  }
+ }
+ stopPreview(){
   clearTimeout(this.timer);this.sequence=(this.sequence??0)+1;
   this.worker?.terminate();this.worker=null;
+ }
+ finish(value){
+  dismissHelpTip();
+  this.stopPreview();
   this.dialog.close();const resolve=this.resolve;
-  this.resolve=null;this.record=null;this.base=null;resolve?.(value);
+  this.resolve=null;this.launch=null;this.record=null;this.base=null;resolve?.(value);
  }
  show(step){
   this.step=step;

@@ -577,8 +577,6 @@ async function setSurface(record){
  $('source').textContent=working.source;
  $('cell-count').textContent=working.cells.toLocaleString();
  $('resolution').textContent=working.width+' × '+working.height;
- $('status').textContent='Campaign ready';
- $('loading').hidden=true;
  $('inspector').hidden=true;
  $('inspect-title').textContent='Select a location';$('inspect-data').textContent='Click anywhere on the globe.';
 }
@@ -1090,14 +1088,17 @@ $('terrain-photos').onchange=e=>{
  dirty=true;
 };
 
-function reportAtlasLoading(message){$('loading-detail').textContent=message;}
+function reportAtlasLoading(message){
+ $('loading-detail').textContent=message;
+ if($('world-creation').open)$('world-creation-stage').textContent=message;
+}
 reducedMotion.addEventListener('change',()=>{dirty=true;});
 new ResizeObserver(()=>{dirty=true;}).observe(canvas);canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Renderer lost — reload to recover';toast('Graphics context lost. Reload the page to recover.');});
 let last=0,weatherTime=0;
 
-function frame(ms){
- if(!atlasActive||!surface)return;
- frameRequest=requestAnimationFrame(frame);
+function frame(ms,opening=false){
+ if((!atlasActive&&!opening)||!surface)return;
+ if(!opening)frameRequest=requestAnimationFrame(frame);
  const previousFrameDrew=lastDraw===last&&lastDraw!==0;
  const elapsed=last?ms-last:16.7,dt=Math.min(elapsed/1000,.05);
  last=ms;
@@ -1170,7 +1171,7 @@ function frame(ms){
   measure.draw();
   $('planet-altitude').textContent='Altitude above datum: '+planet.length((view.distance-1)*planet.radius);
   ruler.refresh();
-  captureThumbnail();
+  if(!opening)captureThumbnail();
   lastDraw=ms;dirty=false;
   $('scale').textContent=(view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
@@ -1206,7 +1207,7 @@ function initializeRenderer(){
  renderer.weather.load().then(()=>{dirty=true;});
 }
 
-async function mountProject(record){
+async function mountProject(record,saveSetup){
  openingAtlas=true;
  cancelAnimationFrame(frameRequest);
  renderer?.resourceView.clearWorld();
@@ -1214,7 +1215,7 @@ async function mountProject(record){
  $('atlas-app').inert=true;
  $('loading').hidden=false;
  $('projects-back').disabled=true;
- reportAtlasLoading('Preparing campaign geography…');
+ reportAtlasLoading('Preparing terrain for the globe…');
  try{
   initializeRenderer();
   loadTerrainRelief(true);
@@ -1222,13 +1223,13 @@ async function mountProject(record){
   reset();
   setMapMode(0,false,false);
   await setSurface(record);
-  projects.use(record);
+  reportAtlasLoading('Preparing globe controls…');
+  if(!saveSetup)projects.use(record);
   worldCatalogue.resetView();
   if(record.legacySimulation){
    projects.update({simulation:restoreSimulation(record.legacySimulation,record.world)});
    delete record.legacySimulation;
   }
-  if($('world-storage').open)refreshStorageUsage();
   politicalLayer.reset(record.surface);
   thematic.reset(record.surface.cellData,record.surface.politics);
   const capital=record.edits.simulation.settlements[0];
@@ -1242,15 +1243,37 @@ async function mountProject(record){
   game.mount(record);
   cells.setWorld(entityInspector.directory.cells);
   applyCampaignMap(game.state);
-  $('atlas-app').inert=false;
-  atlasActive=true;
   last=lastDraw=0;
   pendingPointer=null;
   adaptive=.72;
   dirty=true;
+  reportAtlasLoading('Drawing the globe…');
+  await new Promise((resolve,reject)=>{
+   frameRequest=requestAnimationFrame(ms=>{
+    try{
+     frame(ms,true);
+     if(renderer.gl.isContextLost())throw Error('The graphics context was lost while preparing the globe.');
+     resolve();
+    }
+    catch(error){reject(error);}
+   });
+  });
+  if(saveSetup){
+   reportAtlasLoading('Saving the campaign…');
+   await saveSetup();
+   projects.use(record);
+  }
+  if($('world-storage').open)refreshStorageUsage();
+  $('status').textContent='Campaign ready';
+  $('loading').hidden=true;
+  $('atlas-app').inert=false;
+  atlasActive=true;
+  dirty=true;
   frameRequest=requestAnimationFrame(frame);
  }catch(error){
   atlasActive=false;
+  cancelAnimationFrame(frameRequest);
+  if(saveSetup)game.close();
   await launcher.show();
   throw error;
  }finally{

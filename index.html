@@ -141,6 +141,18 @@
   <footer class="setup-footer"><button id="setup-back" type="button" hidden>Back</button><span id="setup-error" role="alert"></span><button id="setup-next" type="submit" class="primary">Continue to resources</button></footer>
  </form>
 </dialog>
+<dialog id="world-creation" aria-labelledby="world-creation-title" aria-describedby="world-creation-stage">
+ <div class="loading">
+  <img class="world-creation-art" src="./assets/world-creation.webp" alt="">
+  <div class="world-creation-copy">
+   <h2 id="world-creation-title">Creating your world</h2>
+   <div class="world-creation-status">
+    <span class="loader" aria-hidden="true"></span>
+    <small id="world-creation-stage" role="status">Applying campaign settings…</small>
+   </div>
+  </div>
+ </div>
+</dialog>
 <dialog id="project-dialog" aria-labelledby="project-dialog-title">
  <form method="dialog" class="project-dialog-close"><button aria-label="Close dialog">×</button></form>
  <h2 id="project-dialog-title"></h2><div id="project-dialog-body"></div>

@@ -27,7 +27,7 @@ self.onmessage=async({data})=>{
     const {model,routed,pools,lakeCount}=await routeRiverNetwork(data,data.profile,points=>sampler.sample(points),(done,total)=>{
      const now=performance.now();
      if(now-lastProgress<350)return;
-     lastProgress=now;self.postMessage({progress:'Routing rivers '+done.toLocaleString()+' / '+total.toLocaleString()});
+     lastProgress=now;self.postMessage({progress:'Routing rivers · '+done.toLocaleString()+'/'+total.toLocaleString()});
     },{emitPools:!data.geographicHydrology,emitBasins:false});
     const {segments,alpha,stages}=deriveRivers(model,data.width,data.height);
     const atlas=buildRiverAtlas(segments,stages);
