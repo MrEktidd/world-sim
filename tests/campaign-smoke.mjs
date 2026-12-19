@@ -80,6 +80,23 @@ export async function checkCampaign(browser,url){
   await page.setInputFiles('#create-world-files',{name:'dawn.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fixture))});
   await page.waitForSelector('#campaign-setup[open]');
   await verifySetupStep('World scale');
+  const nextButton=page.locator('#setup-next');
+  const hoverMotion=button=>button.evaluate(el=>{
+   const layer=getComputedStyle(el,'::before');
+   return {hovered:el.matches(':hover'),content:layer.content,animation:layer.animationName,count:layer.animationIterationCount,pointerEvents:layer.pointerEvents};
+  });
+  await nextButton.hover();
+  assert.equal((await hoverMotion(nextButton)).animation,'none','reduced motion bypasses shared button feedback');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  assert.deepEqual(await hoverMotion(nextButton),{
+   hovered:true,content:'""',animation:'button-hover-light',count:'1',pointerEvents:'none'
+  },'a regular setup control inherits one light sweep without intercepting clicks');
+  await nextButton.evaluate(el=>{el.disabled=true;});
+  assert.equal((await hoverMotion(nextButton)).content,'none','disabled controls omit the decoration');
+  await nextButton.evaluate(el=>{el.disabled=false;});
+  await page.mouse.move(0,0);
+  assert.equal((await hoverMotion(nextButton)).animation,'none','leaving the control cancels the sweep');
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(await uncovered('#setup-form :is(input,select,button):not(.help-tip-trigger)'),[]);
   await page.setViewportSize({width:320,height:650});
   await verifySetupStep('World scale');

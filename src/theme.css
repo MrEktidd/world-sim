@@ -436,3 +436,42 @@ body.launcher-open{overflow:auto}
 }
 #terrain-loading progress {width:100%;height:8px;accent-color:var(--accent);}
 #terrain-loading small {color:var(--muted);line-height:1.4;}
+
+/* Shared button feedback. The decoration never takes clicks or reflows a control.
+   The fill stays while hovered; only the hovered button gets one short light pass. */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ :where(button) {
+  position:relative;
+  isolation:isolate;
+  --button-fill-time:460ms;
+  --button-light-time:360ms;
+ }
+ :where(button)::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+  background-color:var(--button-fill-tint,color-mix(in srgb,currentColor 12%,transparent));
+  background-image:linear-gradient(110deg,transparent 38%,var(--button-light-tint,color-mix(in srgb,currentColor 17%,transparent)) 50%,transparent 62%);
+  background-size:300% 100%;
+  background-repeat:no-repeat;
+  background-position:100% 0;
+  transform-origin:left;
+  scale:0 1;
+  transition:scale 150ms ease-out;
+ }
+ :where(button:dir(rtl))::before {transform-origin:right}
+ :where(button:hover:not(:disabled,[aria-disabled=true]))::before {
+  scale:1 1;
+  transition-duration:var(--button-fill-time);
+  transition-timing-function:cubic-bezier(.18,.72,.3,1);
+  animation:button-hover-light var(--button-light-time) var(--button-fill-time) ease-out 1;
+ }
+ :where(button:is(:disabled,[aria-disabled=true]))::before {content:none}
+}
+@keyframes button-hover-light {
+ from {background-position:100% 0}
+ to {background-position:0% 0}
+}
