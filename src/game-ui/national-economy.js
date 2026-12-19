@@ -196,12 +196,14 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
    ['Inventory holds',qty(id,item.reserved)],['Field stock awaiting delivery',qty(id,item.field)],['Of which committed to a field haul',qty(id,item.fieldCommitted)],
    ['Committed to queued construction',qty(id,item.constructionCommitted)],['Still needed for construction',qty(id,item.constructionMissing)],
    ['Already used by active batches · fixed inputs',qty(id,item.batchInputs)],
-   ['Workshop input at current staffing',daily(id,item.processingPerDay)],['Potential farm and workshop output',daily(id,item.outputCapacity)],['Measured stock losses',daily(id,item.history.loss)],
+   ['Workshop input at current staffing',daily(id,item.processingPerDay)],['Potential output while operating',daily(id,item.outputCapacity)],['Measured stock losses',daily(id,item.history.loss)],
    ['Seed reserve',qty(id,item.seed)],['Stock objective',qty(id,item.objective)],['Candidate exportable stock',qty(id,item.exportable)],
-   ['Loaded toward this town',qty(id,item.inbound)],['Waiting to unload here',qty(id,item.blocked)],
+   ['Projected usable inbound',qty(id,item.inbound)],
+   ...(item.inboundAtRisk>0?[['Likely to spoil before arrival',qty(id,item.inboundAtRisk)]]:[]),
+   ['Waiting to unload here',qty(id,item.blocked)],
    ['Loaded toward other towns',qty(id,item.outbound)],['Recalled to this town',qty(id,item.recall)],
    ['First projected gap at current use',item.forecast.firstShortage?'In '+item.forecast.firstShortage+' days':'—']]);
-  options.append(ledger,element('p','Projections use current stock, committed arrivals and recent or staffed demand. Potential output assumes enough inputs, labour and storage.','logistics-note'));
+  options.append(ledger,element('p','Projections use current stock, committed arrivals and recent or staffed demand. Potential output assumes season windows are open and inputs, labour and storage are available. It is not an annual farm forecast.','logistics-note'));
  }
  function paintAdvice(){
   recommendationList.replaceChildren();
@@ -215,7 +217,8 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
     card.append(element('h4',plan.origin.name+' → '+plan.destination.name+' · '+name(plan.id)),
      element('p',qty(plan.id,plan.load)+' per trip · '+plan.workers+' carriers · '+plan.days+' days one way'),
      element('p','At most '+daily(plan.id,plan.rate)+' round-trip average. Target '+qty(plan.id,plan.cargo.stockTarget)+
-      ' at destination.'+(plan.missedMeals?' The first delivery may arrive after a meal shortage.':''),'logistics-note'),
+      ' at destination. First delivery in about '+plan.firstDeliveryDay+' days if dispatched on schedule.'+
+      (plan.missedMeals?' This is after the first projected meal shortage.':''),'logistics-note'),
      actions(button(label,()=>{
       if(submit({type:'approve-distribution-plan',townId:plan.destination.id,resourceId:plan.id,
        originId:plan.origin.id,routeId:plan.cargo.id,expected:plan.cargo})){
@@ -227,7 +230,11 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
    }else{
     const descriptions={crew:'Free carriers at '+plan.town.name,storage:'Make compatible storage space at '+plan.town.name,
      source:'Find a source or free export stock for '+name(plan.id),food:'Add another food source or arrange deliveries'};
-    card.append(element('h4',descriptions[plan.kind]),actions(button(plan.kind==='crew'?'Workforce':plan.kind==='storage'?'Storage':'Development',
+    card.append(element('h4',descriptions[plan.kind]));
+    if(plan.kind==='food'&&plan.shortage!==null)card.append(element('p',
+     'A meal shortage is projected in '+plan.shortage+(plan.shortage===1?' day.':' days.')+
+     ' Find food that can arrive before then or restore a nearby source.','logistics-note'));
+    card.append(actions(button(plan.kind==='crew'?'Workforce':plan.kind==='storage'?'Storage':'Development',
      ()=>plan.kind==='crew'?openTown(plan.town,'workforce'):plan.kind==='storage'?openTown(plan.town,'storage'):openPage('development'))));
    }
    recommendationList.append(card);
@@ -265,7 +272,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
     keepFree:Number(free.value),carriers:Number(carriers.value),priority:priority.value
    }});
   };
-  delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply delegation requires authority at both ends. Existing orders stay in place when authority ends.','logistics-note'),form);
+  delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply needs permission at both towns, uses the lower carrier limit, and protects the shipping town’s free workers. Existing routes and equipment targets stay in place when authority ends.','logistics-note'),form);
  }
  function paint(){
   if(!selected())return;
@@ -308,7 +315,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
    button('Inspect shipment',()=>openRoute(blocked[0]))));
   for(const crop of cropsUnderway.slice(0,3)){
    localWarnings.append(actions(element('span',qty(crop.crop.harvestGood,crop.remaining)+' '+crop.crop.name+
-    (crop.maturity===null?' · still sowing':crop.maturity?' · matures in '+crop.maturity+' days':' · ready to harvest'),'logistics-note'),
+    (crop.maturity===null?' · still sowing':crop.maturity?' · first harvest window in '+crop.maturity+' days':' · ready to harvest'),'logistics-note'),
     button(crop.site.name,()=>openSite(crop.site))));
   }
   const profile=specializations.get(role.designated==='generalist'?role.actual:role.designated);

@@ -67,6 +67,7 @@ function reconcileCouncil(parent,next){
    for(const {name,value} of desired.attributes)if(node.getAttribute(name)!==value)node.setAttribute(name,value);
    if(node.tagName==='BUTTON')node.onclick=desired.onclick;
    if(node.tagName==='SELECT')node.onchange=desired.onchange;
+   if(node.tagName==='DETAILS')node.ontoggle=desired.ontoggle;
    if(node.tagName==='FORM'){
     node.oninput=desired.oninput;node.onchange=desired.onchange;node.onsubmit=desired.onsubmit;
    }
@@ -90,7 +91,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.exchanges={};context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';
+   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -245,7 +246,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
   if(act(action,args)!==true)return;
   const after=council(app.state).missions;
   const mission=after.at(-1);
-  if(after.length!==before+1||mission.action!==action)return;
+  const missionAction=['exchange','charter-exchange'].includes(action)?'trade':action;
+  if(after.length!==before+1||mission.action!==missionAction)return;
   context.dispatch={page,day:app.state.day,mission};
   refresh();
   const receipt=panel.querySelector('.dispatch-receipt');
@@ -547,7 +549,6 @@ function render(app,{id:page,title,node:panel},context,refresh){
     top.actions().link('Back to contacts','relations',key);
    }else{
     const travel=caravanDays(s,w,n);
-    partner.note(travel?days(travel)+' round trip · 2 workers · '+2*travel+' travel rations · +3 standing on delivery':'No caravan trail in range.');
     partner.actions().link('View caravans'+(cargo.length?' · '+cargo.length:''),'caravans');
     receipt();
     const invitation=c.invitations?.find(row=>row.key===key&&row.day+42>s.day);
@@ -555,25 +556,35 @@ function render(app,{id:page,title,node:panel},context,refresh){
      const offer=card('foreign-proposal',n.name+' proposes an exchange','Received on day '+invitation.day);
      listCargo(offer,{cargo:[{id:invitation.give,amount:invitation.q,to:invitation.to},
       {id:invitation.get,amount:invitation.k,to:invitation.from}]});
-     offer.actions().action('Accept partner proposal','exchange',invitation);
+     offer.actions().addControl('accept-partner-proposal','Accept partner proposal',()=>dispatch('exchange',invitation));
     }
     context.exchanges??={};
-    content.append(exchangePanel(s,w,n,context.exchanges[key]??={},act,refresh));
+    content.append(exchangePanel(s,w,n,context.exchanges[key]??={},(action,args)=>
+     action==='cancel-exchange'?act(action,args):dispatch(action,args),refresh));
     const rows=market(s,n,w).map(row=>({...row,blocker:row.accepted&&row.enough?
      caravanBlocker(s,w,n,travel,[row.give,row.q,row.get,row.k]):null}));
     const viable=rows.filter(row=>row.accepted&&row.enough&&!row.blocker&&!r.embargo);
-    if(!viable.length)top.note(rows.find(row=>row.blocker)?.blocker??(r.standing< -10?'Trade suspended. Send a gift to rebuild standing.':'No deal is ready with current stock and demand.'),'civic-warning');
+    const fixed=keyNode(element('details',null,'catalogue-group'),'fixed-barter:'+key);
+    fixed.open=context.fixedBarter===true;
+    fixed.ontoggle=event=>{
+     context.fixedBarter=event.currentTarget.open;
+    };
+    fixed.append(element('summary','Fixed barter offers'));
+    ui(fixed).note(travel?days(travel)+' round trip from your capital · 2 workers · '+2*travel+' travel rations · +3 standing on delivery':'No capital-to-capital caravan trail in range.');
+    content.append(fixed);
+    if(!viable.length)ui(fixed).note(r.embargo?'Trade is suspended under the embargo.':rows.find(row=>row.blocker)?.blocker??'No fixed barter is ready at the current stocks and standing.','civic-warning');
     const unavailable=rows.filter(row=>!viable.includes(row)),show=context.showUnavailable.has(key);
     for(const row of [...viable,...(show?unavailable:[])]){
-     const {give,q,get,k,offer,accepted,enough,blocker}=row,ready=accepted&&enough&&!blocker;
+     const {give,q,get,k,offer,accepted,enough,blocker}=row,ready=accepted&&enough&&!blocker&&!r.embargo;
      const box=card('offer:'+key+':'+offer,ready&&row===viable[0]?'Suggested exchange':'Exchange',ready?'Ready':!accepted?'Declined':!enough?'Stock short':'Blocked');
+     fixed.append(box.host);
      listCargo(box,{cargo:[{id:give,amount:q,to:n.capitalId},{id:get,amount:k,to:t.id}]});
      if(blocker)box.note(blocker,'civic-warning');
      const send=box.actions().addControl('action:trade:'+offer,'Send caravan',()=>dispatch('trade',{key,offer}),!ready,row===viable[0]);
      send.setAttribute('aria-label','Send caravan · '+q+' '+pretty(give)+' ⇄ '+k+' '+pretty(get));
     }
     if(unavailable.length){
-     const toggle=top.actions().addControl('unavailable:'+key,(show?'Hide':'Show')+' unavailable offers · '+unavailable.length,()=>{
+     const toggle=ui(fixed).actions().addControl('unavailable:'+key,(show?'Hide':'Show')+' unavailable offers · '+unavailable.length,()=>{
       if(show)context.showUnavailable.delete(key);else context.showUnavailable.add(key);
       refresh();
      });

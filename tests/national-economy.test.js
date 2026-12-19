@@ -13,10 +13,10 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 import {withRemainingResearch} from './research-fixture.js';
 
-function fixture({rivals=0,population=60}={}){
+function fixture({rivals=0,population=60,latitude=0}={}){
  const width=24,height=6,side=.16;
  const world=foundation(buildCellData({features:Array.from({length:width*height},(_,id)=>{
-  const col=id%width,row=Math.floor(id/width),x=col*side,y=row*side;
+  const col=id%width,row=Math.floor(id/width),x=col*side,y=latitude+row*side;
   return {properties:{id,type:'land',suitability:100-row,neighbors:[
    ...(col?[id-1]:[]),...(col+1<width?[id+1]:[]),...(row?[id-width]:[]),...(row+1<height?[id+width]:[])]},
    geometry:{type:'Polygon',coordinates:[[[x,y],[x+side,y],[x+side,y+side],[x,y+side],[x,y]]]}};
@@ -397,4 +397,58 @@ test('temperate seasonal windows follow the hemisphere and persistent saves migr
  assert.equal(restored.version,20);
  assert.deepEqual(restored.inventories,saved.inventories);
  assert.equal(restored.ageOfExchange,true);
+});
+
+test('a northern farm trades its surplus and supplies its capital after an in-flight reload',async()=>{
+ const {farmWindow}=await import('../src/simulation/farm-calendar.js');
+ const {barley}=await import('../src/definitions/cultivation.js');
+ const {exchangeTravel}=await import('../src/simulation/council.js');
+ const {transportReport}=await import('../src/simulation/transport.js');
+ const f=fixture({rivals:1,population:90,latitude:45}),partner=f.state.nations[1];
+ const market=f.state.settlements.find(town=>town.id===partner.capitalId);
+ const fieldstead=f.settle('Fieldstead',3100,Math.PI,30);
+ for(const id of ['cultivation','field-systems','granaries','grain-processing'])f.research(id);
+ f.put(fieldstead,'pine-logs',10);f.put(fieldstead,'stone',16);f.put(fieldstead,'tools',2);
+ f.put(fieldstead,'barley-crop',32);f.put(fieldstead,'pine-billets',240);
+ const farm=f.place('farm',fieldstead,365,1,{region:{type:'circle',radiusM:155}});
+ f.assign(farm,4);
+ assert.equal(farmWindow(barley,farm.position,f.state.day,'sow').open,false);
+ assert.throws(()=>f.act('sow-farm',{id:farm.id}),/sowing|season|planting window/i);
+ const granary=f.place('granary',fieldstead,77,0),kitchen=f.place('grain-kitchen',fieldstead,100,2);
+ f.build(granary,1);f.build(kitchen,1);
+ f.act('council',{action:'scout',cell:market.cell});f.tick(16);
+ assert.ok(f.state.council.relations[partner.id]);
+ const sow=farmWindow(barley,farm.position,f.state.day,'sow');
+ f.tick(sow.next-f.state.day);
+ f.act('sow-farm',{id:farm.id});
+ const production=id=>Object.values(f.state.economicHistory.daily).flatMap(Object.entries)
+  .filter(([key])=>key.includes(JSON.stringify(id)+',"production"')).reduce((total,[,amount])=>total+amount,0);
+ for(let day=0;day<180&&!production('barley-crop');day++)f.tick();
+ assert.ok(production('barley-crop')>100,'the open window produces an actual crop');
+ f.assign(kitchen,1);
+ f.act('set-facility-recipe',{id:kitchen.id,recipeId:'cook-bulk-barley'});
+ f.act('configure-route',{originId:fieldstead.id,destinationId:f.home.id,
+  resourceId:'cooked-grain',workers:1,targetLoad:8,stockTarget:18});
+ for(let day=0;day<12&&!f.state.transportRoutes[0].trip?.cargo;day++)f.tick();
+ const route=f.state.transportRoutes[0];
+ assert.ok(route.trip?.cargo>0&&route.trip.ages?.length,'domestic load is physical and aged');
+ const travel=exchangeTravel(f.state,f.world,partner.id,fieldstead.id,market.id);
+ assert.ok(travel>0);
+ f.put(market,'stone',150);
+ f.act('transfer-goods',{inventoryId:inventoryId(granary.id),toInventoryId:inventoryId(fieldstead.id),resourceId:'barley-crop',amount:20});
+ f.act('council',{action:'exchange',key:partner.id,from:fieldstead.id,to:market.id,give:'barley-crop',get:'stone',q:16,k:1});
+ const flight=f.state.council.missions.find(m=>m.negotiated);
+ assert.ok(flight?.cargo[0].ages?.length,'foreign load retains the age of the harvested grain');
+ f.reload();
+ assert.deepEqual(f.state.transportRoutes[0].trip,route.trip);
+ assert.deepEqual(f.state.council.missions.find(m=>m.negotiated),flight);
+ f.tick(Math.max(travel,transportReport(f.state,route.id).etaDays)+4);
+ assert.ok(f.state.transportRoutes[0].lastDelivery?.amount>0);
+ const received=f.state.council.tradeHistory.at(-1);
+ assert.equal(received.from,fieldstead.id);
+ assert.equal(received.to,market.id);
+ assert.equal(received.q,16);
+ assert.equal(received.k,1);
+ for(const good of ['barley-crop','cooked-grain','stone'])audit(f.state,good);
+ workforceNeverDuplicated(f.state);
 });

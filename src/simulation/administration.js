@@ -7,10 +7,13 @@ import {equipmentBySite} from '../definitions/equipment.js';
 
 export const responsibilities=Object.freeze([
  ['staff','Staff established workplaces'],['reserves','Fill missing food reserve objectives'],
- ['equipment','Maintain existing equipment targets'],['supply','Create domestic supply routes'],
+ ['supply','Create domestic supply routes'],
  ['construction','Fund placed construction plans']
 ]);
-const roles=new Set(responsibilities.map(([id])=>id));
+// Legacy saves may include the former equipment permission. Existing targets refill
+// through the normal equipment system, not settlement administration.
+const roles=new Set([...responsibilities.map(([id])=>id),'equipment']);
+const activeRoles=new Set(responsibilities.map(([id])=>id));
 const validPolicy=p=>p&&Array.isArray(p.roles)&&p.roles.length<=roles.size&&new Set(p.roles).size===p.roles.length&&
  p.roles.every(id=>roles.has(id))&&Number.isInteger(p.keepFree)&&p.keepFree>=0&&p.keepFree<=100&&
  Number.isInteger(p.carriers)&&p.carriers>=0&&p.carriers<=12&&['food','building','workforce'].includes(p.priority);
@@ -18,7 +21,7 @@ const validPolicy=p=>p&&Array.isArray(p.roles)&&p.roles.length<=roles.size&&new 
 export function administrationCommand(state,{townId,policy}){
  const town=economicIndex(state).holders.get(townId),nation=state.nations.find(n=>n.id===state.playerId);
  if(town?.definitionId!=='settlement'||town.ownerId!==nation?.id)throw Error('Choose one of your settlements.');
- if(policy!==null&&(!nation.knowledge.includes(rules.knowledge)||!validPolicy(policy)))
+ if(policy!==null&&(!nation.knowledge.includes(rules.knowledge)||!validPolicy(policy)||!policy.roles.every(id=>activeRoles.has(id))))
   throw Error('Research Town charters and set valid limits for the administration.');
  return {...state,settlements:state.settlements.map(row=>{
   if(row!==town)return row;
@@ -39,7 +42,7 @@ const orders={
  workforce:['staff','equipment','reserves','supply','construction']
 };
 
-export function localDecision(state,world,town,policy){
+export function localDecision(state,world,town,policy,{rivalEquipment=false}={}){
  const free=Math.max(0,workforceSummary(state,town).unassigned-policy.keepFree);
  const sites=economicIndex(state).bySettlement.get(town.id)??[];
  for(const role of orders[policy.priority]){
@@ -62,14 +65,16 @@ export function localDecision(state,world,town,policy){
    if(plan)return {type:'queue-construction',id:plan.id};
   }
   if(role==='supply'&&policy.carriers){
-   const plan=distributionPlans(state,world,{townId:town.id,limit:2}).find(plan=>
-    plan.kind==='new-route'&&plan.workers<=policy.carriers&&
-    economicIndex(state).holders.get(plan.origin.id)?.administration?.roles.includes('supply')&&
-    workforceSummary(state,plan.origin).unassigned-plan.workers>=
-     (economicIndex(state).holders.get(plan.origin.id)?.administration?.keepFree??0));
+   const capForOrigin=origin=>{
+    const authority=origin.town.administration;
+    if(!authority?.roles.includes('supply'))return 0;
+    return Math.max(0,Math.min(policy.carriers,authority.carriers,origin.workforce.unassigned-authority.keepFree));
+   };
+   const plan=distributionPlans(state,world,{townId:town.id,limit:2,newRouteWorkerLimit:capForOrigin})
+    .find(plan=>plan.kind==='new-route');
    if(plan)return plan.cargo;
   }
-  if(role==='equipment'&&state.nations.find(n=>n.id===town.ownerId)?.knowledge.includes('axes')){
+  if(role==='equipment'&&rivalEquipment&&state.nations.find(n=>n.id===town.ownerId)?.knowledge.includes('axes')){
    const site=sites.find(site=>equipmentBySite.has(site.definitionId)&&state.assignments[site.id]?.workers&&
     !state.equipmentTargets?.[site.id]);
    if(site)return {type:'set-equipment-target',id:site.id,good:'hafted-stone-axe',units:state.assignments[site.id].workers};
@@ -82,7 +87,7 @@ const enabledBySettlement=new WeakMap();
 export function administrationDay(state,world,command){
  let towns=enabledBySettlement.get(state.settlements);
  if(!towns){
-  towns=state.settlements.filter(town=>town.administration?.roles.length&&cohortTotal(town.cohorts));
+  towns=state.settlements.filter(town=>town.administration?.roles.some(role=>activeRoles.has(role))&&cohortTotal(town.cohorts));
   enabledBySettlement.set(state.settlements,towns);
  }
  let next=state;

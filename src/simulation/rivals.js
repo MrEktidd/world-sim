@@ -209,7 +209,7 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
  const expansionLimit=settings.maxSettlements+(chartered?Math.floor(workforceSummary(s,capital).population/80):0);
  if(chartered){
   const plan=localDecision(s,world,town,{roles:['staff','construction','equipment'],keepFree:4,carriers:0,
-   priority:nation.personality==='Artisan'?'building':'food'});
+   priority:nation.personality==='Artisan'?'building':'food'},{rivalEquipment:true});
   if(plan)try{s=command(s,plan,world);}catch{/* Use the next available work order. */}
  }
  s=manageSurplus(s,town,command,world,true);

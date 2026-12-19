@@ -88,7 +88,7 @@ function extractionDelivery({site,report,plan,status,activity,town,transit,field
  ],warning,note:!haulIssue&&Number.isFinite(deliveryDays)?'Timing assumes the current crew, enough stock and room to unload.':undefined};
 }
 
-function farmDelivery({stage:phase,cycle,crop,day,workers,plan,town,transit,activity,fieldGoods,learned,outlook}){
+function farmDelivery({stage:phase,cycle,crop,position,day,workers,plan,town,transit,activity,fieldGoods,learned,outlook}){
  const actual=physicalDelivery(transit,plan,town);
  const townLabel=town?.name?'At '+town.name:'At town';
  const budget=workers*hauling.hoursPerWorker;
@@ -103,8 +103,11 @@ function farmDelivery({stage:phase,cycle,crop,day,workers,plan,town,transit,acti
  const harvestHours=cycle?cycle.harvestHours-(phase==='harvest'?cycle.work:0):null;
  const haulHours=plan.hours?worksiteLoadHours(crop.harvestGood,plan.hours):null;
  const plantingDays=budget?Math.ceil(plantingHours/budget):null;
- const harvestDelay=!budget||!cycle?null:phase==='harvest'?Math.ceil(Math.max(0,harvestHours)/budget):
-  (phase==='growing'?growthLeft:plantingDays+crop.days)+Math.max(0,Math.ceil(harvestHours/budget)-1);
+ const untilMature=phase==='harvest'?0:phase==='growing'?growthLeft:plantingDays+crop.days;
+ const harvestWindow=farmWindow(crop,position,day+untilMature,'harvest');
+ const untilHarvest=harvestWindow.next-day;
+ const harvestDelay=!budget||!cycle?null:untilHarvest+Math.max(0,Math.ceil(harvestHours/budget)-(phase==='harvest'?0:1));
+ const seasonNote=harvestWindow.open?null:'Harvest window opens in '+foodDays(untilHarvest)+'.';
  // A round trip is counted against the crew's shared work hours, not
  // treated as time the goods have already been travelling.
  const arrivalDelay=((cycle&&!harvestIssue)||waiting)&&!loadIssue&&Number.isFinite(haulHours)
@@ -126,10 +129,10 @@ function farmDelivery({stage:phase,cycle,crop,day,workers,plan,town,transit,acti
   {stages:[stage('Fallow',learned?'Sow a crop to begin.':'Research crop knowledge to sow.',learned?'pending':'blocked'),stage('Harvest','No crop planted','pending'),stage(townLabel,'No delivery scheduled','pending')]};
  const planting=stage('Planting',budget?number.format(plantingHours)+' worker-hours remaining':'Assign a crew to plant.',budget?'active':'blocked',cycle.work/cycle.plantHours);
  const growing=stage('Growing','Day '+growDay+' of '+crop.days+' · '+foodDays(growthLeft)+' to maturity','active',growDay/crop.days);
- const harvesting=stage('Harvest',harvestIssue??(harvestHours>0?number.format(harvestHours)+' worker-hours remaining':'Standing crop ready to collect'),
-  harvestIssue?'blocked':'active',cycle.harvestHours>0?cycle.work/cycle.harvestHours:1);
+ const harvesting=stage('Harvest',harvestIssue??seasonNote??(harvestHours>0?number.format(harvestHours)+' worker-hours remaining':'Standing crop ready to collect'),
+  harvestIssue||seasonNote?'blocked':'active',cycle.harvestHours>0?cycle.work/cycle.harvestHours:1);
  const phaseStages=phase==='planting'?[planting,stage('Grow',foodDays(crop.days)+' after planting','pending')]:
-  phase==='growing'?[growing,stage('Harvest',harvestIssue??'After maturity',harvestIssue?'blocked':'pending')]:[harvesting];
+  phase==='growing'?[growing,stage('Harvest',harvestIssue??seasonNote??'After maturity',harvestIssue?'blocked':'pending')]:[harvesting];
  return {stages:[...phaseStages,haul,arrival],warning,note:!loadIssue&&Number.isFinite(arrivalDelay)?
   'Arrival is an estimate for the first load, if the crew has time and there is room to unload.':undefined};
 }
@@ -261,17 +264,18 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
   if(definition.cultivation){
    const cycle=state.farmCycles[site.id],stage=farmStage(cycle,state.day),live=liveFarm()??site;
    const crop=farmCrop(live,cycle?.cropId),learned=cropUnlocked(crop,nation);
-   delivery.update(farmDelivery({stage,cycle,crop,day:state.day,workers,plan,town,transit,activity:siteActivity,fieldGoods,learned,outlook}));
+   delivery.update(farmDelivery({stage,cycle,crop,position:site.position,day:state.day,workers,plan,town,transit,activity:siteActivity,fieldGoods,learned,outlook}));
    const plot=farmPlot(state,world,live),seed=farmSeedStatus(state,town,world.radius,crop);
    const amount=value=>formatQuantity(crop.seedGood,value);
    const harvest=value=>formatQuantity(crop.harvestGood,value);
-   const phase=stage==='fallow'?'Fallow':stage==='planting'?'Planting':stage==='growing'?'Growing':'Ready to harvest';
-   metrics.unshift(['Crop',catalogueLink('grow-'+crop.id,crop.name,'recipe')],['Stage',!learned?'Locked · missing crop knowledge':phase],
-    ['Expected harvest',harvest(cycle?.expected??plot?.yield??0)]);
    const sowWindow=farmWindow(crop,site.position,state.day,'sow');
    const harvestWindow=farmWindow(crop,site.position,Math.max(state.day,cycle?.maturesDay??state.day),'harvest');
+   const phase=stage==='fallow'?'Fallow':stage==='planting'?'Planting':stage==='growing'?'Growing':
+    harvestWindow.open?'Ready to harvest':'Standing crop · waiting for harvest season';
+   metrics.unshift(['Crop',catalogueLink('grow-'+crop.id,crop.name,'recipe')],['Stage',!learned?'Locked · missing crop knowledge':phase],
+    ['Expected harvest',harvest(cycle?.expected??plot?.yield??0)]);
    metrics.push(['Sowing window',sowWindow.open?'Open':'Opens in '+(sowWindow.next-state.day)+' days']);
-   if(cycle?.maturesDay&&harvestWindow.next>cycle.maturesDay&&harvestWindow.next>state.day)
+   if(cycle?.maturesDay&&!harvestWindow.open)
     metrics.push(['Harvest window','Opens in '+(harvestWindow.next-state.day)+' days']);
    const foodMethod=(foodRecipesByInput.get(crop.harvestGood)??[])[0]?.recipe;
    const use=element('span');
@@ -307,7 +311,8 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
    repeat.textContent='Repeat sowing: '+(repeats?'On':'Off');
    repeat.setAttribute('aria-pressed',String(repeats));
    policyNote.textContent=repeats&&stage==='fallow'?(!workers?'Repeat order waiting for workers.':!hasRoute?'Repeat order waiting for a delivery trail.':
-    !plot?.valid?'Repeat order waiting for a suitable plot.':seed.stock<plot.seed?'Repeat order waiting for local seed.':'Repeat order ready for the next day.'):
+    !plot?.valid?'Repeat order waiting for a suitable plot.':seed.stock<plot.seed?'Repeat order waiting for local seed.':
+    !sowWindow.open?'Repeat order waiting for the sowing window in '+(sowWindow.next-state.day)+' days.':'Repeat order ready for the next day.'):
     protectedSeed?'Stock is held for sowing as it becomes available. Workshops and exports can use the surplus.':'This farm’s seed is not protected from other uses.';
 
   }

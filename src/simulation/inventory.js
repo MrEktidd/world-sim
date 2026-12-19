@@ -1,4 +1,4 @@
-import {combineAges,splitAges,validAges,withAges} from './stock-age.js';
+import {combineAges,moveAges,splitAges,validAges,withAges} from './stock-age.js';
 import {conditionMax} from '../definitions/tool-condition.js';
 import {registry} from '../resources/registry.js';
 import {addQuantity,measurement,quantityTicks,validInventoryQuantity} from './quantity.js';
@@ -12,6 +12,7 @@ export const storageProfiles=Object.freeze({
  cellar:{shelfLife:3,massKg:4000,volumeM3:10,tags:['provisions'],preferCompatible:true},
  field:{massKg:500,volumeM3:2}
 });
+export const storageLife=inventory=>storageProfiles[inventory?.profile]?.shelfLife??1;
 export const inventoryId=holderId=>'inventory:'+holderId;
 export const makeInventory=(holder,profile)=>({
  id:inventoryId(holder.id),holderId:holder.id,ownerId:holder.ownerId,profile,goods:{},reservations:{}
@@ -220,6 +221,11 @@ export function inventoryRelocationError(inventory,former,holder){
  if(former.position.some((value,i)=>value!==holder.position[i])||former.settlementId!==holder.settlementId)
   return 'Empty the inventory and clear its reservations before correcting the position or changing the supporting settlement.';
  return null;
+}
+
+// A missing endpoint means the parcel is travelling at ambient conditions.
+export function movedParcelAges(state,id,amount,ages,from,to){
+ return state.ageOfExchange?moveAges(id,ages,amount,state.day,storageLife(from),storageLife(to)):ages;
 }
 
 export function depositParcel(inventory,id,amount,condition,ages){

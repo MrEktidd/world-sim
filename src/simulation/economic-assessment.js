@@ -8,14 +8,15 @@ import {recipeMaterials,processingRecipes} from '../definitions/production.js';
 import {economicIndex,inventoryTotals,localInventories,workforceSummary,workplace} from './economy.js';
 import {economicDays} from './economic-history.js';
 import {foodReserveDays,stockObjective} from './economic-policy.js';
-import {incomingFood} from './food-security.js';
+import {incomingFood,routeArrival} from './food-security.js';
+import {projectPantry} from './food-forecast.js';
 import {worksiteTransitProgress} from './extraction.js';
 import {foodOutlook,foodRations} from './food-outlook.js';
 import {inventoryId,inventoryUsage} from './inventory.js';
 import {constructionDemand,staffedProductionDays} from './production.js';
 import {quantityFromTicks} from './quantity.js';
 import {seedReserveTargets} from './seed-reserves.js';
-import {routeCrews,transportReport} from './transport.js';
+import {routeCrews} from './transport.js';
 
 const latest=new WeakMap();
 const stockFields=['stored','reserved','available','field','fieldCommitted','construction','constructionMissing','constructionCommitted',
@@ -62,8 +63,7 @@ function classify(town,scores,workers){
 function assessTown(state,world,town,history,index){
  const workforce=workforceSummary(state,town),network=localInventories(state,town.id,world.radius);
  const goods=new Map(),scores=new Map(),jobs=[],cropsUnderway=[];
- const foodCargo=incomingFood(state,town,{includeWorksites:false,includeRoutes:false}).filter(load=>load.days!==null)
-  .map(load=>({...load,amount:load.rations}));
+ const foodCargo=incomingFood(state,town,{includeLots:true}).filter(load=>load.days!==null);
  const good=id=>{
   if(!goods.has(id))goods.set(id,{id,...Object.fromEntries(stockFields.map(key=>[key,0])),
    history:Object.fromEntries(historyFields.map(key=>[key,0])),loads:[]});
@@ -115,8 +115,7 @@ function assessTown(state,world,town,history,index){
    const cargo=worksiteTransitProgress(state,site);
    if(cargo&&!cargo.blocked){
     good(cargo.good).fieldCommitted+=cargo.quantity;
-    const rations=foodRations(cargo.good,cargo.quantity);
-    if(rations)foodCargo.push({amount:rations,days:cargo.days});
+
    }
   }
   const days=staffedProductionDays(state,site,recipe);
@@ -158,8 +157,10 @@ function assessTown(state,world,town,history,index){
   const row=good(route.resourceId);
   if(route.trip?.phase==='blocked')row.blocked+=route.trip.cargo;
   if(route.trip?.phase==='outbound'){
-   row.inbound+=route.trip.cargo;
-   row.loads.push({route,days:transportReport(state,route).etaDays,amount:route.trip.cargo});
+   const {days,amount}=routeArrival(state,route);
+   row.inbound+=amount;
+   row.inboundAtRisk=(row.inboundAtRisk??0)+route.trip.cargo-amount;
+   if(amount>0)row.loads.push({route,days,amount});
   }
  }
  const pantry=foodOutlook(state,town,world.radius),foodDays=foodReserveDays(town);
@@ -168,10 +169,6 @@ function assessTown(state,world,town,history,index){
  for(const row of goods.values()){
   const {id}=row;
   for(const key of historyFields)row.history[key]=observedDays?row.history[key]/observedDays:null;
-  for(const load of row.loads){
-   const rations=foodRations(id,load.amount);
-   if(rations)foodCargo.push({...load,amount:rations});
-  }
   foodCapacity+=foodRations(id,row.outputCapacity)-foodRations(id,row.processingPerDay+row.seedPerDay);
   row.desired=Math.max(row.objective,row.routeReserve,row.seed+row.constructionCommitted);
   row.exportable=Math.max(0,row.available-row.desired);
@@ -187,13 +184,15 @@ function assessTown(state,world,town,history,index){
   const earlyGap=row.forecast.firstShortage===null?0:row.projectedUse;
   row.shortage=Math.max(0,earlyGap,needed-availableByHorizon);
  }
- const foodForecast=timeline(pantry.rations,pantry.demand,foodCargo,planningDays);
+ const foodForecast=state.ageOfExchange?
+  projectPantry(state,town,world.radius,planningDays,foodCargo,pantry.demand):
+  timeline(pantry.rations,pantry.demand,foodCargo.map(load=>({...load,amount:load.rations})),planningDays);
  const latestFood=state.foodOutlook[town.id]?.samples??[];
  const from=latestFood[0],to=latestFood.at(-1);
  const foodTrend=from&&to&&to.day-from.day>=4?pantry.net:null;
  const food={...pantry,targetDays:foodDays,target,forecast:foodForecast,trend:foodTrend,
-  capacity:Math.max(0,foodCapacity),incoming:sum(foodCargo,'amount'),
-  shortage:Math.max(0,target-pantry.rations-sum(foodCargo,'amount')),
+  capacity:Math.max(0,foodCapacity),incoming:sum(foodCargo,'rations'),
+  shortage:Math.max(0,target-pantry.rations-sum(foodCargo,'rations')),
   immigrationRoom:Math.max(0,Math.floor(pantry.rations/immigrationRules.minimumFoodDays)-workforce.population)};
  const usages=network.map(inventory=>({inventory,...inventoryUsage(inventory)}));
  return {town,goods,observedDays,food,network,usages,workforce,vacantJobs,jobs,blocked,cropsUnderway,

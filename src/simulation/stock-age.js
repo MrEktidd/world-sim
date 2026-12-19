@@ -4,7 +4,11 @@ import {quantityTicks,quantityFromTicks} from './quantity.js';
 export function combineAges(left,right){
  if(!right?.length)return left;
  if(!left?.length)return right;
- const rows=[...left,...right].sort((a,b)=>a.born-b.born||a.expiry-b.expiry);
+ return normalizeAges([...left,...right]);
+}
+
+function normalizeAges(rows){
+ rows.sort((a,b)=>a.born-b.born||a.expiry-b.expiry);
  const merged=[];
  for(const row of rows){
   const last=merged.at(-1);
@@ -43,7 +47,7 @@ export function validAges(id,rows,total,day=Infinity){
  let available=quantityTicks(id,total),prior;
  for(const row of rows){
   if(!row||!Number.isSafeInteger(row.born)||row.born<0||row.born>day||
-   !Number.isSafeInteger(row.expiry)||row.expiry<=row.born||
+   !Number.isFinite(row.expiry)||row.expiry>Number.MAX_SAFE_INTEGER||row.expiry<=row.born||
    !Number.isSafeInteger(row.ticks)||row.ticks<1||row.ticks>available||
    prior&&(prior.born>row.born||prior.born===row.born&&prior.expiry>=row.expiry))return false;
   available-=row.ticks;prior=row;
@@ -56,13 +60,27 @@ export function ageQuantity(id,ages){
 }
 
 
-export function ambientAges(id,ages,day){
+// Shelf-life multipliers slow future aging; they do not reverse age already
+// accumulated. Fractional expiry avoids gaining free freshness on round trips.
+export function moveAges(id,ages,amount,day,sourceRate=1,destinationRate=1){
  const life=perishability.get(id);
- if(!ages?.length||!life)return ages;
- let result;
- for(const row of ages){
-  const expiry=Math.min(row.expiry,Math.max(day+1,row.born+life));
-  result=combineAges(result,[{...row,expiry}]);
+ if(!life)return ages;
+ const undated=quantityTicks(id,amount)-quantityTicks(id,ageQuantity(id,ages));
+ let next=ages;
+ if(sourceRate!==destinationRate&&ages?.length){
+  next=ages.map(row=>row.expiry<=day?row:{
+   ...row,expiry:day+(row.expiry-day)*destinationRate/sourceRate
+  });
+  // Previously expired rows can share a birth day with surviving rows.
+  next=normalizeAges(next);
  }
- return result;
+ return undated>0?combineAges(next,[{born:day,expiry:day+life*destinationRate,ticks:undated}]):next;
+}
+
+// Spoilage is processed before unloading on the arrival day. Any part of an
+// old save that has not yet been dated is not treated as already spoiled.
+export function arrivingQuantity(id,amount,ages,arrivalDay){
+ if(!ages?.length)return amount;
+ const expired=ages.reduce((ticks,row)=>ticks+(row.expiry<=arrivalDay?row.ticks:0),0);
+ return quantityFromTicks(id,Math.max(0,quantityTicks(id,amount)-expired));
 }

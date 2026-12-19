@@ -3,7 +3,7 @@ import {cohortTotal,eligibleWorkers} from './demographics.js';
 import {localDepositPlan,localInventories,transaction,workforceSummary} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {edibleStock,rationScale} from './food.js';
-import {depositParcel,withdrawParcel} from './inventory.js';
+import {depositParcel,movedParcelAges,withdrawParcel} from './inventory.js';
 import {quantityFromTicks} from './quantity.js';
 import {settlementPosition} from './foundation.js';
 import {landTrail} from '../world/land-trail.js';
@@ -73,7 +73,7 @@ export function sendFounders(state,{originId,destinationId,population,foodDays=7
   let ages=parcel.ages;
   for(const {inventory:target,amount} of placements){
    const age=splitAges(ages,id,amount);ages=age.left;
-   inventories[target.id]=depositParcel(inventories[target.id],id,amount,undefined,age.taken);
+   inventories[target.id]=depositParcel(inventories[target.id],id,amount,undefined,movedParcelAges(state,id,amount,age.taken,inventory,inventories[target.id]));
    events.push(transaction(state,'transfer','distribution',id,amount,{from:inventory,to:target}));
   }
   needed=Math.max(0,needed-(wanted-outstanding)*hunger);

@@ -27,7 +27,7 @@ export function* edibleStock(state,town,radius,{ordered=true}={}){
    let remaining=ticks;
    for(const age of ages??[]){
     const take=Math.min(remaining,age.ticks);
-    if(take)shelf.push({inventory,id,hunger,ticks:take,born:age.born});
+    if(take)shelf.push({inventory,id,hunger,ticks:take,born:age.born,expiry:age.expiry});
     remaining-=take;
     if(!remaining)break;
    }

@@ -1,5 +1,5 @@
 import {spoilCargo} from './perishables.js';
-import {ambientAges,splitAges,validAges} from './stock-age.js';
+import {splitAges,validAges} from './stock-age.js';
 import {exchangeRules} from '../definitions/exchange.js';
 import {dynamicMarket,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange} from './exchange.js';
 import {registry} from '../resources/registry.js';
@@ -9,7 +9,7 @@ import {transportCapacity,transportTrailDays} from './transport.js';
 import {priorities,offers,parties,agreements,strategies,militia,policies,projects,situations} from '../definitions/civilization.js';
 import {economicIndex,localDepositPlan,localInventories,workforceSummary,transaction} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
-import {inventoryId,availableQuantity,withdrawParcel,depositParcel,splitCondition,validCondition} from './inventory.js';
+import {inventoryId,availableQuantity,movedParcelAges,withdrawParcel,depositParcel,splitCondition,validCondition} from './inventory.js';
 import {edibleStock,rationScale,settlementFood} from './food.js';
 import {addQuantity,quantityFromTicks,quantityTicks,validInventoryQuantity} from './quantity.js';
 import {cohortTotal} from './demographics.js';
@@ -200,8 +200,9 @@ export function caravanBlocker(s,w,n,days,[id,amount,get,count]){
  return 'Requires '+needed+' unreserved rations at '+t.name+'.';
 }
 function load(s,t,to,id,amount){
- const inv=stock(s,t),{inventory,condition,ages}=withdrawParcel(inv,id,amount);
- return [{...s,inventories:{...s.inventories,[inv.id]:inventory}},{from:t.id,to:to.id,id,amount,condition:condition??null,...(ages?{ages:ambientAges(id,ages,s.day)}:{})}];
+ const inv=stock(s,t),parcel=withdrawParcel(inv,id,amount);
+ const ages=movedParcelAges(s,id,amount,parcel.ages,inv);
+ return [{...s,inventories:{...s.inventories,[inv.id]:parcel.inventory}},{from:t.id,to:to.id,id,amount,condition:parcel.condition??null,...(ages?{ages}:{})}];
 }
 function receiveCaravan(state,world,mission){
  const inventories={...state.inventories},foodDeliveries={...state.foodDeliveries},events=[];
@@ -214,7 +215,7 @@ function receiveCaravan(state,world,mission){
   let condition=parcel.condition??undefined,ages=parcel.ages,left=amount;
   for(const {inventory,amount:quantity} of placements){
    const wear=splitCondition(id,condition,quantity,left),age=splitAges(ages,id,quantity);
-   inventories[inventory.id]=depositParcel(inventory,id,quantity,wear.taken,age.taken);
+   inventories[inventory.id]=depositParcel(inventory,id,quantity,wear.taken,movedParcelAges(state,id,quantity,age.taken,null,inventory));
    condition=wear.remaining;ages=age.left;left-=quantity;
    if(!mission.returning)events.push(transaction(state,'delivery','distribution',id,quantity,{from:source,to:inventory}));
   }

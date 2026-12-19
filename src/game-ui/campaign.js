@@ -140,7 +140,7 @@ export class Campaign {
   if(!days)return;
   const previous=this.state;
   let alerts;
-  const stopAfterDay=this.foodAlert.enabled()?next=>(alerts=this.checkFoodCrisis(next)).length>0:undefined;
+  const stopAfterDay=this.foodAlert.enabled()?next=>(alerts=this.checkFoodCrisis(next,this.record.world.radius)).length>0:undefined;
   this.state=advanceCampaign(this.state,days,this.record.world,{stopAfterDay});
   if(alerts?.length){
    this.pause();

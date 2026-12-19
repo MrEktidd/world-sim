@@ -1,8 +1,9 @@
 import {roadLevels} from '../definitions/exchange.js';
+import {workforceSummary} from '../simulation/economy.js';
 import {corridorFor} from '../simulation/corridors.js';
 import {registry} from '../resources/registry.js';
 import {formatScaledQuantity,quantityTicks,measurement} from '../simulation/quantity.js';
-import {transportReport} from '../simulation/transport.js';
+import {routeCrews,transportReport} from '../simulation/transport.js';
 import {catalogueLink} from './catalogue.js';
 import {button,element,metricTiles} from './ui.js';
 
@@ -87,7 +88,8 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
    route.id,route.status,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
    route.etaDays,route.recallDays,route.returnDays,route.oneWayDays,route.trip?.phase,route.trip?.remainingHours,
    route.travelHours,route.lastDelivery,origin.name,destination.name,route.roadLevel,route.frames,route.frameHold,
-   corridorFor(state,route)?.project
+   corridorFor(state,route)?.project,workforceSummary(state,origin).unassigned,
+   state.nations.find(n=>n.id===state.playerId)?.knowledge
   ])]);
   if(signature===key)return;
   signature=key;
@@ -149,8 +151,20 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
   manage.dataset.logisticsAction='manage';
   actions.append(trail,manage);
   const nextRoad=roadLevels[route.roadLevel],nation=state.nations.find(n=>n.id===state.playerId);
-  if(nextRoad&&nation.knowledge.includes(nextRoad.knowledge)&&submit)
-   actions.append(button('Queue '+nextRoad.name.toLowerCase()+' works',()=>submit({type:'order-road',routeId:route.id,workers:2})));
+  const corridor=corridorFor(state,route),roadProject=corridor?.project&&corridor.upgrade>route.roadLevel;
+  if(roadProject)travelDetail.append(' · Road works queued');
+  if(nextRoad&&nation.knowledge.includes(nextRoad.knowledge)&&submit&&!roadProject){
+   const raw=routeCrews(state).byId.get(route.id),crew=2,free=workforceSummary(state,origin).unassigned;
+   const currentPace=roadLevels[route.roadLevel-1]?.pace??1;
+   const before=Math.max(1,Math.ceil(raw.travelHours/currentPace)),after=Math.max(1,Math.ceil(raw.travelHours/nextRoad.pace));
+   const improvement=before===after?'No travel-time change at this distance':before+' → '+after+' travel hours one way';
+   travelDetail.append(element('span',' · '+nextRoad.name+': '+nextRoad.logs+' logs, '+nextRoad.stone+
+    ' stone, '+nextRoad.hours+' builder-hours · '+improvement+' on future trips.'));
+   const order=button('Queue '+nextRoad.name.toLowerCase()+' works',()=>submit({type:'order-road',routeId:route.id,workers:crew}));
+   order.disabled=free<crew;order.dataset.logisticsAction='road';
+   if(order.disabled)travelDetail.append(' Needs '+crew+' free builders at '+origin.name+'.');
+   actions.append(order);
+  }
   if((route.frameHold||nation.knowledge.includes('pack-trains'))&&submit){
    const equip=button(route.frameHold?'Release pack frames':'Fit available pack frames',()=>submit({
     type:'equip-route-frames',id:route.id,equipped:!route.frameHold}));

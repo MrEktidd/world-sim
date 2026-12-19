@@ -1,13 +1,13 @@
 import {corridorLevel,recordCorridorTraffic} from './corridors.js';
 import {roadLevels} from '../definitions/exchange.js';
-import {ambientAges,combineAges,splitAges,validAges} from './stock-age.js';
+import {combineAges,splitAges,validAges} from './stock-age.js';
 import {spoilCargo} from './perishables.js';
 import {exportQuote} from './export-reserves.js';
 import {registry} from '../resources/registry.js';
 import {cohortTotal,eligibleWorkers} from './demographics.js';
 import {assignedWorkplaceWorkers,economicCommand,localDepositPlan,localInventories} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
-import {inventoryId,availableQuantity,withdrawParcel,depositParcel,splitCondition,mergeCondition,validCondition} from './inventory.js';
+import {inventoryId,availableQuantity,movedParcelAges,withdrawParcel,depositParcel,splitCondition,mergeCondition,validCondition} from './inventory.js';
 import {addQuantity,measurement,quantityTicks,quantityFromTicks,validInventoryQuantity} from './quantity.js';
 
 export const transportActions=new Set(['configure-route','pause-route','remove-route','recall-route']);
@@ -400,10 +400,10 @@ export function dispatchTransport(state,world,protectedStock){
      const available=quantityTicks(resource,availableQuantity(inventory,resource));
      const take=Math.min(remaining,available);
      if(take){
-      const parcel=withdrawParcel(inventory,resource,quantityFromTicks(resource,take));
+      const amount=quantityFromTicks(resource,take),parcel=withdrawParcel(inventory,resource,amount);
       next.inventories[inventory.id]=parcel.inventory;
       if(parcel.condition)condition=mergeCondition(condition,parcel.condition);
-      ages=combineAges(ages,ambientAges(resource,parcel.ages,state.day));
+      ages=combineAges(ages,movedParcelAges(state,resource,amount,parcel.ages,inventory));
      }
      remaining-=take;
      if(take===available)index++;
@@ -457,7 +457,7 @@ export function advanceTransport(state,world){
     left-=amount; // Condition-tracked goods are whole pieces.
    }
    const age=splitAges(ages,resource,amount);ages=age.left;
-   next.inventories[inventory.id]=depositParcel(inventory,resource,amount,taken,age.taken);
+   next.inventories[inventory.id]=depositParcel(inventory,resource,amount,taken,movedParcelAges(state,resource,amount,age.taken,null,inventory));
    if(!recalling)events.push({day:state.day,operation:'transfer',reason:'distribution',resourceId:resource,amount,
     from:"cargo:"+r.id,to:inventory.id,source:{nationId:origin.ownerId,settlementId:origin.id},
     destination:{nationId:destination.ownerId,settlementId:destination.id}});

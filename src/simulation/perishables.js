@@ -30,18 +30,22 @@ export function stampPerishables(state){
  return inventories===state.inventories?state:{...state,inventories};
 }
 
+export function stockExpiry(inventory){
+ if(!inventory.ages)return Infinity;
+ if(!earliestExpiry.has(inventory.ages)){
+  let due=Infinity;
+  for(const rows of Object.values(inventory.ages))for(const row of rows)due=Math.min(due,row.expiry);
+  earliestExpiry.set(inventory.ages,due);
+ }
+ return earliestExpiry.get(inventory.ages);
+}
+
 export function spoilStores(state){
  if(!state.ageOfExchange)return state;
  let inventories=state.inventories;
  const events=[];
  for(const inventory of Object.values(inventories)){
-  if(!inventory.ages)continue;
-  if(!earliestExpiry.has(inventory.ages)){
-   let due=Infinity;
-   for(const rows of Object.values(inventory.ages))for(const row of rows)due=Math.min(due,row.expiry);
-   earliestExpiry.set(inventory.ages,due);
-  }
-  if(earliestExpiry.get(inventory.ages)>state.day)continue;
+  if(stockExpiry(inventory)>state.day)continue;
   let next=inventory;
   for(const [id,ages] of Object.entries(inventory.ages??{})){
    const available=quantityTicks(id,availableQuantity(next,id));

@@ -11,7 +11,7 @@ import {geographicDefinitions,geographicRules} from '../definitions/geographic.j
 import {defaultLaborPolicy,earlyTribe,inheritedKnowledge,learnedKnowledge,scenarioSettings,validScenario} from '../definitions/scenarios.js';
 import {aggregateCohorts,cohortTotal,eligibleWorkers,seedCohorts,validCohorts,MAX_AGE} from './demographics.js';
 import {availableQuantity,changeInventory,depositCapacityTicks,depositParcel,inventoryId,inventoryRelocationError,inventoryUsage,
- makeInventory,reserveInventory,reservedTotals,settleReservation,splitCondition,storageProfiles,validInventory,validRequester,withdrawParcel} from './inventory.js';
+ makeInventory,movedParcelAges,reserveInventory,reservedTotals,settleReservation,splitCondition,storageProfiles,validInventory,validRequester,withdrawParcel} from './inventory.js';
 import {emptyEconomicHistory,recordEconomicTransactions,RECENT_TRANSACTIONS,validEconomicHistory,validTransaction} from './economic-history.js';
 import {addQuantity,measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 
@@ -415,7 +415,7 @@ export function worksiteLedger(state,radius){
      left-=amount; // Condition-tracked goods are whole pieces.
     }
     const age=splitAges(ages,resourceId,amount);ages=age.left;
-    write(depositParcel(to,resourceId,amount,taken,age.taken));
+    write(depositParcel(to,resourceId,amount,taken,movedParcelAges(state,resourceId,amount,age.taken,from,to)));
     events.push(transaction(state,'delivery','distribution',resourceId,amount,{from,to}));
    }
    if(registry.definitions.get(resourceId).components.food){
@@ -535,7 +535,7 @@ export function economicCommand(state,input,world){
    distanceM(sourceHolder.position,index.holders.get(target.holderId).position,world.radius)>state.logistics.localStorageM)
    throw Error('Transfers require two inventories in the same settlement storage network.');
   const {inventory:source,condition,ages}=withdrawParcel(inventory,resourceId,amount);
-  const destination=depositParcel(target,resourceId,amount,condition,ages);
+  const destination=depositParcel(target,resourceId,amount,condition,movedParcelAges(state,resourceId,amount,ages,inventory,target));
   const event=transaction(state,'transfer','distribution',resourceId,amount,{from:inventory,to:target});
   return recordEconomicTransactions({...state,inventories:{...state.inventories,[inventory.id]:source,[target.id]:destination}},[event]);
  }

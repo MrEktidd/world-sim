@@ -4,8 +4,8 @@
 
 - Negotiate international barter between settlements and run recurring exchanges under trade pacts. Track deliveries, embargoes and territorial grievances.
 - Develop trails and graded roads, fit pack frames, and view active transport corridors on the map.
-- Store and deliver dated food lots, preserve harvests in specialized storage, and plan around local sowing and harvest windows.
-- Delegate selected settlement responsibilities under Town charters. New rival ambitions and production chains use the shared economic ledger.
+- Store and deliver dated food lots, preserve harvests in specialized storage, and plan around local sowing and harvest windows. Food forecasts account for expiry and point to timely supply when confirmed cargo would arrive too late.
+- Delegate selected settlement responsibilities under Town charters. New routes honor both towns’ carrier limits and the shipping town’s protected workforce. Existing equipment targets keep working without delegation. New rival ambitions and production chains use the shared economic ledger.
 - Update the offline shell and move new saves to format 20. [Gameplay and validation notes](docs/age-of-exchange.md)
 
 ## 0.3.87 · The Connected Nation
