@@ -352,7 +352,24 @@ export async function checkCampaign(browser,url){
   await page.fill('#nation','Sola');
   await page.fill('#capital','Riva');
   assert.equal(await page.isVisible('#planet-open'),false);
-  await page.selectOption('#atlas-thematic-mode','5');
+  const themeTrigger=page.locator('#atlas-thematic-mode-trigger');
+  const themeMenu=page.locator('#atlas-thematic-mode-menu');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await themeTrigger.click();
+  const cultures=themeMenu.getByRole('menuitemradio',{name:'Cultures',exact:true});
+  assert.equal(await cultures.evaluate(el=>el.tagName),'BUTTON');
+  await cultures.hover();
+  assert.equal(await cultures.evaluate(el=>getComputedStyle(el,'::before').animationName),'button-hover-light');
+  await cultures.click();
+  assert.equal(await page.inputValue('#atlas-thematic-mode'),'5');
+  assert.equal(await themeTrigger.getAttribute('aria-expanded'),'false');
+  await themeTrigger.press('ArrowDown');
+  assert.equal(await cultures.getAttribute('aria-checked'),'true');
+  assert.equal(await cultures.evaluate(el=>el===document.activeElement),true);
+  await cultures.press('Escape');
+  assert.equal(await themeMenu.isVisible(),false);
+  assert.equal(await themeTrigger.evaluate(el=>el===document.activeElement),true);
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.locator('#thematic-keys').getByText('Valley kin',{exact:true}).waitFor();
   await page.click('[data-mode="3"]');
   await page.waitForSelector('#resource-filters input',{state:'attached'});
@@ -451,6 +468,32 @@ export async function checkCampaign(browser,url){
   const foodPlan=outlook.locator('.provisioning-plan');
   await foodPlan.getByRole('heading',{name:'Food plan'}).waitFor();
   assert.match(await foodPlan.innerText(),/Sustained worksite supply[\s\S]*0 rations\/day[\s\S]*Next food at town[\s\S]*No arrival forecast/);
+  const sourceList=await page.evaluate(async()=>{
+   const {provisioningCard}=await import('/src/game-ui/provisioning-outlook.js');
+   const {summarizeProvisioning}=await import('/src/simulation/provisioning.js');
+   let inspected;
+   const card=provisioningCard(action=>{inspected=action;});
+   document.querySelector('#capital-outlook').append(card.root);
+   const sites=['Alder','Berries','Creek','Deer'].map((name,i)=>({
+    site:{id:'site-'+i,name},workers:2,forecast:{settled:2,firstDeliveryDays:i+1}
+   }));
+   const make=(rations)=>summarizeProvisioning({demand:10,rations},sites);
+   card.update(make(70));
+   const shown=()=>card.root.querySelectorAll('.provisioning-source').length;
+   const initial=shown();
+   const more=card.root.querySelector('.provisioning-source-controls button');
+   more.click();
+   const open=shown();
+   const target=card.root.querySelector('[data-food-source="site-3"] button');
+   target.focus();
+   card.update(make(60));
+   const keepFocus=document.activeElement===target;
+   const stillOpen=shown();
+   target.click();
+   card.root.remove();
+   return {initial,open,keepFocus,stillOpen,inspected};
+  });
+  assert.deepEqual(sourceList,{initial:3,open:4,keepFocus:true,stillOpen:4,inspected:{type:'site',id:'site-3'}});
   const guide=outlook.locator('.settlement-outlook-guide');
   await guide.getByText('Find a reliable food source',{exact:true}).first().waitFor();
   await outlook.getByRole('button',{name:'Hide First Settlement guide'}).press('Enter');
@@ -464,7 +507,7 @@ export async function checkCampaign(browser,url){
 
   assert.equal(await text('mode-label'),'SATELLITE');
   assert.equal(await page.isChecked('#cell-boundaries'),false);
-  await page.selectOption('#atlas-thematic-mode','4');
+  await page.selectOption('#atlas-thematic-mode','4',{force:true});
   await click('capital-focus');
   assert.match(await text('entity-content'),/Sola[\s\S]*120[\s\S]*Overcrowded/);
   await click('entity-population-tab');
@@ -666,10 +709,13 @@ export async function checkCampaign(browser,url){
   await page.click('[data-workspace=atlas]');
   await page.click('[data-workspace=territory]');
   assert.equal(await page.locator('#source-page').isVisible(),true);
-  await page.selectOption("#atlas-thematic-mode","7");
+  await page.selectOption("#atlas-thematic-mode","7",{force:true});
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
-  await page.selectOption("#atlas-thematic-mode","4");
-  await page.selectOption('#speed','10');
+  await page.selectOption("#atlas-thematic-mode","4",{force:true});
+  await page.locator('#speed-trigger').click();
+  await page.locator('#speed-menu').getByRole('menuitemradio',{name:'10×',exact:true}).click();
+  assert.equal(await page.inputValue('#speed'),'10');
+  assert.equal(await page.locator('#speed-menu').isVisible(),false);
   // Stop on the first date change. A software renderer can take an entire
   // food reserve to schedule a second Playwright pointer click at 10×.
   await page.evaluate(()=>{

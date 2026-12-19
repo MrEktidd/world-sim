@@ -688,3 +688,20 @@
 .settlement-outlook-priorities summary {cursor:pointer;color:var(--secondary);font-size:.75rem;font-weight:600}
 .logistics-cross-link {display:flex;justify-content:flex-start;align-items:center;flex-wrap:wrap;gap:6px}
 .settlement-outlook-priorities details[hidden] {display:none}
+
+/* Local sources use the existing panel and highlighted button treatment. */
+.provisioning-sources {margin:10px 0;border-top:1px solid var(--line);padding-top:9px;min-width:0}
+.provisioning-sources h5 {margin:0 0 6px;font-size:.82rem}
+.provisioning-source-list {display:grid;gap:4px;padding:0;margin:0;list-style:none}
+.provisioning-source {min-width:0}
+.provisioning-source-inspect {
+ display:grid;gap:3px;width:100%;min-width:0;text-align:left;padding:7px 8px;
+ border:1px solid var(--line);background:var(--wash);
+}
+.provisioning-source-line {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;min-width:0}
+.provisioning-source-line strong {overflow-wrap:anywhere}
+.provisioning-source-crew,.provisioning-source-status,.provisioning-source-rate {font-size:.72rem;color:var(--secondary)}
+.provisioning-source-rate {font-variant-numeric:tabular-nums}
+.provisioning-source-inspect[data-tone=attention] .provisioning-source-status {color:var(--warning)}
+.provisioning-source-inspect[data-tone=moving] .provisioning-source-status {color:var(--accent)}
+.provisioning-source-controls {display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}

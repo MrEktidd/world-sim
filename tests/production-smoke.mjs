@@ -598,6 +598,17 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await catchStage.getByText(/^In ~[0-9.,]+ days?$/).waitFor();
   assert.ok(await catchStage.getByRole('progressbar',{name:'Next catch progress'}).isVisible());
   assert.match(await huntProgress.innerText(),/Haul[\s\S]*At Millbank[\s\S]*In ~[0-9.,]+ days?/);
+  await department('atlas');
+  const nationNav=$('management-pages');
+  await activate(nationNav.getByRole('button',{name:'Overview',exact:true}));
+  await click('capital-focus');
+  assert.equal(await $('entity-name').innerText(),'Millbank');
+  await activate(nationNav.getByRole('button',{name:'Capital outlook',exact:true}));
+  const source=page.locator('#capital-outlook').getByRole('button',{name:'Inspect '+hunt,exact:true});
+  await source.waitFor({state:'visible'});
+  await source.press('Enter');
+  assert.equal(await $('entity-name').innerText(),hunt);
+  assert.equal(await inspector.locator('[data-production="'+building(await read(),'hunting').id+'"]').count(),1);
   await chooseRecipe(hearth,'cook-deer');
   let cooked;
   for(let i=0;i<22;i++){

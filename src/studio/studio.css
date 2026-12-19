@@ -580,3 +580,36 @@
 .world-import-file { grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;margin-top:4px;color:var(--muted);font-size:12px;overflow-wrap:anywhere; }
 .world-import-file .imported { color:var(--text); }
 .world-import-file button { color:var(--danger); }
+
+/* Compact dropdowns on the HUD. Options are real shared-action buttons. */
+.button-select {position:relative;min-width:0}
+#atlas-app .button-select-trigger {
+ display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;
+ padding:4px 8px;border:1px solid var(--line);background:var(--field);color:var(--text);font:inherit;
+}
+#atlas-thematic-mode-trigger {width:145px}
+#speed-menu {--picker-width:92px}
+/* The header is normally below the map toolbar. Lift only its open picker. */
+#atlas-app .top:has(#speed-trigger[aria-expanded=true]) {z-index:7}
+.button-select-label {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.button-select-arrow {flex:none;color:var(--muted)}
+#atlas-app .button-select-trigger[aria-expanded=true] {border-color:var(--highlight-rule);background:var(--selected)}
+.button-select-menu {
+ position:absolute;z-index:7;inset-block-start:calc(100% + 4px);inset-inline-start:0;
+ min-width:max(100%,var(--picker-width,174px));max-width:calc(100vw - 16px);max-height:min(44vh,310px);overflow:auto;
+ background:var(--panel);border:1px solid var(--line);padding:4px;box-shadow:var(--floating);
+}
+.button-select-menu[data-align=end] {inset-inline-start:auto;inset-inline-end:0}
+#atlas-app .button-select-option {
+ display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:30px;
+ padding:5px 7px;text-align:start;color:var(--text);border:1px solid transparent;white-space:normal;
+}
+#atlas-app .button-select-option[aria-checked=true] {background:var(--selected);border-color:var(--selected-edge)}
+.button-select-check {flex:none;visibility:hidden;color:var(--accent)}
+.button-select-option[aria-checked=true] .button-select-check {visibility:visible}
+@container (max-width:680px) {
+ #atlas-thematic-mode-trigger {width:105px;min-height:32px;font-size:11px}
+}
+@container (max-width:440px) {
+ #atlas-thematic-mode-trigger {width:88px}
+}

@@ -40,7 +40,7 @@ export function createProvisioningOutlook(refresh){
     onUpdate:subscriptions.get(id),compareStaffing:false,localOutlook
    });
   }
-  return {...provisioningPlan(state,town,world.radius,sites,localOutlook),limited};
+  return {...provisioningPlan(state,town,world.radius,sites,localOutlook,{limited}),limited,sourceContext:identity};
  };
 }
 
@@ -70,13 +70,109 @@ function metric(label,value){
  return row;
 }
 
+const initialSources=3, extraSources=9;
+let sourceListId=0;
+const sourceRank=row=>row.delivery?.blocked||row.issue==='no-route'?0:row.issue==='no-crew'?1:
+ row.late?2:row.delivery?.confirmed?3:row.delivery?4:5;
+const bySource=(a,b)=>sourceRank(a)-sourceRank(b)||
+ (a.delivery?.days??Infinity)-(b.delivery?.days??Infinity)||
+ a.site.name.localeCompare(b.site.name)||a.site.id.localeCompare(b.site.id);
+
+function sourceStatus(row,limited){
+ const {delivery,issue,pending,late}=row;
+ if(issue==='no-crew')return [row.workers?'Crew too small':'No crew','attention'];
+ if(issue==='no-route'||['no-land-trail','disconnected'].includes(delivery?.reason))return ['No delivery trail','attention'];
+ if(delivery?.blocked){
+  // A blocked delivery can mean incompatible storage or reserved field goods.
+  return [delivery.reason==='staffing'?'No hauling hours':'Delivery blocked','attention'];
+ }
+ if(delivery){
+  const label=delivery.confirmed?'In transit':'Estimated';
+  return [label+' · ~'+foodDays(delivery.days)+(late?' · Past current pantry':''),late?'attention':delivery.confirmed?'moving':''];
+ }
+ if(issue==='no-stock')return ['No accessible food','attention'];
+ return [limited?'Inspect for estimate':pending?'Calculating…':'No arrival estimate',''];
+}
+
+function foodSources(open){
+ const root=element('section',undefined,'provisioning-sources');
+ const heading=element('h5','Food sources'),list=element('ul',undefined,'provisioning-source-list');
+ const controls=element('div',undefined,'provisioning-source-controls');
+ const more=button('',()=>{limit+=extraSources;paint();},'entity-action');
+ const fewer=button('Show fewer',()=>{limit=initialSources;paint();more.focus({preventScroll:true});},'entity-action');
+ controls.append(more,fewer);
+ root.append(heading,list,controls);
+ let limit=initialSources,sources=[],limited=false,townKey;
+ const rows=new Map();
+ const a11yPrefix='food-sources-'+(++sourceListId);
+ let nextA11yRow=0;
+
+ function paint(){
+  root.hidden=!sources.length;
+  const focus=document.activeElement;
+  const focusedId=focus?.closest('[data-food-source]')?.dataset.foodSource;
+  const visible=sources.slice(0,limit);
+  const left=sources.length-visible.length;
+  for(const [id,node] of rows)if(!visible.some(row=>row.site.id===id)){
+   node.item.remove();rows.delete(id);
+  }
+  let cursor=list.firstChild;
+  for(const row of visible){
+   const {id,name}=row.site;
+   let node=rows.get(id);
+   if(!node){
+    const item=element('li',undefined,'provisioning-source');
+    item.dataset.foodSource=id;
+    const inspect=button('',()=>open({type:'site',id}),'provisioning-source-inspect');
+    const nameEl=element('strong'),crew=element('span',undefined,'provisioning-source-crew');
+    const header=element('span',undefined,'provisioning-source-line');
+    const footer=element('span',undefined,'provisioning-source-line');
+    const status=element('span',undefined,'provisioning-source-status');
+    const rate=element('span',undefined,'provisioning-source-rate');
+    const a11yId=a11yPrefix+'-'+(++nextA11yRow);
+    crew.id=a11yId+'-crew';status.id=a11yId+'-status';rate.id=a11yId+'-rate';
+    inspect.setAttribute('aria-describedby',[crew.id,status.id,rate.id].join(' '));
+    header.append(nameEl,crew);footer.append(status,rate);inspect.append(header,footer);item.append(inspect);
+    node={item,inspect,nameEl,crew,status,rate};rows.set(id,node);
+   }
+   const [label,tone]=sourceStatus(row,limited);
+   const set=(element,text)=>{if(element.textContent!==text)element.textContent=text;};
+   if(node.inspect.getAttribute('aria-label')!=='Inspect '+name)node.inspect.setAttribute('aria-label','Inspect '+name);
+   node.inspect.dataset.tone=tone;
+   set(node.nameEl,name);
+   set(node.crew,fmt(row.workers)+(row.workers===1?' worker':' workers'));
+   set(node.status,label);
+   set(node.rate,Number.isFinite(row.settled)?fmt(row.settled)+' rations/day':'');
+   node.rate.hidden=!node.rate.textContent;
+   if(node.item!==cursor)list.insertBefore(node.item,cursor);
+   cursor=node.item.nextSibling;
+  }
+  more.hidden=left<=0;
+  if(left>0)more.textContent='Show '+Math.min(extraSources,left)+' more';
+  fewer.hidden=limit===initialSources;
+  if(focusedId&&!list.contains(document.activeElement)){
+   const next=rows.get(focusedId)?.inspect??(!more.hidden?more:list.querySelector('button'));
+   next?.focus({preventScroll:true});
+  }
+  else if(focus===more&&more.hidden&&!fewer.hidden)fewer.focus({preventScroll:true});
+ }
+ return {root,update(report){
+  const context=report.sourceContext;
+  if(townKey!==context){townKey=context;limit=initialSources;}
+  sources=[...(report.sources??[])].sort(bySource);
+  limited=report.limited;
+  paint();
+ }};
+}
+
 export function provisioningCard(open){
  const root=element('section',undefined,'provisioning-plan');
  const summary=element('dl',undefined,'settlement-outlook-metrics');
+ const sources=foodSources(open);
  const alert=element('p',undefined,'geographic-warning');
  const foot=element('p',undefined,'muted');
  const link=element('div',undefined,'provisioning-action');
- root.append(element('h4','Food plan'),summary,alert,foot,link);
+ root.append(element('h4','Food plan'),summary,sources.root,alert,foot,link);
  let key;
  function update(report){
   root.hidden=!report||!report.demand;
@@ -84,6 +180,7 @@ export function provisioningCard(open){
   const stable=JSON.stringify(report);
   if(key===stable)return;
   key=stable;
+  sources.update(report);
   const {limited,pending,knownSettled,settled,coverage,timingPending,largest,nextDelivery,firstConfirmed,warning}=report;
   const amount=limited?'Inspect individual grounds for estimates':pending?
    (knownSettled>0?fmt(knownSettled)+' rations/day so far · still estimating' : report.calculating?'Calculating…':'Some grounds have no estimate'):

@@ -1,3 +1,4 @@
+import {syncButtonSelect} from './button-select.js';
 import {rivalCount} from '../simulation/rivals.js';
 import {visibleCampaign} from './contacts.js';
 import {bindCouncil} from "./council.js";
@@ -100,6 +101,7 @@ export class Campaign {
   this.state=record.edits.simulation;
   this.clock=new Clock(this.state.rules.millisecondsPerDay);
   $('speed').value='1';
+  syncButtonSelect($('speed'));
   $('founding').reset();
   $('developer').checked=false;
   this.cell=this.sitePosition=null;

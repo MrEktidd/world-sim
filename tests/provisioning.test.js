@@ -100,3 +100,39 @@ test('stable measured deliveries can cover needs beyond the wild-food plan',()=>
  const afterOneDelivery={...outlook,net:null,flow:{readings:1,delivered:400}};
  assert.equal(summarizeProvisioning(afterOneDelivery).advice.kind,'add-source');
 });
+
+test('classifies each source from validated cargo, estimates and local pantry alone',()=>{
+ const entries=[
+  ground('berries',4,available(60,2)),
+  ground('hunt',4,available(95,18)),
+  ground('idle',0,null),
+  {...ground('held',4,{settledPending:true}),blocked:{rations:20,reason:'blocked'}},
+  ground('unknown',4,{reason:'unavailable'}),
+  ground('depleted',4,{reason:'no-stock',settled:0})
+ ];
+ const report=summarizeProvisioning(town(7*120),entries,[load('berries',8,20,'site'),load('unrelated',1,9)]);
+ const [berries,hunt,idle,held,unknown,depleted]=report.sources;
+ assert.deepEqual(berries.delivery,{days:8,rations:20,confirmed:true,blocked:false});
+ assert.equal(berries.late,false,'an arrival on day eight still serves the eighth meal');
+ assert.equal(hunt.delivery.days,18);
+ assert.equal(hunt.delivery.confirmed,false);
+ assert.equal(hunt.late,true);
+ assert.equal(idle.issue,'no-crew');
+ assert.equal(held.delivery.days,null);
+ assert.equal(held.delivery.blocked,true);
+ assert.equal(held.settled,null);
+ assert.equal(held.pending,true);
+ assert.equal(unknown.settled,null);
+ assert.equal(unknown.pending,false);
+ assert.equal(depleted.settled,0);
+ assert.equal(report.knownArrivals.some(item=>item.id==='held'),false);
+ assert.equal(summarizeProvisioning(town(7*120-1),entries,[load('berries',8,20,'site')]).sources[0].late,true);
+});
+
+test('larger portfolios carry facts but neither synthetic zero yields nor running spinners',()=>{
+ const sites=Array.from({length:9},(_,i)=>ground('site-'+i,1,null));
+ const report=summarizeProvisioning(town(),sites,[load('site-8',2,25,'site')],{limited:true});
+ assert.equal(report.sources.length,9);
+ assert.ok(report.sources.every(row=>row.settled===null&&!row.pending));
+ assert.equal(report.sources[8].delivery.confirmed,true);
+});
