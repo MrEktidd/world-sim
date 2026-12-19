@@ -56,7 +56,7 @@
 #global-search-open {--rail-glyph:url("../../assets/icons/sidebar/search.svg")}
 [data-workspace=settings] {--rail-glyph:url("../../assets/icons/sidebar/settings.svg")}
 #atlas-app .rail-btn[aria-pressed=true] .rail-icon {background:var(--accent)}
-#atlas-app .rail-btn[aria-pressed=true]::before {
+#atlas-app .rail-btn[aria-pressed=true]::after {
  content:"";position:absolute;inset:6px auto 6px -1px;width:2px;background:var(--accent);
 }
 @media(forced-colors:active){
@@ -179,7 +179,7 @@
  #atlas-app [data-workspace=government] {flex-basis:56px;width:56px}
  #atlas-app .rail-btn small {font-size:8.5px}
  .rail-icon {width:21px;height:21px}
- #atlas-app .rail-btn[aria-pressed=true]::before {inset:auto 5px -1px;width:auto;height:2px}
+ #atlas-app .rail-btn[aria-pressed=true]::after {inset:auto 5px -1px;width:auto;height:2px}
 }
 
 .ui-table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
