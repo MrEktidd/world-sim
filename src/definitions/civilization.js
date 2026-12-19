@@ -1,0 +1,72 @@
+export const studies=[
+ ['pathfinding','Pathfinding','exploration','gathering','Double scouting and frontier supply range.'],
+ ['pack-trains','Pack trains','transport','pathfinding','Double caravan speed.'],
+ ['envoys','Envoys','society','record-keeping','Negotiate non-aggression agreements.'],
+ ['charters','Town charters','society','record-keeping','Administer four more frontier districts.'],
+ ['drill','Formation drill','military','hunting','Double militia strength in border clashes.'],
+ ['palisades','Palisades','engineering','woodworking','Build a defensive enclosure to protect frontier claims.'],
+ ['granaries','Granaries','food','gathering','Enable measured rations during shortages.'],
+ ['colonies','Colonization','exploration','pathfinding','Send settlers to surveyed frontier cells.'],
+ ['guilds','Craft guilds','industry','woodworking','Adopt skilled labour specialization.'],
+ ['councils','Councils','society','charters','Build a council hall to extend administration.'],
+ ['armoury','Arms making','military','stone-tools','Craft spear kits from billets and stone instead of issuing tools.']
+];
+export const policies={
+ labour:['Guild labour','guilds','Faster timber and stone gathering, slower food gathering'],
+ food:['Measured rations','granaries','Save 20% of food below 10 days of reserves, reduce wellbeing'],
+ migration:['Open migration',null,'Move two people monthly to better supplied, housed settlements'],
+ reserves:['Protect reserves',null,'Keep ten units of each export. Discard surplus capital seeds and hides above 40 of each monthly'],
+ expansion:['Frontier mandate',null,'Double frontier reach, lose standing on each new claim'],
+ recruitment:['Levy',null,'Raise eight instead of four, double upkeep and lower wellbeing']
+};
+export const ranks=[['City',500,8,4],['Town',180,4,2],['Village',60,2,1],['Encampment',0,0,0]];
+export const projects={
+ palisades:{id:'palisade',name:'Palisade',logs:4,stone:8,hours:32,category:'military',effect:'Adds four strength in border defence.'},
+ councils:{id:'council-hall',name:'Council hall',logs:5,stone:12,hours:40,category:'government',effect:'Administer six more frontier districts.'},
+ armoury:{id:'spear-workshop',name:'Spear workshop',logs:2,stone:4,hours:16,category:'military',effect:'Craft spear kits for the militia.'}
+};
+export const militia={regular:4,levy:8,tools:2};
+export const diplomacy={gift:'Gift 2 tools',access:'Request access · 5 standing',pact:'Non-aggression · 10 standing and Envoys',trade:'Send caravan'};
+
+export const situations={
+ hunger:'Food below seven days. Staff gathering areas or enable measured rations.',
+ housing:'Housing shortage. Add shelters in the settlement inspector.',
+ frontier:'Survey complete. Review land and send founders.',
+ dispute:'Disputed border. Patrol, negotiate access or contest the claim.',
+ contact:'Foreign contact. Compare available goods and negotiate passage.',
+ decline:'A local reserve is declining. Rotate harvesting grounds.'
+};
+export const offers=[
+ ['tools',2,'stone',6],['stone',8,'tools',2],['tools',2,'pine-billets',2],
+ ['dried-apples',10,'stone',10],['stone',12,'dried-apples',5],
+ ...['apples-crop','blueberries-crop','carrots-crop','grapes-crop','strawberries-crop',
+  'dates-crop','tomatoes-crop','olives-crop','cooked-game','cooked-fish'].flatMap(id=>
+  [['stone',4,id,24],[id,30,'stone',3]])
+];
+
+export const parties={scout:2,expedition:4,gift:2,trade:2};
+export const agreements={access:5,pact:10};
+export const strategies={
+ Merchant:{study:'pack-trains',interval:180,defence:4},
+ Guardian:{study:'drill',interval:180,defence:7},
+ Pioneer:{study:'pathfinding',interval:90,defence:4}
+};
+export const priorities={
+ balanced:{label:'Balanced',food:1,materials:1},
+ provisions:{label:'Provisions',food:1.15,materials:.8},
+ materials:{label:'Materials',food:.85,materials:1.2}
+};
+export function localProductivity(town,target){
+ const focus=priorities[town?.priority??'balanced'];
+ if(['food-gathering','hunting','fishing'].includes(target))return focus.food;
+ if(['stone-gathering','wood-gathering'].includes(target))return focus.materials;
+ return 1;
+}
+export const advisories={
+ blocked:{rank:1,title:'A caravan cannot unload',detail:'Clear storage for both loads. If you recall the caravan, the crew returns the goods to their original owners.',type:'barter',label:'Inspect caravans'},
+ dispute:{rank:1,title:'A neighbour disputes the border',detail:situations.dispute,type:'relations',label:'Review relations'},
+ storage:{rank:2,title:'Storage is filling with hides or seeds',detail:'Protect reserves clears surplus byproducts monthly. Keep room for incoming food.',type:'council',label:'Review reserve policy'},
+ contact:{rank:2,title:'A trading partner is within reach',detail:situations.contact,type:'barter',label:'Review proposals'},
+ frontier:{rank:3,title:'Surveyed land is available',detail:situations.frontier,type:'frontier',label:'Review claims'},
+ explore:{rank:4,title:'Free workers can survey the frontier',detail:'Scouts need two workers and one ration per traveller each day.',type:'frontier',label:'Compare trails'}
+};

@@ -45,7 +45,8 @@ export function feedSettlements(state,radius){
  let inventories=state.inventories;
  for(const town of state.settlements){
   const prior=state.meals[town.id];
-  const demand=cohortTotal(town.cohorts)*rationScale;
+  const measured=state.council?.policies.food&&town.ownerId===state.playerId&&settlementFood(state,town,radius).days<10;
+  const demand=Math.ceil(cohortTotal(town.cohorts)*(measured?.8:1))*rationScale;
   let balance=(prior?.credit??0)-demand;
   const eaten={};
   if(balance<0){

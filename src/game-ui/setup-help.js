@@ -32,6 +32,8 @@ const common={
  'setup-chart-guide':['Read the age chart','Each bar is one year of age. Hover or tap the plot, or focus it and use the arrow keys. Open Exact age counts for a table.'],
  'nation':['Nation name','Names the nation in the political view and across management panels. The capital can have a different name.'],
  'color':['National color','Sets your nation’s color on the political map so you can distinguish its territory from others.'],
+ 'rival-area':['Rival density','Use an absolute count or scale it by dry land area. The total is rounded to the nearest whole nation and capped at 200.'],
+ 'rivals':['Rival civilizations','Choose 0–200 independent nations. The map sets the final limit through dry land and spacing. More rivals increase the cost of each simulated day.'],
  'capital':['Capital name','Names the first permanent settlement, not the nation itself.'],
  'found':['Found nation','Commit the selected site, establish your capital and place your starting goods there. Choose valid dry land before founding.'],
  'found-suggest':['Find a suitable starting cell','Center the globe on a suggested site and preview its territory. You can choose a different site before committing.'],

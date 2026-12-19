@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [rendering, campaign, geography, production, logistics, cultivation, population]
+        suite: [rendering, campaign, council, geography, production, logistics, cultivation, population]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

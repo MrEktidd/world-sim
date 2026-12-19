@@ -1,3 +1,4 @@
+import {strategicIssues} from '../simulation/advisories.js';
 import {projectedResearch} from '../simulation/research.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {crops,farmCrop} from '../definitions/cultivation.js';
@@ -60,7 +61,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
   return site.resourceTargets?.some(id=>recipes.has(id)&&foodOutput(recipes.get(id)));
  });
  const firstFoodSite=foodSites[0]??foodCandidates[0];
- const issues=[];
+ const issues=strategicIssues(state,town,workforce);
  const add=(rank,key,title,detail,action)=>issues.push({rank,key,title,detail,action});
  const low=food.days!==null&&food.days<=shortageDays;
  const decline=decliningFoodRisk(state,town,{...food,shortfall:food.meal?.shortfall},()=>inbound);
@@ -115,7 +116,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
    formatQuantity(id,stock)+' in local storage. The repeat order needs '+formatQuantity(id,repeating.farming.seed)+' to start.',
    {type:'site',id:repeating.id,label:'Inspect farm'});
  }
- if(blocked.length)add(2,'cargo-blocked','A food shipment can’t unload',
+ if(blocked.some(item=>item.kind!=='caravan'))add(2,'cargo-blocked','A food shipment can’t unload',
   'Its goods are still with the carriers. Check compatible destination storage.',{type:'logistics',label:'Open Logistics'});
  for(const {id,stock,held} of stored){
   const options=(cropRecipes.get(id)??[]).filter(({recipe})=>recipe.inputs[id]<=stock);

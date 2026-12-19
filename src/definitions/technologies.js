@@ -1,3 +1,4 @@
+import {studies,projects,localProductivity} from './civilization.js';
 import {researchImages} from './research-images.js';
 import {capabilities} from './capabilities.js';
 import {registry} from '../resources/registry.js';
@@ -19,6 +20,11 @@ const improvement=(id,name,category,description,prerequisites,rp,target,bonus,op
  id,name,category,description,prerequisites,rp,effects:[{type:'productivity',target,bonus}],...options
 });
 const definitions=[
+ ...studies.map(([id,name,category,parent,description],i)=>({id,name,category,description,
+  prerequisites:[parent],rp:1200+200*i,unlocks:[grant(id),...(projects[id]?[place(projects[id].id)]:[])],
+  ...(id==='armoury'?{recipes:['spear-workshop']}:{}),
+  ...(id==='pathfinding'?practice(3600,'hunting'):{}),
+  ...(id==='granaries'?practice(5200,'food-gathering'):{} )})),
  inherited('fire-making','Fire-making','industry','Cook food over a communal fire.',['communal-hearth'],'communal-hearth'),
  inherited('stone-tools','Stone tools','materials','Gather surface stone and shape simple tools.',['stone-gathering'],'stone-gathering'),
  inherited('hunting','Hunting','military','Track wildlife and hunt game.',['hunting'],'hunting'),
@@ -171,7 +177,7 @@ export const learnedKnowledge=subset(d=>!d.planned&&!d.inherited);
 export const futureTechnologies=subset(d=>d.planned);
 export const fishingKnowledge=graph.get('fishing');
 const modifiers=new WeakMap();
-export function productivity(nation,target){
+export function productivity(nation,target,town){
  if(!nation)return 1;
  if(!modifiers.has(nation.knowledge)){
   const rates=new Map();
@@ -179,6 +185,7 @@ export function productivity(nation,target){
    rates.set(e.target,(rates.get(e.target)??1)+e.bonus);
   modifiers.set(nation.knowledge,rates);
  }
- return modifiers.get(nation.knowledge).get(target)??1;
+ const factor=nation.guildLabour?(target==='food-gathering'?.8:['stone-gathering','wood-gathering'].includes(target)?1.3:1):1;
+ return (modifiers.get(nation.knowledge).get(target)??1)*factor*localProductivity(town,target);
 }
 export const effectText=e=>'+'+Math.round(e.bonus*100)+'% '+e.target.replaceAll('-',' ')+' productivity';

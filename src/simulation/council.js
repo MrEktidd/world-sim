@@ -1,0 +1,459 @@
+import {registry} from '../resources/registry.js';
+import {worksiteSpatial} from './geographic.js';
+import {manageSurplus} from './rivals.js';
+import {transportCapacity,transportTrailDays} from './transport.js';
+import {priorities,offers,parties,agreements,strategies,militia,policies,projects,ranks,situations} from '../definitions/civilization.js';
+import {economicIndex,workforceSummary,transaction} from './economy.js';
+import {recordEconomicTransactions} from './economic-history.js';
+import {inventoryId,availableQuantity,withdrawParcel,depositParcel,fits} from './inventory.js';
+import {edibleStock,rationScale,settlementFood} from './food.js';
+import {addQuantity,quantityFromTicks} from './quantity.js';
+import {cohortTotal} from './demographics.js';
+import {settlementPosition} from './foundation.js';
+import {landTrail} from '../world/land-trail.js';
+import {distanceM} from '../world/operating-region.js';
+import {landArea} from '../world/hydrology.js';
+import {worksiteFoodDecline} from './extraction.js';
+import {synchronizePopulationDynamics} from './population.js';
+import {foundingPartyPlan} from './founders.js';
+
+export const council=s=>s.council??{policies:{},relations:{},surveyed:[],claims:{},missions:[],duty:{},force:0,trades:0};
+const capital=(s,n=s.nations[0])=>economicIndex(s).holders.get(n.capitalId);
+const stock=(s,t)=>s.inventories[inventoryId(t.id)];
+const knows=(s,id)=>s.nations[0].knowledge.includes(id);
+const check=(ok,msg)=>{if(!ok)throw Error(msg);};
+const log=(s,text)=>({...s,events:[...s.events,{type:'council',day:s.day,text}]});
+export const completed=(s,key)=>s.facilities.some(site=>site.ownerId===s.playerId&&site.lifecycle==='established'&&site.definitionId===projects[key].id);
+export const capacity=s=>3+4*Number(knows(s,'charters'))+6*Number(completed(s,'councils'));
+export function townReport(s,t,w){
+ const sites=(economicIndex(s).bySettlement.get(t.id)??[]).filter(a=>a.lifecycle==='established');
+ const jobs={};
+ for(const a of sites){
+  if(a.region&&!a.farming&&!a.resourceTargets?.length)continue;
+  jobs[a.definitionId]=(jobs[a.definitionId]??0)+(s.assignments[a.id]?.workers??0);
+ }
+ const types=Object.keys(jobs).filter(id=>jobs[id]);
+ const focus=types.sort((a,b)=>jobs[b]-jobs[a])[0]??'Subsistence';
+ const people=cohortTotal(t.cohorts),days=settlementFood(s,t,w.radius).days??0;
+ const p=t.ownerId===s.playerId?council(s).policies:{};
+ const wellbeing=Math.max(0,Math.min(100,Math.round(40*Math.min(1,t.housing/(people||1))+Math.min(40,days*4)+
+  Math.min(20,types.length*5)+(p.reserves?5:0)-(p.recruitment?10:0)-(p.food&&days<10?10:0))));
+ const rank=ranks.find(([,pop,count,mix])=>people>=pop&&sites.length>=count&&types.length>=mix)[0];
+ const alerts=[];
+ if(days<7)alerts.push(situations.hunger);
+ if(t.housing<people)alerts.push(situations.housing);
+ if(worksiteFoodDecline(s,t).declining.length)alerts.push(situations.decline);
+ return {rank,people,days,focus,wellbeing,alerts};
+}
+function pay(s,t,goods,command,w){
+ for(const [resourceId,amount] of Object.entries(goods)){
+  check(availableQuantity(stock(s,t),resourceId)>=amount,'Requires '+amount+' '+resourceId+' at '+t.name+'.');
+  s=command(s,{type:'withdraw-goods',inventoryId:inventoryId(t.id),ownerId:t.ownerId,resourceId,amount},w);
+ }
+ return s;
+}
+function provision(s,t,rations,command,w){
+ let left=rations*rationScale;
+ for(const {inventory,id,hunger,ticks} of edibleStock(s,t,w.radius)){
+  const take=Math.min(ticks,Math.ceil(left/hunger));
+  s=command(s,{type:'withdraw-goods',ownerId:t.ownerId,inventoryId:inventory.id,resourceId:id,amount:quantityFromTicks(id,take)},w);
+  left-=take*hunger;
+  if(left<=0)return s;
+ }
+ throw Error('Requires '+rations+' unreserved rations at '+t.name+'.');
+}
+function contact(c,n){
+ return c.relations[n.id]??={standing:n.personality==='Merchant'?5:0,access:false,pact:false};
+}
+function transferCell(s,cell,id){
+ const update=row=>row.cell===cell?{...row,jurisdictionId:id,extraterritorial:false}:row;
+ check(![...s.settlements,...s.facilities].some(a=>a.cell===cell&&a.ownerId!==id),'Occupied sites cannot be annexed.');
+ return {...s,owners:{...s.owners,[cell]:id},settlements:s.settlements.map(update),facilities:s.facilities.map(update)};
+}
+export function frontier(s,w,id=s.playerId){
+ const cells=new Set();
+ for(const [cell,owner] of Object.entries(s.owners)){
+  if(owner!==id)continue;
+  for(const near of w.cells.neighbors(w.cells.row(+cell))){
+   if(s.owners[near]!==id&&landArea(w.cells.data,w.cells.row(near)))cells.add(near);
+  }
+ }
+ return [...cells];
+}
+// Survey parties may continue beyond a known, open district without
+// annexing it. Claims still have to touch the current political border.
+export function explorationFrontier(s,w){
+ const c=council(s),seen=new Set(c.surveyed),result=new Set(frontier(s,w));
+ for(const cell of seen){
+  const host=s.owners[cell];
+  if(host&&host!==s.playerId&&!c.relations[host]?.access)continue;
+  for(const id of w.cells.neighbors(w.cells.row(cell))){
+   if(!seen.has(id)&&s.owners[id]!==s.playerId&&landArea(w.cells.data,w.cells.row(id)))result.add(id);
+  }
+ }
+ return [...result];
+}
+const trails=new WeakMap();
+export function journey(w,from,to,range=250000){
+ const key=[...from,...to,range,w.radius].join(',');
+ if(!trails.has(w))trails.set(w,new Map());
+ const cache=trails.get(w);
+ if(cache.has(key))return cache.get(key);
+ const days=estimate(w,from,to,range);
+ if(cache.size>=512)cache.delete(cache.keys().next().value);
+ cache.set(key,days);
+ return days;
+}
+function estimate(w,from,to,range){
+ if(distanceM(from,to,w.radius)>range)return null;
+ const trail=landTrail(w,from,to,{maxDistanceM:range,maxNodes:1500,maxSamples:24000});
+ return trail&&trail.effortM<=range?transportTrailDays(trail):null;
+}
+export function reach(s){
+ return 85000*(knows(s,'pathfinding')?2:1)*(council(s).policies.expansion?2:1);
+}
+export function caravanDays(s,w,n){
+ const range=reach(s)*(council(s).relations[n.id]?.access?3:1);
+ const days=journey(w,capital(s).position,capital(s,n).position,range);
+ return days?Math.ceil(days*2/(knows(s,'pack-trains')?2:1)):null;
+}
+export function frontierPlan(s,w,cell){
+ const row=w.cells.row(cell),area=landArea(w.cells.data,row)*w.radius**2;
+ const position=settlementPosition(w.cells,cell);
+ const days=journey(w,capital(s).position,position,reach(s));
+ const km=distanceM(capital(s).position,position,w.radius)/1000;
+ return {area,position,days,km,stone:Math.max(1,Math.ceil(area/1000))};
+}
+function mobilize(s,c){
+ const t=capital(s);
+ c.duty={[t.id]:c.force+c.missions.reduce((sum,m)=>sum+m.crew,0)};
+ return {...s,council:c};
+}
+// One inventory and food assessment per partner, shared by proposal
+// ranking and the player's acceptance preview. Re-evaluate on departure.
+export function market(s,n,w){
+ const t=capital(s,n),inv=stock(s,t),ours=stock(s,capital(s));
+ const hungry=settlementFood(s,t,w.radius).days<10;
+ const rel=council(s).relations[n.id];
+ const floor=council(s).policies.reserves?10:0;
+ const edible=id=>Boolean(registry.definitions.get(id)?.components.food);
+ const rows=[];
+ for(const [offer,[give,q,get,k]] of offers.entries()){
+  const available=availableQuantity(ours,give),surplus=availableQuantity(inv,get);
+  const wanted=availableQuantity(inv,give);
+  if(offer>=5&&(!available||!surplus))continue;
+  const need=hungry&&edible(give);
+  const accepted=rel?.standing>=-10&&surplus>=k+(get==='tools'?4:2)&&
+   !(hungry&&edible(get))&&(need||n.personality==='Merchant'||wanted<q*6||surplus>k*4);
+  const enough=available>=q+floor;
+  const score=accepted&&enough?(need?10:1)*surplus/k/(1+wanted/q):0;
+  rows.push({offer,give,q,get,k,accepted,enough,score});
+ }
+ return rows.sort((a,b)=>b.score-a.score);
+}
+export function caravanBlocker(s,w,n,days,[id,amount,get,count]){
+ if(!days)return 'No reachable caravan trail.';
+ const t=capital(s),crew=parties.trade;
+ if(workforceSummary(s,t).unassigned<crew)return 'Free '+crew+' capital workers.';
+ if(amount>transportCapacity(id,crew)||(get&&count>transportCapacity(get,crew)))return 'The load exceeds caravan capacity.';
+ if(availableQuantity(stock(s,t),id)<amount+(council(s).policies.reserves?10:0))return 'Insufficient exportable '+id+'.';
+ // Outgoing food cannot simultaneously supply the travellers.
+ const supply=registry.definitions.get(id)?.components.food?load(s,t,capital(s,n),id,amount)[0]:s;
+ const needed=days*crew;
+ let left=needed*rationScale;
+ for(const {hunger,ticks} of edibleStock(supply,t,w.radius)){
+  left-=hunger*ticks;
+  if(left<=0)return null;
+ }
+ return 'Requires '+needed+' unreserved rations at '+t.name+'.';
+}
+function load(s,t,to,id,amount){
+ const inv=stock(s,t),{inventory,condition}=withdrawParcel(inv,id,amount);
+ return [{...s,inventories:{...s.inventories,[inv.id]:inventory}},{from:t.id,to:to.id,id,amount,condition:condition??null}];
+}
+function arrive(s,parcel){
+ const {from,to,id,amount,condition}=parcel;
+ const source=s.inventories[inventoryId(from)],target=s.inventories[inventoryId(to)];
+ const inventory=depositParcel(target,id,amount,condition??undefined);
+ let next={...s,inventories:{...s.inventories,[inventory.id]:inventory}};
+ if(registry.definitions.get(id)?.components.food?.hunger>0){
+  const delivered=s.foodDeliveries?.[to]??{};
+  next={...next,foodDeliveries:{...s.foodDeliveries,[to]:{...delivered,[id]:addQuantity(id,delivered[id]??0,amount)}}};
+ }
+ return recordEconomicTransactions(next,[transaction(s,'delivery','distribution',id,amount,{from:source,to:target})]);
+}
+export function civicCommand(state,input,w,command){
+ const {action,key,cell}=input;
+ check(state?.playerId,'Found a capital first.');
+ const c=structuredClone(council(state)),t=capital(state);
+ check(cohortTotal(t.cohorts)>0,'Your capital needs residents.');
+ let s={...state,council:c};
+ const free=workforceSummary(s,t).unassigned;
+ const requireStudy=id=>check(!id||knows(s,id),'Research '+id+' first.');
+ const send=(mission,days,crew)=>{
+  check(free>=crew,'Free '+crew+' capital workers.');
+  s=provision(s,t,days*crew,command,w);
+  c.missions.push({...mission,crew,due:s.day+days});
+ };
+ if(action==='recall'){
+  const mission=c.missions[key];
+  check(mission?.blocked&&mission.cargo&&!mission.returning,'Choose a caravan waiting to unload.');
+  c.missions[key]={...mission,returning:true,blocked:false,due:s.day+(mission.returnDays??1)};
+  s=log(s,'Exchange cancelled. The caravan is returning each lot to its original owner.');
+ }else if(action==='priority'){
+  const town=economicIndex(s).holders.get(input.townId);
+  check(town?.definitionId==='settlement'&&town.ownerId===s.playerId&&Object.hasOwn(priorities,key),'Choose your settlement and a priority.');
+  s={...s,settlements:s.settlements.map(row=>row===town?{...town,priority:key}:row)};
+ }else if(action==='policy'){
+  check(Object.hasOwn(policies,key),'Unknown policy.');
+  requireStudy(policies[key][1]);
+  check(key!=='recruitment'||!c.force,'Stand down the militia before changing recruitment.');
+  c.policies[key]=!c.policies[key];
+  if(key==='labour')s={...s,nations:s.nations.map(n=>n.id===s.playerId?{...n,guildLabour:c.policies[key]}:n)};
+ }else if(action==='recruit'){
+  const size=c.policies.recruitment?militia.levy:militia.regular;
+  const {militaryMinimumAge:min,militaryMaximumAge:max}=s.laborPolicy;
+  const adults=Object.entries(t.cohorts).reduce((a,[age,count])=>a+(+age>=min&&+age<=max?count:0),0);
+  check(!c.force&&free>=size&&adults>=size,'Free '+size+' workers and ensure enough adults aged '+min+'–'+max+'.');
+  s=provision(s,t,size*3,command,w);
+  if(availableQuantity(stock(s,t),'spear-kit')>=1)s=pay(s,t,{'spear-kit':1},command,w);
+  else s=pay(s,t,{tools:militia.tools},command,w);
+  c.force=size;
+ }else if(action==='dismiss'){
+  c.force=0;c.patrol=false;
+ }else if(action==='patrol'){
+  check(c.force,'Recruit militia first.');
+  if(!c.patrol)s=provision(s,t,c.force,command,w);
+  c.patrol=!c.patrol;
+ }else if(['scout','expedition','claim','outpost','contest'].includes(action)){
+  const scouting=action==='scout'||action==='expedition';
+  const options=scouting?explorationFrontier(s,w):frontier(s,w);
+  check(options.includes(cell)||action==='outpost'&&s.owners[cell]===s.playerId,'Select an adjacent land cell.');
+  const {position,days,stone}=frontierPlan(s,w,cell);
+  check(days,'Beyond land supply range. Research Pathfinding or adopt Frontier mandate.');
+  const foreign=s.nations.find(n=>n.id===s.owners[cell]&&n.id!==s.playerId);
+  if(scouting){
+   check(!c.missions.some(m=>m.cell===cell),'Party already en route.');
+   send({action,cell},days*2,parties[action]);
+  }else{
+   check(c.surveyed.includes(cell),'Survey this cell first.');
+   if(action==='outpost'){
+    requireStudy('colonies');
+    check(s.owners[cell]===s.playerId,'Claim the cell first.');
+    check(!s.settlements.some(a=>a.cell===cell),'A settlement already occupies this district.');
+    s=command(s,{type:'place-entity',definitionId:'settlement',position,name:'March '+cell},w);
+    s=command(s,{type:'send-founders',originId:t.id,destinationId:s.settlements.at(-1).id,population:12,foodDays:7},w);
+   }else{
+    check(Object.keys(c.claims).length<capacity(s),'Administration at capacity. Research Town charters.');
+    check(free>=3,'Free three workers for the claim.');
+    s=provision(s,t,days*6,command,w);
+    s=pay(s,t,{stone},command,w);
+    let won=true;
+    if(foreign){
+     const rel=contact(c,foreign);
+     check(action==='contest'&&c.force&&!rel.pact,'Requires militia and no non-aggression pact.');
+     check(!s.settlements.some(a=>a.cell===cell),'Settlements cannot be captured.');
+     if(rel.access){
+      const spatial=worksiteSpatial(w,s.stockResolutionM);
+      check(!s.facilities.some(a=>a.ownerId===s.playerId&&a.region&&
+       spatial.query(a.position,a.region).intersections.some(hit=>s.owners[hit.cell]===foreign.id)),
+       'Withdraw your worksites from this nation before revoking passage.');
+     }
+     const defence=borderStrength(s,foreign,w);
+     won=c.force*(knows(s,'drill')?2:1)+(c.patrol?2:0)>defence;
+     rel.standing-=30;rel.access=false;
+     s=casualty(s,c,won?capital(s,foreign):t,command,w);
+     s=log(s,won?'Militia secured cell '+cell+'.':'Repulsed at cell '+cell+'.');
+    }
+    if(won){
+     s=transferCell(s,cell,s.playerId);
+     c.claims[cell]=true;
+     s=log(s,'Claimed cell '+cell+'.');
+     if(c.policies.expansion)for(const rel of Object.values(c.relations))rel.standing-=3;
+    }
+   }
+  }
+ }else{
+  const n=s.nations.find(n=>n.id===key),rel=c.relations[key];
+  check(n&&rel,'Discover this civilization first.');
+  if(action==='access'||action==='pact'){
+   if(action==='pact')requireStudy('envoys');
+   check(rel.standing>=agreements[action],'Improve standing with a gift or trade.');
+   rel[action]=true;
+   delete rel.dispute;
+   s=log(s,n.name+' accepted '+(action==='access'?'territorial access':'non-aggression')+'.');
+  }else{
+   check(action==='gift'||action==='trade','Unknown diplomatic action.');
+   const other=capital(s,n),days=caravanDays(s,w,n);
+   check(days,'No reachable caravan trail.');
+   const gift=action==='gift',offer=gift?['tools',2]:Number.isInteger(input.offer)&&offers[input.offer];
+   check(Array.isArray(offer)&&(gift||market(s,n,w).find(row=>row.offer===input.offer)?.accepted),'Offer declined. Check foreign reserves.');
+   const [id,amount,get,count]=offer;
+   const blocker=caravanBlocker(s,w,n,days,offer);
+   check(!blocker,blocker);
+   let parcel;
+   [s,parcel]=load(s,t,other,id,amount);
+   const cargo=[parcel];
+   if(!gift){
+    [s,parcel]=load(s,other,t,get,count);
+    cargo.push(parcel);
+   }
+   send({action,key,cargo,returnDays:Math.max(1,Math.ceil(days/2))},days,parties[action]);
+  }
+ }
+ return mobilize(s,c);
+}
+function casualty(s,c,t,command,w){
+ const cohorts={...t.cohorts};
+ const age=Object.keys(cohorts).find(a=>+a>=18&&+a<=45&&cohorts[a]);
+ if(!age)return s;
+ if(!--cohorts[age])delete cohorts[age];
+ if(t.ownerId===s.playerId&&c.force&&!--c.force)c.patrol=false;
+ s=mobilize(s,c);
+ return command(s,{type:'update-demographics',ownerId:t.ownerId,settlementId:t.id,cohorts},w);
+}
+function migrate(s,w){
+ const towns=s.settlements.filter(t=>t.ownerId===s.playerId&&cohortTotal(t.cohorts));
+ if(towns.length<2)return s;
+ const rows=towns.map(t=>({t,...townReport(s,t,w)})).sort((a,b)=>a.wellbeing-b.wellbeing);
+ const from=rows[0],to=rows.at(-1);
+ if(to.wellbeing-from.wellbeing<10||to.days<7||to.t.housing-to.people<2||!journey(w,from.t.position,to.t.position))return s;
+ const plan=foundingPartyPlan(s,from.t,2);
+ if(!plan||plan.workersRemaining<plan.assigned)return s;
+ const cohorts={...to.t.cohorts};
+ for(const [age,count] of Object.entries(plan.party))cohorts[age]=(cohorts[age]??0)+count;
+ const settlements=s.settlements.map(t=>t===from.t?{...t,cohorts:plan.remaining}:t===to.t?{...t,cohorts}:t);
+ return synchronizePopulationDynamics(s,{...s,settlements},{originId:from.t.id,destinationId:to.t.id});
+}
+export function borderStrength(s,n,w){
+ const t=capital(s,n),staff=workforceSummary(s,t);
+ const recruits=Math.min(staff.unassigned,strategies[n.personality]?.defence??4);
+ return Math.min(recruits,availableQuantity(stock(s,t),'tools')*2)*
+  (settlementFood(s,t,w.radius).days>=3?1:.5)*(n.knowledge.includes('drill')?1.5:1);
+}
+function expand(s,c,n,w,command){
+ const t=capital(s,n);
+ if(settlementFood(s,t,w.radius).days<12||workforceSummary(s,t).unassigned<3)return s;
+ const candidates=frontier(s,w,n.id);
+ const rel=c.relations[n.id];
+ const open=candidates.filter(id=>!s.owners[id]);
+ const disputed=candidates.filter(id=>c.claims[id]&&!rel?.pact&&!rel?.access);
+ const pool=disputed.length?disputed:open;
+ if(!pool.length)return s;
+ const cell=disputed.includes(rel?.dispute)?rel.dispute:pool[Math.floor(s.day/90)%pool.length];
+ if(s.facilities.some(a=>a.cell===cell&&a.ownerId!==n.id)||s.settlements.some(a=>a.cell===cell))return s;
+ let position;
+ try{position=settlementPosition(w.cells,cell);}catch{return s;}
+ const days=journey(w,t.position,position,n.knowledge.includes('pathfinding')?170000:85000);
+ if(!days||settlementFood(s,t,w.radius).rations<days*6)return s;
+ const stone=Math.max(1,Math.ceil(landArea(w.cells.data,w.cells.row(cell))*w.radius**2/1000));
+ if(availableQuantity(stock(s,t),'stone')<stone)return s;
+ s=provision(s,t,days*6,command,w);
+ if(c.claims[cell]){
+  const rel=contact(c,n);
+  if(rel.dispute!==cell){
+   rel.dispute=cell;
+   return log(s,n.name+' contests cell '+cell+'. Negotiate passage or prepare a defence.');
+  }
+  rel.standing-=5;
+  const defence=c.force*(knows(s,'drill')?2:1)+(c.patrol?3:0)+(completed(s,'palisades')?4:0);
+  if(defence>=borderStrength(s,n,w))return log(casualty(s,c,t,command,w),'Defenders held cell '+cell+' against '+n.name+'.');
+  delete c.claims[cell];
+  if(c.force)s=casualty(s,c,capital(s),command,w);
+  s=log(s,n.name+' took cell '+cell+'.');
+ }
+ s=pay(s,t,{stone},command,w);
+ return transferCell(s,cell,n.id);
+}
+export function civicDay(state,w,command){
+ if(!state.council&&state.nations.length<2)return state;
+ const prior=council(state);
+ const monthly=state.day%30===0;
+ const rivals=[];
+ for(let i=1+(state.day-1)%90;i<state.nations.length;i+=90){
+  const n=state.nations[i];
+  if(strategies[n.personality]&&state.day>60&&(state.day-i)%strategies[n.personality].interval===0)rivals.push(n);
+ }
+ if(!rivals.length&&!prior.missions.some(m=>m.due<=state.day)&&!(monthly&&(prior.force||prior.policies.migration||prior.policies.reserves)))return state;
+ const c=structuredClone(prior);
+ let s={...state,council:c};
+ const pending=[];
+ for(const m of c.missions){
+  if(m.due>s.day){pending.push(m);continue;}
+  if(m.cargo){
+   const destination=parcel=>inventoryId(m.returning?parcel.from:parcel.to);
+   if(m.cargo.some(parcel=>!fits(s.inventories[destination(parcel)],parcel.id,parcel.amount))){
+    pending.push({...m,blocked:true,due:s.day+1});
+    continue;
+   }
+   if(m.returning){
+    const inventories={...s.inventories};
+    for(const parcel of m.cargo){
+     const target=destination(parcel);
+     inventories[target]=depositParcel(inventories[target],parcel.id,parcel.amount,parcel.condition??undefined);
+    }
+    s=log({...s,inventories},'Cancelled exchange cargo returned to its original owners.');
+   }else{
+    let delivered=s;
+    for(const parcel of m.cargo)delivered=arrive(delivered,parcel);
+    s=log(delivered,'Caravan returned · '+m.action+' completed.');
+    c.relations[m.key].standing+=m.action==='gift'?10:3;
+    if(m.action==='trade')c.trades++;
+   }
+  }else{
+   const cells=[m.cell];
+   if(m.action==='expedition')cells.push(...w.cells.neighbors(w.cells.row(m.cell)));
+   for(const id of cells){
+    if(!c.surveyed.includes(id))c.surveyed.push(id);
+    const n=s.nations.find(n=>n.id===s.owners[id]&&n.id!==s.playerId);
+    if(n&&!c.relations[n.id]){
+     contact(c,n);
+     s=log(s,'First contact with '+n.name+'.');
+    }
+   }
+   s=log(s,'Survey returned from cell '+m.cell+'.');
+  }
+ }
+ c.missions=pending;
+ if(monthly&&c.force){
+  try{s=provision(s,capital(s),c.force*(c.patrol?6:3),command,w);}
+  catch{c.force=0;c.patrol=false;s=log(s,'Militia disbanded for lack of provisions.');}
+ }
+ s=mobilize(s,c);
+ if(monthly&&c.policies.reserves)s=manageSurplus(s,capital(s),command,w,true);
+ if(monthly&&c.policies.migration)s=migrate(s,w);
+ for(const n of rivals)s=expand(s,c,n,w,command);
+ return s;
+}
+export function validCouncil(s,world){
+ const c=s.council;
+ if(s.settlements.some(t=>t.priority!==undefined&&!Object.hasOwn(priorities,t.priority)))return false;
+ if(s.nations.some(n=>n.personality!==undefined&&!Object.hasOwn(strategies,n.personality)))return false;
+ if(c===undefined)return true;
+ const count=x=>Number.isSafeInteger(x)&&x>=0;
+ const validCell=x=>count(x)&&(!world||world.cells.row(x)>=0);
+ try{
+  const player=s.nations.find(n=>n.id===s.playerId);
+  const validMission=m=>{
+   if(!count(m.due)||m.due<=s.day||!Object.hasOwn(parties,m.action)||m.crew!==parties[m.action])return false;
+   if(['scout','expedition'].includes(m.action))return !m.cargo&&!m.returning&&m.returnDays===undefined&&validCell(m.cell);
+   if((m.returning!==undefined&&typeof m.returning!=='boolean')||(m.blocked!==undefined&&typeof m.blocked!=='boolean')||
+      (m.returnDays!==undefined&&(!count(m.returnDays)||m.returnDays<1)))return false;
+   const foreign=s.nations.find(n=>n.id===m.key);
+   if(!foreign||!c.relations[m.key]||!Array.isArray(m.cargo))return false;
+   const [out,back]=m.cargo;
+   if(out.from!==player.capitalId||out.to!==foreign.capitalId||out.condition!=null)return false;
+   if(m.action==='gift')return m.cargo.length===1&&out.id==='tools'&&out.amount===2;
+   return m.cargo.length===2&&back.from===foreign.capitalId&&back.to===player.capitalId&&back.condition==null&&
+    offers.some(([give,q,get,k])=>give===out.id&&q===out.amount&&get===back.id&&k===back.amount);
+  };
+  return [c.force,c.trades].every(count)&&c.force<=militia.levy&&(!c.patrol||c.force>0)&&
+   Boolean(player.guildLabour)===Boolean(c.policies.labour)&&
+   Object.entries(c.policies).every(([id,v])=>Object.hasOwn(policies,id)&&typeof v==='boolean'&&
+    (!v||!policies[id][1]||player.knowledge.includes(policies[id][1])))&&
+   Object.entries(c.relations).every(([id,r])=>s.nations.some(n=>n.id===id&&id!==s.playerId)&&Number.isSafeInteger(r.standing)&&
+    typeof r.pact==='boolean'&&typeof r.access==='boolean')&&
+   c.surveyed.every(validCell)&&Object.keys(c.claims).every(id=>s.owners[id]===s.playerId)&&
+   c.missions.every(validMission)&&Object.keys(c.duty).length===1&&c.duty[player.capitalId]===c.force+c.missions.reduce((a,m)=>a+m.crew,0);
+ }catch{return false;}
+}

@@ -1,3 +1,4 @@
+import {visibleCampaign} from './game-ui/contacts.js';
 import {LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
 import {routeCrews} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
@@ -52,10 +53,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.842'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.85'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.842'){
-  current.searchParams.set('release','0.3.842');
+ if(current.searchParams.get('release')!=='0.3.85'){
+  current.searchParams.set('release','0.3.85');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -291,9 +292,9 @@ const sameSettlementGeography=(before,after)=>before===after||Boolean(before&&be
  before.every((town,i)=>town===after[i]||settlementGeometryKeys.every(key=>town[key]===after[i][key])));
 
 function projectCampaign(record){
- const state=record.edits.simulation,previous=projectedSimulation;
+ const state=visibleCampaign(record.edits.simulation),previous=projectedSimulation;
  const directory=entityInspector.directory;
- geography.bind(state,record.world);
+ geography.bind(record.edits.simulation,record.world,state);
  $('geographic-layers').hidden=!state.playerId;
  projectedSimulation=state;
  if(trackedSupplyRoute&&previous?.transportRoutes!==state.transportRoutes){
@@ -338,7 +339,8 @@ function projectCampaign(record){
      Boolean(old.trip)!==Boolean(r.trip)||!r.trip&&old.status!==r.status;
    });
   };
-  if(tab==='workforce'&&previous.transportRoutes!==state.transportRoutes&&rosterChanged()||
+  if(tab==='workforce'&&previous.council?.duty!==state.council?.duty||
+    tab==='workforce'&&previous.transportRoutes!==state.transportRoutes&&rosterChanged()||
     previous.assignments!==state.assignments&&(tab==='workforce'||facility)||
     previous.logistics!==state.logistics&&tab==='storage'||
     demographicsChanged&&(tab==='workforce'||type==='burg'&&tab==='overview'||type==='state'&&['overview','settlements'].includes(tab)))

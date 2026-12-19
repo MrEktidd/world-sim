@@ -56,11 +56,17 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    if(speed===1)assert.equal(current.day,start+days);
    else assert.ok(current.day>=start+days&&current.day<=start+days+1,'Unexpected accelerated day count: '+current.day+' (start '+start+', expected '+days+' days)');
    return current;
-  }finally{await page.clock.resume();}
+  }finally{await page.clock.resume();afterClock=true;}
  };
- const staff=async(name,count)=>{
-  await staffView();
-  await click('entity-workforce-tab');
+ const staff=async(name,count,{viaRoster=false}={})=>{
+  if(viaRoster){
+   await department('population');
+   if(!await $('population-page').isVisible())await activate(action('Workforce'));
+   await activate($('workforce-stats').getByRole('button',{name:'Millbank',exact:true}));
+  }else{
+   await staffView();
+   await click('entity-workforce-tab');
+  }
   const input=page.getByRole('spinbutton',{name,exact:true});
   await input.fill(String(count));
   await activate(input.locator('xpath=ancestor::form').getByRole('button',{name:'Assign',exact:true}));
@@ -141,6 +147,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await click('found-suggest');
   await $('nation').fill('Production League');
   await $('capital').fill('Millbank');
+  await $('rivals').fill('0'); // Production and cultivation isolate the capital economy.
   await click('found');
   // The production walkthrough starts without provisions; the cultivation
   // walkthrough provisions the longer research and crop cycle. The population
@@ -338,10 +345,10 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    await cultivationNode.press('Enter');
    assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'Cultivation');
    assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'H3');
-   await research.locator('.tech-knowledge-count').getByText('1 / 4 known',{exact:true}).waitFor();
+   await research.locator('.tech-knowledge-count').getByText('1 / 5 known',{exact:true}).waitFor();
    const foodBranch=$('management-pages').getByRole('button',{name:'Agriculture & Food',exact:true});
-   await foodBranch.getByText('1 / 4 known',{exact:true}).waitFor();
-   assert.equal(await foodBranch.locator('.research-nav-progress').evaluate(node=>node.style.getPropertyValue('--research-completion')),'0.25');
+   await foodBranch.getByText('1 / 5 known',{exact:true}).waitFor();
+   assert.equal(await foodBranch.locator('.research-nav-progress').evaluate(node=>node.style.getPropertyValue('--research-completion')),'0.2');
    await dossier.locator('.tech-reward-row').getByText('Starter barley · 4 kg',{exact:true}).waitFor();
    const path=research.getByRole('button',{name:'Show technology path'});
    await path.click();
@@ -410,7 +417,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    const rpMax=await research.getByRole('progressbar',{name:'Cultivation RP'}).evaluate(node=>node.max);
    current=await step(Math.ceil((rpMax-24)/(8*8)),10);
    assert.ok(current.nations[0].knowledge.includes('cultivation'));
-   await foodBranch.getByText('2 / 4 known',{exact:true}).waitFor();
+   await foodBranch.getByText('2 / 5 known',{exact:true}).waitFor();
    await activate(action('Collect starter barley'));
    assert.equal(inventory(await read())['barley-crop'],4);
    await place('Farm',45,0);
@@ -601,7 +608,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   assert.equal(inventory(cooked)['cooked-game'],2);
   assert.equal(cooked.meals[town].eaten['cooked-game'],undefined);
   assert.equal(cooked.meals[town].shortfall,0);
-  await staff(hunt,0);
+  await staff(hunt,0,{viaRoster:true});
   current=await step(1);
   assert.equal(current.meals[town].eaten['cooked-game'],2);
   let shortage;
@@ -616,9 +623,16 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    }
   }
   assert.ok(shortage,'The hearth did not take raw food or use fuel during the shortage.');
-  await inspect(hearth,{keyboard:true});
-  assert.equal(await $('entity-name').innerText(),hearth);
-  assert.match(await inspector.innerText(),/Missing inputs/);
+  // The capital is already selected from the local roster. Use its own
+  // building list instead of repositioning the map again late in the run.
+  await click('entity-buildings-tab');
+  await activate(inspector.getByRole('button',{name:hearth,exact:true}));
+  await page.waitForFunction(name=>{
+   const panel=document.getElementById('world-inspector'),title=document.getElementById('entity-name');
+   return !panel.hidden&&title.textContent===name;
+  },hearth);
+  assert.equal(await $('entity-name').textContent(),hearth);
+  assert.match(await inspector.textContent(),/Missing inputs/);
   assert.deepEqual(errors,[]);
   console.log('Fresh production campaign passed: harvest and haul oak, build and reopen, saw boards, spend boards on storage, cook delivered game, feed residents first.');
  }finally{await page.close();}

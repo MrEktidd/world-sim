@@ -16,7 +16,7 @@ test('research unlocks a usable report at completion, with no duplicate unlock s
  state=command(state,{type:'found',cell:0,nation:'Vale',capital:'Haven',color:'#6879a0'},world);
  const ctx=()=>({founded:true,nation:state.nations[0]});
  const before=availableDepartments(ctx()).map(d=>d.id);
- assert.deepEqual(before.filter(id=>['trade','government','military','diplomacy'].includes(id)),[]);
+ assert.deepEqual(before.filter(id=>['trade','government','military','diplomacy'].includes(id)).sort(),['diplomacy','government','military','trade']);
  for(const page of ['overview','logistics','workforce','demographics','research'])assert.ok(pageIds(ctx()).includes(page));
  assert.ok(!pageIds(ctx()).includes('settlement-trends'));
  state=command(state,{type:'start-research',id:'record-keeping',workers:5},world);

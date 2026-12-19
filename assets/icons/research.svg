@@ -65,4 +65,16 @@
   <symbol id="road-construction" viewBox="0 0 24 24">
     <path d="M9 3 3 21M15 3l6 18m-9-17v3m0 3v3m0 3v4M4 21h16"/>
   </symbol>
+
+<symbol id="pathfinding" viewBox="0 0 24 24"><path d="M3 20L10 4L14 14L21 3M3 20L14 14L21 21M10 4L21 21"/></symbol>
+<symbol id="pack-trains" viewBox="0 0 24 24"><path d="M2 6H18L16 16H5ZM19 6L21 2M6 16V21M15 16V21M8 6V3H14V6"/></symbol>
+<symbol id="envoys" viewBox="0 0 24 24"><path d="M5 22V3Q10 0 15 4L21 3V14Q16 17 12 13L5 14"/></symbol>
+<symbol id="charters" viewBox="0 0 24 24"><path d="M4 4H19V20H4ZM8 9H15M8 13H13M13 18L21 10"/></symbol>
+<symbol id="drill" viewBox="0 0 24 24"><path d="M4 21L14 11M12 5L19 12M8 4L20 16M4 4L8 5L19 17L17 19L5 8ZM14 8L20 2L19 7L16 10"/></symbol>
+<symbol id="palisades" viewBox="0 0 24 24"><path d="M3 21V6L6 2L9 6V21M9 6L12 2L15 6V21M15 6L18 2L21 6V21M2 10H22M2 17H22"/></symbol>
+<symbol id="granaries" viewBox="0 0 24 24"><path d="M3 9L12 2L21 9V20H3ZM3 9H21M9 20V13H15V20M5 5L19 5"/></symbol>
+<symbol id="colonies" viewBox="0 0 24 24"><path d="M2 21L8 9L14 21ZM9 21L16 10L22 21ZM8 9V2L16 4L8 6"/></symbol>
+<symbol id="guilds" viewBox="0 0 24 24"><path d="M2 5H14V10H2ZM7 10V21H10V10M17 3V16L20 21L22 16V3Z"/></symbol>
+<symbol id="councils" viewBox="0 0 24 24"><path d="M2 9L12 2L22 9ZM3 21H21M5 10V19M12 10V19M19 10V19"/></symbol>
+<symbol id="armoury" viewBox="0 0 24 24"><path d="M4 21L16 9L14 7L22 2L18 11L16 9M4 3L20 21M4 3L6 10L10 7Z"/></symbol>
 </svg>

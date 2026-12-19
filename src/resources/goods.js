@@ -9,6 +9,7 @@ function add(id,group,kind='harvest',unit='kg'){
 goods.push({id:'food',name:'Food',kind:'processed',group:'Food',unit:'rations'},
  {id:'stone',name:'Stone',kind:'harvest',group:'Materials',unit:'blocks'},
  {id:'hafted-stone-axe',name:'Hafted stone axe',kind:'manufactured',group:'Equipment',unit:'axes',iconFile:'hafted-axe.svg'},
+ {id:'spear-kit',name:'Militia spear kit',kind:'manufactured',group:'Equipment',unit:'sets'},
  {id:'tools',name:'Primitive tool sets',kind:'manufactured',group:'Equipment',unit:'sets'});
 goods.push({id:'dried-apples',name:'Dried apples',kind:'processed',group:'Food',unit:'kg'});
 add('cooked-fish','Food','processed');
@@ -99,6 +100,7 @@ const bulkByResource={
  flour:.002, bread:.0033, sawdust:.0057, water:.001,'cattle-milk':.001,'goats-milk':.001,'sheep-milk':.001
 };
 const individualStorage={
+ 'spear-kit':{massKg:5,volumeM3:.025},
  cattle:{massKg:420,volumeM3:2.8},sheep:{massKg:55,volumeM3:.65},goats:{massKg:42,volumeM3:.56},
  'oak-logs':{massKg:75,volumeM3:.13},'pine-logs':{massKg:48,volumeM3:.13},
  'birch-logs':{massKg:62,volumeM3:.13},'cedar-logs':{massKg:42,volumeM3:.13},

@@ -24,11 +24,16 @@ const pageSize=20;
 
 // Sum separately from stored and reserved stock. Cargo contains goods only
 // until unloading; a paused or blocked journey can still hold its cargo.
-export function cargoByGood(routes,towns){
+export function cargoByGood(routes,towns,missions=[]){
  const ticks=new Map();
  for(const {originId,resourceId,trip} of routes){
   if(trip?.cargo>0&&towns.has(originId))
    ticks.set(resourceId,(ticks.get(resourceId)??0)+quantityTicks(resourceId,trip.cargo));
+ }
+ // Barter changes hands on delivery. Count outgoing consignments until
+ // the exchange succeeds, leaving promised imports out of national stock.
+ for(const mission of missions)for(const {from,id,amount} of mission.cargo??[]){
+  if(towns.has(from))ticks.set(id,(ticks.get(id)??0)+quantityTicks(id,amount));
  }
  return new Map([...ticks].map(([id,total])=>[id,total/10**measurement(id).precision]));
 }

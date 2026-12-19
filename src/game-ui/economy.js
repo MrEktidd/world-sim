@@ -315,7 +315,7 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
    form.append(label,save,element('small',job.planningOnly?status:status+' · '+required+' needed · '+maximum+' maximum',
     !job.planningOnly&&workers<required?'geographic-warning':undefined));
    if(workers&&!job.committed)form.append(button('Release all',()=>assign(site.id,0)));
-   if(retain)form.append(retention);
+   if(retain&&!job.duty)form.append(retention);
    if(job.embedded)form.append(element('small','Includes worksite hauling'));
    if(site.lifecycle==='planned'&&site.construction)form.append(element('small',site.construction.phase==='plan'?
     'Queue construction at this site to begin.':'Construction · '+site.construction.phase));
