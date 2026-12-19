@@ -22,6 +22,12 @@ const capital=(s,n=s.nations[0])=>economicIndex(s).holders.get(n.capitalId);
 const stock=(s,t)=>s.inventories[inventoryId(t.id)];
 const knows=(s,id)=>s.nations[0].knowledge.includes(id);
 const check=(ok,msg)=>{if(!ok)throw Error(msg);};
+// Keep existing chronicle text stable for restored campaigns.
+export const caravanOutcomeText=Object.freeze({
+ trade:'Caravan returned · trade completed.',
+ gift:'Caravan returned · gift completed.',
+ recall:'Cancelled exchange cargo returned to its original owners.'
+});
 const log=(s,text)=>({...s,events:[...s.events,{type:'council',day:s.day,text}]});
 export const completed=(s,key)=>s.facilities.some(site=>site.ownerId===s.playerId&&site.lifecycle==='established'&&site.definitionId===projects[key].id);
 export const capacity=s=>3+4*Number(knows(s,'charters'))+6*Number(completed(s,'councils'));
@@ -392,11 +398,11 @@ export function civicDay(state,w,command){
      const target=destination(parcel);
      inventories[target]=depositParcel(inventories[target],parcel.id,parcel.amount,parcel.condition??undefined);
     }
-    s=log({...s,inventories},'Cancelled exchange cargo returned to its original owners.');
+    s=log({...s,inventories},caravanOutcomeText.recall);
    }else{
     let delivered=s;
     for(const parcel of m.cargo)delivered=arrive(delivered,parcel);
-    s=log(delivered,'Caravan returned · '+m.action+' completed.');
+    s=log(delivered,caravanOutcomeText[m.action]);
     c.relations[m.key].standing+=m.action==='gift'?10:3;
     if(m.action==='trade')c.trades++;
    }

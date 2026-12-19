@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.852 · Click to Consequence
+
+- Confirm real caravan and scout dispatches with a receipt and direct tracking. Caravans distinguish a successful unload from held or recalled cargo.
+- Glide the accent between Barter and Caravans without replaying the page reveal. Reduced motion keeps both feedback and navigation instant. No new simulation rules or save fields.
+
 ## 0.3.851 · Civic Workspace
 
 - Organize civic work into dedicated policies, settlements, expeditions, treaties, and caravans pages. Carry the selected neighbor between diplomacy and barter.

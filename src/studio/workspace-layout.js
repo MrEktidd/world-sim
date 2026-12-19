@@ -8,6 +8,8 @@ import {button, element, readPreference, savePreference, revealWorkspace} from '
 
 const defaultWidth=425, minWidth=300, maxWidth=850;
 const preferenceKey='world-sim.management.v1';
+const tradeGlidePages=new Set(['barter','caravans']);
+const motionQuery='(prefers-reduced-motion: reduce)';
 const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel'};
 
 export class WorkspaceLayout {
@@ -139,10 +141,10 @@ export class WorkspaceLayout {
   this.nav.find(control=>control.dataset.workspace===this.section)?.focus();
  }
 
- openPage(pageId) {
+ openPage(pageId,{fromSubmenu=false}={}) {
   const department=this.departments.find(item=>item.pages.some(page=>page.id===pageId));
   if(!department)return false;
-  this.navigate(department.id,true,true,pageId);
+  this.navigate(department.id,true,true,pageId,true,fromSubmenu);
   return true;
  }
 
@@ -156,7 +158,7 @@ export class WorkspaceLayout {
   $('management-back').disabled=true;
  }
 
- navigate(section,open=true,remember=true,pageId,pushHistory=remember) {
+ navigate(section,open=true,remember=true,pageId,pushHistory=remember,fromSubmenu=false) {
   this.popover();
   const department=this.departments.find(item=>item.id===section)??this.departments[0];
   const page=department.pages.find(item=>item.id===(pageId??this.lastPages[department.id]))??department.pages[0];
@@ -168,6 +170,10 @@ export class WorkspaceLayout {
    }
   }
   const previousPage=this.page,wasExpanded=this.expanded();
+  const tradeGlide=fromSubmenu&&open&&wasExpanded&&this.section==='trade'&&department.id==='trade'&&
+   previousPage!==page.id&&tradeGlidePages.has(previousPage)&&tradeGlidePages.has(page.id);
+  const from=tradeGlide&&!matchMedia(motionQuery).matches&&!this.app.classList.contains('resizing-dock')?
+   this.tradeUnderline?.getBoundingClientRect():null;
   this.section=department.id;
   this.page=page.id;
   this.lastPages[this.section]=this.page;
@@ -195,21 +201,49 @@ export class WorkspaceLayout {
   if(remember)this.remember();
   this.updateDocks();
   this.onChange();
-  if(remember&&open&&previousPage&&(previousPage!==page.id||!wasExpanded))
+  if(tradeGlide)this.glideTradeUnderline(from);
+  else if(remember&&open&&previousPage&&(previousPage!==page.id||!wasExpanded))
    revealWorkspace(this.pages.find(panel=>panel.id===page.component),{shift:page.component!=='research-page'});
  }
 
+ glideTradeUnderline(from){
+  const underline=this.tradeUnderline;
+  if(!from?.width||!underline?.animate)return;
+  const to=underline.getBoundingClientRect();
+  // If navigation changed width or scrolled out of view, paint the new state
+  // directly rather than sweeping the cue across unrelated controls.
+  const viewport=$('management-navigation').getBoundingClientRect();
+  const visible=rect=>rect.width>0&&rect.top>=viewport.top&&rect.bottom<=viewport.bottom;
+  if(!visible(from)||!visible(to)||Math.abs(from.x-to.x)>2||Math.abs(from.width-to.width)>2)return;
+  const offset=from.y-to.y;
+  if(Math.abs(offset)<1)return;
+  const animation=underline.animate([{transform:`translateY(${offset}px)`},{transform:'translateY(0)'}],
+   {duration:150,easing:'cubic-bezier(.2,.7,.25,1)'});
+  animation.id='trade-submenu-glide';
+ }
+
  renderPages(department){
+  this.tradeUnderline=null;
   const navigation=$('management-pages');
   const branch=pages=>pages.map(page=>{
    const item=element('li');
    const control=button(page.label,()=>{
-    this.openPage(page.id);
+    this.openPage(page.id,{fromSubmenu:true});
     navigation.querySelector('[aria-current="page"]')?.focus();
    });
    control.dataset.managementPage=page.id;
    control.setAttribute('aria-controls',page.component);
-   if(page.id===this.page)control.setAttribute('aria-current','page');
+   if(page.id===this.page){
+    control.setAttribute('aria-current','page');
+    if(department.id==='trade'&&tradeGlidePages.has(page.id)){
+     const underline=element('span');
+     underline.setAttribute('aria-hidden','true');
+     control.style.position='relative';
+     underline.style.cssText='position:absolute;left:6px;right:6px;bottom:1px;height:2px;background:var(--accent);pointer-events:none';
+     control.append(underline);
+     this.tradeUnderline=underline;
+    }
+   }
    if(department.id==='research'&&page.category){
     control.dataset.researchCategory=page.category;
     control.setAttribute('aria-label',page.label);

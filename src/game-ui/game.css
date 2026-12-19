@@ -638,6 +638,11 @@
 }
 .civic-card[data-state=active] {border-inline-start:2px solid var(--accent)}
 .civic-card[data-state=warning] {border-inline-start:2px solid #edb980}
+.civic-card.dispatch-receipt {
+ border-block-start-color:color-mix(in srgb,var(--accent) 42%,var(--line));
+ background:color-mix(in srgb,var(--accent) 6%,var(--wash));
+}
+.dispatch-receipt .civic-parcel {background:var(--wash)}
 .civic-card-head {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;min-width:0}
 .civic-card-head h3 {margin:0;color:var(--text);font-size:.86rem;overflow-wrap:anywhere}
 .civic-badge {
