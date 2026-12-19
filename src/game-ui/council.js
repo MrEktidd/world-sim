@@ -1,7 +1,7 @@
 import {strategicIssues} from '../simulation/advisories.js';
-import {element,button,stats,progress} from './ui.js';
+import {element,button,stats,progress,revealWorkspace} from './ui.js';
 import {illustratedLabel} from './catalogue.js';
-import {council,completed,capacity,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker} from '../simulation/council.js';
+import {council,completed,capacity,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker,caravanOutcomeText} from '../simulation/council.js';
 import {policies,agreements,ranks,priorities,militia,parties} from '../definitions/civilization.js';
 import {graph} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
@@ -20,6 +20,29 @@ const days=n=>n+' '+(n===1?'day':'days');
 const pretty=id=>id.replaceAll('-',' ');
 const techName=id=>graph.get(id)?.name??pretty(id);
 const goodName=id=>registry.definitions.get(id)?.name??pretty(id);
+const caravanOutcomes=new Map([
+ [caravanOutcomeText.trade,['Barter delivered','Both loads reached their receiving stores.']],
+ [caravanOutcomeText.gift,['Gift delivered','The gift reached the receiving store.']],
+ [caravanOutcomeText.recall,['Cargo returned','Each load went back to its original owner.']]
+]);
+function lastCaravanOutcome(context,events){
+ const prior=context.caravanHistory;
+ if(prior?.events===events)return prior.outcome;
+ // Live events are append-only. On opening restored state, look back only
+ // through recent events; the chronicle remains the full record.
+ const continued=prior?.count>0&&events[prior.count-1]===prior.last;
+ const start=continued?prior.count:Math.max(0,events.length-128);
+ let outcome=continued?prior.outcome:null;
+ for(let i=events.length-1;i>=start;i--){
+  const event=events[i];
+  if(event.type!=='council')continue;
+  const result=caravanOutcomes.get(event.text);
+  if(result){outcome={day:event.day,result};break;}
+ }
+ context.caravanHistory={events,count:events.length,last:events.at(-1),outcome};
+ return outcome;
+}
+
 const keyNode=(node,key)=>{node.dataset.councilKey=key;return node;};
 
 // Keep controls and their focus when the simulation refreshes the panel.
@@ -52,7 +75,7 @@ function reconcileCouncil(parent,next){
 
 export function bindCouncil(app){
  const panels=Object.entries(civicPages).map(([id,title])=>({id,title,node:document.getElementById(id+'-page')}));
- const context={partner:null,world:null,showUnavailable:new Set()};
+ const context={partner:null,world:null,showUnavailable:new Set(),dispatch:null,caravanHistory:null};
  const shell=document.getElementById('atlas-app');
  let wasExpanded;
  const refresh=()=>{
@@ -60,7 +83,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.showUnavailable.clear();
+   context.world=app.record.world;context.partner=null;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -95,6 +118,24 @@ function render(app,{id:page,title,node:panel},context,refresh){
   }
  };
  const act=(action,args)=>app.economic({type:'council',action,...args});
+ // Only a committed command can issue a receipt. It records the dispatch,
+ // not the mission's current state; the tracking pages own that information.
+ const dispatch=(action,args)=>{
+  const before=council(app.state).missions.length;
+  if(act(action,args)!==true)return;
+  const after=council(app.state).missions;
+  const mission=after.at(-1);
+  if(after.length!==before+1||mission.action!==action)return;
+  context.dispatch={page,day:app.state.day,mission};
+  refresh();
+  const receipt=panel.querySelector('.dispatch-receipt');
+  receipt?.querySelector('button')?.focus({preventScroll:true});
+  if(receipt){
+   const view=receipt.closest('#management-content');
+   if(view&&receipt.getBoundingClientRect().top<view.getBoundingClientRect().top)receipt.scrollIntoView({block:'nearest'});
+   revealWorkspace(receipt);
+  }
+ };
  const research=id=>app.api.openResearch?.(id)??open('research');
  const ui=host=>{
   const note=(text,cls='civic-copy')=>host.append(element('p',text,cls));
@@ -161,6 +202,20 @@ function render(app,{id:page,title,node:panel},context,refresh){
   box.host.append(grid);
  };
 
+ const receipt=()=>{
+  const d=context.dispatch;
+  if(d?.page!==page||(page==='barter'&&d.mission.key!==context.partner))return;
+  const m=d.mission,trade=m.action==='trade';
+  const box=card('dispatch',trade?'Caravan dispatched':'Scout dispatched','Confirmed','active');
+  box.host.classList.add('dispatch-receipt');
+  const status=element('p',m.crew+' workers sent'+(trade?'':' to Cell '+m.cell)+' · Day '+d.day,'civic-copy');
+  status.setAttribute('role','status');
+  box.host.append(status);
+  if(trade)listCargo(box,m);
+  box.note('Return estimate at dispatch: day '+m.due+'.');
+  box.actions().link(trade?'Track caravan':'Track scout',trade?'caravans':'expeditions');
+ };
+
  if(page==='council'){
   const priorities=card('briefing','What needs attention');
   const issues=strategicIssues(s,t,crew).slice(0,4);
@@ -215,6 +270,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
    box.actions().addControl('town:'+town.id,'Manage '+town.name,()=>app.api.selectSettlement(town,'overview'));
   }
  }else if(page==='frontier'){
+  receipt();
   top.row([['Districts administered',claims+' / '+capacity(s)],['Supply range',reach(s)/1000+' km']]);
   top.actions().link('View expeditions'+(missions.length?' · '+missions.length:''),'expeditions');
   const cells=[...new Set([...Object.keys(c.claims).map(Number),...explorationFrontier(s,w)])];
@@ -241,7 +297,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
    if(busy){box.note('This party is on its way.');continue;}
    if(!seen){
     box.note(days(travel*2)+' round trip · '+4*travel+' scout rations or '+8*travel+' expedition rations');
-    actions.action('Scout · 2 workers','scout',{cell},crew.unassigned<parties.scout||rations<travel*4,true);
+    actions.addControl('action:scout:'+cell,'Scout · 2 workers',()=>dispatch('scout',{cell}),crew.unassigned<parties.scout||rations<travel*4,true);
     actions.action('Expedition · 4 workers','expedition',{cell},crew.unassigned<parties.expedition||rations<travel*8);
     if(crew.unassigned<parties.scout||rations<travel*4)box.note('Free two capital workers and stock '+4*travel+' rations to scout.','civic-warning');
    }else if(ownCell){
@@ -276,20 +332,27 @@ function render(app,{id:page,title,node:panel},context,refresh){
   if(!cargo.length)empty('no-caravans','No caravans underway','New trades and diplomatic gifts will be tracked here.','Compare barter offers','barter');
   for(const [index,m] of c.missions.entries())if(m.cargo){
    const partner=contacts.find(n=>n.id===m.key);
-   const state=m.blocked?'Waiting for storage':m.returning?'Returning cargo':'On the trail';
+   const state=m.blocked?(m.returning?'Return blocked by storage':'Waiting for storage'):m.returning?'Returning cargo':'On the trail';
    const box=card('caravan:'+m.key+':'+index,(m.action==='gift'?'Gift to ':'Barter with ')+(partner?.name??'Neighbor'),state,m.blocked?'warning':'active');
-   box.row([['Workers away',m.crew],['Expected arrival',m.blocked?'Waiting':days(m.due-s.day)]]);
+   box.row([['Workers away',m.crew],[m.returning?'Expected back':'Expected arrival',m.blocked?'Not yet known':days(m.due-s.day)]]);
    listCargo(box,m);
-   if(m.blocked)box.note(m.returning?'Clear room in the original stores to recover both loads.':'The crew is holding both loads until the receiving stores have room.','civic-warning');
+   if(m.blocked)box.note(m.returning?'Clear room in the original stores so the crew can unload.':'The crew is holding its cargo until the receiving stores have room.','civic-warning');
    const actions=box.actions();
    if(m.blocked&&!m.returning)actions.action('Recall caravan','recall',{key:index});
    if(partner)actions.link('View partner','relations',partner.id);
+  }
+  const latest=lastCaravanOutcome(context,s.events);
+  if(latest){
+   const [label,detail]=latest.result;
+   const report=card('last-caravan-outcome',label,'Day '+latest.day,'active');
+   report.note(detail);
   }
   if(cargo.length)top.actions().link('Compare barter offers','barter');
  }else if(['relations','treaties','barter'].includes(page)){
   const selected=partnerPage();
   if(selected){
    const {n,r,partner}=selected,key=n.id;
+   context.partner=key;
    if(page==='relations'){
     const travel=caravanDays(s,w,n),blocked=caravanBlocker(s,w,n,travel,['tools',2]);
     partner.note('A delivered gift earns 10 standing.');
@@ -316,6 +379,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
     const travel=caravanDays(s,w,n);
     partner.note(travel?days(travel)+' round trip · 2 workers · '+2*travel+' travel rations · +3 standing on delivery':'No caravan trail in range.');
     partner.actions().link('View caravans'+(cargo.length?' · '+cargo.length:''),'caravans');
+    receipt();
     const rows=market(s,n,w).map(row=>({...row,blocker:row.accepted&&row.enough?
      caravanBlocker(s,w,n,travel,[row.give,row.q,row.get,row.k]):null}));
     const viable=rows.filter(row=>row.accepted&&row.enough&&!row.blocker);
@@ -326,8 +390,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
      const box=card('offer:'+key+':'+offer,ready&&row===viable[0]?'Suggested exchange':'Exchange',ready?'Ready':!accepted?'Declined':!enough?'Stock short':'Blocked');
      listCargo(box,{cargo:[{id:give,amount:q,to:n.capitalId},{id:get,amount:k,to:t.id}]});
      if(blocker)box.note(blocker,'civic-warning');
-     box.actions().action('Send caravan','trade',{key,offer},!ready,row===viable[0]);
-     box.host.querySelector('button').setAttribute('aria-label','Send caravan · '+q+' '+pretty(give)+' ⇄ '+k+' '+pretty(get));
+     const send=box.actions().addControl('action:trade:'+offer,'Send caravan',()=>dispatch('trade',{key,offer}),!ready,row===viable[0]);
+     send.setAttribute('aria-label','Send caravan · '+q+' '+pretty(give)+' ⇄ '+k+' '+pretty(get));
     }
     if(unavailable.length){
      const toggle=top.actions().addControl('unavailable:'+key,(show?'Hide':'Show')+' unavailable offers · '+unavailable.length,()=>{

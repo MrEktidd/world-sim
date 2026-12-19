@@ -11,6 +11,7 @@ export async function checkCouncil(browser,url){
   await page.goto(url+'/tests/council-fixture');
   await page.evaluate(async()=>{
    const {command,advanceCampaign,restore}=await import('/src/simulation/engine.js');
+   const {inventoryId}=await import('/src/simulation/inventory.js');
    const {foundation}=await import('/src/simulation/foundation.js');
    const {buildCellData}=await import('/src/world/cell-data.js');
    const {bindCouncil}=await import('/src/game-ui/council.js');
@@ -30,11 +31,48 @@ export async function checkCouncil(browser,url){
    window.toggleCivic=()=>{expanded=!expanded;refresh();};
    const start=command(null,{type:'initialize',id:'smoke',seed:6},world);
    const app={record:{world},api:{layout},state:command(start,{type:'found',nation:'Vale',capital:'Cove',cell:0,color:'#663322',rivals:1},world),
-    economic(input){app.state=command(app.state,input,world);refresh();}};
+    economic(input){
+     try{
+      app.state=command(app.state,input,world);
+      refresh();
+      return true;
+     }catch(error){
+      window.commandError=error.message;
+      return false;
+     }
+    }};
+   const capitalInventory=()=>app.state.inventories[inventoryId(app.state.settlements[0].id)];
+   const editInventory=changes=>{
+    const inv=capitalInventory();
+    app.state={...app.state,inventories:{...app.state.inventories,[inv.id]:{...inv,...changes}}};
+   };
+   let capitalGoods,capitalCapacity;
+   window.hideExportTools=()=>{
+    capitalGoods=capitalInventory().goods;
+    const {tools,...goods}=capitalGoods;
+    editInventory({goods});
+   };
+   window.restoreExportTools=()=>editInventory({goods:capitalGoods});
+   window.blockReceivingStore=()=>{
+    capitalCapacity=capitalInventory().capacity;
+    editInventory({capacity:{...capitalCapacity,massKg:0}});
+   };
+   window.clearReceivingStore=()=>editInventory({capacity:capitalCapacity});
+   window.peekTrade=()=>{
+    const {missions,trades}=app.state.council;
+    return {mission:missions.find(m=>m.cargo),trades,day:app.state.day,stone:capitalInventory().goods.stone};
+   };
+   let branch;
+   window.cacheBranch=()=>{branch=app.state;};
+   window.resetBranch=()=>{app.state=branch;refresh();};
+   window.reopen=()=>{
+    app.state=restore(JSON.parse(JSON.stringify(app.state)),world);
+    refresh();
+   };
    const refresh=bindCouncil(app);
    window.openPanel=layout.openPage;
-   window.step=()=>{
-    app.state=restore(JSON.parse(JSON.stringify(advanceCampaign(app.state,8,world))),world);
+   window.step=(days=8)=>{
+    app.state=advanceCampaign(app.state,days,world);
     refresh();
     return app.state.council;
    };
@@ -51,7 +89,8 @@ export async function checkCouncil(browser,url){
   await page.evaluate(()=>window.openPanel('council'));
   await press('Survey the frontier');
   await press('Scout · 2 workers');
-  await press(/View expeditions/);
+  await page.locator('#frontier-page .dispatch-receipt').getByRole('heading',{name:'Scout dispatched'}).waitFor();
+  await press('Track scout');
   await page.getByText('Away',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Recall caravan',exact:true}).count(),0);
   await page.evaluate(()=>window.openPanel('frontier'));
@@ -69,16 +108,61 @@ export async function checkCouncil(browser,url){
   await press('Back to contacts');
   await press('Propose barter');
   await page.getByRole('heading',{name:contact,exact:true}).waitFor();
-  await press(/2 tools ⇄ 6 stone/);
-  await press(/View caravans/);
+  const barter=page.locator('#barter-page');
+  const receipt=barter.locator('.dispatch-receipt');
+  const send=/2 tools ⇄ 6 stone/;
+  // Simulate an offer going stale between render and click. The real
+  // simulation must reject it, and the UI must not issue a success receipt.
+  await page.evaluate(()=>window.hideExportTools());
+  await press(send);
+  assert.match(await page.evaluate(()=>window.commandError),/stock|exportable/i);
+  assert.equal(await receipt.count(),0);
+  assert.equal((await page.evaluate(()=>window.peekTrade())).mission,undefined);
+  assert.equal(await barter.isVisible(),true);
+  await page.evaluate(()=>window.restoreExportTools());
+  await press(send);
+  await receipt.getByRole('heading',{name:'Caravan dispatched',exact:true}).waitFor();
+  assert.equal(await barter.isVisible(),true,'dispatch does not force a submenu change');
+  const dispatched=await page.evaluate(()=>window.peekTrade());
+  assert.deepEqual(dispatched.mission.cargo.map(({id,amount})=>[id,amount]),[['tools',2],['stone',6]]);
+  assert.equal(dispatched.trades,0);
+  await press('Track caravan');
   const card=page.getByRole('heading',{name:'Barter with '+contact,exact:true});
+  const delivered=page.getByRole('heading',{name:'Barter delivered',exact:true});
   await card.waitFor();
+  await page.evaluate(()=>window.reopen());
+  await card.waitFor();
+  await page.getByText('On the trail',{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.peekTrade()),dispatched);
+  assert.equal(await delivered.count(),0,'departures are not deliveries');
+  await page.evaluate(days=>{window.blockReceivingStore();window.step(days);},dispatched.mission.due-dispatched.day);
+  await page.getByText('Waiting for storage',{exact:true}).waitFor();
+  assert.equal(await delivered.count(),0,'blocked unloading is not a delivery');
+  const blocked=await page.evaluate(()=>window.peekTrade());
+  assert.equal(blocked.mission.blocked,true);
+  assert.equal(blocked.stone,dispatched.stone);
+  assert.equal(blocked.trades,0);
+  await page.evaluate(()=>window.cacheBranch());
+  await press('Recall caravan');
+  await page.getByText('Returning cargo',{exact:true}).waitFor();
+  const recall=await page.evaluate(()=>window.peekTrade());
+  await page.evaluate(days=>{window.clearReceivingStore();window.step(days);},recall.mission.due-recall.day);
+  await page.getByRole('heading',{name:'Cargo returned',exact:true}).waitFor();
+  assert.equal(await delivered.count(),0,'recall returns the original lots, not a completed barter');
+  assert.equal((await page.evaluate(()=>window.peekTrade())).stone,blocked.stone);
+  await page.evaluate(()=>window.resetBranch());
+  await page.getByText('Waiting for storage',{exact:true}).waitFor();
   await page.evaluate(()=>window.toggleCivic());
-  const returned=await page.evaluate(()=>window.step());
+  const returned=await page.evaluate(()=>{window.clearReceivingStore();return window.step(1);});
   assert.equal(returned.trades,1);
   assert.equal(await card.count(),1,'a closed civic workspace skips tick renders');
   await page.evaluate(()=>window.toggleCivic());
-  await page.getByRole('heading',{name:'No caravans underway',exact:true}).waitFor();
+  await delivered.waitFor();
+  const unloaded=await page.evaluate(()=>window.peekTrade());
+  assert.equal(unloaded.mission,undefined);
+  assert.equal(unloaded.stone,dispatched.stone+6);
+  await page.evaluate(()=>window.step(1));
+  assert.equal(await delivered.count(),1,'delivery appears once across repeated renders');
   await page.evaluate(()=>window.openPanel('forces'));
   await press('Recruit 4 adults');
   await press('Patrol ·');
