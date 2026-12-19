@@ -343,7 +343,8 @@ export function applyGeographicCommand(state,input,world,identify){
   anchorPosition:(existing?.anchorPosition??position).slice()};
  delete entity.placementWarning;
  if(category==='settlement')Object.assign(entity,{stateId:ownerId,capital:existing?.capital??false,
-  cohorts:existing?.cohorts??{},housing:existing?.housing??0});
+  cohorts:existing?.cohorts??{},housing:existing?.housing??0,rank:existing?.rank??'Encampment',
+  ...(existing?.rankReview?{rankReview:existing.rankReview}:{})});
  else Object.assign(entity,{settlementId:result.settlementId,associationMode:result.associationMode,supportId:result.supportId});
  if(created&&definition.construction)entity.construction={phase:'plan',hours:0,holds:[]};
  if(category==='worksite'){

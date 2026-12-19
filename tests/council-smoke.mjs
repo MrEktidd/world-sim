@@ -12,6 +12,8 @@ export async function checkCouncil(browser,url){
   await page.evaluate(async()=>{
    const {command,advanceCampaign,restore}=await import('/src/simulation/engine.js');
    const {inventoryId}=await import('/src/simulation/inventory.js');
+   const {immigrationOutlook}=await import('/src/simulation/immigration.js');
+   const {immigrationRules}=await import('/src/definitions/immigration.js');
    const {foundation}=await import('/src/simulation/foundation.js');
    const {buildCellData}=await import('/src/world/cell-data.js');
    const {bindCouncil}=await import('/src/game-ui/council.js');
@@ -71,6 +73,12 @@ export async function checkCouncil(browser,url){
    };
    const refresh=bindCouncil(app);
    window.openPanel=layout.openPage;
+   window.immigrationOutlook=()=>immigrationOutlook(app.state,world);
+   window.grantImmigration=()=>{
+    app.state={...app.state,nations:app.state.nations.map(nation=>nation.id!==app.state.playerId?nation:
+     {...nation,knowledge:[...nation.knowledge,immigrationRules.technologyId]})};
+    refresh();
+   };
    window.step=(days=8)=>{
     app.state=advanceCampaign(app.state,days,world);
     refresh();
@@ -84,8 +92,42 @@ export async function checkCouncil(browser,url){
   await press('Adopt Protect reserves');
   await page.getByText('Active',{exact:true}).first().waitFor();
   await press('Revoke Protect reserves');
-  await page.evaluate(()=>window.openPanel('civic-settlements'));
+  const immigration=page.locator('[data-council-key="card:immigration"]');
+  const savePolicy=immigration.getByRole('button',{name:'Apply immigration policy'});
+  await immigration.getByRole('button',{name:/Research Welcoming Customs/i}).waitFor();
+  assert.equal(await savePolicy.count(),0,'unresearched immigration cannot be configured');
+  await page.evaluate(()=>{window.cacheBranch();window.grantImmigration();});
+  await savePolicy.waitFor();
+  const percentage=immigration.getByLabel('Annual intake limit (%)');
+  const minimum=immigration.getByLabel('Minimum age');
+  const maximum=immigration.getByLabel('Maximum age');
+  await percentage.fill('25');
+  await immigration.getByText(/At 25% the yearly ceiling is 30 people/).waitFor();
+  await minimum.fill('45');
+  await maximum.fill('40');
+  await maximum.evaluate(node=>window.immigrationFocusBeforeTick=node);
+  await page.evaluate(()=>window.step(1));
+  assert.equal(await maximum.evaluate(node=>node===window.immigrationFocusBeforeTick&&document.activeElement===node),true,
+   'Policy edits retain the same focused control across a simulation refresh');
+  assert.equal(await percentage.inputValue(),'25','a tick preserves unsaved policy edits');
+  assert.equal((await page.evaluate(()=>window.immigrationOutlook())).policy.percentage,0,
+   'editing the form never changes the saved policy');
+  await savePolicy.click();
+  await immigration.getByText('Minimum age must be at or below maximum age.').waitFor();
+  assert.equal((await page.evaluate(()=>window.immigrationOutlook())).policy.percentage,0);
+  await minimum.fill('18');
+  await immigration.getByLabel('Receiving settlement').selectOption({label:'Cove'});
+  await savePolicy.click();
+  await immigration.getByText('Immigration policy saved.').waitFor();
+  const report=await page.evaluate(()=>window.immigrationOutlook());
+  assert.equal(report.policy.percentage,25);
+  assert.equal(report.policy.minAge,18);
+  assert.equal(report.policy.maxAge,40);
+  assert.equal(report.annualLimit,30);
+  assert.equal(report.townOptions.find(town=>town.name==='Cove').id,report.policy.townId);
+  await page.evaluate(()=>{window.resetBranch();window.openPanel('civic-settlements');});
   await page.getByRole('heading',{name:'Cove',exact:true}).waitFor();
+  await page.locator('#civic-settlements-page .civic-rank-promotion').getByRole('heading',{name:/Next rank:/}).waitFor();
   await page.evaluate(()=>window.openPanel('council'));
   await press('Survey the frontier');
   await press('Scout · 2 workers');

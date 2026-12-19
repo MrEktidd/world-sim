@@ -13,6 +13,8 @@ const families=[
  {site:'wood-gathering',groups:['Trees'],rate:.36,recoveryDays:2400},
  {site:'stone-gathering',groups:['Stone and soil'],rate:.028,recoveryDays:0}
 ];
+// Keep useful incidental goods without treating them as mandatory cargo.
+const seedReserveSowings=2, incidentalStock={hide:6,feathers:6,wax:6};
 const productRecoveryDays=new Map([
  ['blueberries',100],['strawberries',100],['apples',100],['grapes',100],
  ['dates',100],['olives',100],['bees',45]
@@ -27,7 +29,8 @@ function conversion(family,resource){
   const rate=hunger?Math.min(family.rate,foodLabour.gathering.grossRationsPerDay/hunger):family.rate;
   const outputs={[crop.harvestGood]:.001};
   if(crop.seedName)outputs[crop.seedGood]=.0001;
-  return {lot:.001,rate,outputs};
+  return {lot:.001,rate,outputs,
+   ...(crop.seedName?{incidental:{[crop.seedGood]:crop.seedPerHa*seedReserveSowings}}:{})};
  }
  if(group==='Trees'){
   const log=logGood(id),massKg=registry.definitions.get(log).components.storage.massKg;
@@ -37,16 +40,22 @@ function conversion(family,resource){
  }
  if(group==='Stone and soil')return {lot:.001,outputs:{[id+'-raw']:.001}};
  if(family.site==='fishing')return {lot:.001,outputs:{[id+'-catch']:.001}};
- if(id==='bees')return {lot:50,rate:240,outputs:{'bees-honey':.025,'bees-wax':.004}};
+ if(id==='bees')return {lot:50,rate:240,outputs:{'bees-honey':.025,'bees-wax':.004},incidental:{'bees-wax':incidentalStock.wax}};
  const mass=components.physical.typicalMassKg;
- const outputs={[id+'-meat']:Math.round(mass*450)/1000};
- if(registry.definitions.has(id+'-hide'))outputs[id+'-hide']=1;
- if(registry.definitions.has(id+'-feathers'))outputs[id+'-feathers']=Math.round(mass*35)/1000;
+ const outputs={[id+'-meat']:Math.round(mass*450)/1000},incidental={};
+ if(registry.definitions.has(id+'-hide')){
+  outputs[id+'-hide']=1;
+  incidental[id+'-hide']=incidentalStock.hide;
+ }
+ if(registry.definitions.has(id+'-feathers')){
+  outputs[id+'-feathers']=Math.round(mass*35)/1000;
+  incidental[id+'-feathers']=incidentalStock.feathers;
+ }
  const {referenceMassKg,referenceCatchPerDay,massExponent}=foodLabour.hunting;
  const hunting=foodLabour.hunting,scale=mass/referenceMassKg;
  const recoveryExponent=scale<1?hunting.underReferenceRecoveryExponent:hunting.overReferenceRecoveryExponent;
  return {lot:1,rate:referenceCatchPerDay/scale**massExponent,
-  recoveryDays:Math.round(hunting.referenceRecoveryDays*scale**recoveryExponent),outputs};
+  recoveryDays:Math.round(hunting.referenceRecoveryDays*scale**recoveryExponent),outputs,incidental};
 }
 
 export const extractionRecipeContent=new Map(families.map(family=>[family.site,

@@ -1,6 +1,6 @@
 {
   "name": "world-sim",
-  "version": "0.3.855",
+  "version": "0.3.86",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "benchmark:logistics": "node scripts/benchmark-logistics.mjs",
     "benchmark:food": "node scripts/benchmark-food-labour.mjs",
     "benchmark:research": "node scripts/research-pacing.mjs",
+    "playtest:town-building": "node scripts/playtest-town-building.mjs --verify",
     "playtest:first-year": "node scripts/playtest-first-year.mjs"
   }
 }

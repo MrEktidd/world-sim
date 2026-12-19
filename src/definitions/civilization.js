@@ -1,3 +1,4 @@
+import {immigrationRules} from './immigration.js';
 export const studies=[
  ['pathfinding','Pathfinding','exploration','gathering','Double scouting and frontier supply range.'],
  ['pack-trains','Pack trains','transport','pathfinding','Double caravan speed.'],
@@ -9,7 +10,8 @@ export const studies=[
  ['colonies','Colonization','exploration','pathfinding','Send settlers to surveyed frontier cells.'],
  ['guilds','Craft guilds','industry','woodworking','Adopt skilled labour specialization.'],
  ['councils','Councils','society','charters','Build a council hall to extend administration.'],
- ['armoury','Arms making','military','stone-tools','Craft spear kits from billets and stone instead of issuing tools.']
+ ['armoury','Arms making','military','stone-tools','Craft spear kits from billets and stone instead of issuing tools.'],
+ [immigrationRules.technologyId,'Welcoming Customs','society','primitive-shelter','Set how many regional households your nation can welcome each year.',1200]
 ];
 export const policies={
  labour:['Guild labour','guilds','Faster timber and stone gathering, slower food gathering'],
@@ -19,7 +21,15 @@ export const policies={
  expansion:['Frontier mandate',null,'Double frontier reach, lose standing on each new claim'],
  recruitment:['Levy',null,'Raise eight instead of four, double upkeep and lower wellbeing']
 };
-export const ranks=[['City',500,8,4],['Town',180,4,2],['Village',60,2,1],['Encampment',0,0,0]];
+export const ranks=Object.freeze([
+ {name:'Encampment',residents:0},
+ {name:'Village',residents:60,established:2,industries:1},
+ {name:'Town',residents:125,foodDays:21,reviews:2,roles:[
+  {name:'Mixed livelihood',sites:4,kinds:['food','materials']},
+  {name:'Workshop hub',sites:3,recentProcessing:true}
+ ]},
+ {name:'City',residents:500,established:8,industries:4}
+]);
 export const projects={
  palisades:{id:'palisade',name:'Palisade',logs:4,stone:8,hours:32,category:'military',effect:'Adds four strength in border defence.'},
  councils:{id:'council-hall',name:'Council hall',logs:5,stone:12,hours:40,category:'government',effect:'Administer six more frontier districts.'},
@@ -65,7 +75,7 @@ export function localProductivity(town,target){
 export const advisories={
  blocked:{rank:1,title:'A caravan cannot unload',detail:'Clear storage for both loads. If you recall the caravan, the crew returns the goods to their original owners.',type:'caravans',label:'Inspect caravans'},
  dispute:{rank:1,title:'A neighbour disputes the border',detail:situations.dispute,type:'relations',label:'Review relations'},
- storage:{rank:2,title:'Storage is filling with hides or seeds',detail:'Protect reserves clears surplus byproducts monthly. Keep room for incoming food.',type:'policies',label:'Review reserve policy'},
+ storage:{rank:2,title:'Storage is filling with hides or seeds',detail:'Wild crews limit new byproducts, but existing stock still takes space. Protect reserves can clear unreserved surplus at the capital.',type:'policies',label:'Review reserve policy'},
  contact:{rank:2,title:'A trading partner is within reach',detail:situations.contact,type:'barter',label:'Review proposals'},
  frontier:{rank:3,title:'Surveyed land is available',detail:situations.frontier,type:'frontier',label:'Review claims'},
  explore:{rank:4,title:'Free workers can survey the frontier',detail:'Scouts need two workers and one ration per traveller each day.',type:'frontier',label:'Compare trails'}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.86 · A Town Worth Settling
+
+- Keep useful local stocks of wild seeds and other incidental goods without letting surplus byproducts shut down food gathering.
+- Earn Town rank through food, finished shelter and an established local economy, even without immigration.
+- Research Welcoming Customs to admit whole households at a chosen settlement. Set an annual intake ceiling and optional lead-applicant age limits; local food and housing still determine who can settle.
+
 ## 0.3.855 · Food Sources
 
 - Capital Outlook lists local wild-food grounds with crews, known sustained output, and the difference between confirmed cargo, delivery estimates and blockers.

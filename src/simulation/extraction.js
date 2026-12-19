@@ -4,6 +4,7 @@ import {routeCrews} from './transport.js';
 import {foodLabour} from '../definitions/food-labour.js';
 import {daysPerMonth,monthsPerYear} from './clock.js';
 import {foodOutlook} from './food-outlook.js';
+import {seedReserveTargets} from './seed-reserves.js';
 import {cohortTotal} from './demographics.js';
 import {farmWork} from './cultivation.js';
 import {wrap} from '../geo.js';
@@ -166,10 +167,15 @@ function harvestPlan(resources,tiles,id,wanted,stocks){
  return {amount,draws,stockId:productKey??id};
 }
 
+function collectionTarget(state,site,good,base){
+ return Math.max(quantityTicks(good,base),seedReserveTargets(state).get(site.settlementId)?.get(good)??0);
+}
+
 function fitLots(inventory,recipe,wanted){
  const usage=inventoryUsage(inventory);
  let mass=0,volume=0,lots=wanted;
  for(const [id,amount] of Object.entries(recipe.outputs)){
+  if(Object.hasOwn(recipe.incidental??{},id))continue;
   const dimensions=registry.definitions.get(id).components.storage;
   mass+=amount*dimensions.massKg;volume+=amount*dimensions.volumeM3;
   const ticks=quantityTicks(id,amount);
@@ -246,7 +252,11 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   target.limits={fieldLots:capacity,reserveLots};
   if(!reserveLots)continue;
   if(!capacity){status=target.status='storage';continue;}
-  candidates.push({recipe,target,rate,progress,harvest,maxLots:Math.min(capacity,reserveLots)});
+  const collection=Object.fromEntries(Object.entries(recipe.incidental??{}).map(([good,base])=>{
+   const limit=collectionTarget(state,site,good,base);
+   return [good,{limit,room:ledger.collectionCapacity(site,good,limit)}];
+  }));
+  candidates.push({recipe,target,rate,progress,harvest,collection,maxLots:Math.min(capacity,reserveLots)});
  }
  return finish(candidates.length?'accumulating':status);
 }
@@ -261,7 +271,8 @@ function extractionBudget(site,ledger,candidates,budget,tripHours){
  if(!tripHours||!candidates.length)return budget;
  const destination=candidates.map(candidate=>Object.entries(candidate.recipe.outputs).map(([id,amount])=>{
   const perLot=quantityTicks(id,amount);
-  const ticks=ledger.deliveryCapacity(site,id,perLot*expectedLots(candidate,budget/candidates.length));
+  const wanted=perLot*expectedLots(candidate,budget/candidates.length);
+  const ticks=ledger.deliveryCapacity(site,id,Math.min(wanted,candidate.collection[id]?.room??wanted));
   return {id,perLot,ticks};
  }));
  const cost=hours=>candidates.reduce((sum,candidate,index)=>{
@@ -293,8 +304,10 @@ function extract(site,ledger,stocks,plan,hours,observe){
   const cap=Math.min(capacity,candidate.maxLots);
   const potential=progress+share*rate;
   if(observe)observe(candidate,ledger.inventory(site),cap,potential);
-  for(const [id,amount] of Object.entries(recipe.outputs))
-   target.expected[id]=potential*amount;
+  for(const [id,amount] of Object.entries(recipe.outputs)){
+   const room=candidate.collection[id]?.room;
+   target.expected[id]=room===undefined?potential*amount:Math.min(potential*amount,quantityFromTicks(id,room));
+  }
   if(!cap){target.status='storage';continue;}
   const accrued=Math.min(cap,potential);
   const lots=Math.floor(accrued+EPS);
@@ -315,11 +328,22 @@ function extract(site,ledger,stocks,plan,hours,observe){
    remaining-=drawn;
    if(remaining<=EPS)break;
   }
-  for(const [id,perLot] of Object.entries(recipe.outputs)){
-   const amount=quantityFromTicks(id,quantityTicks(id,perLot)*lots);
-   ledger.harvest(site,id,amount);
+  function output(id,amount){
    report.output[id]=addQuantity(id,report.output[id]??0,amount);
    target.actual[id]=amount;
+  }
+  for(const [id,perLot] of Object.entries(recipe.outputs)){
+   if(candidate.collection[id])continue;
+   const amount=quantityFromTicks(id,quantityTicks(id,perLot)*lots);
+   ledger.harvest(site,id,amount);
+   output(id,amount);
+  }
+  for(const [id,{limit}] of Object.entries(candidate.collection)){
+   const wanted=Math.min(quantityTicks(id,recipe.outputs[id])*lots,ledger.collectionCapacity(site,id,limit));
+   const ticks=depositCapacityTicks(ledger.inventory(site),id,wanted);
+   if(!ticks)continue;
+   ledger.collect(site,id,ticks);
+   output(id,quantityFromTicks(id,ticks));
   }
  }
  return report;
@@ -342,16 +366,17 @@ const foodRecipes=new Set([...extractionRecipes.values()].flatMap(recipes=>[...r
  .filter(recipe=>rationsIn(recipe.outputs)>0).map(recipe=>recipe.id));
 
 // Long-run rate, not today's discrete catch. All co-produced goods, including
-// seed and hides, use hauling time. The same recipe, richness, route and load
+// retained seed and hides, use hauling time. The same recipe, richness, route and load
 // parameters drive the actual daily simulation.
 function rationRate(candidates,workers,tripHours){
  if(!tripHours||!candidates.length||!workers)return 0;
  let weightedRations=0,haulPerFieldHour=0;
- for(const {recipe,rate} of candidates){
+ for(const {recipe,rate,collection} of candidates){
   weightedRations+=rate*rationsIn(recipe.outputs);
   for(const [id,quantity] of Object.entries(recipe.outputs)){
    const load=loadSize(id);
-   haulPerFieldHour+=rate*quantityTicks(id,quantity)*load.crew*tripHours/load.ticks;
+   const ticks=Math.min(quantityTicks(id,quantity),collection?.[id]?.room??Infinity);
+   haulPerFieldHour+=rate*ticks*load.crew*tripHours/load.ticks;
   }
  }
  return workers*hauling.hoursPerWorker*weightedRations/(candidates.length+haulPerFieldHour);
@@ -377,7 +402,7 @@ function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{se
  const goods=state.inventories[inventoryId(site.id)];
  let inventory=settled||!goods?makeInventory(site,'field'):goods;
  const liveLedger=settled?null:worksiteLedger(state,world.radius);
- const capacity=new Map();
+ const capacity=new Map(),collection=new Map();
  const baseCapacity=id=>{
   if(!capacity.has(id))capacity.set(id,liveLedger.deliveryCapacity(site,id,Number.MAX_SAFE_INTEGER));
   return capacity.get(id);
@@ -385,6 +410,15 @@ function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{se
  const ledger={
   inventory:()=>inventory,
   harvest:(_site,id,amount)=>{inventory=changeInventory(inventory,'deposit',id,amount);},
+  collectionCapacity(_site,id,limit){
+   // The steady-state baseline assumes crews already filled their seasonal reserve.
+   if(!collection.has(id))collection.set(id,settled?0:liveLedger.collectionCapacity(site,id,limit));
+   return collection.get(id);
+  },
+  collect(_site,id,ticks){
+   this.harvest(site,id,quantityFromTicks(id,ticks));
+   collection.set(id,collection.get(id)-ticks);
+  },
   deliveryCapacity:(_site,id,ticks)=>settled?ticks:Math.min(baseCapacity(id),ticks),
   deliver:(_site,id,ticks)=>{
    const amount=quantityFromTicks(id,ticks);
@@ -530,13 +564,18 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
  let cache=foodForecasts.get(site);
  if(cache?.state!==state||cache.world!==world||cache.radius!==world.radius){
   const geometry=productionGeometry(state,world,site,town,resources),stocks=stockDraft(state);
+  const ledger=worksiteLedger(state,world.radius);
   const candidates=recipes.flatMap(recipe=>{
    const tiles=geometry.targets.get(recipe.resourceId);
    if(!tiles)return [];
    const {richness}=targetRichness(recipe.resourceId,tiles,stocks,site.definitionId);
    const rate=recipe.rate*technologyFactor*geometry.efficiency*richness/(hauling.hoursPerWorker*recipe.lot);
    if(rate<=EPS||harvestPlan(resources,tiles,recipe.resourceId,recipe.lot,stocks).amount+EPS<recipe.lot)return [];
-   return [{recipe,rate}];
+   const collection=Object.fromEntries(Object.entries(recipe.incidental??{}).map(([good,base])=>{
+    const limit=collectionTarget(state,site,good,base);
+    return [good,{room:ledger.collectionCapacity(site,good,limit)}];
+   }));
+   return [{recipe,rate,collection}];
   });
   cache={state,world,radius:world.radius,candidates,geometry,crew:new Map()};
   foodForecasts.set(site,cache);

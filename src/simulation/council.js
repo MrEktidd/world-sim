@@ -2,7 +2,7 @@ import {registry} from '../resources/registry.js';
 import {worksiteSpatial} from './geographic.js';
 import {manageSurplus} from './rivals.js';
 import {transportCapacity,transportTrailDays} from './transport.js';
-import {priorities,offers,parties,agreements,strategies,militia,policies,projects,ranks,situations} from '../definitions/civilization.js';
+import {priorities,offers,parties,agreements,strategies,militia,policies,projects,situations} from '../definitions/civilization.js';
 import {economicIndex,workforceSummary,transaction} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {inventoryId,availableQuantity,withdrawParcel,depositParcel,fits} from './inventory.js';
@@ -16,6 +16,7 @@ import {landArea} from '../world/hydrology.js';
 import {worksiteFoodDecline} from './extraction.js';
 import {synchronizePopulationDynamics} from './population.js';
 import {foundingPartyPlan} from './founders.js';
+import {settlementRankFacts,settlementRecognition} from './settlement-rank.js';
 
 export const council=s=>s.council??{policies:{},relations:{},surveyed:[],claims:{},missions:[],duty:{},force:0,trades:0};
 const capital=(s,n=s.nations[0])=>economicIndex(s).holders.get(n.capitalId);
@@ -32,24 +33,19 @@ const log=(s,text)=>({...s,events:[...s.events,{type:'council',day:s.day,text}]}
 export const completed=(s,key)=>s.facilities.some(site=>site.ownerId===s.playerId&&site.lifecycle==='established'&&site.definitionId===projects[key].id);
 export const capacity=s=>3+4*Number(knows(s,'charters'))+6*Number(completed(s,'councils'));
 export function townReport(s,t,w){
- const sites=(economicIndex(s).bySettlement.get(t.id)??[]).filter(a=>a.lifecycle==='established');
- const jobs={};
- for(const a of sites){
-  if(a.region&&!a.farming&&!a.resourceTargets?.length)continue;
-  jobs[a.definitionId]=(jobs[a.definitionId]??0)+(s.assignments[a.id]?.workers??0);
- }
- const types=Object.keys(jobs).filter(id=>jobs[id]);
+ const facts=settlementRankFacts(s,t);
+ const {jobs,people}=facts,types=Object.keys(jobs);
  const focus=types.sort((a,b)=>jobs[b]-jobs[a])[0]??'Subsistence';
- const people=cohortTotal(t.cohorts),days=settlementFood(s,t,w.radius).days??0;
+ const days=settlementFood(s,t,w.radius).days??0;
+ const {rank,promotion}=settlementRecognition(s,t,days,facts);
  const p=t.ownerId===s.playerId?council(s).policies:{};
  const wellbeing=Math.max(0,Math.min(100,Math.round(40*Math.min(1,t.housing/(people||1))+Math.min(40,days*4)+
   Math.min(20,types.length*5)+(p.reserves?5:0)-(p.recruitment?10:0)-(p.food&&days<10?10:0))));
- const rank=ranks.find(([,pop,count,mix])=>people>=pop&&sites.length>=count&&types.length>=mix)[0];
  const alerts=[];
  if(days<7)alerts.push(situations.hunger);
  if(t.housing<people)alerts.push(situations.housing);
  if(worksiteFoodDecline(s,t).declining.length)alerts.push(situations.decline);
- return {rank,people,days,focus,wellbeing,alerts};
+ return {rank,promotion,people,days,focus,wellbeing,alerts};
 }
 function pay(s,t,goods,command,w){
  for(const [resourceId,amount] of Object.entries(goods)){

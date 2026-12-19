@@ -1,4 +1,4 @@
-# The Birth of Civilization · Alpha 0.3.85
+# Civilization campaigns
 
 ## A first year
 
@@ -10,7 +10,7 @@ Three openings work independently.
 - **Settlement**. Study Pathfinding, then Colonization. Reserve stone for claims and a week of provisions for twelve settlers. Open an outpost’s supply panel and arrange deliveries before moving more people. A new camp shelters eight. Build housing and develop local worksites.
 - **Defence**. Keep tools for the militia or study Arms making. Build a spear workshop and assign workers to the spear recipe. Drill doubles militia strength. A patrol costs more food but improves the odds on a disputed border. Envoys and ten standing offer a peaceful alternative.
 
-The Council’s milestones are optional. A large workforce with no storage can still starve. Check local inventories for hides and seed buildup. Protect reserves periodically removes surplus byproducts, so check whether they are needed for planting before adopting it.
+The Council’s milestones are optional. A large workforce with no storage can still starve. Gathering crews retain a useful amount of incidental goods and leave excess behind. Existing stock is not automatically erased on upgrade. If an older campaign has a full store, make room for food or use Protect reserves for its optional capital cleanup.
 
 ## Rules and limits
 
@@ -20,14 +20,16 @@ The Council’s milestones are optional. A large workforce with no storage can s
 - Only a surveyed adjacent district can be contested. Occupied settlements are protected. Passage allows temporary work in a host’s territory. Withdraw foreign worksites before breaking passage. A non-aggression pact prevents attacks. A successful attack requires strictly higher strength. The losing side can lose an adult. Attacking costs 30 standing. Patrol adds two on attack and three on defence. A completed palisade adds four on defence. Public works bonuses apply nationally once.
 - A militia draws four eligible workers or eight under Levy. Recruit with one spear kit or two tool sets and three rations per recruit. Monthly upkeep costs three rations each, doubled on patrol. Insufficient provisions disband the force. Standing down releases workers. Equipment is expended on issue.
 - Caravans use two workers and capital inventories. Both lots leave available stock at departure and remain in transit until both can be deposited. Full storage defers settlement until space opens. A blocked exchange can be recalled. Both loads stay with the same crew until their original stores have room, with no completed trade or standing gain. Free cargo quantities exclude reservations. The ledger records distribution on arrival, and edible deliveries appear in the Food Outlook. No currency is created.
-- Open migration moves two existing residents per month when wellbeing differs by at least ten points, the destination has space and seven days of food, a trail exists and the origin can maintain its jobs. Wellbeing reflects food, shelter, staffed industries and policy. Settlement rank uses population, established facilities and distinct staffed industries. Village requires 60/2/1, town 180/4/2 and city 500/8/4.
+- **Internal resettlement** moves two existing residents per month when wellbeing differs by at least ten points, the destination has space and seven days of food, a trail exists and the origin can maintain its jobs. It does not grow the nation.
+- **Immigration** is separate. Welcoming Customs unlocks an optional receiving settlement, annual intake of up to 25% of the year’s opening population, and optional minimum and maximum ages for the lead applicant. Whole households stay together. Monthly reviews use actual space in finished shelter and keep at least 21 days of local food after arrivals. A receiving settlement needs a reachable land trail. No fallback settlement receives people without your choice. A finite founding-region pool works in solo campaigns; it is not migration from rival nations.
+- Town promotion is earned through residents, completed shelter, local food and a functioning livelihood, checked across consecutive monthly reviews. Government → Settlements shows the current requirements. A Town keeps its rank once earned; immigration is not required.
 - Guild labour increases wood and stone productivity by 30% and reduces plant gathering by 20%. Measured rations feed at 80% of full demand below ten days of food, rounded up. Stock forecasts use full rations. Protect reserves retains ten units of exports and discards whole unreserved surplus above 40 units per seed or hide type in the capital each month. Farm seed floors are protected first. Frontier mandate costs three standing with every contact on each claim.
 
 - Each town can choose a priority independently. Provisions increases wild food productivity by 15% at a cost of 20% wood and stone productivity. Materials increases wood and stone by 20% at a cost of 15% wild food. Balanced applies neither modifier.
 
 ## Reproduction
 
-Use Node 22 or newer. Run `npm test`, `npm run playtest:civilization` and `npm run benchmark:rivals` from the repository root. The playtest runs fixed generous and lean portfolios with one and four rivals for 3,600 days each and restores serialized checkpoints at years one and ten. The benchmark measures the first 30 days at three rival counts. The world and logistics benchmarks exercise different workloads, so compare each fixture only with its own baseline.
+Use Node 22 or newer. Run `npm test`, `npm run playtest:town-building`, `npm run playtest:civilization` and `npm run benchmark:rivals` from the repository root. Town building compares ten passive years without policies and four years with intake off, open or age-filtered on the same ordinary start. It expands and rotates surveyed wild grounds but does not cultivate, trade or import food. The comparison measures earlier promotion and exposes longer-term food pressure; it is not a sustainable four-year build order. The playtest runs fixed generous and lean portfolios with one and four rivals for 3,600 days each and restores serialized checkpoints at years one and ten. The benchmark measures the first 30 days at three rival counts. The world and logistics benchmarks exercise different workloads, so compare each fixture only with its own baseline.
 
 
 ## Campaign observations

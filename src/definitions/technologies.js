@@ -20,8 +20,8 @@ const improvement=(id,name,category,description,prerequisites,rp,target,bonus,op
  id,name,category,description,prerequisites,rp,effects:[{type:'productivity',target,bonus}],...options
 });
 const definitions=[
- ...studies.map(([id,name,category,parent,description],i)=>({id,name,category,description,
-  prerequisites:[parent],rp:1200+200*i,unlocks:[grant(id),...(projects[id]?[place(projects[id].id)]:[])],
+ ...studies.map(([id,name,category,parent,description,rp],i)=>({id,name,category,description,
+  prerequisites:[parent],rp:rp??1200+200*i,unlocks:[grant(id),...(projects[id]?[place(projects[id].id)]:[])],
   ...(id==='armoury'?{recipes:['spear-workshop']}:{}),
   ...(id==='pathfinding'?practice(3600,'hunting'):{}),
   ...(id==='granaries'?practice(5200,'food-gathering'):{} )})),
