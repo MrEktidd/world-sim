@@ -212,6 +212,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/navigation.css",
  "./src/game-ui/appearance.js",
  "./src/game-ui/dropdown-motion.js",
+ "./src/game-ui/button-select.js",
  "./src/game-ui/slider-motion.js",
  "./src/game-ui/slider-motion.css",
  "./src/game-ui/identity.css",

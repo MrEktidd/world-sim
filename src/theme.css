@@ -440,7 +440,7 @@ body.launcher-open{overflow:auto}
 /* Shared button feedback. The decoration never takes clicks or reflows a control.
    The fill stays while hovered; only the hovered button gets one short light pass. */
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
- :where(button) {
+ :where(button,[data-button-motion]) {
   position:relative;
   isolation:isolate;
   --button-fill-time:460ms;
@@ -454,7 +454,7 @@ body.launcher-open{overflow:auto}
  :where(button.primary) {
   --button-progress-edge:color-mix(in srgb,var(--highlight) 62%,var(--ink));
  }
- :where(button)::before {
+ :where(button,[data-button-motion])::before {
   content:"";
   position:absolute;
   z-index:-1;
@@ -471,14 +471,14 @@ body.launcher-open{overflow:auto}
   scale:0 1;
   transition:scale 150ms ease-out;
  }
- :where(button:dir(rtl))::before {transform-origin:right}
- :where(button:hover:not(:disabled,[aria-disabled=true]))::before {
+ :where(:is(button,[data-button-motion]):dir(rtl))::before {transform-origin:right}
+ :where(:is(button,[data-button-motion]):hover:not(:disabled,[aria-disabled=true]))::before {
   scale:1 1;
   transition-duration:var(--button-fill-time);
   transition-timing-function:cubic-bezier(.18,.72,.3,1);
   animation:button-hover-light var(--button-light-time) var(--button-fill-time) ease-out 1;
  }
- :where(button:is(:disabled,[aria-disabled=true]))::before {content:none}
+ :where(:is(button,[data-button-motion]):is(:disabled,[aria-disabled=true]))::before {content:none}
 }
 @keyframes button-hover-light {
  from {background-position:100% 0,0 100%}
@@ -487,7 +487,7 @@ body.launcher-open{overflow:auto}
 
 /* Motion for owned menus only; native selects keep their system popup. */
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
- details[open]>[data-dropdown-reveal],[data-dropdown-reveal].studio-popover:not([hidden]) {
+ details[open]>[data-dropdown-reveal],[data-dropdown-reveal]:is(.studio-popover,.button-select-menu):not([hidden]) {
   animation:dropdown-reveal 120ms ease-out;
  }
 }

@@ -23,6 +23,7 @@ import {GlobalSearch} from './game-ui/global-search.js';
 import {PlanetContextMenu, planetActions} from './game-ui/context-menu.js';
 import "./game-ui/appearance.js";
 import "./game-ui/dropdown-motion.js";
+import {bindButtonSelect,syncButtonSelect} from "./game-ui/button-select.js";
 import "./game-ui/slider-motion.js";
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
@@ -1034,6 +1035,7 @@ function setMapMode(mode,openFilters=false,persist=true){
  }
  $('mode-label').textContent=['SATELLITE','ELEVATION','BIOMES','RESOURCES','POLITICAL','CULTURES','RELIGIONS','POPULATION DENSITY','PROVINCES'][mode];
  $('atlas-thematic-mode').value=mode>=4?String(mode):'';
+ syncButtonSelect($('atlas-thematic-mode'));
  thematic.switch(mode,entityInspector.directory,planet.radius);
  renderer?.resourceView.setEnabled(mode===3);
  layout.setMode(mode,openFilters);
@@ -1045,6 +1047,8 @@ for(const button of document.querySelectorAll('[data-mode]'))button.onclick=()=>
  else setMapMode(mode,true);
 };
 $('atlas-thematic-mode').onchange=event=>{setMapMode(Number(event.target.value),true);};
+bindButtonSelect($('atlas-thematic-mode'),{onOpen:()=>layout.popover()});
+bindButtonSelect($('speed'));
 $('studio-select-tool').onclick=()=>mapTools.activate('select');
 
 function cancelMapInteractions(tool){

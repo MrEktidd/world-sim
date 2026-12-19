@@ -115,7 +115,9 @@ export class ProjectLauncher {
   const open=this.action(project.simulationVersion?'Open':'Start Dawn copy',()=>this.run('Opening '+project.name+'…',()=>this.actions.open(project.id,message=>this.message(message))));
   open.className='primary';
   const more=element('details',null,'project-menu');
-  more.append(element('summary','Manage'));
+  const trigger=element('summary','Manage');
+  trigger.dataset.buttonMotion='';
+  more.append(trigger);
   const menu=element('div',null,'project-menu-items');
   menu.dataset.dropdownReveal='';
   if(project.provider==='legacy-cache')menu.append(this.action('Copy with original source',()=>{

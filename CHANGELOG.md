@@ -5,6 +5,7 @@
 - Capital Outlook lists local wild-food grounds with crews, known sustained output, and the difference between confirmed cargo, delivery estimates and blockers.
 - Open the exact worksite from a row. Show three sources at first and expand as needed without dropping focus on the daily refresh.
 - Preserve the existing eight-ground forecast cap and all simulation, warning and save rules.
+- Themes and simulation speed use game-owned button menus. Manage inherits the shared button hover, and form pickers remain native.
 
 ## 0.3.854 · Control Feedback
 
