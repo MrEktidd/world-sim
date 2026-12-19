@@ -677,8 +677,17 @@ export async function checkCampaign(browser,url){
    await page.locator('[data-workspace='+workspace+']').click();
    await page.locator('#'+panel+'-page h2').waitFor();
    if(panel==='council'){
-    await page.getByRole('button',{name:'Adopt · Frontier mandate'}).click();
-    await page.getByRole('button',{name:'✓ Active · Frontier mandate'}).click();
+    const nav=page.locator('#management-pages'),policies=page.locator('#policies-page');
+    await nav.getByRole('button',{name:'Policies',exact:true}).click();
+    const policy=policies.locator('.civic-card').filter({has:page.getByRole('heading',{name:'Frontier mandate',exact:true})});
+    await policy.getByRole('button',{name:'Adopt Frontier mandate',exact:true}).click();
+    await policy.getByText('Active',{exact:true}).waitFor();
+    await policy.getByRole('button',{name:'Revoke Frontier mandate',exact:true}).click();
+    await policy.getByText('Inactive',{exact:true}).waitFor();
+    await nav.getByRole('button',{name:'Settlements',exact:true}).click();
+    await page.locator('#civic-settlements-page').getByRole('heading',{name:'Settlements',exact:true}).waitFor();
+    await click('management-back');
+    await policies.getByRole('heading',{name:'Policies',exact:true}).waitFor();
    }
   }
   await page.locator('[data-workspace=research]').click();
