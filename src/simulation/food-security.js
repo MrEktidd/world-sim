@@ -24,6 +24,14 @@ export function incomingFood(state,town){
   const delivery=worksiteFoodTrip(state,site);
   if(delivery)shipments.push({...delivery,kind:'site',id:site.id});
  }
+ for(const [index,mission] of (state.council?.missions??[]).entries()){
+  if(mission.returning)continue;
+  for(const parcel of mission.cargo??[]){
+   if(parcel.to!==town.id)continue;
+   const rations=foodRations(parcel.id,parcel.amount);
+   if(rations>0)shipments.push({rations,days:mission.blocked?null:mission.due-state.day,kind:'caravan',id:'caravan:'+index});
+  }
+ }
  return shipments.sort((a,b)=>(a.days??Infinity)-(b.days??Infinity)||a.id.localeCompare(b.id));
 }
 

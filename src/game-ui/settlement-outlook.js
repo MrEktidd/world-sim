@@ -116,7 +116,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
    formatQuantity(id,stock)+' in local storage. The repeat order needs '+formatQuantity(id,repeating.farming.seed)+' to start.',
    {type:'site',id:repeating.id,label:'Inspect farm'});
  }
- if(blocked.length)add(2,'cargo-blocked','A food shipment can’t unload',
+ if(blocked.some(item=>item.kind!=='caravan'))add(2,'cargo-blocked','A food shipment can’t unload',
   'Its goods are still with the carriers. Check compatible destination storage.',{type:'logistics',label:'Open Logistics'});
  for(const {id,stock,held} of stored){
   const options=(cropRecipes.get(id)??[]).filter(({recipe})=>recipe.inputs[id]<=stock);

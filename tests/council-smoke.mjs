@@ -42,7 +42,12 @@ export async function checkCouncil(browser,url){
   const press=name=>page.getByRole('button',{name}).first().click();
   await press('Survey the frontier');
   await press('Scout · 2 workers');
+  const next=page.getByRole('button',{name:'Review foreign relations'});
+  await next.focus();
+  await next.evaluate(node=>window.councilFocusBeforeTick=node);
   const survey=await page.evaluate(()=>window.step());
+  assert.equal(await next.evaluate(node=>node===window.councilFocusBeforeTick&&document.activeElement===node),true,
+   'Council keeps the same focused control when a day update changes the panel');
   assert.equal(Object.keys(survey.relations).length,1);
   await press('Review foreign relations');
   await press('Propose barter');

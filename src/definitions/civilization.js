@@ -63,7 +63,7 @@ export function localProductivity(town,target){
  return 1;
 }
 export const advisories={
- blocked:{rank:1,title:'A caravan cannot unload',detail:'Clear space in both capitals or undo the exchange to release the crew.',type:'barter',label:'Inspect caravans'},
+ blocked:{rank:1,title:'A caravan cannot unload',detail:'Clear storage for both loads. If you recall the caravan, the crew returns the goods to their original owners.',type:'barter',label:'Inspect caravans'},
  dispute:{rank:1,title:'A neighbour disputes the border',detail:situations.dispute,type:'relations',label:'Review relations'},
  storage:{rank:2,title:'Storage is filling with hides or seeds',detail:'Protect reserves clears surplus byproducts monthly. Keep room for incoming food.',type:'council',label:'Review reserve policy'},
  contact:{rank:2,title:'A trading partner is within reach',detail:situations.contact,type:'barter',label:'Review proposals'},

@@ -7,7 +7,7 @@ import {economicIndex,workforceSummary,transaction} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {inventoryId,availableQuantity,withdrawParcel,depositParcel,fits} from './inventory.js';
 import {edibleStock,rationScale,settlementFood} from './food.js';
-import {quantityFromTicks} from './quantity.js';
+import {addQuantity,quantityFromTicks} from './quantity.js';
 import {cohortTotal} from './demographics.js';
 import {settlementPosition} from './foundation.js';
 import {landTrail} from '../world/land-trail.js';
@@ -151,6 +151,22 @@ export function market(s,n,w){
  }
  return rows.sort((a,b)=>b.score-a.score);
 }
+export function caravanBlocker(s,w,n,days,[id,amount,get,count]){
+ if(!days)return 'No reachable caravan trail.';
+ const t=capital(s),crew=parties.trade;
+ if(workforceSummary(s,t).unassigned<crew)return 'Free '+crew+' capital workers.';
+ if(amount>transportCapacity(id,crew)||(get&&count>transportCapacity(get,crew)))return 'The load exceeds caravan capacity.';
+ if(availableQuantity(stock(s,t),id)<amount+(council(s).policies.reserves?10:0))return 'Insufficient exportable '+id+'.';
+ // Outgoing food cannot simultaneously supply the travellers.
+ const supply=registry.definitions.get(id)?.components.food?load(s,t,capital(s,n),id,amount)[0]:s;
+ const needed=days*crew;
+ let left=needed*rationScale;
+ for(const {hunger,ticks} of edibleStock(supply,t,w.radius)){
+  left-=hunger*ticks;
+  if(left<=0)return null;
+ }
+ return 'Requires '+needed+' unreserved rations at '+t.name+'.';
+}
 function load(s,t,to,id,amount){
  const inv=stock(s,t),{inventory,condition}=withdrawParcel(inv,id,amount);
  return [{...s,inventories:{...s.inventories,[inv.id]:inventory}},{from:t.id,to:to.id,id,amount,condition:condition??null}];
@@ -159,8 +175,12 @@ function arrive(s,parcel){
  const {from,to,id,amount,condition}=parcel;
  const source=s.inventories[inventoryId(from)],target=s.inventories[inventoryId(to)];
  const inventory=depositParcel(target,id,amount,condition??undefined);
- return recordEconomicTransactions({...s,inventories:{...s.inventories,[inventory.id]:inventory}},
-  [transaction(s,'delivery','distribution',id,amount,{from:source,to:target})]);
+ let next={...s,inventories:{...s.inventories,[inventory.id]:inventory}};
+ if(registry.definitions.get(id)?.components.food?.hunger>0){
+  const delivered=s.foodDeliveries?.[to]??{};
+  next={...next,foodDeliveries:{...s.foodDeliveries,[to]:{...delivered,[id]:addQuantity(id,delivered[id]??0,amount)}}};
+ }
+ return recordEconomicTransactions(next,[transaction(s,'delivery','distribution',id,amount,{from:source,to:target})]);
 }
 export function civicCommand(state,input,w,command){
  const {action,key,cell}=input;
@@ -177,14 +197,9 @@ export function civicCommand(state,input,w,command){
  };
  if(action==='recall'){
   const mission=c.missions[key];
-  check(mission?.blocked&&mission.cargo,'Choose a caravan waiting to unload.');
-  const inventories={...s.inventories};
-  for(const {from,id,amount} of mission.cargo){
-   const inv=inventoryId(from);
-   inventories[inv]=depositParcel(inventories[inv],id,amount);
-  }
-  c.missions.splice(key,1);
-  s=log({...s,inventories},'Exchange cancelled. The blocked cargo returned to its original owners.');
+  check(mission?.blocked&&mission.cargo&&!mission.returning,'Choose a caravan waiting to unload.');
+  c.missions[key]={...mission,returning:true,blocked:false,due:s.day+(mission.returnDays??1)};
+  s=log(s,'Exchange cancelled. The caravan is returning each lot to its original owner.');
  }else if(action==='priority'){
   const town=economicIndex(s).holders.get(input.townId);
   check(town?.definitionId==='settlement'&&town.ownerId===s.playerId&&Object.hasOwn(priorities,key),'Choose your settlement and a priority.');
@@ -274,8 +289,8 @@ export function civicCommand(state,input,w,command){
    const gift=action==='gift',offer=gift?['tools',2]:Number.isInteger(input.offer)&&offers[input.offer];
    check(Array.isArray(offer)&&(gift||market(s,n,w).find(row=>row.offer===input.offer)?.accepted),'Offer declined. Check foreign reserves.');
    const [id,amount,get,count]=offer;
-   check(amount<=transportCapacity(id,2)&&(gift||count<=transportCapacity(get,2)),'The load exceeds caravan capacity.');
-   check(availableQuantity(stock(s,t),id)>=amount+(c.policies.reserves?10:0),'Insufficient exportable '+id+'.');
+   const blocker=caravanBlocker(s,w,n,days,offer);
+   check(!blocker,blocker);
    let parcel;
    [s,parcel]=load(s,t,other,id,amount);
    const cargo=[parcel];
@@ -283,7 +298,7 @@ export function civicCommand(state,input,w,command){
     [s,parcel]=load(s,other,t,get,count);
     cargo.push(parcel);
    }
-   send({action,key,cargo},days,parties[action]);
+   send({action,key,cargo,returnDays:Math.max(1,Math.ceil(days/2))},days,parties[action]);
   }
  }
  return mobilize(s,c);
@@ -366,15 +381,25 @@ export function civicDay(state,w,command){
  for(const m of c.missions){
   if(m.due>s.day){pending.push(m);continue;}
   if(m.cargo){
-   if(m.cargo.some(({to,id,amount})=>!fits(s.inventories[inventoryId(to)],id,amount))){
+   const destination=parcel=>inventoryId(m.returning?parcel.from:parcel.to);
+   if(m.cargo.some(parcel=>!fits(s.inventories[destination(parcel)],parcel.id,parcel.amount))){
     pending.push({...m,blocked:true,due:s.day+1});
     continue;
    }
-   let delivered=s;
-   for(const parcel of m.cargo)delivered=arrive(delivered,parcel);
-   s=log(delivered,'Caravan returned · '+m.action+' completed.');
-   c.relations[m.key].standing+=m.action==='gift'?10:3;
-   if(m.action==='trade')c.trades++;
+   if(m.returning){
+    const inventories={...s.inventories};
+    for(const parcel of m.cargo){
+     const target=destination(parcel);
+     inventories[target]=depositParcel(inventories[target],parcel.id,parcel.amount,parcel.condition??undefined);
+    }
+    s=log({...s,inventories},'Cancelled exchange cargo returned to its original owners.');
+   }else{
+    let delivered=s;
+    for(const parcel of m.cargo)delivered=arrive(delivered,parcel);
+    s=log(delivered,'Caravan returned · '+m.action+' completed.');
+    c.relations[m.key].standing+=m.action==='gift'?10:3;
+    if(m.action==='trade')c.trades++;
+   }
   }else{
    const cells=[m.cell];
    if(m.action==='expedition')cells.push(...w.cells.neighbors(w.cells.row(m.cell)));
@@ -411,7 +436,9 @@ export function validCouncil(s,world){
   const player=s.nations.find(n=>n.id===s.playerId);
   const validMission=m=>{
    if(!count(m.due)||m.due<=s.day||!Object.hasOwn(parties,m.action)||m.crew!==parties[m.action])return false;
-   if(['scout','expedition'].includes(m.action))return !m.cargo&&validCell(m.cell);
+   if(['scout','expedition'].includes(m.action))return !m.cargo&&!m.returning&&m.returnDays===undefined&&validCell(m.cell);
+   if((m.returning!==undefined&&typeof m.returning!=='boolean')||(m.blocked!==undefined&&typeof m.blocked!=='boolean')||
+      (m.returnDays!==undefined&&(!count(m.returnDays)||m.returnDays<1)))return false;
    const foreign=s.nations.find(n=>n.id===m.key);
    if(!foreign||!c.relations[m.key]||!Array.isArray(m.cargo))return false;
    const [out,back]=m.cargo;

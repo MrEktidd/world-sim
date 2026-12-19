@@ -6,7 +6,7 @@ import {landRecord as r} from '../scripts/benchmark-food-labour.mjs';
 import {command,advanceCampaign,restore} from '../src/simulation/engine.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {nationalEconomy,workforceReport} from '../src/simulation/economy.js';
-import {townReport,council,frontier,reach} from '../src/simulation/council.js';
+import {townReport,council,frontier,reach,caravanBlocker,caravanDays} from '../src/simulation/council.js';
 import {productivity} from '../src/definitions/technologies.js';
 import {visibleCampaign} from '../src/game-ui/contacts.js';
 import {capacity} from '../src/simulation/council.js';
@@ -271,11 +271,55 @@ test('an overflowing delivery blocks both lots and can be returned without creat
  s=reload(days(s,1));
  assert.equal(s.council.missions[0].blocked,true);
  assert.equal(s.council.trades,0);
- const before=goods(s).tools;
- s=order(s,'recall',0);
+ const fill=depositCapacityTicks(s.inventories[inv],'stone',10000);
+ if(fill)s=command(s,{type:'deposit-goods',inventoryId:inv,resourceId:'stone',amount:fill},w);
+ const before=goods(s).tools,duties=nationalEconomy(s).assigned,key=s.nations[1].id,standing=s.council.relations[key].standing;
+ s=reload(order(s,'recall',0));
+ assert.equal(s.council.missions[0].returning,true);
+ assert.equal(goods(s).tools,before);
+ assert.equal(nationalEconomy(s).assigned,duties);
+ s=days(s,s.council.missions[0].due-s.day-1);
+ const top=depositCapacityTicks(s.inventories[inv],'stone',10000);
+ if(top)s=command(s,{type:'deposit-goods',inventoryId:inv,resourceId:'stone',amount:top},w);
+ s=reload(days(s,1));
+ assert.equal(s.council.missions[0].blocked,true);
+ assert.equal(goods(s).tools,before);
+ assert.equal(nationalEconomy(s).assigned,duties);
+ assert.throws(()=>order(s,'recall',0));
+ s=command(s,{type:'withdraw-goods',inventoryId:inv,resourceId:'stone',amount:20},w);
+ s=reload(days(s,1));
  assert.equal(goods(s).tools,before+2);
  assert.equal(nationalEconomy(s).assigned,0);
- assert.equal(reload(s).council.missions.length,0);
+ assert.equal(s.council.trades,0);
+ assert.equal(s.council.relations[key].standing,standing);
+ assert.equal(s.council.missions.length,0);
+});
+
+test('edible barter appears before unloading and reaches meal history just once',async()=>{
+ const {incomingFood}=await import('../src/simulation/food-security.js');
+ const {foodRations}=await import('../src/simulation/food-outlook.js');
+ let s=meet(found()),t=s.settlements[0];
+ s=reload(order(s,'trade',s.nations[1].id,{offer:4}));
+ const eta=s.council.missions[0].due-s.day,rations=foodRations('dried-apples',5);
+ assert.deepEqual(incomingFood(s,t),[{kind:'caravan',id:'caravan:0',days:eta,rations}]);
+ s=reload(days(s,eta));
+ assert.deepEqual(incomingFood(s,t),[]);
+ assert.equal(s.meals[t.id].delivered['dried-apples'],5);
+ assert.equal(s.foodOutlook[t.id].samples.at(-1).delivered,rations*1000);
+ assert.deepEqual(days(s,1).meals[t.id].delivered,{});
+});
+
+test('barter preview and dispatch both protect travel rations from outgoing food',()=>{
+ let s=meet(found());
+ const town=s.settlements[0],inv=inventoryId(town.id),partner=s.nations[1];
+ const voyageDays=caravanDays(s,w,partner),held=goods(s)['dried-apples'];
+ s=command(s,{type:'withdraw-goods',inventoryId:inv,resourceId:'dried-apples',amount:held},w);
+ s=command(s,{type:'deposit-goods',inventoryId:inv,resourceId:'dried-apples',amount:10},w);
+ const blocker=caravanBlocker(s,w,partner,voyageDays,['dried-apples',10,'stone',10]);
+ assert.match(blocker,/unreserved rations/);
+ assert.throws(()=>order(s,'trade',partner.id,{offer:3}),error=>error.message===blocker);
+ assert.equal(goods(s)['dried-apples'],10);
+ assert.equal(s.council.missions.length,0);
 });
 
 test('recognition depends on staffed economic breadth as well as population and infrastructure',()=>{
