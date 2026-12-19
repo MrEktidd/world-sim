@@ -457,9 +457,9 @@ test('a northern farm trades its surplus and supplies its capital after an in-fl
 
 test('a shortage invitation makes accepting, declining, and embargoing different physical choices',async()=>{
  const {exchangeTravel}=await import('../src/simulation/council.js');
- const f=fixture({rivals:1,population:90,height:12}),partner=f.state.nations[1];
+ const f=fixture({rivals:1,population:90,height:20}),partner=f.state.nations[1];
  const foreign=f.state.settlements.find(t=>t.id===partner.capitalId);
- const supplier=f.settle('Ridge supplies',23000,0,16,7);
+ const supplier=f.settle('Ridge supplies',43000,0,16,7);
  f.put(supplier,'stone',120);
  f.put(supplier,'dried-apples',120);
  f.act('council',{action:'scout',cell:foreign.cell});f.tick(16);
@@ -502,6 +502,7 @@ test('a shortage invitation makes accepting, declining, and embargoing different
  const alternative=go(domestic,horizon);
  assert.ok(alternative.transportRoutes[0].lastDelivery,'no foreign deal is required to supply the capital');
  assert.equal(alternative.transportRoutes[0].lastDelivery.amount,offer.k);
+ assert.ok(alternative.transportRoutes[0].lastDelivery.day>traded.council.tradeHistory.at(-1).day);
  assert.ok(alternative.transportRoutes[0].workers>moving.crew);
  if(process.env.WORLD_SIM_EXCHANGE_PROOF)console.log(JSON.stringify({offered:{give:offer.give,quantity:offer.q,
   get:offer.get,returnQuantity:offer.k},etaDays:travel,rivalFoodConsumed:{declined:consumed(comparison),accepted:consumed(traded)},
