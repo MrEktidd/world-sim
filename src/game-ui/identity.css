@@ -115,8 +115,6 @@ body :is(dialog,#project-dialog)::backdrop {background:var(--scrim)}
 #atlas-app :is(.rail-btn,#studio-mapbar button,#entity-tabs button):is([aria-pressed=true],[aria-selected=true],[aria-expanded=true]) {
  background:var(--selected);color:var(--text);border-color:var(--selected-edge);
 }
-.toggle input:checked+.switch {background:var(--focus)}
-.toggle input:checked+.switch:after {background:var(--ink)}
 :is(#atlas-app,#project-launcher,dialog) button:not(:disabled):hover,
 #atlas-app #studio-mapbar button:not(:disabled):hover,.project-menu summary:hover {
  background:var(--hover);border-color:var(--selected-edge);color:var(--text);
