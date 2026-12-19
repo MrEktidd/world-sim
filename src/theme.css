@@ -226,6 +226,16 @@
 
 body.launcher-open{overflow:auto}
 #project-launcher{min-height:100dvh;background:var(--bg)}
+@media (min-width:801px) {
+ #project-launcher {
+  --launcher-art-width:min(80vw,1400px);
+  background:
+   linear-gradient(to right,var(--bg),rgb(from var(--bg) r g b / .86) 30%,transparent 72%) right top / var(--launcher-art-width) 100% no-repeat,
+   linear-gradient(to bottom,transparent 190px,var(--bg) 680px),
+   url("../assets/world-creation.webp") right 64px / var(--launcher-art-width) auto no-repeat,
+   var(--bg);
+ }
+}
 .project-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px clamp(20px,5vw,70px);border-bottom:1px solid var(--line);color:var(--muted)}
 .project-header p{font-size:12px}
 .project-header p span{padding:0 6px}
