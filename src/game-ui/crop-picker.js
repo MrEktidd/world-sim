@@ -38,6 +38,7 @@ export function farmCropPicker(getState,getFarm,world,choose){
  const selected=tag('', 'crop-picker-name'),badge=tag('','crop-picker-badge');
  trigger.append(tag('Crop','crop-picker-label'),selected,badge);
  const menu=element('div',undefined,'crop-picker-menu');
+ menu.dataset.dropdownReveal='';
  menu.setAttribute('role','group');menu.setAttribute('aria-label','Crop choices');
  const entries=element('div',undefined,'crop-picker-scroll');
  const note=element('p','Stored nationwide. Sowing uses only the supporting settlement’s stock.','crop-picker-note muted');

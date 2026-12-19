@@ -117,6 +117,7 @@ export class ProjectLauncher {
   const more=element('details',null,'project-menu');
   more.append(element('summary','Manage'));
   const menu=element('div',null,'project-menu-items');
+  menu.dataset.dropdownReveal='';
   if(project.provider==='legacy-cache')menu.append(this.action('Copy with original source',()=>{
    this.upgradeId=project.id;
    $('create-world-files').click();

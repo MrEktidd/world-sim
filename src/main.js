@@ -22,6 +22,8 @@ import {resourceSummary} from './resources/query.js';
 import {GlobalSearch} from './game-ui/global-search.js';
 import {PlanetContextMenu, planetActions} from './game-ui/context-menu.js';
 import "./game-ui/appearance.js";
+import "./game-ui/dropdown-motion.js";
+import "./game-ui/slider-motion.js";
 import {PoliticalLayer} from './world/political-layer.js';
 import {MapTools} from './world/map-tools.js';
 import {Campaign} from './game-ui/campaign.js';
@@ -53,10 +55,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.853'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.854'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.853'){
-  current.searchParams.set('release','0.3.853');
+ if(current.searchParams.get('release')!=='0.3.854'){
+  current.searchParams.set('release','0.3.854');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.854 · Control Feedback
+
+- Game menus settle in from their anchor. Native dropdowns retain the system picker and give one accent cue after a committed choice.
+- Slider fill and value labels follow the actual input immediately. Shared switches glide into their checked state while keeping the native checkbox and keyboard focus.
+- Respect reduced motion and avoid continuous effects, interaction delays, or changes to game rules and saves.
+
 ## 0.3.853 · Button Feedback
 
 - Buttons across setup and gameplay use shared hover feedback: a player-highlight fill with a clear progress edge and one light sweep. Leaving resets the fill; clicks remain immediate.

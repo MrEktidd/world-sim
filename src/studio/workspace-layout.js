@@ -43,7 +43,10 @@ export class WorkspaceLayout {
    for(const {target} of entries){
     if(target===$('map-chrome'))
      this.app.style.setProperty('--globe-height',target.offsetHeight+'px');
-    else this.app.style.setProperty('--mapbar-height',target.offsetHeight+'px');
+    else {
+     this.app.style.setProperty('--mapbar-height',target.offsetHeight+'px');
+     this.alignPopover();
+    }
    }
   });
   mapHeight.observe($('map-chrome'));
@@ -289,8 +292,16 @@ export class WorkspaceLayout {
   savePreference(preferenceKey,this.preferences);
  }
 
+ alignPopover() {
+  if(!this.menu)return;
+  const toolbar=$('studio-mapbar'),trigger=$(this.menu);
+  const offset=trigger.getBoundingClientRect().left-toolbar.getBoundingClientRect().left;
+  $(popovers[this.menu]).style.setProperty('--dropdown-anchor',offset+'px');
+ }
+
  popover(menu) {
   this.menu=menu;
+  this.alignPopover();
   for(const [id,panel] of Object.entries(popovers)){
    $(panel).hidden=id!==menu;
    $(id).setAttribute('aria-expanded',String(id===menu));

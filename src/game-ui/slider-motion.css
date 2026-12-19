@@ -1,0 +1,30 @@
+/* The native range paints its track fill directly from the input value. */
+:root input[type=range] {accent-color:var(--focus,var(--accent));cursor:ew-resize}
+:root input[type=range]:disabled {cursor:default}
+:root input[type=range]:active:not(:disabled) {cursor:grabbing}
+.range-value-badge {
+ position:fixed;
+ z-index:99;
+ transform:translateX(-50%);
+ padding:3px 6px;
+ border:1px solid var(--highlight-rule);
+ color:var(--text);
+ background:var(--panel-2);
+ font:11px var(--mono);
+ white-space:nowrap;
+ pointer-events:none;
+}
+.range-value-badge[data-above] {transform:translate(-50%,-100%)}
+@media (forced-colors:none) {
+ :root input[type=range].range-adjusting {
+  box-shadow:0 0 0 2px var(--highlight-wash);
+ }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+ :root input[type=range] {transition:box-shadow 105ms ease-out}
+ .range-value-badge:not([hidden]) {animation:range-value-reveal 95ms ease-out}
+}
+@keyframes range-value-reveal {
+ from {opacity:.60;translate:0 2px}
+ to {opacity:1;translate:0 0}
+}
