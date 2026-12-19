@@ -621,3 +621,65 @@
 .growth-headroom-metric span {display:block;font-size:11px;font-weight:400;color:var(--muted)}
 .growth-headroom-metric.is-limited strong {color:var(--warning,var(--text))}
 .campaign-panel .growth-headroom .entity-action {width:auto;margin:0;min-height:30px}
+
+/* Civic workspace. State remains legible with motion off. */
+.civic-page {
+ --civic-motion-fast: 110ms;
+ --civic-motion-in: 160ms;
+ --civic-ease-out: cubic-bezier(.2,.7,.25,1);
+ min-width:0;
+}
+.civic-page:not([hidden]) {display:grid;align-content:start;gap:10px}
+.civic-page .civic-header {
+ margin:0 0 1px;padding:3px 0 9px;border-bottom:1px solid var(--line);
+}
+.civic-page .civic-header h2 {margin:3px 0 0;font-size:1.25rem;line-height:1.2}
+.civic-kicker {margin:0;color:var(--muted);font-size:.66rem;font-weight:650;letter-spacing:.12em;text-transform:uppercase}
+.civic-card {
+ display:grid;gap:8px;min-width:0;padding:11px 12px;
+ border:1px solid var(--line);background:var(--wash);border-radius:0;
+}
+.civic-card[data-state=active] {border-inline-start:2px solid var(--accent)}
+.civic-card[data-state=warning] {border-inline-start:2px solid #edb980}
+.civic-card-head {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;min-width:0}
+.civic-card-head h3 {margin:0;color:var(--text);font-size:.86rem;overflow-wrap:anywhere}
+.civic-badge {
+ border:1px solid var(--line);padding:2px 5px;color:var(--secondary);
+ font-size:.64rem;line-height:1.3;font-weight:650;letter-spacing:.06em;text-transform:uppercase;
+}
+.civic-card[data-state=active] .civic-badge {color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.civic-card[data-state=warning] .civic-badge,.civic-warning {color:#edb980}
+.civic-copy,.civic-warning {margin:0;font-size:.75rem;line-height:1.45;overflow-wrap:anywhere}
+.civic-copy {color:var(--secondary)}
+.civic-page .civic-metrics {margin:0;padding:0;gap:5px 10px;min-width:0}
+.civic-page .civic-metrics dt {font-size:.72rem;color:var(--muted);overflow-wrap:anywhere}
+.civic-page .civic-metrics dd {font-size:.76rem;min-width:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.civic-actions {display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.civic-page .civic-actions button,.civic-advice button {width:auto;max-width:100%;min-height:31px;font-size:.74rem;white-space:normal;overflow-wrap:anywhere}
+.civic-actions button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);opacity:1}
+.civic-advice {display:grid;justify-items:start;gap:4px;border-top:1px solid var(--line);padding-top:7px}
+.civic-advice strong {font-size:.78rem;color:var(--text)}
+.civic-checks {padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));list-style:none;gap:7px}
+.civic-checks li {display:flex;gap:6px;align-items:baseline;font-size:.73rem;min-width:0;color:var(--muted)}
+.civic-checks li[data-done=true] {color:var(--text)}
+.civic-checks li[data-done=true] span {color:var(--accent)}
+.civic-cargo {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.civic-parcel {display:grid;align-content:start;gap:3px;padding:6px;border:1px solid var(--line);min-width:0}
+.civic-parcel .illustrated-label {font-size:.75rem;min-width:0;overflow-wrap:anywhere}
+.civic-parcel > strong {font-variant-numeric:tabular-nums;font-size:.72rem}
+.civic-picker {display:grid;gap:5px;font-size:.73rem;color:var(--secondary)}
+.civic-picker select {min-width:0;max-width:100%;padding:4px;background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
+@media (max-width:390px){
+ .civic-card {padding:8px}
+ .civic-checks,.civic-cargo {grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:no-preference){
+ #atlas-app:not(.collapsed) .civic-page:not([hidden]) .civic-header {
+  animation:civic-enter var(--civic-motion-in) var(--civic-ease-out) both;
+ }
+ .civic-page .civic-card[data-state=active] .civic-badge {animation:civic-confirm var(--civic-motion-in) var(--civic-ease-out)}
+ .civic-page button {transition:background-color var(--civic-motion-fast),border-color var(--civic-motion-fast),transform var(--civic-motion-fast)}
+ .civic-page button:active:not(:disabled) {transform:translateY(1px)}
+ @keyframes civic-enter {from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+ @keyframes civic-confirm {from{opacity:.55;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+}

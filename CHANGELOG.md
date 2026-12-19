@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.851 · Civic Workspace
+
+- Organize civic work into dedicated policies, settlements, expeditions, treaties, and caravans pages. Carry the selected neighbor between diplomacy and barter.
+- Show cargo with item icons, direction, expected arrival, and storage blockers. Add scan-friendly milestone, policy, frontier, and militia cards.
+- Add restrained panel and action feedback that respects reduced-motion settings. No simulation or save-format changes.
+
 ## 0.3.85 · The Birth of Civilization
 
 - Set a rival count when founding. Independent nations survey resources, hire crews, gather food, build shelters, pursue research and compete for land.

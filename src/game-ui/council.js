@@ -1,12 +1,27 @@
 import {strategicIssues} from '../simulation/advisories.js';
-import {element,button,stats,status,progress} from './ui.js';
-import {council,completed,capacity,townReport,explorationFrontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker} from '../simulation/council.js';
-import {policies,projects,diplomacy} from '../definitions/civilization.js';
+import {element,button,stats,progress} from './ui.js';
+import {illustratedLabel} from './catalogue.js';
+import {council,completed,capacity,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker} from '../simulation/council.js';
+import {policies,agreements,ranks,priorities,militia,parties} from '../definitions/civilization.js';
+import {graph} from '../definitions/technologies.js';
+import {geographicDefinitions} from '../definitions/geographic.js';
 import {inventoryId,availableQuantity} from '../simulation/inventory.js';
 import {workforceSummary} from '../simulation/economy.js';
-import {ranks,priorities} from '../definitions/civilization.js';
+import {settlementFood} from '../simulation/food.js';
+import {formatQuantity} from '../simulation/quantity.js';
+import {registry} from '../resources/registry.js';
 
-const pages=['council','frontier','relations','barter','forces'];
+export const civicPages=Object.freeze({
+ council:'Council',policies:'Policies','civic-settlements':'Settlements',
+ frontier:'Frontier',expeditions:'Expeditions',relations:'Contacts',treaties:'Treaties',
+ barter:'Barter',caravans:'Caravans',forces:'Militia'
+});
+const days=n=>n+' '+(n===1?'day':'days');
+const pretty=id=>id.replaceAll('-',' ');
+const techName=id=>graph.get(id)?.name??pretty(id);
+const goodName=id=>registry.definitions.get(id)?.name??pretty(id);
+const keyNode=(node,key)=>{node.dataset.councilKey=key;return node;};
+
 // Keep controls and their focus when the simulation refreshes the panel.
 // Action keys distinguish offers even when their order changes.
 function reconcileCouncil(parent,next){
@@ -24,7 +39,9 @@ function reconcileCouncil(parent,next){
    for(const name of node.getAttributeNames())if(!desired.hasAttribute(name))node.removeAttribute(name);
    for(const {name,value} of desired.attributes)if(node.getAttribute(name)!==value)node.setAttribute(name,value);
    if(node.tagName==='BUTTON')node.onclick=desired.onclick;
+   if(node.tagName==='SELECT')node.onchange=desired.onchange;
    reconcileCouncil(node,desired);
+   if(node.tagName==='SELECT'&&node.value!==desired.value)node.value=desired.value;
   }
   if(node!==cursor)parent.insertBefore(node,cursor);
   keep.add(node);
@@ -34,180 +51,320 @@ function reconcileCouncil(parent,next){
 }
 
 export function bindCouncil(app){
- const panels=pages.map(id=>document.getElementById(id+'-page'));
+ const panels=Object.entries(civicPages).map(([id,title])=>({id,title,node:document.getElementById(id+'-page')}));
+ const context={partner:null,world:null,showUnavailable:new Set()};
+ const shell=document.getElementById('atlas-app');
+ let wasExpanded;
  const refresh=()=>{
-  if(!app.state?.playerId)return;
-  const index=panels.findIndex(panel=>!panel.hidden);
-  if(index<0)return;
-  render(panels[index],pages[index],app.state,app.record.world,
-   input=>app.economic({type:'council',...input}),id=>app.api.layout.openPage(id),app.api);
+  if(!app.state?.playerId||app.api.layout.expanded?.()===false)return;
+  const current=panels.find(({node})=>node&&!node.hidden);
+  if(!current)return;
+  if(context.world!==app.record.world){
+   context.world=app.record.world;context.partner=null;context.showUnavailable.clear();
+   for(const {node} of panels)if(node)delete node.dataset.offset;
+  }
+  render(app,current,context,refresh);
  };
- const observer=new MutationObserver(refresh);
- for(const panel of panels)observer.observe(panel,{attributes:true,attributeFilter:['hidden']});
+ const observer=new MutationObserver(records=>{
+  const expanded=app.api.layout.expanded?.()!==false;
+  if(expanded&&(expanded!==wasExpanded||records.some(r=>r.attributeName==='hidden')))refresh();
+  wasExpanded=expanded;
+ });
+ for(const {node} of panels)if(node)observer.observe(node,{attributes:true,attributeFilter:['hidden']});
+ if(shell)observer.observe(shell,{attributes:true,attributeFilter:['class']});
  return refresh;
 }
-function render(panel,page,s,w,act,open,api){
- const c=council(s),t=s.settlements[0],me=s.nations[0],contacts=s.nations.filter(n=>c.relations[n.id]);
+
+function render(app,{id:page,title,node:panel},context,refresh){
+ const s=app.state,w=app.record.world,c=council(s);
+ const me=s.nations.find(n=>n.id===s.playerId),t=s.settlements.find(town=>town.id===me.capitalId);
+ const contacts=s.nations.filter(n=>c.relations[n.id]);
+ const own=s.settlements.filter(a=>a.ownerId===s.playerId);
+ const crew=workforceSummary(s,t),claims=Object.keys(c.claims).length;
  const known=id=>!id||me.knowledge.includes(id);
+ const cargo=c.missions.filter(m=>m.cargo);
+ const missions=c.missions.filter(m=>!m.cargo);
+ const rations=settlementFood(s,t,w.radius).rations;
  const content=document.createDocumentFragment();
- const add=(...nodes)=>content.append(...nodes);
- const keys=new Map();
- const control=(key,label,handler)=>{
-  const occurrence=keys.get(key)??0;
-  keys.set(key,occurrence+1);
-  const b=button(label,handler);
-  b.dataset.councilKey=key+':'+occurrence;
-  return b;
+ const open=(id,partner)=>{
+  if(partner)context.partner=partner;
+  if(app.api.layout.openPage(id)!==false){
+   refresh();
+   const other=document.getElementById(id+'-page');
+   if(other&&!other.hidden)other.querySelector('h2')?.focus({preventScroll:true});
+  }
  };
- const title=text=>add(element('h3',text));
- const note=text=>add(status(text));
- const list=rows=>{const dl=element('dl');stats(dl,rows);add(dl);};
- const action=(label,action,params={},disabled=false)=>{
-  const b=control('action:'+action+':'+JSON.stringify(params),label,()=>act({action,...params}));
-  b.disabled=disabled;
-  add(b);
+ const act=(action,args)=>app.economic({type:'council',action,...args});
+ const research=id=>app.api.openResearch?.(id)??open('research');
+ const ui=host=>{
+  const note=(text,cls='civic-copy')=>host.append(element('p',text,cls));
+  const addControl=(key,label,run,disabled=false,primary=false)=>{
+   const control=keyNode(button(label,run,primary?'primary':undefined),key);
+   control.disabled=disabled;host.append(control);return control;
+  };
+  return {note,addControl,
+   action:(label,action,args={},disabled=false,primary=false)=>addControl('action:'+action+':'+JSON.stringify(args),label,()=>act(action,args),disabled,primary),
+   link:(label,id,partner,primary=false)=>addControl('nav:'+id+':'+(partner??''),label,()=>open(id,partner),false,primary),
+   row:rows=>{const dl=element('dl',null,'civic-metrics');stats(dl,rows);host.append(dl);},
+   actions:()=>{const box=element('div',null,'civic-actions');host.append(box);return ui(box);}
+  };
  };
- const link=(label,id)=>add(control('link:'+id,label,()=>open(id)));
- const claims=Object.keys(c.claims).length;
- add(element('h2',({council:'Council',frontier:'Frontier',relations:'Foreign relations',barter:'Caravans',forces:'Militia'})[page]));
- list([['Capital workers available',workforceSummary(s,t).unassigned],['On duty',c.duty[t.id]??0]]);
- for(const [key,m] of c.missions.entries()){
-  const state=m.returning?(m.blocked?'Return blocked · clear storage at origin · ':'Returning cargo to its owners · '):(m.blocked?'Waiting for storage · ':'');
-  const timing=m.blocked?'':' · '+Math.max(0,m.due-s.day)+' days';
-  note(state+m.action+' · '+m.crew+' away'+timing+(m.cargo?' · '+m.cargo.map(p=>p.amount+' '+p.id).join(' ⇄ '):' · cell '+m.cell));
-  if(m.blocked&&m.cargo&&!m.returning)action('Recall caravan · return cargo','recall',{key});
+ const top=ui(content);
+ const header=element('header',null,'civic-header');
+ const h=element('h2',title);h.tabIndex=-1;
+ const labels={council:'National overview',policies:'Governance','civic-settlements':'Local development',frontier:'Exploration & borders',
+  expeditions:'Scouting parties',relations:'Foreign relations',treaties:'Diplomatic agreements',barter:'Trade proposals',
+  caravans:'Goods in transit',forces:'Workforce & defence'};
+ header.append(element('p',labels[page],'civic-kicker'),h);
+ content.append(header);
+ function card(key,title,badge,tone){
+  const shell=keyNode(element('section',null,'civic-card'),'card:'+key);
+  if(tone)shell.dataset.state=tone;
+  const head=element('header',null,'civic-card-head');head.append(element('h3',title));
+  if(badge)head.append(element('span',badge,'civic-badge'));
+  shell.append(head);content.append(shell);
+  return {...ui(shell),host:shell};
  }
+ function empty(key,title,copy,label,id){
+  const box=card(key,title);box.note(copy);
+  if(id)box.actions().link(label,id);
+ }
+ function partnerPage(){
+  if(!contacts.length){
+   empty('no-contacts','No contacts yet','Send a scout to a neighboring civilization to open talks.','Survey the frontier','frontier');
+   return null;
+  }
+  const n=contacts.find(n=>n.id===context.partner)??contacts[0];
+  const r=c.relations[n.id];
+  if(contacts.length>1){
+   const label=element('label','Civilization','civic-picker');
+   const select=element('select');
+   for(const {id,name} of contacts)select.append(new Option(name,id,false,id===n.id));
+   select.onchange=()=>{context.partner=select.value;refresh();};
+   label.append(select);content.append(label);
+  }
+  const partner=card('partner:'+n.id,n.name,n.personality);
+  partner.row([['Standing',r.standing],['Passage',r.access?'Granted':'None'],['Non-aggression',r.pact?'Agreed':'None']]);
+  if(r.dispute!=null)partner.note('Border dispute · Cell '+r.dispute,'civic-warning');
+  return {n,r,partner};
+ }
+ const listCargo=(box,m)=>{
+  const grid=element('div',null,'civic-cargo');
+  for(const p of m.cargo){
+   const sending=(m.returning?p.from===t.id:p.to!==t.id);
+   const direction=m.returning?(sending?'Returning to us':'Returning to partner'):(sending?'Outbound':'Inbound');
+   const packet=element('div',null,'civic-parcel');
+   packet.append(element('span',direction,'civic-kicker'),illustratedLabel(p.id,goodName(p.id)),
+    element('strong',formatQuantity(p.id,p.amount)));
+   grid.append(packet);
+  }
+  box.host.append(grid);
+ };
+
  if(page==='council'){
-  const towns=s.settlements.filter(a=>a.ownerId===s.playerId);
-  const goals=[[contacts.length,'Make contact'],[claims,'Extend your border'],[c.trades,'Complete a barter'],[towns.length>1,'Found another settlement']];
-  const bar=progress('Optional milestones');bar.max=goals.length;bar.value=goals.filter(([v])=>v).length;
-  title('Optional milestones · '+bar.value+' / '+bar.max);
-  add(bar);
-  note(goals.map(([v,label])=>(v?'✓ ':'○ ')+label).join(' · '));
-  for(const {detail,action} of strategicIssues(s,t,workforceSummary(s,t))){
-   note(detail);
-   if(action.type!==page)link(action.label,action.type);
+  const priorities=card('briefing','What needs attention');
+  const issues=strategicIssues(s,t,crew).slice(0,4);
+  if(!issues.length)priorities.note('No urgent civic decisions. Check your settlements or choose a new milestone.');
+  for(const {title,detail,action} of issues){
+   const line=element('div',null,'civic-advice');line.append(element('strong',title),element('p',detail,'civic-copy'));
+   priorities.host.append(line);ui(line).link(action.label,action.type);
   }
-  link('Survey the frontier','frontier');
-  for(const town of towns){
-   const r=townReport(s,town,w);
-   title(town.name+' · '+r.rank);
-   list([['People / shelter',r.people+' / '+town.housing],['Local focus',r.focus.replaceAll('-',' ')],['Wellbeing',r.wellbeing+' / 100'],['Food at full rations',r.days.toFixed(1)+' days']]);
-   const target=ranks[ranks.findIndex(([name])=>name===r.rank)-1];
-   if(target)note(target[0]+' requires '+target[1]+' residents, '+target[2]+' established sites and '+target[3]+' staffed industries.');
-   r.alerts.forEach(note);
-   const choices=element('nav',null,'management-links');
-   for(const [key,{label}] of Object.entries(priorities)){
-    const b=control('priority:'+town.id+':'+key,label,()=>act({action:'priority',townId:town.id,key}));
-    b.disabled=(town.priority??'balanced')===key;
-    choices.append(b);
-   }
-   note('Provisions · +15% wild food, −20% wood and stone. Materials · +20% wood and stone, −15% wild food.');
-   add(choices);
-   add(control('manage:'+town.id,'Manage '+town.name,()=>api.selectSettlement(town,'overview')));
+  const goals=[[contacts.length,'Make first contact'],[claims,'Extend your border'],[c.trades,'Complete a barter'],[own.length>1,'Found another settlement']];
+  const done=goals.filter(([done])=>done).length;
+  const milestones=card('milestones','Milestones',done+' / '+goals.length);
+  const bar=progress('Optional milestones');bar.max=goals.length;bar.value=done;milestones.host.append(bar);
+  const checks=element('ul',null,'civic-checks');
+  for(const [ok,goal] of goals){
+   const point=element('li',goal);point.dataset.done=Boolean(ok);
+   const symbol=element('span',ok?'✓':'○');symbol.setAttribute('aria-label',ok?'Complete:':'Incomplete:');point.prepend(symbol);
+   checks.append(point);
   }
-  link('Plan construction','development');
-  title('Policies');
+  milestones.host.append(checks);
+  const links=card('ways','Manage your civilization').actions();
+  links.link('Survey the frontier','frontier',null,true);
+  links.link('Review policies','policies');
+  links.link('Manage settlements','civic-settlements');
+  links.link('Plan public works','build-infrastructure');
+ }else if(page==='policies'){
+  top.note('Adopt a policy to change how your civilization operates. Every effect stays in force until revoked.');
   for(const [key,[name,tech,detail]] of Object.entries(policies)){
-   action((c.policies[key]?'✓ Active · ':'Adopt · ')+name,'policy',{key},!known(tech));
-   note(detail+'.'+(known(tech)?'':' Requires '+tech+'.'));
+   const active=c.policies[key],locked=!known(tech),standDown=key==='recruitment'&&c.force;
+   const box=card(key,name,active?'Active':locked?'Research required':'Inactive',active?'active':undefined);
+   box.note(detail+'.');
+   const actions=box.actions();
+   if(locked)actions.addControl('tech:'+tech,'Research '+techName(tech),()=>research(tech));
+   else actions.action((active?'Revoke ':'Adopt ')+name,'policy',{key},Boolean(standDown),!active);
+   if(standDown)box.note('Stand down the militia before changing this policy.');
   }
-  title('Public works');
-  for(const [key,{name,effect}] of Object.entries(projects)){
-   note(name+' · '+(completed(s,key)?'Built':known(key)?'Available':'Requires '+key)+' · '+effect);
-  }
-  link('Plan public works','build-infrastructure');
-  link('Plan spear workshop','build-workshops');
-  link('Choose research','research');
- }
- if(page==='frontier'){
-  list([['Administration',claims+' / '+capacity(s)],['Land supply range',reach(s)/1000+' km']]);
-  note('Scouts survey one cell. Expeditions include its neighbours. Each traveller uses one ration per day at 24 km/day before terrain costs.');
-  const cells=[...new Set([...Object.keys(c.claims).map(Number),...explorationFrontier(s,w)])];
-  const size=10,last=Math.max(0,Math.ceil(cells.length/size)-1);
-  const offset=Math.min(Number(panel.dataset.offset??0),last);
-  if(cells.length>size){
-   const nav=element('nav',null,'management-links');
-   for(const [label,delta] of [['Previous',-1],['Next',1]]){
-    const b=control('page:'+delta,label,()=>{
-     panel.dataset.offset=offset+delta;
-     render(panel,page,s,w,act,open,api);
-    });
-    b.disabled=offset+delta<0||offset+delta>last;
-    nav.append(b);
+ }else if(page==='civic-settlements'){
+  top.note('Review growth and choose which work each settlement prioritizes.');
+  for(const town of own){
+   const report=townReport(s,town,w),box=card(town.id,town.name,report.rank);
+   box.row([['Sheltered',Math.min(report.people,town.housing)+' of '+report.people],['Wellbeing',report.wellbeing+' / 100'],
+    ['Food reserves',report.days.toFixed(1)+' days'],['Main industry',geographicDefinitions.get(report.focus)?.name??pretty(report.focus)]]);
+   const target=ranks[ranks.findIndex(([name])=>name===report.rank)-1];
+   if(target)box.note('Next rank: '+target[0]+' · '+target[1]+' residents, '+target[2]+' established sites, '+target[3]+' staffed industries.');
+   report.alerts.forEach(text=>box.note(text,'civic-warning'));
+   const focus=box.actions();
+   for(const [key,{label}] of Object.entries(priorities)){
+    const active=(town.priority??'balanced')===key;
+    const b=focus.action(label,'priority',{townId:town.id,key},active);
+    b.setAttribute('aria-pressed',String(active));
    }
-   note('Page '+(offset+1)+' of '+(last+1)+' · '+cells.length+' districts');
-   add(nav);
+   box.note('Provisions favors wild food (+15%, timber and stone −20%). Materials favors timber and stone (+20%, wild food −15%).');
+   box.actions().addControl('town:'+town.id,'Manage '+town.name,()=>app.api.selectSettlement(town,'overview'));
   }
+ }else if(page==='frontier'){
+  top.row([['Districts administered',claims+' / '+capacity(s)],['Supply range',reach(s)/1000+' km']]);
+  top.actions().link('View expeditions'+(missions.length?' · '+missions.length:''),'expeditions');
+  const cells=[...new Set([...Object.keys(c.claims).map(Number),...explorationFrontier(s,w)])];
+  if(!cells.length)top.note('No reachable frontier districts have been identified.');
+  const size=8,last=Math.max(0,Math.ceil(cells.length/size)-1),offset=Math.min(Number(panel.dataset.offset??0),last);
+  if(last){
+   const nav=top.actions();
+   nav.addControl('prev','Previous districts',()=>{panel.dataset.offset=offset-1;refresh();},!offset);
+   nav.addControl('next','Next districts',()=>{panel.dataset.offset=offset+1;refresh();},offset===last);
+   top.note('Page '+(offset+1)+' of '+(last+1)+' · '+cells.length+' districts');
+  }
+  const surveyed=new Set(c.surveyed),claimable=new Set(frontier(s,w)),inProgress=new Set(missions.map(m=>m.cell));
   for(const cell of cells.slice(offset*size,(offset+1)*size)){
-   let plan;
-   try{plan=frontierPlan(s,w,cell);}catch{note('Cell '+cell+' has no habitable site.');continue;}
-   const {km,position,area,days,stone}=plan;
-   const owner=s.nations.find(n=>n.id===s.owners[cell]),seen=c.surveyed.includes(cell);
-   title('Cell '+cell+' · '+Math.round(km)+' km · '+Math.ceil(area)+' km²');
-   add(control('locate:'+cell,'Locate on globe',()=>api.focusSite(position)));
-   if(!days){note('No verified trail in range. Try Pathfinding or Frontier mandate.');continue;}
-   if(c.missions.some(m=>m.cell===cell)){note('Survey underway.');continue;}
+   const ownerId=s.owners[cell],ownCell=ownerId===me.id,seen=surveyed.has(cell),busy=inProgress.has(cell);
+   const host=seen&&contacts.find(n=>n.id===ownerId)?.name;
+   const badge=busy?'Survey underway':ownCell?'Your district':seen?(host??(ownerId?'Foreign district':'Surveyed')):'Unsurveyed';
+   const box=card('district:'+cell,'Cell '+cell,badge,busy?'active':undefined);
+   let plan;try{plan=frontierPlan(s,w,cell);}catch{box.note('No habitable site.');continue;}
+   const {km,position,area,days:travel,stone}=plan;
+   box.note(Math.round(km)+' km from capital · '+Math.ceil(area)+' km²');
+   const actions=box.actions();
+   actions.addControl('locate:'+cell,'Locate on globe',()=>app.api.focusSite(position));
+   if(!travel){box.note('No verified trail in range. Try Pathfinding or Frontier mandate.','civic-warning');continue;}
+   if(busy){box.note('This party is on its way.');continue;}
    if(!seen){
-    note(2*days+' days round trip · '+4*days+' scout rations or '+8*days+' expedition rations');
-    action('Scout · 2 workers','scout',{cell});
-    action('Expedition · 4 workers','expedition',{cell});
-   }else if(owner===me){
-    if(!s.settlements.some(a=>a.cell===cell))action('Outpost · 12 founders, 7 days of food · Colonization','outpost',{cell},!known('colonies'));
-    else note('Settled');
+    box.note(days(travel*2)+' round trip · '+4*travel+' scout rations or '+8*travel+' expedition rations');
+    actions.action('Scout · 2 workers','scout',{cell},crew.unassigned<parties.scout||rations<travel*4,true);
+    actions.action('Expedition · 4 workers','expedition',{cell},crew.unassigned<parties.expedition||rations<travel*8);
+    if(crew.unassigned<parties.scout||rations<travel*4)box.note('Free two capital workers and stock '+4*travel+' rations to scout.','civic-warning');
+   }else if(ownCell){
+    if(s.settlements.some(a=>a.cell===cell))box.note('A settlement already occupies this district.');
+    else if(!known('colonies'))actions.addControl('tech:colonies','Research Colonization',()=>research('colonies'));
+    else actions.action('Found outpost · 12 residents','outpost',{cell},false,true);
+   }else if(ownerId&&s.settlements.some(a=>a.cell===cell)){
+    box.note('Settlements are protected.');
+   }else if(!claimable.has(cell)){
+    box.note('Claims must touch your current border.');
    }else{
-    note((owner?.name??'Unclaimed')+' · '+stone+' stone, 3 free workers and '+6*days+' rations');
-    if(owner&&s.settlements.some(a=>a.cell===cell))note('Settlements are protected.');
-    else{
-     if(owner)note('Border strength '+borderStrength(s,owner,w)+' · You need more strength to win.');
-     action(owner?'Contest · risk casualties and −30 standing':'Claim territory',owner?'contest':'claim',{cell});
+    const foreign=s.nations.find(n=>n.id===ownerId),protectedByPact=c.relations[ownerId]?.pact;
+    const blocked=claims>=capacity(s)||crew.unassigned<3||rations<travel*6||
+     availableQuantity(s.inventories[inventoryId(t.id)],'stone')<stone||Boolean(foreign&&(!c.force||protectedByPact));
+    box.note(stone+' stone · 3 available workers · '+travel*6+' rations'+(foreign?' · Border strength '+borderStrength(s,foreign,w):''));
+    actions.action(foreign?'Contest district':'Claim territory',foreign?'contest':'claim',{cell},blocked,true);
+    if(blocked)box.note(protectedByPact?'A non-aggression pact protects this district.':foreign&&!c.force?'Recruit a militia to contest this district.':'Check your administration limit, workers and local supplies.','civic-warning');
+   }
+  }
+  top.actions().link('Review foreign relations','relations');
+ }else if(page==='expeditions'){
+  if(!missions.length)empty('no-expeditions','No parties away','Returning scouts reveal territory and make contact with civilizations they encounter.','Survey the frontier','frontier');
+  for(const m of missions){
+   const box=card('survey:'+m.cell,(m.action==='scout'?'Scout party':'Expedition')+' · Cell '+m.cell,'Away','active');
+   box.row([['Crew',m.crew],['Expected back',days(m.due-s.day)]]);
+   const plan=frontierPlan(s,w,m.cell);
+   box.actions().addControl('locate:'+m.cell,'Locate on globe',()=>app.api.focusSite(plan.position));
+  }
+  if(missions.length)top.actions().link('Find another district','frontier');
+ }else if(page==='caravans'){
+  top.row([['Crews away',cargo.length],['Completed barters',c.trades]]);
+  if(!cargo.length)empty('no-caravans','No caravans underway','New trades and diplomatic gifts will be tracked here.','Compare barter offers','barter');
+  for(const [index,m] of c.missions.entries())if(m.cargo){
+   const partner=contacts.find(n=>n.id===m.key);
+   const state=m.blocked?'Waiting for storage':m.returning?'Returning cargo':'On the trail';
+   const box=card('caravan:'+m.key+':'+index,(m.action==='gift'?'Gift to ':'Barter with ')+(partner?.name??'Neighbor'),state,m.blocked?'warning':'active');
+   box.row([['Workers away',m.crew],['Expected arrival',m.blocked?'Waiting':days(m.due-s.day)]]);
+   listCargo(box,m);
+   if(m.blocked)box.note(m.returning?'Clear room in the original stores to recover both loads.':'The crew is holding both loads until the receiving stores have room.','civic-warning');
+   const actions=box.actions();
+   if(m.blocked&&!m.returning)actions.action('Recall caravan','recall',{key:index});
+   if(partner)actions.link('View partner','relations',partner.id);
+  }
+  if(cargo.length)top.actions().link('Compare barter offers','barter');
+ }else if(['relations','treaties','barter'].includes(page)){
+  const selected=partnerPage();
+  if(selected){
+   const {n,r,partner}=selected,key=n.id;
+   if(page==='relations'){
+    const travel=caravanDays(s,w,n),blocked=caravanBlocker(s,w,n,travel,['tools',2]);
+    partner.note('A delivered gift earns 10 standing.');
+    partner.actions().action('Send gift · 2 tools','gift',{key},Boolean(blocked));
+    if(blocked)partner.note(blocked,'civic-warning');
+    const routes=partner.actions();
+    routes.link('Propose barter','barter',key,true);routes.link('Review treaties','treaties',key);
+   }else if(page==='treaties'){
+    for(const [id,label,detail,tech] of [
+     ['access','Territorial access','Allows temporary worksites in foreign territory and triples caravan range.',null],
+     ['pact','Non-aggression','Prevents clashes between these civilizations.','envoys']
+    ]){
+     const box=card(id,label,r[id]?'In force':'Not agreed',r[id]?'active':undefined);
+     box.note(detail);
+     if(!r[id]){
+      const min=agreements[id],need=!known(tech);
+      if(r.standing<min||need)box.note('Requires '+min+' standing'+(tech?' and '+techName(tech):'')+'.','civic-warning');
+      if(need)box.actions().addControl('tech:'+tech,'Research '+techName(tech),()=>research(tech));
+      box.actions().action('Request '+label.toLowerCase(),id,{key},r.standing<min||need,true);
+     }
+    }
+    top.actions().link('Back to contacts','relations',key);
+   }else{
+    const travel=caravanDays(s,w,n);
+    partner.note(travel?days(travel)+' round trip · 2 workers · '+2*travel+' travel rations · +3 standing on delivery':'No caravan trail in range.');
+    partner.actions().link('View caravans'+(cargo.length?' · '+cargo.length:''),'caravans');
+    const rows=market(s,n,w).map(row=>({...row,blocker:row.accepted&&row.enough?
+     caravanBlocker(s,w,n,travel,[row.give,row.q,row.get,row.k]):null}));
+    const viable=rows.filter(row=>row.accepted&&row.enough&&!row.blocker);
+    if(!viable.length)top.note(rows.find(row=>row.blocker)?.blocker??(r.standing< -10?'Trade suspended. Send a gift to rebuild standing.':'No deal is ready with current stock and demand.'),'civic-warning');
+    const unavailable=rows.filter(row=>!viable.includes(row)),show=context.showUnavailable.has(key);
+    for(const row of [...viable,...(show?unavailable:[])]){
+     const {give,q,get,k,offer,accepted,enough,blocker}=row,ready=accepted&&enough&&!blocker;
+     const box=card('offer:'+key+':'+offer,ready&&row===viable[0]?'Suggested exchange':'Exchange',ready?'Ready':!accepted?'Declined':!enough?'Stock short':'Blocked');
+     listCargo(box,{cargo:[{id:give,amount:q,to:n.capitalId},{id:get,amount:k,to:t.id}]});
+     if(blocker)box.note(blocker,'civic-warning');
+     box.actions().action('Send caravan','trade',{key,offer},!ready,row===viable[0]);
+     box.host.querySelector('button').setAttribute('aria-label','Send caravan · '+q+' '+pretty(give)+' ⇄ '+k+' '+pretty(get));
+    }
+    if(unavailable.length){
+     const toggle=top.actions().addControl('unavailable:'+key,(show?'Hide':'Show')+' unavailable offers · '+unavailable.length,()=>{
+      if(show)context.showUnavailable.delete(key);else context.showUnavailable.add(key);
+      refresh();
+     });
+     toggle.setAttribute('aria-expanded',String(show));
     }
    }
   }
-  link('Review foreign relations','relations');
- }
- if(page==='relations'||page==='barter'){
-  if(!contacts.length){note('Survey a neighbouring civilization to open talks.');link('Send scouts','frontier');}
-  for(const n of contacts){
-   const key=n.id,r=c.relations[key];
-   title(n.name+' · '+n.personality);
-   note('Standing '+r.standing+(r.access?' · Passage granted':'')+(r.pact?' · Non-aggression':'')+(r.dispute!=null?' · Dispute over '+r.dispute:''));
-   const days=caravanDays(s,w,n);
-   note(days?days+' days round trip · '+2*days+' rations':'No caravan trail in range.');
-   if(page==='relations'){
-    const giftBlocker=caravanBlocker(s,w,n,days,['tools',2]);
-    for(const id of ['gift','access','pact'])action(diplomacy[id],id,{key},r[id]||id==='gift'&&Boolean(giftBlocker));
-    if(giftBlocker)note('Gift unavailable. '+giftBlocker);
-    note('Gifts earn 10 standing on arrival. Passage permits temporary worksites on foreign land and triples caravan range. A pact protects borders.');
-    link('Propose barter','barter');
-   }else{
-    note('Give ⇄ receive · 2 workers · +3 standing on delivery');
-    if(r.standing< -10)note('Trade suspended. Offer gifts to restore standing to −10.');
-    const rows=market(s,n,w);
-    const preferred=rows[0]?.score?rows[0].offer:null;
-    const blockers=new Set();
-    rows.forEach(({give,q,get,k:count,offer,accepted:ok,enough})=>{
-     const blocker=ok&&enough?caravanBlocker(s,w,n,days,[give,q,get,count]):null;
-     if(blocker)blockers.add(blocker);
-     action((preferred===offer?n.name+' proposes · ':'')+q+' '+give+' ⇄ '+count+' '+get+(!ok?' · declined':!enough?' · short':blocker?' · unavailable':''),'trade',{key,offer},!ok||!enough||Boolean(blocker));
-    });
-    for(const blocker of blockers)note(blocker);
-   }
+ }else if(page==='forces'){
+  const box=card('militia','Capital militia',c.patrol?'On patrol':c.force?'Defending':'Not raised',c.patrol?'active':undefined);
+  const stock=s.inventories[inventoryId(t.id)],kits=availableQuantity(stock,'spear-kit');
+  box.row([['Serving',c.force],['Eligible workers free',crew.unassigned],['Monthly upkeep',c.force*(c.patrol?6:3)+' rations'],['Spear kits',kits]]);
+  box.row([['Attack',c.force*(known('drill')?2:1)+(c.patrol?2:0)],['Defence',c.force*(known('drill')?2:1)+(c.patrol?3:0)+(completed(s,'palisades')?4:0)]]);
+  const actions=box.actions();
+  if(!c.force){
+   const size=c.policies.recruitment?militia.levy:militia.regular;
+   const {militaryMinimumAge:min,militaryMaximumAge:max}=s.laborPolicy;
+   const eligible=Object.entries(t.cohorts).reduce((sum,[age,count])=>sum+(+age>=min&&+age<=max?count:0),0);
+   const supplied=kits>=1||availableQuantity(stock,'tools')>=militia.tools;
+   box.note('Recruiting uses '+size+' workers, '+size*3+' rations, and '+(kits>=1?'one spear kit.':militia.tools+' tools.'));
+   actions.action('Recruit '+size+' adults','recruit',{},crew.unassigned<size||eligible<size||rations<size*3||!supplied,true);
+   if(crew.unassigned<size||eligible<size||rations<size*3||!supplied)box.note('Check available workers aged '+min+'–'+max+', rations, and equipment.','civic-warning');
+  }else{
+   box.note(c.patrol?'Patrolling doubles upkeep and strengthens borders.':'Patrolling costs '+c.force+' rations up front and doubles upkeep.');
+   actions.action(c.patrol?'Return to settlement defence':'Patrol · stronger borders','patrol',{},!c.patrol&&rations<c.force);
+   actions.action('Stand down · release workers','dismiss');
   }
- }
- if(page==='forces'){
-  list([['Serving',c.force],['Spear kits',availableQuantity(s.inventories[inventoryId(t.id)],'spear-kit')],['Palisade',completed(s,'palisades')?'Built':'Absent'],['Monthly rations',c.force*(c.patrol?6:3)]]);
-  note('Attack '+(c.force*(known('drill')?2:1)+(c.patrol?2:0))+' · Defence '+(c.force*(known('drill')?2:1)+(c.patrol?3:0)+(completed(s,'palisades')?4:0)));
-  note('Equipment costs one spear kit or two tools. Issue three rations per recruit. Without supplies the militia disbands.');
-  if(!c.force)action('Recruit '+(c.policies.recruitment?8:4)+' adults','recruit');
-  else{
-   action(c.patrol?'Return to settlement defence':'Patrol · double upkeep, stronger borders','patrol');
-   action('Stand down · release workers','dismiss');
-  }
-  link('Set recruitment policy and craft equipment','council');
-  link('Inspect borders','frontier');
+  const links=card('militia-links','Preparation').actions();
+  links.link('Recruitment policy','policies');links.link('Build defences','build-infrastructure');links.link('Inspect borders','frontier');
  }
  const focused=document.activeElement,retained=panel.contains(focused);
  reconcileCouncil(panel,content);
- if(retained&&panel.contains(focused)&&!focused.disabled&&document.activeElement!==focused)focused.focus({preventScroll:true});
+ if(retained){
+  if(panel.contains(focused)&&!focused.disabled){
+   if(document.activeElement!==focused)focused.focus({preventScroll:true});
+  }else panel.querySelector('h2')?.focus({preventScroll:true});
+ }
 }
