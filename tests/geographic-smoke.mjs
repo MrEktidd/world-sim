@@ -511,7 +511,9 @@ export async function checkGeographic(browser,url){
   assert.equal(await $('cell-boundaries').isChecked(),false);
   await department('development');
   await $('development-search').fill('quarry');
-  await $('development-catalogue').getByText('Planned only · no production yet',{exact:true}).waitFor();
+  const quarry=$('development-catalogue').locator('.development-row').filter({has:action('Quarry')});
+  assert.ok(await quarry.getByRole('button',{name:'Quarry',exact:true}).isEnabled());
+  await quarry.getByText('Draw operating area',{exact:true}).waitFor();
   await $('development-search').fill('');
   await page.locator('#development-page details summary').click();
   await action('Eastern stockpile').click();
