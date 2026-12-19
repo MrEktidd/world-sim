@@ -1,12 +1,13 @@
 import {exchangeRules as rules} from '../definitions/exchange.js';
 import {economicIndex,localInventories,workforceSummary} from './economy.js';
 import {protectedConstructionStock} from './production.js';
-import {inventoryId,availableQuantity} from './inventory.js';
+import {inventoryId,availableQuantity,movedParcelAges} from './inventory.js';
 import {measurement,quantityFromTicks,quantityTicks,validInventoryQuantity} from './quantity.js';
 import {exportQuote} from './export-reserves.js';
 import {routeCrews,transportCapacity} from './transport.js';
 import {settlementFood} from './food.js';
 import {assessNation} from './economic-assessment.js';
+import {arrivingQuantity,splitAges} from './stock-age.js';
 import {registry} from '../resources/registry.js';
 
 const amount=(id,value,round=Math.floor)=>quantityFromTicks(id,round(Math.max(0,value)*10**measurement(id).precision+1e-8));
@@ -46,40 +47,98 @@ function worth(id){
  const unit=def.components.storage;
  return def.components.food?.hunger??Math.max(2,unit.massKg*.55,unit.volumeM3*140);
 }
-const priceFor=(state,origin,relation)=>Math.max(.8,1.2-relation.standing*.013-(relation.tradePact?.12:0)-
- ((economicIndex(state).bySettlement.get(origin.id)??[]).some(site=>site.definitionId==='marketplace'&&site.lifecycle==='established')?.08:0));
+const priceFor=(state,origin,relation)=>Math.max(1+rules.minimumSpread,1+rules.baseSpread-relation.standing*.004-(relation.tradePact?.04:0)-
+ ((economicIndex(state).bySettlement.get(origin.id)??[]).some(site=>site.definitionId==='marketplace'&&site.lifecycle==='established')?.03:0));
 function demand(report,id){
  const row=report.goods.get(id);
  const food=registry.definitions.get(id).components.food;
  return Math.min(3,1+(row?.shortage>0?1:.0)+(food&&report.food.days<14?1:0)+(row?.available?0:.5));
 }
-export function dynamicMarket(state,world,key,origin,destination,travel){
+// The same unit has one reference value for these two depots, no matter
+// which way it travels. Local demand affects it, but cannot be counted as
+// a full premium on buying without also affecting the cost on selling.
+function referenceWorth(home,abroad,id){
+ const pressure=report=>{
+  const row=report.goods.get(id),shortage=row?.shortage??0,stock=row?.available??0;
+  const food=registry.definitions.get(id).components.food;
+  const runway=food?Math.max(0,1-(report.food.days??14)/14):0;
+  return Math.max(runway,shortage/(1+stock+shortage));
+ };
+ return worth(id)*(1+rules.scarcityPremium*(pressure(home)+pressure(abroad))/2);
+}
+
+const rationValue=id=>registry.definitions.get(id)?.components.food?.hunger??0;
+function foodNeed(state,world,town){
+ const food=assessNation(state,world,town.ownerId).byId.get(town.id)?.food;
+ const days=food?.forecast.firstShortage;
+ return Number.isInteger(days)&&days>=1&&days<=rules.invitationReviewDays&&food.demand>0?
+  {days,rations:food.demand*(rules.invitationReviewDays-days+1)}:null;
+}
+function survivesJourney(state,town,id,value,travel){
+ const inv=state.inventories[inventoryId(town.id)];
+ const {taken}=splitAges(inv.ages?.[id],id,value);
+ const ages=movedParcelAges(state,id,value,taken,inv);
+ return arrivingQuantity(id,value,ages,state.day+travel)>=value;
+}
+
+export function dynamicMarket(state,world,key,origin,destination,travel,{reliefRations=0}={}){
  const relation=state.council?.relations[key];
  if(!relation||relation.embargo||relation.standing<rules.minimumStanding||!origin||!destination||!travel)return [];
  const home=assessNation(state,world).byId.get(origin.id);
  const abroad=assessNation(state,world,key).byId.get(destination.id);
  if(!home||!abroad||settlementFood(state,origin,world.radius).rations<travel*rules.crew)return [];
- const exports=(town,buyer,days)=>Object.keys(state.inventories[inventoryId(town.id)].goods)
-  .filter(id=>registry.definitions.get(id)?.components.storage).map(id=>{
+ const exports=(town,buyer,days,include)=>Object.keys(state.inventories[inventoryId(town.id)].goods)
+  .filter(id=>registry.definitions.get(id)?.components.storage&&include(id)).map(id=>{
    const stock=tradeableStock(state,world,town,id,days*rules.crew);
    const row=buyer.goods.get(id),need=demand(buyer,id),rate=worth(id,row)*need;
    const signal=row?.history.consumption??0;
    return {id,stock,rate,score:need+Math.min(1,signal/Math.max(stock,.01))+.1*Math.log1p(rate*stock)};
   }).filter(item=>item.stock>0).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id)).slice(0,4);
- const sales=exports(origin,abroad,travel),purchases=exports(destination,home,0);
+ const sales=exports(origin,abroad,travel,id=>!reliefRations||rationValue(id)>0);
+ const purchases=exports(destination,home,0,id=>!reliefRations||!rationValue(id));
  const price=priceFor(state,origin,relation);
  const rows=[];
  for(const out of sales)for(const back of purchases){
   if(out.id===back.id)continue;
-  const exchangeRate=worth(back.id,home.goods.get(back.id))*price/out.rate;
+  const exchangeRate=referenceWorth(home,abroad,back.id)*price/referenceWorth(home,abroad,out.id);
   const qmax=Math.min(out.stock,back.stock*exchangeRate),give=amount(out.id,qmax*.75);
-  const get=amount(back.id,give/exchangeRate);
-  if(get>0)rows.push({give:out.id,get:back.id,q:give,k:get,exchangeRate,score:out.score+back.score});
+  const send=reliefRations?Math.min(give,amount(out.id,reliefRations/rationValue(out.id))):give;
+   const get=amount(back.id,send/exchangeRate);
+   if(reliefRations&&(!survivesJourney(state,origin,out.id,send,travel)||
+    !survivesJourney(state,destination,back.id,get,travel)))continue;
+  if(get>0)rows.push({give:out.id,get:back.id,q:send,k:get,exchangeRate,score:out.score+back.score});
  }
- return rows.sort((a,b)=>b.score-a.score).slice(0,rules.offerLimit);
+ return rows.sort((a,b)=>(reliefRations?b.q*rationValue(b.give)-a.q*rationValue(a.give):0)||
+  b.score-a.score).slice(0,rules.offerLimit);
 }
 
-export function validateDeal(state,world,terms,travel,{contract=false}={}){
+export function rivalFoodInvitation(state,world,key,origin,destination,travel){
+ if(!origin||!destination||!travel||!(state.council?.relations[key]?.standing>=0)||
+  workforceSummary(state,origin).unassigned<rules.crew)return null;
+ const need=foodNeed(state,world,destination);
+ if(!need)return null;
+ const offer=dynamicMarket(state,world,key,origin,destination,travel,{reliefRations:need.rations})[0];
+ if(!offer)return null;
+ const {give,get,q,k}=offer;
+ return {day:state.day,key,from:origin.id,to:destination.id,give,get,q,k,need:{kind:'food',days:need.days}};
+}
+
+export function invitationBlocker(state,world,terms,travel){
+ const invite=(state.council?.invitations??[]).find(row=>row.day===terms.invitationDay&&
+  ['key','from','to','give','get','q','k'].every(key=>row[key]===terms[key]));
+ if(!invite||state.day>=invite.day+rules.invitationLifetime)return 'This invitation is no longer available. Ask for a new exchange quote.';
+ if(!invite.need)return null;
+ const {origin,destination}=tradeTowns(state,invite.key,invite.from,invite.to);
+ if(!destination||!foodNeed(state,world,destination))
+  return 'This settlement no longer expects a near-term meal shortage.';
+ if(travel&&origin&&
+  (!survivesJourney(state,origin,invite.give,invite.q,travel)||
+   !survivesJourney(state,destination,invite.get,invite.k,travel)))
+  return 'The quoted cargo would now expire before reaching the other settlement.';
+ return null;
+}
+
+export function validateDeal(state,world,terms,travel){
  const {key,from,to,give,get,q,k}=terms,{origin,destination}=tradeTowns(state,key,from,to);
  const relation=state.council?.relations[key];
  if(!relation||relation.embargo||relation.standing<rules.minimumStanding)throw Error('Trade is suspended with this civilization.');
@@ -90,12 +149,11 @@ export function validateDeal(state,world,terms,travel,{contract=false}={}){
  if(workforceSummary(state,origin).unassigned<rules.crew)throw Error('Free two eligible workers at the sending settlement.');
  if(tradeableStock(state,world,origin,give,travel*rules.crew)<q||tradeableStock(state,world,destination,get)<k)
   throw Error('The exchange would draw on protected stock or exceed available inventory.');
- if(!contract){
-  const abroad=assessNation(state,world,key).byId.get(to),home=assessNation(state,world).byId.get(from);
-  const price=priceFor(state,origin,relation);
-  if(q*worth(give)*demand(abroad,give)+1e-9<k*worth(get)*price)
-   throw Error('The offer does not cover the partner’s asking price.');
- }
+ const abroad=assessNation(state,world,key).byId.get(destination.id);
+ const home=assessNation(state,world).byId.get(origin.id);
+ const price=priceFor(state,origin,relation);
+ if(q*referenceWorth(home,abroad,give)+1e-9<k*referenceWorth(home,abroad,get)*price)
+  throw Error('The offer does not cover the partner’s asking price.');
  return {origin,destination};
 }
 
@@ -111,10 +169,12 @@ export function validExchange(state){
  const towns=new Map(state.settlements.map(town=>[town.id,town.ownerId]));
  const parties=deal=>c.relations[deal.key]&&towns.get(deal.from)===state.playerId&&towns.get(deal.to)===deal.key;
  const invitations=c.invitations??[];
- if(!Array.isArray(invitations)||invitations.length>12||!invitations.every(deal=>validTradeTerms(deal)&&parties(deal)&&
-   Number.isSafeInteger(deal.day)&&deal.day>=0&&deal.day<=state.day))return false;
+ if(!Array.isArray(invitations)||invitations.length>rules.invitationLimit||!invitations.every(deal=>validTradeTerms(deal)&&parties(deal)&&
+   Number.isSafeInteger(deal.day)&&deal.day>=0&&deal.day<=state.day&&
+   (deal.need===undefined||deal.need?.kind==='food'&&rationValue(deal.give)>0&&!rationValue(deal.get)&&
+    Number.isInteger(deal.need.days)&&deal.need.days>=1&&deal.need.days<=rules.invitationReviewDays)))return false;
  return Array.isArray(contracts)&&contracts.length<=rules.contractLimit&&contracts.every(deal=>validTradeTerms(deal)&&parties(deal)&&
-   rules.intervals.includes(deal.interval)&&typeof deal.paused==='boolean'&&Number.isSafeInteger(deal.due)&&deal.due>=0)&&
+   rules.intervals.includes(deal.interval)&&typeof deal.paused==='boolean'&&(deal.lastSkip===undefined||typeof deal.lastSkip==='string'&&deal.lastSkip.length<=160)&&Number.isSafeInteger(deal.due)&&deal.due>=0)&&
   Array.isArray(history)&&history.length<=rules.historyLimit&&history.every(entry=>validTradeTerms(entry)&&
    state.nations.some(n=>n.id===entry.key)&&Number.isSafeInteger(entry.day)&&entry.day>=0&&entry.day<=state.day)&&
   Object.values(c.relations).every(rel=>['embargo','tradePact'].every(id=>rel[id]===undefined||typeof rel[id]==='boolean')&&

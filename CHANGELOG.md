@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.881 · A Neighbour Worth Knowing
+
+- Known neighbours can request food when their reserves are projected to fall short and offer what they can spare. Review the towns, quantities and trip costs before committing a caravan; ignoring an invitation carries no standing penalty.
+- Negotiated terms use a shared, two-town pricing rule so an immediate reversal at unchanged market conditions does not turn standing into free goods. Existing recurring exchanges keep their agreed quantities and explain why a departure is skipped.
+- Rival benchmarks measure sustained campaign tick times and save growth, not just the first month. [Trade and benchmark notes](docs/neighbor-exchange.md)
+- Save format 20 is unchanged. Campaigns last played before 0.3.88 now age eligible stockpiles when they resume. Large unpreserved stores can shrink sharply; check the pantry forecast and use compatible storage.
+
 ## 0.3.88 · The Age of Exchange
 
 - Negotiate international barter between settlements and run recurring exchanges under trade pacts. Track deliveries, embargoes and territorial grievances.

@@ -1,5 +1,6 @@
 export const exchangeRules=Object.freeze({
- minimumStanding:-10,treatyStanding:12,offerLimit:8,contractLimit:24,historyLimit:120,
+ minimumStanding:-10, minimumSpread:.06, baseSpread:.20, scarcityPremium:.35,treatyStanding:12,offerLimit:8,contractLimit:24,historyLimit:120,
+ invitationReviewDays:14,invitationLifetime:42,invitationLimit:12,
  intervals:Object.freeze([30,60,90]),defaultInterval:30,crew:2
 });
 export const roadLevels=Object.freeze([

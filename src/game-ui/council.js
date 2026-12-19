@@ -1,4 +1,4 @@
-import {exchangePanel} from './exchange.js';
+import {exchangePanel,exchangeTerms,invitationPreview} from './exchange.js';
 import {exchangeRules} from '../definitions/exchange.js';
 import {strategicIssues} from '../simulation/advisories.js';
 import {element,button,stats,progress,revealWorkspace} from './ui.js';
@@ -551,12 +551,18 @@ function render(app,{id:page,title,node:panel},context,refresh){
     const travel=caravanDays(s,w,n);
     partner.actions().link('View caravans'+(cargo.length?' · '+cargo.length:''),'caravans');
     receipt();
-    const invitation=c.invitations?.find(row=>row.key===key&&row.day+42>s.day);
+    const invitation=c.invitations?.find(row=>row.key===key&&row.day+exchangeRules.invitationLifetime>s.day);
     if(invitation&&!r.embargo){
      const offer=card('foreign-proposal',n.name+' proposes an exchange','Received on day '+invitation.day);
-     listCargo(offer,{cargo:[{id:invitation.give,amount:invitation.q,to:invitation.to},
-      {id:invitation.get,amount:invitation.k,to:invitation.from}]});
-     offer.actions().addControl('accept-partner-proposal','Accept partner proposal',()=>dispatch('exchange',invitation));
+     const {origin,destination,travel,pantry,blocker}=invitationPreview(s,w,invitation);
+     if(origin&&destination)offer.note(origin.name+' → '+destination.name);
+     if(invitation.need?.kind==='food'&&destination)
+      offer.note('When requested, '+destination.name+' was projected to run short of food in '+days(invitation.need.days)+'.');
+     offer.host.append(exchangeTerms(invitation.give,invitation.q,invitation.get,invitation.k));
+     if(travel)offer.note(days(travel)+' round trip · '+exchangeRules.crew+' workers · '+travel*exchangeRules.crew+' travel rations');
+     if(pantry)offer.note(pantry);
+     if(blocker)offer.note(blocker,'civic-warning');
+     offer.actions().addControl('accept-partner-proposal','Accept partner proposal',()=>dispatch('exchange',{...invitation,invitationDay:invitation.day}),Boolean(blocker),true);
     }
     context.exchanges??={};
     content.append(exchangePanel(s,w,n,context.exchanges[key]??={},(action,args)=>

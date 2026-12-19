@@ -1,7 +1,8 @@
 import {button,element} from './ui.js';
-import {dynamicMarket,tradeTowns,validateDeal} from '../simulation/exchange.js';
-import {edibleStock,rationScale} from '../simulation/food.js';
+import {dynamicMarket,invitationBlocker,tradeTowns,validateDeal} from '../simulation/exchange.js';
+import {edibleStock,rationScale,settlementFood} from '../simulation/food.js';
 import {exchangeTravel} from '../simulation/council.js';
+import {foodReserveDays} from '../simulation/economic-policy.js';
 import {exchangeRules} from '../definitions/exchange.js';
 import {formatQuantity,measurement} from '../simulation/quantity.js';
 import {registry} from '../resources/registry.js';
@@ -12,6 +13,47 @@ const field=(title,control)=>{
  label.append(control);
  return label;
 };
+function availableTravelRations(state,town,radius){
+ let units=0;
+ for(const {hunger,ticks} of edibleStock(state,town,radius,{ordered:false}))units+=hunger*ticks;
+ return units/rationScale;
+}
+
+function dealBlocker(state,world,deal,travel,pantry){
+ try{
+  validateDeal(state,world,deal,travel);
+  const outgoing=(registry.definitions.get(deal.give)?.components.food?.hunger??0)*deal.q;
+  if(pantry-outgoing+1e-9<travel*exchangeRules.crew)
+   return 'Not enough local rations for the crew after loading the outgoing cargo.';
+ }catch(error){return error.message;}
+ return '';
+}
+
+function localPantry(state,world,town){
+ const {days}=settlementFood(state,town,world.radius);
+ const floor=Math.max(1,foodReserveDays(town));
+ return town.name+' pantry: '+(days===null?'no residents':days.toLocaleString(undefined,{maximumFractionDigits:1})+' days on hand')+
+  ' · at least '+floor+' '+(floor===1?'day':'days')+' protected from food exports.';
+}
+
+export function invitationPreview(state,world,deal){
+ const {origin,destination}=tradeTowns(state,deal.key,deal.from,deal.to);
+ const travel=exchangeTravel(state,world,deal.key,deal.from,deal.to);
+ return {origin,destination,travel,pantry:origin?localPantry(state,world,origin):null,
+  blocker:invitationBlocker(state,world,{...deal,invitationDay:deal.day})||dealBlocker(state,world,deal,travel,origin?availableTravelRations(state,origin,world.radius):0)};
+}
+
+export function exchangeTerms(give,q,get,k){
+ const terms=element('dl',null,'civic-metrics');
+ for(const [label,id,amount] of [['You send',give,q],['You receive',get,k]]){
+  const pair=element('div');
+  const value=element('dd',formatQuantity(id,amount)+' ');
+  value.append(catalogueLink(id,null,'good'));
+  pair.append(element('dt',label),value);terms.append(pair);
+ }
+ return terms;
+}
+
 export function exchangePanel(state,world,partner,preferences,submit,refreshPanel){
  const root=element('section',null,'logistics-panel');
  root.dataset.councilKey='dynamic-market:'+partner.id;
@@ -35,11 +77,8 @@ export function exchangePanel(state,world,partner,preferences,submit,refreshPane
   if(relation.embargo)proposals.append(element('p','Trade is suspended under the embargo.','civic-warning'));
   else if(relation.standing<exchangeRules.minimumStanding)proposals.append(element('p','Requires at least '+exchangeRules.minimumStanding+' standing to trade.','civic-warning'));
   else if(travel&&!rows.length)proposals.append(element('p','No quote is available. Check each depot for exportable surplus and reserve enough food for the crew’s round trip.','logistics-note'));
-  let travelRations=0;
-  if(rows.length){
-   for(const {hunger,ticks} of edibleStock(state,towns.origin,world.radius,{ordered:false}))travelRations+=hunger*ticks;
-   travelRations/=rationScale;
-  }
+  if(towns.origin)proposals.append(element('p',localPantry(state,world,towns.origin),'logistics-note'));
+  const travelRations=rows.length?availableTravelRations(state,towns.origin,world.radius):0;
   for(const offer of rows){
    const form=element('form',null,'logistics-card');
    form.dataset.councilKey='quote:'+offer.give+'/'+offer.get;
@@ -67,13 +106,8 @@ export function exchangePanel(state,world,partner,preferences,submit,refreshPane
     q:Number(current.elements.give.value),k:Number(current.elements.get.value),interval:Number(current.elements.interval?.value)});
    const sendDeal=(action,current)=>submit(action,terms(current));
    const update=current=>{
-    let blocker='',recurringBlocker='';
-    const deal=terms(current);
-    try{
-     validateDeal(state,world,deal,travel);
-     const remaining=travelRations-(registry.definitions.get(deal.give)?.components.food?.hunger??0)*deal.q;
-     if(remaining+1e-9<travel*exchangeRules.crew)blocker='Not enough local rations for the crew after loading the outgoing cargo.';
-    }catch(error){blocker=error.message;}
+    const deal=terms(current),blocker=dealBlocker(state,world,deal,travel,travelRations);
+    let recurringBlocker='';
     if(!blocker&&relation.tradePact){
      const agreements=state.council.contracts??[];
      if(agreements.some(row=>row.from===deal.from&&row.to===deal.to&&row.give===deal.give&&row.get===deal.get))
@@ -99,7 +133,7 @@ export function exchangePanel(state,world,partner,preferences,submit,refreshPane
     catalogueLink(offer.get,null,'good'),field('Receive ('+measurement(offer.get).unit+')',k),readiness,send);
    if(relation.tradePact){
     sign.dataset.recurringSign='';
-    form.append(field('Recurring agreement',intervals),sign);
+    form.append(field('Recurring agreement',intervals),element('p','Signing dispatches the first caravan now. Later departures are reviewed on your chosen schedule.','logistics-note'),sign);
    }
    update(form);
    proposals.append(form);
@@ -112,12 +146,12 @@ export function exchangePanel(state,world,partner,preferences,submit,refreshPane
  if(contracts.length)root.append(element('h3','Recurring exchanges'));
  for(const {row,index} of contracts){
   const card=element('div',null,'logistics-card');
-  const terms=element('p');
-  terms.append(formatQuantity(row.give,row.q)+' ',catalogueLink(row.give,null,'good'),' ⇄ ',
-   formatQuantity(row.get,row.k)+' ',catalogueLink(row.get,null,'good'));
-  card.append(terms,
+  const origin=local.find(town=>town.id===row.from),destination=foreign.find(town=>town.id===row.to);
+  card.append(element('h4',(origin?.name??'Sending settlement')+' → '+(destination?.name??'Receiving settlement')),
+   exchangeTerms(row.give,row.q,row.get,row.k),
    element('p',relation.embargo?'Suspended while the embargo is in force.':!relation.tradePact?'Suspended until a trade pact is in force.':
     relation.standing<exchangeRules.minimumStanding?'Suspended until trade standing recovers.':'Every '+row.interval+' days · next review on day '+row.due,'logistics-note'),
+   ...(row.lastSkip?[element('p','Last review skipped: '+row.lastSkip,'civic-warning')]:[]),
    button('End agreement',()=>submit('cancel-exchange',{key:partner.id,index})));
   root.append(card);
  }
