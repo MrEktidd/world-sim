@@ -1,5 +1,5 @@
 import {foodLabour} from '../definitions/food-labour.js';
-import {foodOutlook} from './food-outlook.js';
+import {foodRations,foodOutlook} from './food-outlook.js';
 import {incomingFood} from './food-security.js';
 import {economicIndex} from './economy.js';
 import {worksiteTransitProgress} from './extraction.js';
@@ -29,7 +29,7 @@ export function measuredFoodCoversMeals(outlook){
 
 // This is a read-only report. Callers supply site projections already requested
 // by their UI; no replay, world queries or day ticks happen here.
-export function summarizeProvisioning(outlook,sites=[],arrivals=[]){
+export function summarizeProvisioning(outlook,sites=[],arrivals=[],{limited=false}={}){
  const demand=nonnegative(outlook?.demand)?outlook.demand:0;
  const rations=nonnegative(outlook?.rations)?outlook.rations:0;
  const planned=sites.filter(entry=>entry.site);
@@ -99,22 +99,47 @@ export function summarizeProvisioning(outlook,sites=[],arrivals=[]){
   needsSource&&poor?{kind:'find-ground',site:poor.site}:
   needsSource?{kind:'add-source',gap:coverage!==null?Math.max(0,demand-settled):null,largest:largest?.site??null}:
   pending||timingPending?{kind:'waiting-for-estimates'}:{kind:'hold-course'};
- return {demand,rations,pantryDays,knownRunway,knownArrivals,settled,knownSettled,coverage,pending,
+ // Expose a compact row per local source from the data already considered above.
+ const projectedBySite=new Map(estimates.map(item=>[item.id,item]));
+ const sources=planned.map(({site,workers,forecast,blocked})=>{
+  const confirmed=loadsBySite.get(site.id),estimate=projectedBySite.get(site.id);
+  const arrival=confirmed??(!limited?estimate:null);
+  const delivery=blocked?{days:null,rations:blocked.rations,confirmed:false,blocked:true,reason:blocked.reason}:
+   arrival?{days:arrival.days,rations:arrival.rations,confirmed:Boolean(confirmed),blocked:false}:null;
+  const issue=workers<=0||forecast?.reason==='no-crew'?'no-crew':
+   forecast?.reason==='no-route'?'no-route':blocked?'blocked':forecast?.reason==='no-stock'?'no-stock':null;
+  return {site:{id:site.id,name:site.name},workers,delivery,issue,
+   settled:!limited&&workers>0&&!forecast?.settledPending&&nonnegative(forecast?.settled)?forecast.settled:null,
+   pending:!limited&&workers>0&&(!forecast||Boolean(forecast.settledPending||forecast.timingPending)),
+   // A delivery on the first uncovered day can still serve that day's meal.
+   late:Boolean(delivery&&!delivery.blocked&&demand&&(delivery.days-1)*demand>rations+EPS)};
+ });
+ return {demand,rations,pantryDays,knownRunway,knownArrivals,settled,knownSettled,coverage,pending,sources,
   calculating:calculating>0,unavailable:unknown>calculating,timingPending,
   siteCount:planned.length,forecastSiteCount:staffed.length,workers,largest,
   firstProjected,firstConfirmed,nextDelivery,warning,advice,nextAction:advice};
 }
 
-export function provisioningPlan(state,town,radius,sites=[],outlook){
+export function provisioningPlan(state,town,radius,sites=[],outlook,options){
  if(!town)return summarizeProvisioning(null);
  const {holders}=economicIndex(state);
+ const payloads=new Map();
+ const payloadOf=site=>{
+  if(!site)return null;
+  if(!payloads.has(site.id))payloads.set(site.id,worksiteTransitProgress(state,site));
+  return payloads.get(site.id);
+ };
  const arrivals=incomingFood(state,town).filter(item=>{
   if(item.kind!=='site')return true;
-  const payload=worksiteTransitProgress(state,holders.get(item.id));
-  // An old activity entry is not proof the cargo still exists. It may
-  // have been reserved, withdrawn or paused since the last work day.
+  const payload=payloadOf(holders.get(item.id));
+  // An old activity entry is not proof the cargo still exists.
   return payload&&!payload.blocked;
  });
- const entries=sites.map(entry=>({...entry,delivery:state.worksiteActivity[entry.site?.id]?.delivery}));
- return summarizeProvisioning(outlook??foodOutlook(state,town,radius),entries,arrivals);
+ const entries=sites.map(entry=>{
+  const payload=payloadOf(entry.site);
+  const rations=payload?.blocked?foodRations(payload.good,payload.quantity):0;
+  return {...entry,delivery:state.worksiteActivity[entry.site?.id]?.delivery,
+   blocked:rations>0?{rations,reason:payload.reason}:null};
+ });
+ return summarizeProvisioning(outlook??foodOutlook(state,town,radius),entries,arrivals,options);
 }

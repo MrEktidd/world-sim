@@ -451,6 +451,32 @@ export async function checkCampaign(browser,url){
   const foodPlan=outlook.locator('.provisioning-plan');
   await foodPlan.getByRole('heading',{name:'Food plan'}).waitFor();
   assert.match(await foodPlan.innerText(),/Sustained worksite supply[\s\S]*0 rations\/day[\s\S]*Next food at town[\s\S]*No arrival forecast/);
+  const sourceList=await page.evaluate(async()=>{
+   const {provisioningCard}=await import('/src/game-ui/provisioning-outlook.js');
+   const {summarizeProvisioning}=await import('/src/simulation/provisioning.js');
+   let inspected;
+   const card=provisioningCard(action=>{inspected=action;});
+   document.querySelector('#capital-outlook').append(card.root);
+   const sites=['Alder','Berries','Creek','Deer'].map((name,i)=>({
+    site:{id:'site-'+i,name},workers:2,forecast:{settled:2,firstDeliveryDays:i+1}
+   }));
+   const make=(rations)=>summarizeProvisioning({demand:10,rations},sites);
+   card.update(make(70));
+   const shown=()=>card.root.querySelectorAll('.provisioning-source').length;
+   const initial=shown();
+   const more=card.root.querySelector('.provisioning-source-controls button');
+   more.click();
+   const open=shown();
+   const target=card.root.querySelector('[data-food-source="site-3"] button');
+   target.focus();
+   card.update(make(60));
+   const keepFocus=document.activeElement===target;
+   const stillOpen=shown();
+   target.click();
+   card.root.remove();
+   return {initial,open,keepFocus,stillOpen,inspected};
+  });
+  assert.deepEqual(sourceList,{initial:3,open:4,keepFocus:true,stillOpen:4,inspected:{type:'site',id:'site-3'}});
   const guide=outlook.locator('.settlement-outlook-guide');
   await guide.getByText('Find a reliable food source',{exact:true}).first().waitFor();
   await outlook.getByRole('button',{name:'Hide First Settlement guide'}).press('Enter');
