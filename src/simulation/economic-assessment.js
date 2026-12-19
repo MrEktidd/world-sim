@@ -1,3 +1,4 @@
+import {farmWindow} from './farm-calendar.js';
 import {immigrationRules} from '../definitions/immigration.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {hauling} from '../definitions/extraction.js';
@@ -19,7 +20,7 @@ import {routeCrews,transportReport} from './transport.js';
 const latest=new WeakMap();
 const stockFields=['stored','reserved','available','field','fieldCommitted','construction','constructionMissing','constructionCommitted',
  'seed','objective','routeReserve','inbound','blocked','outbound','recall','batchInputs','outputCapacity','processingPerDay','seedPerDay'];
-const historyFields=['production','consumption','imported','exported'];
+const historyFields=['production','consumption','imported','exported','loss'];
 const amount=(id,ticks)=>quantityFromTicks(id,ticks??0);
 const sum=(rows,key)=>rows.reduce((total,row)=>total+row[key],0);
 const group=(map,key,value)=>(map.get(key)??map.set(key,[]).get(key)).push(value);
@@ -101,7 +102,7 @@ function assessTown(state,world,town,history,index){
   const recipe=processingRecipes.get(site.recipeId);
   const farm=crops.get(site.farming?.cropId),cycle=state.farmCycles[site.id];
   if(cycle&&farm)cropsUnderway.push({site,crop:farm,remaining:cycle.remaining,
-   maturity:cycle.maturesDay===null?null:Math.max(0,cycle.maturesDay-state.day)});
+   maturity:cycle.maturesDay===null?null:farmWindow(farm,site.position,Math.max(cycle.maturesDay,state.day),'harvest').next-state.day});
   const active=Boolean(activity?.day>=state.day-planningDays&&Object.keys(activity.output??{}).length||
    site.lastBatchDay>=state.day-planningDays||cycle&&workers>0);
   const specialization=specializationBySite.get(site.definitionId);

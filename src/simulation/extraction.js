@@ -227,8 +227,9 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
  if(!supportedWorksite(site,town))return finish('unsupported');
  if(!targets.length)return finish('targets');
  const nation=state.nations.find(nation=>nation.id===site.ownerId);
- if(targets.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return finish('knowledge');
  const def=geographicDefinitions.get(site.definitionId);
+ if(def.operationKnowledge&&!nation?.knowledge.includes(def.operationKnowledge))return finish('locked');
+ if(targets.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))return finish('knowledge');
  if(workers<def.staffing.required)return finish('staffing');
  if(!resources)return finish('unavailable');
  const geometry=priorGeometry??productionGeometry(state,world,site,town,resources);

@@ -92,6 +92,10 @@ for(const id of timberSpecies)goods.push({
 goods.push({id:'smoked-fish',name:'Smoked fish',kind:'processed',group:'Food',unit:'kg',tags:['preserved']},
  {id:'cooked-grain',name:'Cooked grain',kind:'processed',group:'Food',unit:'kg',tags:['grain']});
 
+add('ceramic-jar','Storage goods','manufactured','jars');
+add('woven-cloth','Textiles','manufactured','bolts');
+add('pack-frame','Equipment','manufactured','frames');
+
 // Volumes are packed or loose bulk estimates. Livestock volumes represent
 // standing space with clearance. Metal estimates include room between ingots.
 const bulkByResource={
@@ -103,6 +107,7 @@ const bulkByResource={
  flour:.002, bread:.0033, sawdust:.0057, water:.001,'cattle-milk':.001,'goats-milk':.001,'sheep-milk':.001
 };
 const individualStorage={
+ 'pack-frame':{massKg:4,volumeM3:.024},'ceramic-jar':{massKg:2,volumeM3:.01},'woven-cloth':{massKg:1,volumeM3:.003},
  'spear-kit':{massKg:5,volumeM3:.025},
  cattle:{massKg:420,volumeM3:2.8},sheep:{massKg:55,volumeM3:.65},goats:{massKg:42,volumeM3:.56},
  'oak-logs':{massKg:75,volumeM3:.13},'pine-logs':{massKg:48,volumeM3:.13},

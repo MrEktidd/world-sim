@@ -28,7 +28,7 @@ function fixture({rivals=0,population=60}={}){
  act('found',{cell:50,nation:'Vale',capital:'Hearth',color:'#676a99',rivals});
  const home=state.settlements[0];
  const stock=(town,id)=>state.inventories[inventoryId(town.id)].goods[id]??0;
- const put=(town,resourceId,amount)=>act('deposit-goods',{inventoryId:inventoryId(town.id),resourceId,amount,reason:'initialization'});
+ const put=(town,resourceId,amount)=>act('deposit-goods',{inventoryId:inventoryId(town.id),resourceId,amount,ownerId:town.ownerId,reason:'initialization'});
  const tick=(days=1)=>state=advanceCampaign(state,days,world);
  const research=id=>{
   act('start-research',{id,workers:1});state=withRemainingResearch(state,id,8);tick();
@@ -273,4 +273,128 @@ test('a building can source an interchangeable construction input in its own uni
  f.tick(6);
  assert.equal(f.state.facilities.find(site=>site.id===workshop.id).lifecycle,'established');
  audit(f.state,'limestone-raw');
+});
+
+test('negotiated exchange uses the selected depot, honors reserves and can recur until an embargo',async()=>{
+ const {dynamicMarket}=await import('../src/simulation/exchange.js');
+ const {exchangeTravel}=await import('../src/simulation/council.js');
+ const f=fixture({rivals:1,population:90}),partner=f.state.nations[1];
+ const capital=f.state.settlements.find(town=>town.id===partner.capitalId);
+ const depot=f.settle('Exchange Depot',3300,Math.PI/2,30);
+ f.act('council',{action:'scout',cell:capital.cell});f.tick(16);
+ assert.ok(f.state.council.relations[partner.id]);
+ for(let i=0;i<2;i++){
+  f.act('council',{action:'gift',key:partner.id});
+  f.tick(16);
+ }
+ f.act('council',{action:'trade-pact',key:partner.id});
+ f.put(depot,'dried-apples',300);f.put(depot,'tools',60);f.put(depot,'pine-billets',150);
+ f.put(capital,'stone',120);
+ const travel=exchangeTravel(f.state,f.world,partner.id,depot.id,capital.id);
+ const quote=()=>dynamicMarket(f.state,f.world,partner.id,depot,capital,travel);
+ const offer=quote().find(row=>row.give==='tools'&&row.get==='stone')??quote()[0];
+ assert.ok(offer);
+ const terms={key:partner.id,from:depot.id,to:capital.id,give:offer.give,get:offer.get,q:offer.q,k:offer.k,interval:30};
+ f.act('set-economic-plan',{townId:depot.id,resourceId:offer.give,amount:f.stock(depot,offer.give)});
+ assert.throws(()=>f.act('council',{action:'exchange',...terms}),/protected stock/);
+ f.act('set-economic-plan',{townId:depot.id,resourceId:offer.give,amount:0});
+ const before=f.stock(depot,offer.give),capitalWorkers=workforceSummary(f.state,f.home).assigned;
+ f.act('council',{action:'charter-exchange',...terms});
+ assert.equal(f.stock(depot,offer.give),before-offer.q);
+ assert.equal(f.state.council.duty[depot.id],2);
+ assert.equal(workforceSummary(f.state,f.home).assigned,capitalWorkers);
+ f.reload();f.tick(travel);
+ assert.equal(f.state.council.tradeHistory.at(-1).to,capital.id);
+ const first=f.state.council.trades;
+ f.tick(36);assert.ok(f.state.council.trades>first);
+ f.act('council',{action:'embargo',key:partner.id});
+ const suspended=f.state.council.trades;
+ f.tick(360*2);
+ assert.equal(f.state.council.trades,suspended);
+ assert.equal(f.state.council.relations[partner.id].tradePact,false);
+ assert.ok(f.state.council.relations[partner.id].grievances);
+ f.reload();
+});
+
+test('roads and depot pack frames raise actual freight capacity after paid construction',async()=>{
+ const {transportReport}=await import('../src/simulation/transport.js');
+ const {corridorLevel}=await import('../src/simulation/corridors.js');
+ const f=fixture(),town=f.settle('Road End',13000,Math.PI/2,12);
+ for(const id of ['pathfinding','route-surveying','road-construction','pack-trains'])f.research(id);
+ f.put(f.home,'pack-frame',2);f.put(f.home,'pine-billets',200);
+ f.act('configure-route',{originId:f.home.id,destinationId:town.id,resourceId:'pine-billets',targetLoad:80,workers:2,stockTarget:100});
+ const id=f.state.transportRoutes.at(-1).id;
+ const base=transportReport(f.state,id);
+ const logs=f.stock(f.home,'pine-logs');
+ f.act('pause-route',{id,paused:true});
+ f.act('order-road',{routeId:id,workers:2});
+ assert.equal(corridorLevel(f.state,f.state.transportRoutes[0]),0);
+ f.tick(3);
+ assert.ok(f.stock(f.home,'pine-logs')<logs);
+ assert.equal(corridorLevel(f.state,f.state.transportRoutes[0]),1);
+ f.act('order-road',{routeId:id,workers:2});f.tick(4);
+ assert.equal(corridorLevel(f.state,f.state.transportRoutes[0]),2);
+ f.act('equip-route-frames',{id,equipped:true});
+ assert.ok(transportReport(f.state,id).capacity>base.capacity);
+ assert.throws(()=>f.act('remove-route',{id}),/pack frames/);
+ f.act('pause-route',{id,paused:false});f.tick();
+ assert.ok(f.state.transportRoutes[0].trip.cargo>base.capacity);
+ f.reload();f.tick(6);
+ audit(f.state,'pine-billets');audit(f.state,'pack-frame');workforceNeverDuplicated(f.state);
+});
+
+test('food age survives local transfers and logs spoilage aboard a physical route',()=>{
+ const f=fixture(),town=f.settle('Far Store',37000,Math.PI/2,12);
+ f.tick();
+ f.put(f.home,'cooked-fish',20);
+ f.tick(17);
+ const food=f.state.inventories[inventoryId(f.home.id)];
+ assert.ok(food.ages['cooked-fish']?.[0]?.expiry>f.state.day);
+ const stockpile=f.place('stockpile',f.home,120,0);
+ f.act('transfer-goods',{inventoryId:food.id,toInventoryId:inventoryId(stockpile.id),resourceId:'cooked-fish',amount:2});
+ const moved=f.state.inventories[inventoryId(stockpile.id)].ages['cooked-fish'][0];
+ assert.equal(moved.expiry,food.ages['cooked-fish'][0].expiry);
+ f.act('configure-route',{originId:f.home.id,destinationId:town.id,resourceId:'cooked-fish',targetLoad:12,workers:1});
+ f.tick();
+ const trip=f.state.transportRoutes[0].trip;
+ assert.equal(trip?.ages?.[0].expiry,moved.expiry);
+ f.reload();f.tick(5);
+ assert.equal(f.stock(town,'cooked-fish'),0);
+ assert.ok(f.state.transactions.some(t=>t.resourceId==='cooked-fish'&&t.reason==='loss'&&t.from.startsWith('cargo:')));
+ audit(f.state,'cooked-fish');
+});
+
+test('a chartered administration queues existing plans and respects its worker reserve and revocation',()=>{
+ const f=fixture(),warehouse=f.place('plank-storehouse',f.home,180,0);
+ const town=()=>f.state.settlements.find(row=>row.id===f.home.id);
+ assert.throws(()=>f.act('set-administration',{townId:f.home.id,policy:{roles:['construction'],keepFree:4,carriers:0,priority:'building'}}),/charters/);
+ f.research('record-keeping');f.research('charters');
+ f.put(f.home,'pine-planks',6);
+ const free=workforceSummary(f.state,town()).unassigned;
+ f.act('set-administration',{townId:f.home.id,policy:{roles:['construction'],keepFree:free,carriers:0,priority:'building'}});
+ f.tick(24);assert.equal(f.state.facilities.find(site=>site.id===warehouse.id).construction.phase,'plan');
+ f.act('set-administration',{townId:f.home.id,policy:{roles:['construction','reserves'],keepFree:4,carriers:0,priority:'building'}});
+ f.tick(42);f.reload();
+ assert.equal(f.state.facilities.find(site=>site.id===warehouse.id).lifecycle,'established');
+ assert.equal(town().economicPlan.foodDays,14);
+ f.act('set-administration',{townId:f.home.id,policy:null});
+ f.research('permanent-storage');
+ const other=f.place('pottery-kiln',f.home,175,2);
+ f.tick(36);
+ assert.equal(f.state.facilities.find(site=>site.id===other.id).construction.phase,'plan');
+});
+
+test('temperate seasonal windows follow the hemisphere and persistent saves migrate to format 20',async()=>{
+ const {farmWindow}=await import('../src/simulation/farm-calendar.js');
+ const {barley}=await import('../src/definitions/cultivation.js');
+ assert.equal(farmWindow(barley,[10,50],5,'sow').open,false);
+ assert.equal(farmWindow(barley,[10,-50],5,'sow').open,true);
+ assert.equal(farmWindow(barley,[10,4],5,'sow').open,true);
+ assert.ok(farmWindow(barley,[10,50],340,'harvest').next>360);
+ const f=fixture(),saved=JSON.parse(JSON.stringify(f.state));
+ saved.version=19;delete saved.ageOfExchange;
+ const restored=restore(saved,f.world);
+ assert.equal(restored.version,20);
+ assert.deepEqual(restored.inventories,saved.inventories);
+ assert.equal(restored.ageOfExchange,true);
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.88 · The Age of Exchange
+
+- Negotiate international barter between settlements and run recurring exchanges under trade pacts. Track deliveries, embargoes and territorial grievances.
+- Develop trails and graded roads, fit pack frames, and view active transport corridors on the map.
+- Store and deliver dated food lots, preserve harvests in specialized storage, and plan around local sowing and harvest windows.
+- Delegate selected settlement responsibilities under Town charters. New rival ambitions and production chains use the shared economic ledger.
+- Update the offline shell and move new saves to format 20. [Gameplay and validation notes](docs/age-of-exchange.md)
+
 ## 0.3.87 · The Connected Nation
 
 - Nation → National economy compares settlements and the flow of individual goods. Set a designated role and stock objectives, inspect actual specializations, and approve supply recommendations with explicit crews and loads.

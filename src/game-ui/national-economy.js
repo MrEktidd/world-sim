@@ -1,3 +1,4 @@
+import {responsibilities} from '../simulation/administration.js';
 import {foodDays as displayFoodDays} from './food-alert.js';
 import {button,dataTable,element,metricTiles,stats,status} from './ui.js';
 import {catalogueLink} from './catalogue.js';
@@ -42,7 +43,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
  const root=element('div',null,'logistics-panel national-economy-panel');
  const townSelect=element('select'),resourceSelect=element('select'),objectiveSelect=element('select');
  const filter=element('select');
- filter.append(new Option('All settlements','all'),new Option('Food pressure','food'),new Option('Understaffed','workers'));
+ filter.append(new Option('All settlements','all'),new Option('Food pressure','food'),new Option('Understaffed','workers'),new Option('Sort by population','population'),new Option('Sort by food runway','runway'));
  const townsGrid=grid('Settlement comparison'),goodsGrid=grid('Resource balances'),detailGrid=grid('Resource activity by settlement');
  const compare=element('section',null,'logistics-card');
  const summary=element('dl',null,'logistics-overview');
@@ -50,6 +51,10 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
  const resource=element('section',null,'logistics-card');
  const advisories=element('section',null,'logistics-card');
  const controls=element('form',null,'logistics-card');
+ const administration=element('details',null,'catalogue-group');
+ administration.append(element('summary','Local administration'));
+ const delegation=element('div',null,'logistics-panel');administration.append(delegation);
+ let lastDelegation;
  const workforce=element('dl',null,'national-economy-stats');
  const localWarnings=element('div',null,'logistics-cards');
  const evidence=element('details',null,'catalogue-group');
@@ -101,7 +106,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
   });
   navigate.append(jump);
  }
- root.append(navigate,compare,detail,controls,advisories,resource);
+ root.append(navigate,compare,detail,controls,administration,advisories,resource);
 
  const selectTown=id=>{
   selectedId=id;townSelect.value=id;goodsPage=0;snapshot=null;goalTown=null;paint();
@@ -142,8 +147,10 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
   loadGoal();
  }
  function paintComparison(){
-  const towns=report.towns.filter(t=>filter.value==='all'||(filter.value==='food'?
+  const towns=report.towns.filter(t=>!['food','workers'].includes(filter.value)||(filter.value==='food'?
    t.food.meal?.shortfall||t.food.days!==null&&t.food.days<Math.max(7,t.food.targetDays):t.vacantJobs>t.workforce.unassigned));
+  if(filter.value==='population')towns.sort((a,b)=>b.workforce.population-a.workforce.population);
+  if(filter.value==='runway')towns.sort((a,b)=>(a.food.days??Infinity)-(b.food.days??Infinity));
   page=Math.min(page,Math.max(0,Math.ceil(towns.length/pageSize)-1));
   const start=page*pageSize;
   dataTable(townsGrid.table,['Settlement','Residents','Free / eligible','Actual role','Food days'],towns.slice(start,start+pageSize)
@@ -189,7 +196,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
    ['Inventory holds',qty(id,item.reserved)],['Field stock awaiting delivery',qty(id,item.field)],['Of which committed to a field haul',qty(id,item.fieldCommitted)],
    ['Committed to queued construction',qty(id,item.constructionCommitted)],['Still needed for construction',qty(id,item.constructionMissing)],
    ['Already used by active batches · fixed inputs',qty(id,item.batchInputs)],
-   ['Workshop input at current staffing',daily(id,item.processingPerDay)],['Potential farm and workshop output',daily(id,item.outputCapacity)],
+   ['Workshop input at current staffing',daily(id,item.processingPerDay)],['Potential farm and workshop output',daily(id,item.outputCapacity)],['Measured stock losses',daily(id,item.history.loss)],
    ['Seed reserve',qty(id,item.seed)],['Stock objective',qty(id,item.objective)],['Candidate exportable stock',qty(id,item.exportable)],
    ['Loaded toward this town',qty(id,item.inbound)],['Waiting to unload here',qty(id,item.blocked)],
    ['Loaded toward other towns',qty(id,item.outbound)],['Recalled to this town',qty(id,item.recall)],
@@ -226,13 +233,47 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
    recommendationList.append(card);
   }
  }
+ function paintDelegation(town){
+  const canAdmin=state.nations.find(n=>n.id===state.playerId)?.knowledge.includes('charters');
+  const current=town.administration;
+  if(lastDelegation?.town===town.id&&lastDelegation.policy===current&&lastDelegation.canAdmin===canAdmin)return;
+  lastDelegation={town:town.id,policy:current,canAdmin};
+  if(!canAdmin){
+   delegation.replaceChildren(catalogueLink('charters','Research Town charters to delegate local decisions','knowledge'));
+   return;
+  }
+  const form=element('form',null,'logistics-panel'),fields=new Map();
+  for(const [id,title] of responsibilities){
+   const box=element('input');box.type='checkbox';box.checked=current?.roles.includes(id)??false;
+   const label=element('label',title);label.prepend(box);form.append(label);fields.set(id,box);
+  }
+  const capacity=(value,max)=>{
+   const input=element('input');input.type='number';input.min=0;input.max=max;input.value=value;
+   return input;
+  };
+  const free=capacity(current?.keepFree??4,100),carriers=capacity(current?.carriers??2,12);
+  const priority=element('select');
+  for(const [id,label] of [['food','Food security'],['building','Construction'],['workforce','Existing workplaces']])
+   priority.add(new Option(label,id,false,(current?.priority??'food')===id));
+  const save=element('button','Save authority');save.type='submit';
+  form.append(field('Keep workers unassigned',free),field('Carrier limit per approved route',carriers),
+   field('First priority',priority),save,button('End delegation',()=>submit({type:'set-administration',townId:town.id,policy:null})));
+  form.onsubmit=event=>{
+   event.preventDefault();
+   submit({type:'set-administration',townId:town.id,policy:{
+    roles:[...fields].filter(([,box])=>box.checked).map(([id])=>id),
+    keepFree:Number(free.value),carriers:Number(carriers.value),priority:priority.value
+   }});
+  };
+  delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply delegation requires authority at both ends. Existing orders stay in place when authority ends.','logistics-note'),form);
+ }
  function paint(){
   if(!selected())return;
   const {town,workforce:people,housing,food,specialization:role,vacantJobs}=selected();
   const current=immigrationOutlook(state,world);
   metricTiles(summary,[['Settlements',report.towns.length],['Residents',report.towns.reduce((sum,t)=>sum+t.workforce.population,0)],
    ['Food pressure',report.towns.filter(t=>t.food.days!==null&&t.food.days<Math.max(7,t.food.targetDays)).length]]);
-  paintComparison();paintGoods();paintResource();syncControls(town);
+  paintComparison();paintGoods();paintResource();syncControls(town);paintDelegation(town);
   stats(workforce,[['Recognized rank',town.rank],['Designated / actual role',specializations.get(role.designated).name+' / '+role.definition.name],
    ['Population / eligible workforce',people.population+' / '+people.eligible],['Free / assigned workers',people.unassigned+' / '+people.assigned],
    ['Workers needed at understaffed sites',vacantJobs],['Housing places open / unhoused',housing.available+' / '+housing.unhoused],
@@ -254,6 +295,13 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
   if(food.meal?.shortfall>0)localWarnings.append(status(format(food.meal.shortfall)+' rations short at the last meal.'));
   if(housing.unhoused)localWarnings.append(actions(element('span',housing.unhoused+' residents need housing.','logistics-note'),
    button('Review housing',()=>openTown(town,'housing'))));
+  let nearestExpiry=Infinity;
+  for(const inventory of selected().network)for(const rows of Object.values(inventory.ages??{}))
+   for(const row of rows)nearestExpiry=Math.min(nearestExpiry,row.expiry);
+  if(nearestExpiry-state.day<=3)localWarnings.append(actions(
+   element('span','Some local food reaches its storage limit within three days.','logistics-note'),
+   catalogueLink('cellar','See Food Cellar','place'),button('Review workshops',()=>openPage('build-workshops'))
+  ));
   if(full.length)localWarnings.append(actions(element('span',full.length+' local stores are nearly full.','logistics-note'),
    button('Inspect storage',()=>openTown(town,'storage'))));
   if(blocked.length)localWarnings.append(actions(element('span',blocked.length+' outbound shipments are waiting to unload.','logistics-note'),

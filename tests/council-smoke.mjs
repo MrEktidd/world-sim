@@ -55,6 +55,7 @@ export async function checkCouncil(browser,url){
     editInventory({goods});
    };
    window.restoreExportTools=()=>editInventory({goods:capitalGoods});
+   window.provisionExchange=()=>editInventory({goods:{...capitalInventory().goods,'dried-apples':300}});
    window.blockReceivingStore=()=>{
     capitalCapacity=capitalInventory().capacity;
     editInventory({capacity:{...capitalCapacity,massKg:0}});
@@ -213,6 +214,15 @@ export async function checkCouncil(browser,url){
   assert.ok(force.patrol);
   await press('Stand down');
   assert.equal((await page.evaluate(()=>window.step())).force,0);
+  await page.evaluate(()=>{window.provisionExchange();window.commandError=null;window.openPanel('barter');});
+  await barter.getByRole('heading',{name:'Negotiate an exchange'}).waitFor();
+  const quote=barter.locator('form').filter({has:page.getByRole('button',{name:'Send negotiated caravan'})}).first();
+  await quote.getByRole('spinbutton',{name:/Send/}).waitFor();
+  await quote.getByRole('button',{name:'Send negotiated caravan'}).click();
+  const exchange=await page.evaluate(()=>window.peekTrade());
+  assert.ok(exchange.mission?.negotiated,await page.evaluate(()=>window.commandError));
+  assert.equal(exchange.trades,1);
+  await page.evaluate(()=>window.step());
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }

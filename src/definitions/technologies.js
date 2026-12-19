@@ -22,6 +22,8 @@ const improvement=(id,name,category,description,prerequisites,rp,target,bonus,op
 const definitions=[
  ...studies.map(([id,name,category,parent,description,rp],i)=>({id,name,category,description,
   prerequisites:[parent],rp:rp??1200+200*i,unlocks:[grant(id),...(projects[id]?[place(projects[id].id)]:[])],
+  ...(id==='guilds'?{recipes:['loom-house'],unlocks:[grant(id),place('loom-house')]}:{}),
+  ...(id==='charters'?{unlocks:[grant(id),place('marketplace')]}:{}),
   ...(id==='armoury'?{recipes:['spear-workshop']}:{}),
   ...(id==='pathfinding'?practice(3600,'hunting'):{}),
   ...(id==='granaries'?{...practice(5200,'food-gathering'),unlocks:[grant(id),place('granary')]}:{})})),
@@ -62,10 +64,10 @@ const definitions=[
  {id:'record-keeping',name:'Record Keeping',category:'society',rp:3000,
   description:'Keep regular accounts of births, deaths and settlement growth so leaders can compare changes over time.',
   unlocks:[grant('settlement-records')]},
- {id:'permanent-storage',plans:['warehouse'],category:'engineering',name:'Permanent storage',prerequisites:['primitive-shelter'],description:'Purpose-built storage for larger reserves.',planned:true},
- {id:'stone-extraction',plans:['quarry'],category:'materials',name:'Stone extraction',prerequisites:['stone-tools'],description:'Removing material below the surface.',planned:true},
- {id:'route-surveying',plans:['road'],category:'exploration',name:'Route surveying',description:'Planning dependable routes.',planned:true},
- {id:'road-construction',plans:['road'],category:'transport',name:'Road construction',prerequisites:['route-surveying'],description:'Building maintained routes.',planned:true}
+ {id:'permanent-storage',plans:['warehouse'],category:'engineering',name:'Permanent storage',prerequisites:['primitive-shelter'],rp:3200,description:'Fire clay jars and build cool storage for fresh food.',recipes:['pottery-kiln'],unlocks:[place('pottery-kiln'),place('cellar')]},
+ {id:'stone-extraction',plans:['quarry'],category:'materials',name:'Stone extraction',prerequisites:['stone-tools'],rp:3400,description:'Staff mapped quarries to extract accessible stone and clay.',recipes:['quarry']},
+ {id:'route-surveying',category:'exploration',name:'Route surveying',prerequisites:['pathfinding'],rp:2200,description:'Improve a supply corridor with a durable track.',unlocks:[place('road-track')]},
+ {id:'road-construction',category:'transport',name:'Road construction',prerequisites:['route-surveying'],rp:4600,description:'Upgrade transport tracks to graded roads.',unlocks:[place('road-grade')]}
 ];
 
 export const requiredCount=d=>d.condition==='any'?1:d.condition==='atLeast'?d.minimum:d.prerequisites.length;

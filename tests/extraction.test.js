@@ -62,7 +62,8 @@ test('extraction recipes use valid inventory conversion lots and natural units',
  assert.deepEqual(deer.outputs,{'deer-meat':40.5,'deer-hide':1});
  assert.equal(extractionRecipes.get('fishing').get('trout').outputs['trout-catch'],.001);
  assert.equal(extractionRecipes.get('wood-gathering').get('oak').outputs['oak-logs'],1);
- assert.equal(extractionRecipes.has('farm')||extractionRecipes.has('quarry'),false);
+ assert.equal(extractionRecipes.has('farm'),false);
+ assert.equal(extractionRecipes.get('quarry').get('limestone').knowledge,'stone-extraction');
 });
 
 test('harvesting consumes only deposited lots across overlapping crews and campaign resolutions',()=>{
@@ -148,6 +149,10 @@ test('staffing, technology and absence block production and multiple targets div
   assert.deepEqual(restore(JSON.parse(JSON.stringify(legacy)),world),legacy);
   assert.equal(advanceCampaign(legacy,1,world).worksiteActivity[id].status,'locked');
   assert.equal(run(legacy,{type:'assign-workers',holderId:id,workers:0}).assignments[id],undefined);
+  const learned={...plan,nations:[{...plan.nations[0],knowledge:[...plan.nations[0].knowledge,'stone-extraction']}]};
+  const staffed=run(learned,{type:'assign-workers',holderId:id,workers:8});
+  assert.ok(advanceCampaign(staffed,2,world).worksiteActivity[id].output['limestone-raw']>0);
+
  }
  const absent=add(state,'food-gathering',['grapes']);
  assert.equal(advanceCampaign(absent,1,world).worksiteActivity[absent.facilities[0].id].status,'depleted');

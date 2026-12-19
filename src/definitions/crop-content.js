@@ -30,5 +30,5 @@ const rows=[
 export const cropContent=new Map(rows.map(([id,days,seedPerHa,yieldPerHa,plantHoursPerHa,harvestHoursPerHa,profile,seedName])=>[
  id,Object.freeze({id,days,seedPerHa,yieldPerHa,plantHoursPerHa,harvestHoursPerHa,
   seedName,seedGood:seedName?id+'-seed':id+'-crop',harvestGood:id+'-crop',
-  biomeFactors:Object.freeze(climate[profile]),seedFraction:seedName ? .12 : 0})
+  seasonProfile:profile,biomeFactors:Object.freeze(climate[profile]),seedFraction:seedName ? .12 : 0})
 ]));

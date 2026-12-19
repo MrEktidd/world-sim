@@ -1,3 +1,4 @@
+import {farmWindow} from './farm-calendar.js';
 import {seedStocks} from './seed-sources.js';
 import {crops,cropKnows,cropYield,cultivationKnowledge,farmAreaLimit,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
 import {economicIndex,localInventories,transaction} from './economy.js';
@@ -88,6 +89,8 @@ export function cultivationCommand(state,input,world){
   return setFarm(state,site,{cropId:crop.id,seed:plot.seed,protectSeed,repeat,potential:farmPotential(plot)});
  }
  if(current)throw Error('Finish the current crop before sowing again.');
+ const season=farmWindow(crop,site.position,state.day,'sow');
+ if(!season.open)throw Error('The next sowing window begins in '+(season.next-state.day)+' days.');
  const placement=inspectPlacement(state,{type:'edit-worksite',id:site.id},world);
  const plot=placement.cropPlot;
  if(placement.errors.length||!plot?.valid)throw Error(placement.errors.join(' ')||'Choose suitable land before sowing.');
@@ -109,7 +112,7 @@ export function repeatFarmDay(state,world,previousCycles){
   const crop=farmCrop(site),town=holders.get(site.settlementId);
   if(!cropKnows(state,site,crop)||!supportedWorksite(site,town)||!worksiteDeliveryPlan(state,world,site,town).hours)continue;
   const plot=farmPlot(state,world,site);
-  if(plot?.valid)draft.sow(site,town,crop,plot);
+  if(plot?.valid&&farmWindow(crop,site.position,state.day,'sow').open)draft.sow(site,town,crop,plot);
  }
  return draft.finish();
 }
@@ -122,6 +125,7 @@ export function farmWork(state,site,town,workers,budget,ledger,cycle){
  if(phase==='fallow'||phase==='growing')return {...report,status:phase};
  if(!workers)return {...report,status:'staffing'};
  const crop=crops.get(cycle.cropId);
+ if(phase==='harvest'&&!farmWindow(crop,site.position,state.day,'harvest').open)return {...report,status:'growing'};
  const required=phase==='planting'?cycle.plantHours:cycle.harvestHours;
  const hours=Math.min(budget,Math.max(0,required-cycle.work));
  report.hours=hours;

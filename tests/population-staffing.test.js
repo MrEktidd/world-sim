@@ -178,5 +178,5 @@ test('every staffed geographic definition declares a visible workforce category'
  const state={...initial(),facilities};
  const jobs=workforceReport(state,a).categories.flatMap(category=>category.jobs);
  assert.deepEqual(jobs.map(job=>job.site.id).sort(),facilities.map(site=>site.id).sort());
- assert.equal(jobs.find(job=>job.site.id==='quarry')?.status,'Planned only · no production yet');
+ assert.equal(jobs.find(job=>job.site.id==='quarry')?.status,'Research the worksite technology first');
 });

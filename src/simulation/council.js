@@ -1,13 +1,17 @@
+import {spoilCargo} from './perishables.js';
+import {ambientAges,splitAges,validAges} from './stock-age.js';
+import {exchangeRules} from '../definitions/exchange.js';
+import {dynamicMarket,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange} from './exchange.js';
 import {registry} from '../resources/registry.js';
 import {worksiteSpatial} from './geographic.js';
 import {manageSurplus} from './rivals.js';
 import {transportCapacity,transportTrailDays} from './transport.js';
 import {priorities,offers,parties,agreements,strategies,militia,policies,projects,situations} from '../definitions/civilization.js';
-import {economicIndex,workforceSummary,transaction} from './economy.js';
+import {economicIndex,localDepositPlan,localInventories,workforceSummary,transaction} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
-import {inventoryId,availableQuantity,withdrawParcel,depositParcel,fits} from './inventory.js';
+import {inventoryId,availableQuantity,withdrawParcel,depositParcel,splitCondition,validCondition} from './inventory.js';
 import {edibleStock,rationScale,settlementFood} from './food.js';
-import {addQuantity,quantityFromTicks} from './quantity.js';
+import {addQuantity,quantityFromTicks,quantityTicks,validInventoryQuantity} from './quantity.js';
 import {cohortTotal} from './demographics.js';
 import {settlementPosition} from './foundation.js';
 import {landTrail} from '../world/land-trail.js';
@@ -114,9 +118,9 @@ function estimate(w,from,to,range){
 export function reach(s){
  return 85000*(knows(s,'pathfinding')?2:1)*(council(s).policies.expansion?2:1);
 }
-export function caravanDays(s,w,n){
+export function caravanDays(s,w,n,origin=capital(s),destination=capital(s,n)){
  const range=reach(s)*(council(s).relations[n.id]?.access?3:1);
- const days=journey(w,capital(s).position,capital(s,n).position,range);
+ const days=journey(w,origin.position,destination.position,range);
  return days?Math.ceil(days*2/(knows(s,'pack-trains')?2:1)):null;
 }
 export function frontierPlan(s,w,cell){
@@ -128,8 +132,34 @@ export function frontierPlan(s,w,cell){
 }
 function mobilize(s,c){
  const t=capital(s);
- c.duty={[t.id]:c.force+c.missions.reduce((sum,m)=>sum+m.crew,0)};
+ c.duty=missionDuty(t.id,c);
  return {...s,council:c};
+}
+function missionDuty(capitalId,c){
+ const duty={[capitalId]:c.force};
+ for(const m of c.missions){
+  const origin=m.originId??capitalId;
+  duty[origin]=(duty[origin]??0)+m.crew;
+ }
+ return duty;
+}
+export function exchangeTravel(state,world,key,from,to){
+ const n=state.nations.find(n=>n.id===key),{origin,destination}=tradeTowns(state,key,from,to);
+ return n&&origin?.ownerId===state.playerId&&destination?.ownerId===key?caravanDays(state,world,n,origin,destination):null;
+}
+function sendExchange(state,w,terms,command,contract=false){
+ const days=exchangeTravel(state,w,terms.key,terms.from,terms.to);
+ const {origin,destination}=validateDeal(state,w,terms,days,{contract});
+ // Quotes include travel rations. Commit the parcels before drawing those
+ // rations so the same food cannot pay both purposes.
+ let next=state,out,back;
+ [next,out]=load(next,origin,destination,terms.give,terms.q);
+ [next,back]=load(next,destination,origin,terms.get,terms.k);
+ next=provision(next,origin,days*exchangeRules.crew,command,w);
+ const c=next.council;
+ c.missions.push({action:'trade',key:terms.key,originId:origin.id,negotiated:true,
+  crew:exchangeRules.crew,due:state.day+days,returnDays:Math.max(1,Math.ceil(days/2)),cargo:[out,back]});
+ return mobilize(next,c);
 }
 // One inventory and food assessment per partner, shared by proposal
 // ranking and the player's acceptance preview. Re-evaluate on departure.
@@ -165,24 +195,35 @@ export function caravanBlocker(s,w,n,days,[id,amount,get,count]){
  let left=needed*rationScale;
  for(const {hunger,ticks} of edibleStock(supply,t,w.radius)){
   left-=hunger*ticks;
-  if(left<=0)return null;
+  if(left<=0)return tradeableStock(s,w,t,id,needed)>=amount?null:'Insufficient exportable '+id+'.';
  }
  return 'Requires '+needed+' unreserved rations at '+t.name+'.';
 }
 function load(s,t,to,id,amount){
- const inv=stock(s,t),{inventory,condition}=withdrawParcel(inv,id,amount);
- return [{...s,inventories:{...s.inventories,[inv.id]:inventory}},{from:t.id,to:to.id,id,amount,condition:condition??null}];
+ const inv=stock(s,t),{inventory,condition,ages}=withdrawParcel(inv,id,amount);
+ return [{...s,inventories:{...s.inventories,[inv.id]:inventory}},{from:t.id,to:to.id,id,amount,condition:condition??null,...(ages?{ages:ambientAges(id,ages,s.day)}:{})}];
 }
-function arrive(s,parcel){
- const {from,to,id,amount,condition}=parcel;
- const source=s.inventories[inventoryId(from)],target=s.inventories[inventoryId(to)];
- const inventory=depositParcel(target,id,amount,condition??undefined);
- let next={...s,inventories:{...s.inventories,[inventory.id]:inventory}};
- if(registry.definitions.get(id)?.components.food?.hunger>0){
-  const delivered=s.foodDeliveries?.[to]??{};
-  next={...next,foodDeliveries:{...s.foodDeliveries,[to]:{...delivered,[id]:addQuantity(id,delivered[id]??0,amount)}}};
+function receiveCaravan(state,world,mission){
+ const inventories={...state.inventories},foodDeliveries={...state.foodDeliveries},events=[];
+ for(const parcel of mission.cargo){
+  const {from,to,id,amount}=parcel;
+  const target=mission.returning?from:to,source=inventories[inventoryId(from)];
+  const candidates=mission.negotiated?localInventories(state,target,world.radius).map(i=>inventories[i.id]):[inventories[inventoryId(target)]];
+  const {placements,outstanding}=localDepositPlan(candidates,id,quantityTicks(id,amount));
+  if(outstanding)return null;
+  let condition=parcel.condition??undefined,ages=parcel.ages,left=amount;
+  for(const {inventory,amount:quantity} of placements){
+   const wear=splitCondition(id,condition,quantity,left),age=splitAges(ages,id,quantity);
+   inventories[inventory.id]=depositParcel(inventory,id,quantity,wear.taken,age.taken);
+   condition=wear.remaining;ages=age.left;left-=quantity;
+   if(!mission.returning)events.push(transaction(state,'delivery','distribution',id,quantity,{from:source,to:inventory}));
+  }
+  if(!mission.returning&&registry.definitions.get(id)?.components.food){
+   const delivered=foodDeliveries[to]??{};
+   foodDeliveries[to]={...delivered,[id]:addQuantity(id,delivered[id]??0,amount)};
+  }
  }
- return recordEconomicTransactions(next,[transaction(s,'delivery','distribution',id,amount,{from:source,to:target})]);
+ return recordEconomicTransactions({...state,inventories,foodDeliveries},events);
 }
 export function civicCommand(state,input,w,command){
  const {action,key,cell}=input;
@@ -259,7 +300,7 @@ export function civicCommand(state,input,w,command){
      }
      const defence=borderStrength(s,foreign,w);
      won=c.force*(knows(s,'drill')?2:1)+(c.patrol?2:0)>defence;
-     rel.standing-=30;rel.access=false;
+     rel.standing-=30;rel.access=false;rel.grievances=(rel.grievances??0)+1;
      s=casualty(s,c,won?capital(s,foreign):t,command,w);
      s=log(s,won?'Militia secured cell '+cell+'.':'Repulsed at cell '+cell+'.');
     }
@@ -274,7 +315,39 @@ export function civicCommand(state,input,w,command){
  }else{
   const n=s.nations.find(n=>n.id===key),rel=c.relations[key];
   check(n&&rel,'Discover this civilization first.');
-  if(action==='access'||action==='pact'){
+  if(action==='exchange'||action==='charter-exchange'){
+   const {from,to,give,get,q,k,interval}=input,terms={key,from,to,give,get,q,k};
+   if(action==='charter-exchange'){
+    check(rel.tradePact&&exchangeRules.intervals.includes(interval),'Agree a trade pact and choose a valid interval.');
+    check((c.contracts?.length??0)<exchangeRules.contractLimit,'There are too many recurring agreements.');
+    check(!c.contracts?.some(row=>row.from===from&&row.to===to&&row.give===give&&row.get===get),'This exchange already has a recurring agreement.');
+    s=sendExchange(s,w,terms,command);
+    c.contracts=[...(c.contracts??[]),{...terms,interval,due:s.day+interval,paused:false}];
+   }else s=sendExchange(s,w,terms,command);
+   if(action==='exchange'&&c.invitations)c.invitations=c.invitations.filter(offer=>offer.key!==key);
+  }else if(action==='cede-dispute'){
+   check(rel.dispute!==undefined&&c.claims[rel.dispute],'There is no outstanding territorial demand.');
+   check(!s.settlements.some(town=>town.cell===rel.dispute)&&!s.facilities.some(site=>site.cell===rel.dispute),
+    'Remove local facilities before ceding the district.');
+   const district=rel.dispute;
+   s=transferCell(s,district,key);
+   delete c.claims[district];delete rel.dispute;
+   rel.standing+=8;
+   rel.grievances=Math.max(0,(rel.grievances??0)-1);
+   s=log(s,'Ceded district '+district+' to '+n.name+'.');
+  }else if(action==='cancel-exchange'){
+   const index=input.index;
+   check(Number.isInteger(index)&&c.contracts?.[index]?.key===key,'Choose an agreement with this civilization.');
+   c.contracts.splice(index,1);
+  }else if(action==='embargo'){
+   rel.embargo=!rel.embargo;
+   if(rel.embargo){rel.tradePact=false;rel.grievances=(rel.grievances??0)+1;rel.standing-=8;}
+   s=log(s,(rel.embargo?'Embargo imposed on ':'Embargo lifted against ')+n.name+'.');
+  }else if(action==='trade-pact'){
+   check(!rel.embargo&&rel.standing>=exchangeRules.treatyStanding,'Build standing and lift any embargo first.');
+   rel.tradePact=true;
+   s=log(s,n.name+' agreed to a trade pact.');
+  }else if(action==='access'||action==='pact'){
    if(action==='pact')requireStudy('envoys');
    check(rel.standing>=agreements[action],'Improve standing with a gift or trade.');
    rel[action]=true;
@@ -282,12 +355,14 @@ export function civicCommand(state,input,w,command){
    s=log(s,n.name+' accepted '+(action==='access'?'territorial access':'non-aggression')+'.');
   }else{
    check(action==='gift'||action==='trade','Unknown diplomatic action.');
+   check(action==='gift'||!rel.embargo,'Trade is suspended under the embargo.');
    const other=capital(s,n),days=caravanDays(s,w,n);
    check(days,'No reachable caravan trail.');
    const gift=action==='gift',offer=gift?['tools',2]:Number.isInteger(input.offer)&&offers[input.offer];
    check(Array.isArray(offer)&&(gift||market(s,n,w).find(row=>row.offer===input.offer)?.accepted),'Offer declined. Check foreign reserves.');
    const [id,amount,get,count]=offer;
    const blocker=caravanBlocker(s,w,n,days,offer);
+   if(!gift)check(tradeableStock(s,w,other,get)>=count,'The partner must keep their local reserves.');
    check(!blocker,blocker);
    let parcel;
    [s,parcel]=load(s,t,other,id,amount);
@@ -372,31 +447,40 @@ export function civicDay(state,w,command){
   const n=state.nations[i];
   if(strategies[n.personality]&&state.day>60&&(state.day-i)%strategies[n.personality].interval===0)rivals.push(n);
  }
- if(!rivals.length&&!prior.missions.some(m=>m.due<=state.day)&&!(monthly&&(prior.force||prior.policies.migration||prior.policies.reserves)))return state;
+ const outreach=state.ageOfExchange&&state.day%14===0&&Object.keys(prior.relations).length>0;
+ const agreementIndex=prior.contracts?.findIndex(deal=>!deal.paused&&deal.due<=state.day&&prior.relations[deal.key]?.tradePact&&!prior.relations[deal.key].embargo)??-1;
+ if(!outreach&&agreementIndex<0&&!rivals.length&&!prior.missions.some(m=>m.due<=state.day||m.cargo?.some(p=>p.ages?.some(a=>a.expiry<=state.day)))&&!(monthly&&(prior.force||prior.policies.migration||prior.policies.reserves)))return state;
  const c=structuredClone(prior);
  let s={...state,council:c};
  const pending=[];
- for(const m of c.missions){
+ for(let m of c.missions){
+  if(m.cargo?.some(p=>p.ages?.some(a=>a.expiry<=s.day))){
+   const cargo=[],losses=[];
+   for(const parcel of m.cargo){
+    const {id,from}=parcel,{lost,ages}=spoilCargo(id,parcel.ages,s.day);
+    const amount=addQuantity(id,parcel.amount,-lost);
+    if(amount)cargo.push({...parcel,amount,ages});
+    if(lost)losses.push(transaction(s,'withdraw','loss',id,lost,{from:s.inventories[inventoryId(from)]}));
+   }
+   s=log(recordEconomicTransactions(s,losses),'Caravan provisions spoiled. The crew is returning with the remaining cargo.');
+   m={...m,returning:true,spoiled:true,blocked:false,due:s.day+(m.returnDays??1),cargo};
+  }
   if(m.due>s.day){pending.push(m);continue;}
   if(m.cargo){
-   const destination=parcel=>inventoryId(m.returning?parcel.from:parcel.to);
-   if(m.cargo.some(parcel=>!fits(s.inventories[destination(parcel)],parcel.id,parcel.amount))){
+   const arrived=receiveCaravan(s,w,m);
+   if(!arrived){
     pending.push({...m,blocked:true,due:s.day+1});
     continue;
    }
-   if(m.returning){
-    const inventories={...s.inventories};
-    for(const parcel of m.cargo){
-     const target=destination(parcel);
-     inventories[target]=depositParcel(inventories[target],parcel.id,parcel.amount,parcel.condition??undefined);
-    }
-    s=log({...s,inventories},caravanOutcomeText.recall);
-   }else{
-    let delivered=s;
-    for(const parcel of m.cargo)delivered=arrive(delivered,parcel);
-    s=log(delivered,caravanOutcomeText[m.action]);
+   if(m.returning)s=log(arrived,caravanOutcomeText.recall);
+   else{
+    s=log(arrived,caravanOutcomeText[m.action]);
     c.relations[m.key].standing+=m.action==='gift'?10:3;
-    if(m.action==='trade')c.trades++;
+    if(m.action==='trade'){
+     c.trades++;
+     const [out,back]=m.cargo;
+     c.tradeHistory=[...(c.tradeHistory??[]),{day:s.day,key:m.key,from:out.from,to:out.to,give:out.id,q:out.amount,get:back.id,k:back.amount}].slice(-exchangeRules.historyLimit);
+    }
    }
   }else{
    const cells=[m.cell];
@@ -413,6 +497,16 @@ export function civicDay(state,w,command){
   }
  }
  c.missions=pending;
+ s=mobilize(s,c);
+ if(agreementIndex>=0){
+  const agreement=c.contracts[agreementIndex];
+  const busy=c.missions.some(m=>m.negotiated&&m.originId===agreement.from&&m.key===agreement.key);
+  try{
+   if(busy)throw Error('Previous caravan still underway.');
+   s=sendExchange(s,w,agreement,command,true);
+   agreement.due=s.day+agreement.interval;
+  }catch{agreement.due=s.day+7;}
+ }
  if(monthly&&c.force){
   try{s=provision(s,capital(s),c.force*(c.patrol?6:3),command,w);}
   catch{c.force=0;c.patrol=false;s=log(s,'Militia disbanded for lack of provisions.');}
@@ -421,6 +515,18 @@ export function civicDay(state,w,command){
  if(monthly&&c.policies.reserves)s=manageSurplus(s,capital(s),command,w,true);
  if(monthly&&c.policies.migration)s=migrate(s,w);
  for(const n of rivals)s=expand(s,c,n,w,command);
+ if(outreach){
+  const ids=Object.keys(c.relations),key=ids[Math.floor(s.day/14)%ids.length];
+  const partner=s.nations.find(n=>n.id===key);
+  const a=capital(s),b=capital(s,partner),days=caravanDays(s,w,partner,a,b);
+  const proposal=dynamicMarket(s,w,key,a,b,days)[0];
+  c.invitations=(c.invitations??[]).filter(offer=>offer.key!==key&&offer.day+42>s.day);
+  if(proposal&&c.relations[key].standing>=0){
+   const {give,get,q,k}=proposal;
+   c.invitations.push({day:s.day,key,from:a.id,to:b.id,give,get,q,k});
+   c.invitations=c.invitations.slice(-12);
+  }
+ }
  return s;
 }
 export function validCouncil(s,world){
@@ -440,6 +546,18 @@ export function validCouncil(s,world){
    const foreign=s.nations.find(n=>n.id===m.key);
    if(!foreign||!c.relations[m.key]||!Array.isArray(m.cargo))return false;
    const [out,back]=m.cargo;
+   const holders=economicIndex(s).holders;
+   if(m.spoiled===true)return m.returning===true&&m.cargo.length<=2&&m.cargo.every(p=>
+    validInventoryQuantity(p.id,p.amount)&&p.amount>0&&validAges(p.id,p.ages,p.amount,s.day)&&
+    [holders.get(p.from)?.ownerId,holders.get(p.to)?.ownerId].sort().join('|')===[m.key,s.playerId].sort().join('|'));
+   if(m.cargo.some(p=>!validAges(p.id,p.ages,p.amount,s.day)))return false;
+   if(m.negotiated){
+    const {holders}=economicIndex(s);
+    return m.action==='trade'&&m.cargo.length===2&&m.originId===out.from&&
+     holders.get(out.from)?.ownerId===player.id&&holders.get(out.to)?.ownerId===m.key&&
+     back.from===out.to&&back.to===out.from&&validTradeTerms({give:out.id,q:out.amount,get:back.id,k:back.amount})&&
+     [out,back].every(p=>validCondition(p.id,p.condition??undefined,p.amount));
+   }
    if(out.from!==player.capitalId||out.to!==foreign.capitalId||out.condition!=null)return false;
    if(m.action==='gift')return m.cargo.length===1&&out.id==='tools'&&out.amount===2;
    return m.cargo.length===2&&back.from===foreign.capitalId&&back.to===player.capitalId&&back.condition==null&&
@@ -452,6 +570,9 @@ export function validCouncil(s,world){
    Object.entries(c.relations).every(([id,r])=>s.nations.some(n=>n.id===id&&id!==s.playerId)&&Number.isSafeInteger(r.standing)&&
     typeof r.pact==='boolean'&&typeof r.access==='boolean')&&
    c.surveyed.every(validCell)&&Object.keys(c.claims).every(id=>s.owners[id]===s.playerId)&&
-   c.missions.every(validMission)&&Object.keys(c.duty).length===1&&c.duty[player.capitalId]===c.force+c.missions.reduce((a,m)=>a+m.crew,0);
+   c.missions.every(validMission)&&validExchange(s)&&(()=>{
+    const expected=missionDuty(player.capitalId,c);
+    return Object.keys(expected).length===Object.keys(c.duty).length&&Object.entries(expected).every(([id,crew])=>c.duty[id]===crew);
+   })();
  }catch{return false;}
 }

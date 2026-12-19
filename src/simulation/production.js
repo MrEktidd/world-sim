@@ -131,8 +131,8 @@ function constructionClaims(state,radius,{sites=economicIndex(state).jobSites,ne
  return {totals,claimed};
 }
 
-export function protectedConstructionStock(state,radius){
- const origins=new Set((state.transportRoutes??[]).filter(route=>route.workers&&!route.trip&&!route.paused).map(route=>route.originId));
+export function protectedConstructionStock(state,radius,origins){
+ origins??=new Set((state.transportRoutes??[]).filter(route=>route.workers&&!route.trip&&!route.paused).map(route=>route.originId));
  return constructionClaims(state,radius,{origins}).totals;
 }
 

@@ -1,3 +1,4 @@
+import {combineAges,splitAges,validAges,withAges} from './stock-age.js';
 import {conditionMax} from '../definitions/tool-condition.js';
 import {registry} from '../resources/registry.js';
 import {addQuantity,measurement,quantityTicks,validInventoryQuantity} from './quantity.js';
@@ -6,8 +7,9 @@ export const storageProfiles=Object.freeze({
  settlement:{massKg:12000,volumeM3:30},
  stockpile:{massKg:5000,volumeM3:15},
  warehouse:{massKg:35000,volumeM3:100},
- granary:{massKg:16000,volumeM3:30,tags:['grain','seed','preserved'],preferCompatible:true},
- provisions:{massKg:2500,volumeM3:6,tags:['provisions','grain']},
+ granary:{shelfLife:2,massKg:16000,volumeM3:30,tags:['grain','seed','preserved'],preferCompatible:true},
+ provisions:{shelfLife:1.5,massKg:2500,volumeM3:6,tags:['provisions','grain']},
+ cellar:{shelfLife:3,massKg:4000,volumeM3:10,tags:['provisions'],preferCompatible:true},
  field:{massKg:500,volumeM3:2}
 });
 export const inventoryId=holderId=>'inventory:'+holderId;
@@ -177,7 +179,7 @@ export function settleReservation(inventory,id,requester,operation,amount){
  else delete reservations[id];
  if(operation!=='consume')return withFreeCondition({...inventory,reservations},resourceId,
   mergeCondition(inventory.conditions?.[resourceId],taken));
- return {...inventory,goods:subtractGoods(inventory.goods,resourceId,quantity),reservations};
+ return withAges({...inventory,goods:subtractGoods(inventory.goods,resourceId,quantity),reservations},resourceId,splitAges(inventory.ages?.[resourceId],resourceId,quantity).left);
 }
 
 // Apply the same used work time to each held piece. No changes to the free
@@ -220,19 +222,21 @@ export function inventoryRelocationError(inventory,former,holder){
  return null;
 }
 
-export function depositParcel(inventory,id,amount,condition){
+export function depositParcel(inventory,id,amount,condition,ages){
  if(!validInventoryQuantity(id,amount)||amount<=0)throw Error('Enter a positive quantity in the resource’s units.');
  if(!validCondition(id,condition,amount))throw Error('Invalid tool condition.');
  if(!fits(inventory,id,amount))throw Error('This storage cannot accommodate the goods.');
  const goods={...inventory.goods,[id]:addQuantity(id,inventory.goods[id]??0,amount)};
- return withFreeCondition({...inventory,goods},id,mergeCondition(inventory.conditions?.[id],condition));
+ if(!validAges(id,ages,amount))throw Error('Invalid age cohorts.');
+ return withAges(withFreeCondition({...inventory,goods},id,mergeCondition(inventory.conditions?.[id],condition)),id,combineAges(inventory.ages?.[id],ages));
 }
 export function withdrawParcel(inventory,id,amount){
  if(!validInventoryQuantity(id,amount)||amount<=0)throw Error('Enter a positive quantity in the resource’s units.');
  const available=availableQuantity(inventory,id);
  if(amount>available)throw Error('Insufficient available goods.');
  const {taken,remaining}=splitCondition(id,inventory.conditions?.[id],amount,available);
- return {inventory:withFreeCondition({...inventory,goods:subtractGoods(inventory.goods,id,amount)},id,remaining),condition:taken};
+ const age=splitAges(inventory.ages?.[id],id,amount);
+ return {inventory:withAges(withFreeCondition({...inventory,goods:subtractGoods(inventory.goods,id,amount)},id,remaining),id,age.left),condition:taken,ages:age.taken};
 }
 export function changeInventory(inventory,operation,id,amount){
  if(operation==='deposit')return depositParcel(inventory,id,amount);
@@ -250,6 +254,8 @@ export function validInventory(inventory){
   !Object.entries(inventory.reservations).every(([id,entry])=>id===entry?.id&&validReservation(inventory,entry)))return false;
  try{
   return Object.entries(reservedTotals(inventory)).every(([id,amount])=>amount<=inventory.goods[id])&&
+   (inventory.ages===undefined||record(inventory.ages)&&Object.entries(inventory.ages).every(([id,ages])=>
+    inventory.goods[id]>0&&validAges(id,ages,inventory.goods[id])))&&
    (inventory.conditions===undefined||record(inventory.conditions)&&
     Object.entries(inventory.conditions).every(([id,condition])=>Object.hasOwn(inventory.goods,id)&&
      Array.isArray(condition)&&validCondition(id,condition,availableQuantity(inventory,id))));

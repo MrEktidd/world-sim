@@ -75,6 +75,7 @@ export class Campaign {
    openOrigin:town=>openSettlement(town,'supply'),
    openFood:town=>openSettlement(town,'storage'),
    openCaravans:()=>api.layout.openPage('caravans'),
+   submit:input=>this.economic(input),
    showTrail:(trail,routeId)=>{
     if(api.layout.mobile())api.layout.collapse();
     api.showSupplyTrail(trail,routeId);

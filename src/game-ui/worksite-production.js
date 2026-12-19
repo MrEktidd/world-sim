@@ -1,3 +1,4 @@
+import {farmWindow} from '../simulation/farm-calendar.js';
 import {siteEquipment} from './site-equipment.js';
 import {productivity} from '../definitions/technologies.js';
 import {deliveryProgressCard,foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
@@ -267,6 +268,11 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
    const phase=stage==='fallow'?'Fallow':stage==='planting'?'Planting':stage==='growing'?'Growing':'Ready to harvest';
    metrics.unshift(['Crop',catalogueLink('grow-'+crop.id,crop.name,'recipe')],['Stage',!learned?'Locked · missing crop knowledge':phase],
     ['Expected harvest',harvest(cycle?.expected??plot?.yield??0)]);
+   const sowWindow=farmWindow(crop,site.position,state.day,'sow');
+   const harvestWindow=farmWindow(crop,site.position,Math.max(state.day,cycle?.maturesDay??state.day),'harvest');
+   metrics.push(['Sowing window',sowWindow.open?'Open':'Opens in '+(sowWindow.next-state.day)+' days']);
+   if(cycle?.maturesDay&&harvestWindow.next>cycle.maturesDay&&harvestWindow.next>state.day)
+    metrics.push(['Harvest window','Opens in '+(harvestWindow.next-state.day)+' days']);
    const foodMethod=(foodRecipesByInput.get(crop.harvestGood)??[])[0]?.recipe;
    const use=element('span');
    if(edible(crop.harvestGood))use.append('Feeds residents once delivered to local storage.');
@@ -280,9 +286,9 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
    const repeats=Boolean(live.farming?.repeat),protectedSeed=live.farming?.protectSeed!==false;
    sow.textContent='Sow '+crop.name.toLowerCase();
    sow.hidden=Boolean(cycle)||site.ownerId!==state.playerId;
-   sow.disabled=!learned||!plot?.valid||seed.stock<plot.seed;
+   sow.disabled=!learned||!plot?.valid||seed.stock<plot.seed||!sowWindow.open;
    sowNote.hidden=sow.hidden;
-   let note=!learned?'Research this crop before sowing.':!plot?.valid?'Choose a suitable plot before sowing.':
+   let note=!sowWindow.open?'Wait for the sowing window.':!learned?'Research this crop before sowing.':!plot?.valid?'Choose a suitable plot before sowing.':
     amount(plot.seed)+' needed · '+amount(seed.stock)+' available in '+(town?.name??'local storage')+'.';
    if(learned&&plot?.valid&&seed.stock<plot.seed){
     const stock=seedStocks(state,site.ownerId).get(crop.seedGood);

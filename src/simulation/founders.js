@@ -1,8 +1,9 @@
+import {splitAges} from './stock-age.js';
 import {cohortTotal,eligibleWorkers} from './demographics.js';
 import {localDepositPlan,localInventories,transaction,workforceSummary} from './economy.js';
 import {recordEconomicTransactions} from './economic-history.js';
 import {edibleStock,rationScale} from './food.js';
-import {changeInventory} from './inventory.js';
+import {depositParcel,withdrawParcel} from './inventory.js';
 import {quantityFromTicks} from './quantity.js';
 import {settlementPosition} from './foundation.js';
 import {landTrail} from '../world/land-trail.js';
@@ -67,9 +68,12 @@ export function sendFounders(state,{originId,destinationId,population,foodDays=7
   const {placements,outstanding}=localDepositPlan(targetIds.map(key=>inventories[key]),id,wanted);
   if(wanted===outstanding)continue;
   const moved=quantityFromTicks(id,wanted-outstanding);
-  inventories[inventory.id]=changeInventory(inventories[inventory.id],'withdraw',id,moved);
+  const parcel=withdrawParcel(inventories[inventory.id],id,moved);
+  inventories[inventory.id]=parcel.inventory;
+  let ages=parcel.ages;
   for(const {inventory:target,amount} of placements){
-   inventories[target.id]=changeInventory(inventories[target.id],'deposit',id,amount);
+   const age=splitAges(ages,id,amount);ages=age.left;
+   inventories[target.id]=depositParcel(inventories[target.id],id,amount,undefined,age.taken);
    events.push(transaction(state,'transfer','distribution',id,amount,{from:inventory,to:target}));
   }
   needed=Math.max(0,needed-(wanted-outstanding)*hunger);

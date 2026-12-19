@@ -58,10 +58,11 @@ export function createLogisticsJourneyModel(){
    if(!route?.trip||owners.get(route.originId)!==player||owners.get(route.destinationId)!==player)continue;
    if(!byRoute.has(route)){
     const {phase,remainingHours,cargo}=route.trip;
+    const travelHours=route.trip.travelHours??route.travelHours;
     let marker=null;
     if(Object.hasOwn(phaseProgress,phase)&&Number.isFinite(remainingHours)&&remainingHours>=0&&
-       Number.isFinite(route.travelHours)&&route.travelHours>=0){
-     const progress=route.travelHours===0?zeroProgress[phase]:phaseProgress[phase](Math.min(1,remainingHours/route.travelHours));
+       Number.isFinite(travelHours)&&travelHours>=0){
+     const progress=travelHours===0?zeroProgress[phase]:phaseProgress[phase](Math.min(1,remainingHours/travelHours));
      const position=pointOnLogisticsTrail(route.trail?.points,progress);
      if(position)marker=Object.freeze({id:route.id,phase,position:Object.freeze(position),progress,
       resourceId:route.resourceId,cargo,workers:route.workers,originId:route.originId,destinationId:route.destinationId,

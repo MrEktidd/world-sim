@@ -59,7 +59,9 @@ export const agreements={access:5,pact:10};
 export const strategies={
  Merchant:{study:'pack-trains',interval:180,defence:4},
  Guardian:{study:'drill',interval:180,defence:7},
- Pioneer:{study:'pathfinding',interval:90,defence:4}
+ Pioneer:{study:'pathfinding',interval:90,defence:4},
+ Agrarian:{study:'cultivation',interval:180,defence:3},
+ Artisan:{study:'guilds',interval:180,defence:4}
 };
 export const priorities={
  balanced:{label:'Balanced',food:1,materials:1},
