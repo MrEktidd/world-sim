@@ -1,6 +1,6 @@
 import {formationTypes,militaryRules} from '../definitions/military.js';
 import {formations,wars,warBetween,atWar} from '../simulation/military-state.js';
-import {recruitmentPlan,deploymentPlan,formationStrength} from '../simulation/military.js';
+import {recruitmentPlan,deploymentPlan,formationStrength,warDeclarationBlocker} from '../simulation/military.js';
 import {formationPosition} from './military-overlay.js';
 import {exchangePanel,exchangeTerms,invitationPreview} from './exchange.js';
 import {exchangeRules} from '../definitions/exchange.js';
@@ -96,7 +96,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.recruitTown=null;context.formationTargets={};
+   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -195,6 +195,7 @@ function immigrationSettings({box,report,context,refresh,save,research}){
  const foreign=element('input');foreign.type='checkbox';foreign.name='foreign';foreign.checked=Boolean(draft.foreign);
  foreignLabel.append(foreign,document.createTextNode(' Welcome migrants from known nations with passage'));form.append(foreignLabel);
  box.row([['Foreign admissions this year',report.foreignAdmitted]]);
+ if(policy.foreign)box.note(report.foreignStatus??'Foreign admissions share the annual ceiling. Peaceful partners with passage, a viable land trail and available residents may contribute.');
  const actions=element('div',null,'civic-actions');
  const apply=element('button','Apply immigration policy','primary');
  apply.type='submit';actions.append(apply);form.append(actions);
@@ -627,27 +628,62 @@ function render(app,{id:page,title,node:panel},context,refresh){
    if(plan.blocker)enlist.note(plan.blocker,'civic-warning');
    enlist.actions().addControl('recruit:'+id,'Raise '+def.name,()=>militaryAct({action:'recruit',townId:recruitTown.id,formationType:id}),Boolean(plan.blocker),true);
   }
+  const homeUnits=units.filter(unit=>unit.phase==='home');
+  if(!homeUnits.some(unit=>unit.id===context.formationPlanner)){
+   context.formationPlanner=homeUnits[0]?.id;context.formationQuery='';
+  }
+  const townNames=new Map(s.settlements.map(town=>[town.cell,town.name]));
+  const districtName=cell=>townNames.has(cell)?townNames.get(cell)+' · district '+cell:'District '+cell;
+  // Compute eligible targets once for the active planner, not for every unit.
+  const optionKey=[s.owners,s.settlements,s.facilities,s.military?.wars,s.playerId];
+  let options=context.militaryOptions?.key.every((value,i)=>value===optionKey[i])?context.militaryOptions.rows:null;
+  if(homeUnits.length&&!options){
+   const facilities=new Set(s.facilities.map(site=>site.cell));
+   const townByCell=new Map(s.settlements.map(town=>[town.cell,town]));
+   const enemyCells=frontier(s,w).filter(cell=>s.owners[cell]&&atWar(s,s.playerId,s.owners[cell]));
+   const ownCells=Object.keys(s.owners).filter(cell=>s.owners[cell]===s.playerId).map(Number);
+   const rows=[...ownCells.map(cell=>({cell,intent:'garrison'})),...enemyCells.flatMap(cell=>townByCell.get(cell)?.ownerId===s.owners[cell]?[{cell,intent:'raid'}]:facilities.has(cell)?[]:[{cell,intent:'contest'}])];
+   options=rows.map(row=>({...row,label:row.intent[0].toUpperCase()+row.intent.slice(1)+' · '+districtName(row.cell)}));
+   context.militaryOptions={key:optionKey,rows:options};
+  }
   for(const unit of units){
    const home=own.find(town=>town.id===unit.homeId);
    const box=card(unit.id,formationTypes.get(unit.type).name+' · '+home.name,unit.phase==='home'?'At home':unit.phase);
-   box.row([['Members',unit.members],['Strength',formationStrength(s,unit)],['Last reached district',unit.cell],['Next transition',unit.order?days(unit.order.due-s.day):'—']]);
-   if(unit.order){const span=unit.phase==='stationed'?militaryRules.stationDays:unit.order.days;const bar=progress('Formation '+unit.id+' '+unit.phase);bar.max=span;bar.value=Math.max(0,span-(unit.order.due-s.day));box.host.append(bar);box.note('Destination · district '+unit.order.cell);}
+   box.row([['Members',unit.members],['Strength',formationStrength(s,unit)],['Last reached district',districtName(unit.cell)],['Next transition',unit.order?days(unit.order.due-s.day):'—']]);
+   if(unit.order){const span=unit.phase==='stationed'?militaryRules.stationDays:unit.order.days;const bar=progress('Formation '+unit.id+' '+unit.phase);bar.max=span;bar.value=Math.max(0,span-(unit.order.due-s.day));box.host.append(bar);box.note('Destination · '+districtName(unit.order.cell));}
    box.actions().addControl('focus:'+unit.id,'Locate formation',()=>app.api.focusSite(formationPosition(s,unit)));
    if(unit.phase==='home'){
-    // Separate selectable operational targets from the authoritative validation.
-    const border=frontier(s,w).filter(cell=>{const host=s.owners[cell];return host&&atWar(s,s.playerId,host);});
-    const ownCells=Object.keys(s.owners).filter(cell=>s.owners[cell]===s.playerId).map(Number);
-    const options=[...ownCells.map(cell=>({cell,intent:'garrison'})),...border.flatMap(cell=>s.settlements.some(t=>t.cell===cell&&t.ownerId===s.owners[cell])?[{cell,intent:'raid'}]:s.facilities.some(t=>t.cell===cell)?[]:[{cell,intent:'contest'}])];
-    context.formationTargets??={};
-    const option=options.find(row=>row.cell===context.formationTargets[unit.id])??options.find(row=>row.cell===home.cell)??options[0];
-    if(option){
+    const active=unit.id===context.formationPlanner;
+    if(!active){
+     box.actions().addControl('plan:'+unit.id,'Plan deployment',()=>{context.formationPlanner=unit.id;context.formationQuery='';refresh();panel.querySelector('#deployment-search')?.focus({preventScroll:true});});
+    }else if(options?.length){
+     context.formationTargets??={};
+     const option=options.find(row=>row.cell===context.formationTargets[unit.id])??options.find(row=>row.cell===home.cell)??options[0];
+     const query=(context.formationQuery??'').trim().toLocaleLowerCase();
+     const matching=options.filter(row=>!query||row.label.toLocaleLowerCase().includes(query));
+     const visible=matching.slice(0,40);
+     if(!visible.includes(option))visible.unshift(option);
+     const form=keyNode(element('form',null,'civic-immigration-form'),'deployment-search:'+unit.id);
+     const search=element('input');search.type='search';search.id='deployment-search';search.value=context.formationQuery??'';search.placeholder='Settlement, district, or order';
+     const searchLabel=element('label','Search deployment targets','civic-picker');searchLabel.append(search);form.append(searchLabel);
+     form.oninput=event=>{if(event.target.id===search.id){context.formationQuery=event.target.value;refresh();}};
+     form.onsubmit=event=>event.preventDefault();
      const select=element('select');select.setAttribute('aria-label','Deployment district');
-     for(const row of options)select.append(new Option((row.intent==='contest'?'Contest · ':row.intent==='raid'?'Raid · ':'Garrison · ')+'district '+row.cell,String(row.cell),false,row.cell===option.cell));
-     select.onchange=event=>{context.formationTargets[unit.id]=Number(event.currentTarget.value);refresh();};const targetLabel=element('label','Deployment district','civic-picker');targetLabel.append(select);box.host.append(targetLabel);
+     for(const row of visible)select.append(new Option(row.label,String(row.cell),false,row.cell===option.cell));
+     select.onchange=event=>{context.formationTargets[unit.id]=Number(event.currentTarget.value);refresh();};
+     const targetLabel=element('label','Deployment district','civic-picker');targetLabel.append(select);form.append(targetLabel);
+     form.append(element('p',(matching.length?matching.length+' matching targets':'No matching targets')+(matching.length>40?' · Narrow search to see other districts':'')+'. The selected target remains visible.','civic-copy'));
+     box.host.append(form);
      const plan=deploymentPlan(s,w,unit,option.cell,option.intent);
      box.note(plan.blocker??('March '+days(plan.days)+' · '+(option.intent==='raid'?1:militaryRules.stationDays)+' days on station · '+plan.cost+' field rations'));
+     if(Number.isFinite(plan.cost)){
+      const pantry=settlementFood(s,home,w.radius),after=Math.max(0,pantry.rations-plan.cost);
+      box.row([['Pantry now',Math.floor(pantry.rations)+' rations'],['After dispatch',Math.floor(after)+' rations'],['Protected reserve',Math.ceil(pantry.demand*militaryRules.reserveDays)+' rations']]);
+     }
+     if(option.intent!=='garrison')box.note('Enemy defence is not confirmed; defenders may change before arrival. Ties favour the defender. A failed attack may cost a serving adult.');
      if(plan.position)box.actions().addControl('target:'+unit.id,'Locate destination',()=>app.api.focusSite(plan.position));
-     box.actions().addControl('deploy:'+unit.id,'Dispatch '+option.intent,()=>militaryAct({action:'deploy',id:unit.id,...option}),Boolean(plan.blocker),true);
+     const {cell,intent}=option;
+     box.actions().addControl('deploy:'+unit.id,'Dispatch '+intent,()=>militaryAct({action:'deploy',id:unit.id,cell,intent}),Boolean(plan.blocker),true);
     }
     box.actions().addControl('dismiss:'+unit.id,'Stand down',()=>militaryAct({action:'dismiss',id:unit.id}));
    }else if(unit.phase==='stationed')box.actions().addControl('recall:'+unit.id,'Return home',()=>militaryAct({action:'recall',id:unit.id}));
@@ -658,13 +694,18 @@ function render(app,{id:page,title,node:panel},context,refresh){
    const war=warBetween(s,s.playerId,n.id),rel=c.relations[n.id],active=war?.status==='war';
    const truce=war?.truceUntil>s.day;
    warCard.row([[n.name,active?'At war':truce?'Truce · '+days(war.truceUntil-s.day):rel.pact?'Non-aggression pact':'Peace']]);
-   warCard.actions().addControl('war:'+n.id,active?'Conclude peace':'Declare war',()=>militaryAct({action:active?'peace':'declare-war',otherId:n.id}),
-    active?s.day-war.since<militaryRules.minimumPeaceDays:truce||rel.pact);
+   const blocker=active?(s.day-war.since<militaryRules.minimumPeaceDays?'Peace available in '+days(militaryRules.minimumPeaceDays-(s.day-war.since)):null):warDeclarationBlocker(s,w,n.id);
+   if(blocker)warCard.note(n.name+' · '+blocker,'civic-warning');
+   else if(!active&&rel.access)warCard.note(n.name+' · Declaring war ends passage.');
+   warCard.actions().addControl('war:'+n.id,(active?'Conclude peace with ':'Declare war on ')+n.name,()=>{
+    if(!active&&!window.confirm('Declare war on '+n.name+'? Standing falls by 20; passage, non-aggression and trade pacts end, and new trade is embargoed. Existing dispatched caravans follow their existing orders. Peace cannot be made for '+militaryRules.minimumPeaceDays+' days.'))return;
+    militaryAct({action:active?'peace':'declare-war',otherId:n.id});
+   },Boolean(blocker));
   }
   const discovered=new Set(contacts.map(n=>n.id));
   const foreignWars=wars(s).filter(row=>row.status==='war'&&discovered.has(row.a)&&discovered.has(row.b));
   if(foreignWars.length){const foreign=card('foreign-conflicts','Known foreign conflicts');for(const row of foreignWars)foreign.row([[s.nations.find(n=>n.id===row.a).name+' ↔ '+s.nations.find(n=>n.id===row.b).name,'At war']]);}
-  warCard.note('War breaks passage and trade; peace establishes a 90-day truce. Occupied districts cannot be captured; raids destroy unreserved tools and stone.');
+  warCard.note('War ends passage and new trade; dispatched caravans follow their existing orders. Peace establishes a 90-day truce; the embargo remains until lifted. Occupied districts cannot be captured; raids destroy unreserved tools and stone.');
   const box=card('militia','Capital militia',c.patrol?'On patrol':c.force?'Defending':'Not raised',c.patrol?'active':undefined);
   const stock=s.inventories[inventoryId(t.id)],kits=availableQuantity(stock,'spear-kit');
   box.row([['Serving',c.force],['Eligible workers free',crew.unassigned],['Monthly upkeep',c.force*(c.patrol?6:3)+' rations'],['Spear kits',kits]]);

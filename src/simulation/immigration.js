@@ -75,8 +75,8 @@ export function immigrationCommand(state,input,world){
  const town=ownedTowns(state).find(t=>t.id===policy.townId);
  if(!town)throw Error('Choose one of your settlements to receive households.');
  const next=nextYear(state),entry=next.immigration;
- if(!insideRegion(town,entry,world))throw Error('Choose a settlement within reach of this region’s households.');
- if(policy.percentage&&!sourceTrail(town,entry,world))throw Error('No verified land trail reaches that settlement from the founding region.');
+ if(!policy.foreign&&!insideRegion(town,entry,world))throw Error('Choose a settlement within reach of this region’s households.');
+ if(policy.percentage&&!policy.foreign&&!sourceTrail(town,entry,world))throw Error('No verified land trail reaches that settlement from the founding region.');
  return {...next,immigration:{...entry,policy}};
 }
 
@@ -101,9 +101,9 @@ function plan(state,world){
  const entry=nextYear(state).immigration;
  if(!entry)return null;
  const {policy,openingPopulation}=entry,hasResearch=unlocked(state);
- const towns=ownedTowns(state).filter(t=>insideRegion(t,entry,world));
+ const towns=ownedTowns(state).filter(t=>policy.foreign||insideRegion(t,entry,world));
  const town=towns.find(t=>t.id===policy.townId);
- const reachable=hasResearch&&policy.percentage>0&&sourceTrail(town,entry,world);
+ const reachable=hasResearch&&policy.percentage>0&&insideRegion(town,entry,world)&&sourceTrail(town,entry,world);
  const dayOfYear=(entry.year-1)*daysPerYear;
  const used=new Set(entry.admissions.map(a=>a.id));
  const admitted=(entry.foreignAdmitted??0)+entry.admissions.reduce((sum,a)=>a.day>=dayOfYear?
@@ -134,8 +134,8 @@ function plan(state,world){
  let status='Households can be welcomed at the next monthly review if supplies still hold.';
  if(!hasResearch)status='Research Welcoming Customs to admit households.';
  else if(!policy.percentage)status='Immigration is closed. Set an annual intake to welcome households.';
- else if(!town)status='Choose a receiving settlement in the founding region.';
- else if(!reachable)status='No verified land trail reaches this settlement from the founding region.';
+ else if(!town)status='Choose an eligible receiving settlement.';
+ else if(!reachable)status=policy.foreign?'Regional applicants cannot reach this settlement; foreign admissions are evaluated separately.':'No verified land trail reaches this settlement from the founding region.';
  else if(!remaining)status='No places remain in this year’s intake.';
  else if(!available.length)status=state.day>=expires(households-1)?'This region’s household opportunities have ended.':'No regional households are currently applying.';
  else if(!eligible.length)status='No current lead applicants meet your age limits.';
@@ -157,20 +157,25 @@ function plan(state,world){
 }
 
 export function immigrationOutlook(state,world){
- return plan(state,world)?.view??null;
+ const report=plan(state,world);
+ if(!report)return null;
+ const candidate=foreignCandidate(state,world,report);
+ return {...report.view,foreignStatus:candidate.reason??'A two-person transfer is currently possible.',foreignCandidateTown:candidate.from?.name??null};
 }
 
 // International movement is an opt-in monthly cohort transfer, not a new
 // population source. Only known peaceful partners with passage qualify.
-function foreignAdmission(state,world){
- const report=plan(state,world),entry=report?.entry,town=report?.town;
- if(!entry?.policy.foreign||!town||!unlocked(state)||!sourceTrail(town,entry,world))return state;
+function foreignCandidate(state,world,report){
+ const entry=report?.entry,town=report?.town;
+ if(!entry?.policy.foreign)return {reason:'Foreign immigration is disabled.'};
+ if(!town||!unlocked(state))return {reason:'Choose a destination and research Welcoming Customs.'};
  const room=Math.min(report.view.remaining,report.view.freeBeds,Math.floor(report.view.foodRations/rules.minimumFoodDays)-cohortTotal(town.cohorts));
- if(room<2)return state;
+ if(room<2)return {reason:'Need two available annual places, beds, and adequate food.'};
  const contacts=state.council?.relations??{};
  const candidates=state.settlements.filter(t=>t.ownerId!==state.playerId&&contacts[t.ownerId]?.access&&!atWar(state,state.playerId,t.ownerId)&&
   distanceM(t.position,town.position,world.radius)<=rules.regionRangeM);
  // Rotate a bounded shortlist; never run trail searches for every rival.
+ if(!candidates.length)return {reason:'No nearby peaceful partner has granted passage.'};
  const offset=Math.floor(state.day/daysPerMonth)%Math.max(1,candidates.length);
  for(let i=0;i<Math.min(4,candidates.length);i++){
   const from=candidates[(offset+i)%candidates.length],people=cohortTotal(from.cohorts);
@@ -180,6 +185,14 @@ function foreignAdmission(state,world){
    militaryEligible(state,{...from,cohorts:group.remaining})<militaryWorkers(state,from.id)+legacyMilitia(state,from))continue;
   if(!Object.keys(group.party).some(age=>+age>=rules.minimumLeadAge&&ageMatch(+age,entry.policy)))continue;
   if(!sourceTrail(town,{sourcePosition:from.position},world))continue;
+  return {from,group};
+ }
+ return {reason:'No reachable stressed foreign town can release two eligible people on this review.'};
+}
+function foreignAdmission(state,world){
+ const report=plan(state,world),{entry,town}=report;
+ const {from,group}=foreignCandidate(state,world,report);
+ if(!from)return state;
   const cohorts={...town.cohorts};
   for(const [age,count] of Object.entries(group.party))cohorts[age]=(cohorts[age]??0)+count;
   return synchronizePopulationDynamics(state,{...state,
@@ -188,8 +201,6 @@ function foreignAdmission(state,world){
    events:[...state.events,{type:'foreign-migration',day:state.day,settlementId:town.id,ownerId:state.playerId,originId:from.id,
     text:'Two residents from '+from.name+' moved to '+town.name+' under the immigration policy.'}]
   },{originId:from.id,destinationId:town.id});
- }
- return state;
 }
 
 export function advanceImmigration(state,world){

@@ -1,5 +1,5 @@
 import {formationTypes,militaryRules as rules} from '../definitions/military.js';
-import {formations,wars,formationIndex,militaryRoom,militaryEligible,legacyMilitia,militaryWorkers,pairKey,warBetween,atWar} from './military-state.js';
+import {formations,wars,formationIndex,militaryRoom,militaryEligible,legacyMilitia,militaryWorkers,pairKey,warBetween,atWar,formationStrength,retreatForeignGarrisons} from './military-state.js';
 import {economicIndex,workforceSummary} from './economy.js';
 import {inventoryId,availableQuantity} from './inventory.js';
 import {edibleStock,rationScale,settlementFood} from './food.js';
@@ -43,11 +43,12 @@ export function recruitmentPlan(s,w,townId,type){
  const stock=s.inventories[inventoryId(town.id)],n=nation(s,town.ownerId);
  const available=Math.min(workforceSummary(s,town).unassigned,militaryRoom(s,town));
  const cost=def.members*3;
+ const pantryBlocked=()=>{const pantry=settlementFood(s,town,w.radius);return pantry.rations<cost+pantry.demand*rules.reserveDays;};
  const blocker=!n.knowledge.includes(def.knowledge)?'Research '+def.knowledge+' first.':
   (formationIndex(s).byTown.get(town.id)?.length??0)>=rules.maxPerTown?'Formation limit reached at this settlement.':
   available<def.members?'Not enough free military-age workers.':
   Object.entries(def.equipment).some(([id,q])=>availableQuantity(stock,id)<q)?'Missing equipment in local depot.':
-  settlementFood(s,town,w.radius).rations<cost?'Not enough recruitment provisions.':null;
+  pantryBlocked()?'Recruitment would breach the local food reserve.':null;
  return {town,def,available,cost,blocker};
 }
 const trailCache=new WeakMap();
@@ -87,7 +88,7 @@ export function deploymentPlan(s,w,unit,cell,intent){
 }
 function setWar(s,a,b,status){
  const key=pairKey(a,b),prior=warBetween(s,a,b);
- const row={key,a:[a,b].sort()[0],b:[a,b].sort()[1],status,since:s.day,truceUntil:status==='peace'?s.day+rules.truceDays:0};
+ const row={key,a:[a,b].sort()[0],b:[a,b].sort()[1],status,since:s.day,turn:0,truceUntil:status==='peace'?s.day+rules.truceDays:0};
  return {...s,military:{...data(s),wars:prior?wars(s).map(x=>x.key===key?row:x):[...wars(s),row]}};
 }
 function councilAfterWar(s,other){
@@ -97,6 +98,22 @@ function councilAfterWar(s,other){
  relation.grievances=(relation.grievances??0)+1;
  delete relation.dispute;
  return {...s,council:c};
+}
+export function warDeclarationBlocker(s,w,otherId,actor=s.playerId){
+ if(!nation(s,actor)||!nation(s,otherId)||actor===otherId)return 'Choose another nation.';
+ const playerPair=actor===s.playerId||otherId===s.playerId;
+ const rel=playerContact(s,actor===s.playerId?otherId:actor);
+ if(playerPair&&!rel)return 'Discover this civilization first.';
+ const prior=warBetween(s,actor,otherId);
+ if(prior?.status==='war'||prior?.truceUntil>s.day)return 'Already at war or protected by a truce.';
+ if(playerPair&&rel.pact)return 'A non-aggression pact protects this civilization.';
+ if(playerPair&&rel.access){
+  const other=actor===s.playerId?otherId:actor;
+  const spatial=worksiteSpatial(w,s.stockResolutionM);
+  if(s.facilities.some(site=>site.ownerId===s.playerId&&site.region&&spatial.query(site.position,site.region).intersections.some(hit=>s.owners[hit.cell]===other)))
+   return 'Withdraw foreign worksites before declaring war.';
+ }
+ return null;
 }
 export function militaryCommand(s,input,w,command,actor=s.playerId){
  const {action,id,otherId,cell,formationType,intent}=input;
@@ -108,13 +125,8 @@ export function militaryCommand(s,input,w,command,actor=s.playerId){
   if(playerPair)check(rel,'Discover this civilization first.');
   const prior=warBetween(s,actor,otherId);
   if(action==='declare-war'){
-   check(prior?.status!=='war'&&!(prior?.truceUntil>s.day),'Already at war or protected by a truce.');
-   check(!playerPair||!rel.pact,'A non-aggression pact protects this civilization.');
-   if(playerPair&&rel.access){
-    const spatial=worksiteSpatial(w,s.stockResolutionM);
-    check(!s.facilities.some(site=>site.ownerId===s.playerId&&site.region&&spatial.query(site.position,site.region).intersections.some(hit=>s.owners[hit.cell]===other)),
-     'Withdraw foreign worksites before declaring war.');
-   }
+   const blocker=warDeclarationBlocker(s,w,otherId,actor);
+   check(!blocker,blocker);
    s=setWar(s,actor,otherId,'war');
    if(playerPair)s=councilAfterWar(s,other);
   }else{
@@ -155,9 +167,7 @@ export function militaryCommand(s,input,w,command,actor=s.playerId){
  }
  throw Error('Unknown military order.');
 }
-export function formationStrength(s,unit){
- return unit.members*formationTypes.get(unit.type).strength*(nation(s,unit.ownerId).knowledge.includes('drill')?2:1);
-}
+export {formationStrength} from './military-state.js';
 function loseOne(s,unit,command,w){
  const town=holder(s,unit.homeId),p=s.laborPolicy;
  const age=Object.keys(town.cohorts).find(a=>+a>=Math.max(p.minimumAge,p.schoolLeavingAge,p.militaryMinimumAge)&&+a<=Math.min(p.retirementAge-1,p.militaryMaximumAge));
@@ -169,8 +179,9 @@ function loseOne(s,unit,command,w){
 }
 function contest(s,w,unit,command){
  const {cell,host}=unit.order,id=unit.ownerId;
- if(s.owners[cell]!==host||!atWar(s,id,host)||!adjacent(s,w,cell,id)||occupied(s,cell)||
-  id===s.playerId&&Object.keys(s.council?.claims??{}).length>=capacity(s))return s;
+ const blocked=s.owners[cell]!==host?'district ownership changed':!atWar(s,id,host)?'war ended':!adjacent(s,w,cell,id)?'border changed':occupied(s,cell)?'district is occupied':
+  id===s.playerId&&Object.keys(s.council?.claims??{}).length>=capacity(s)?'administration at capacity':null;
+ if(blocked)return cancelMarch(s,unit,blocked);
  const defenders=formations(s).filter(row=>row.ownerId===host&&row.cell===cell&&['stationed','home'].includes(row.phase));
  const defense=defenders.reduce((sum,row)=>sum+formationStrength(s,row),0);
  const won=formationStrength(s,unit)>defense;
@@ -182,7 +193,7 @@ function contest(s,w,unit,command){
   const c=s.council?structuredClone(s.council):null;
   if(c&&host===s.playerId)delete c.claims[cell];
   if(c&&id===s.playerId)c.claims[cell]=true;
-  s={...s,owners:{...s.owners,[cell]:id},...(c?{council:c}:{})};
+  s=retreatForeignGarrisons({...s,owners:{...s.owners,[cell]:id},...(c?{council:c}:{})},cell,id);
  }else s=loseOne(s,unit,command,w);
  return event(s,label(s,id)+(won?' secured district ':' was repulsed at district ')+cell+'.',
   {ownerId:id===s.playerId||host===s.playerId?s.playerId:id,actorId:id,otherId:host,entityId:unit.id,cell});
@@ -192,7 +203,8 @@ function contest(s,w,unit,command){
 function raid(s,w,unit,command){
  const {cell,host}=unit.order,id=unit.ownerId;
  const target=s.settlements.find(t=>t.cell===cell&&t.ownerId===host);
- if(!target||s.owners[cell]!==host||!atWar(s,id,host)||!adjacent(s,w,cell,id))return s;
+ const blocked=!target||s.owners[cell]!==host?'target ownership changed':!atWar(s,id,host)?'war ended':!adjacent(s,w,cell,id)?'border changed':null;
+ if(blocked)return cancelMarch(s,unit,blocked);
  const defenders=formations(s).filter(row=>row.ownerId===host&&row.cell===cell&&['stationed','home'].includes(row.phase));
  const militia=legacyMilitia(s,target);
  const palisade=s.facilities.some(site=>site.settlementId===target.id&&site.definitionId==='palisade'&&site.lifecycle==='established');
@@ -211,22 +223,65 @@ function raid(s,w,unit,command){
  }
  return event(s,label(s,id)+' raided '+target.name+'; '+losses+' units of unreserved tools or stone were lost.',{ownerId:id===s.playerId||host===s.playerId?s.playerId:id,actorId:id,otherId:host,cell});
 }
+function cancelMarch(s,unit,reason){
+ s=update(s,{...unit,phase:'returning',order:{...unit.order,due:s.day+unit.order.days}});
+ return event(s,formationTypes.get(unit.type).name+' returned without completing its order: '+reason+'.',
+  {ownerId:unit.ownerId,actorId:unit.ownerId,entityId:unit.id,cell:unit.order.cell});
+}
+const ownedCellsCache=new WeakMap();
+function ownedCells(s,id){
+ let byOwner=ownedCellsCache.get(s.owners);
+ if(!byOwner){byOwner=new Map();for(const [cell,owner] of Object.entries(s.owners)){
+  if(!byOwner.has(owner))byOwner.set(owner,[]);byOwner.get(owner).push(Number(cell));
+ }ownedCellsCache.set(s.owners,byOwner);}
+ return byOwner.get(id)??[];
+}
+function borderCandidates(s,w,actor,enemy,turn){
+ const cells=ownedCells(s,actor),candidates=new Set();
+ const offset=(turn*64)%Math.max(1,cells.length);
+ for(let i=0;i<Math.min(64,cells.length);i++)for(const cell of w.cells.neighbors(w.cells.row(cells[(offset+i)%cells.length])))
+  if(s.owners[cell]===enemy)candidates.add(cell);
+ const ordered=[...candidates],start=(turn*3)%Math.max(1,ordered.length);
+ return Array.from({length:Math.min(3,ordered.length)},(_,i)=>ordered[(start+i)%ordered.length]);
+}
+function rivalRecruitment(s,w,capital){
+ const units=formationIndex(s).byTown.get(capital.id)??[];
+ const room=Math.min(workforceSummary(s,capital).unassigned,militaryRoom(s,capital));
+ const spare=Math.max(0,room-4);
+ const total=units.reduce((sum,row)=>sum+row.members,0),ceiling=Math.max(4,Math.floor(militaryEligible(s,capital)/4));
+ // Preserve workers for civilian production; scale at most to three formations.
+ if(units.length>=3||total>=ceiling)return null;
+ for(const type of ['spearmen','warband']){
+  const plan=recruitmentPlan(s,w,capital.id,type);
+  if(!plan.blocker&&spare>=plan.def.members&&total+plan.def.members<=ceiling)return type;
+ }
+ return null;
+}
 export function militaryDay(s,w,command){
  // A single independent border review every 90 days after year one.
  // Only rivals adjacent to each other and with a purposeful advantage act.
- if(s.day>360&&s.day%90===0&&s.nations.length>2){
+ if(s.day>360&&s.day%90===0&&s.nations.length>1){
   const rivals=s.nations.slice(1),actor=rivals[Math.floor(s.day/90)%rivals.length];
   if(actor.personality==='Pioneer'&&!wars(s).some(row=>row.status==='war'&&(row.a===actor.id||row.b===actor.id))){
    const border=new Set();
-   for(const [cell,owner] of Object.entries(s.owners))if(owner===actor.id)
-    for(const neighbor of w.cells.neighbors(w.cells.row(+cell))){
+   const cells=ownedCells(s,actor.id),start=(Math.floor(s.day/90)*64)%Math.max(1,cells.length);
+   for(const cell of Array.from({length:Math.min(64,cells.length)},(_,i)=>cells[(start+i)%cells.length]))
+    for(const neighbor of w.cells.neighbors(w.cells.row(cell))){
      const host=s.owners[neighbor];
-     if(host&&host!==actor.id&&host!==s.playerId&&!occupied(s,neighbor))border.add(host);
+     if(host&&host!==actor.id&&!occupied(s,neighbor)){
+      const rel=playerContact(s,actor.id);
+      if(host!==s.playerId||rel&&rel.standing<=-30&&(rel.grievances??0)>0&&!rel.pact&&!rel.access)border.add(host);
+     }
     }
    const town=holder(s,actor.capitalId);
    if(town&&settlementFood(s,town,w.radius).days>=21&&!recruitmentPlan(s,w,town.id,'warband').blocker){
     const enemy=[...border].find(id=>!wars(s).some(row=>row.status==='war'&&(row.a===id||row.b===id))&&!(warBetween(s,actor.id,id)?.truceUntil>s.day));
-    if(enemy)try{s=militaryCommand(s,{action:'declare-war',otherId:enemy},w,command,actor);}catch{}
+    if(enemy){
+     const hypothetical=setWar(s,actor.id,enemy,'war');
+     const unit={ownerId:actor.id,homeId:town.id,type:'warband',members:4,phase:'home'};
+     const feasible=borderCandidates(s,w,actor.id,enemy,Math.floor(s.day/90)).some(cell=>!occupied(s,cell)&&!deploymentPlan(hypothetical,w,unit,cell,'contest').blocker);
+     if(feasible)try{s=militaryCommand(s,{action:'declare-war',otherId:enemy},w,command,actor);}catch{}
+    }
    }
   }
  }
@@ -240,6 +295,7 @@ export function militaryDay(s,w,command){
   if(unit.phase==='outbound'){
    const arrived={...unit,cell:order.cell,position:order.position,phase:'stationed',order:{...order,due:s.day+rules.stationDays}};
    s=update(s,arrived);
+   if(order.intent==='garrison'&&s.owners[order.cell]!==unit.ownerId)s=cancelMarch(s,arrived,'district ownership changed');
    if(order.intent==='contest')s=contest(s,w,arrived,command);
    if(order.intent==='raid')s=raid(s,w,arrived,command);
    const live=formationIndex(s).byId.get(unit.id);
@@ -253,21 +309,22 @@ export function militaryDay(s,w,command){
  const conflict=active[Math.floor(s.day/rules.reviewDays)%active.length];
  if(conflict.a!==s.playerId&&conflict.b!==s.playerId&&s.day-conflict.since>=120)
   return militaryCommand(s,{action:'peace',otherId:conflict.b},w,command,conflict.a);
- const actor=[conflict.a,conflict.b].filter(id=>id!==s.playerId)[Math.floor(s.day/rules.reviewDays)%[conflict.a,conflict.b].filter(id=>id!==s.playerId).length];
+ const actors=[conflict.a,conflict.b].filter(id=>id!==s.playerId),turn=conflict.turn??0;
+ const actor=actors[turn%actors.length];
+ s={...s,military:{...data(s),wars:wars(s).map(row=>row.key===conflict.key?{...row,turn:turn+1}:row)}};
  const enemy=actor===conflict.a?conflict.b:conflict.a;
  const capital=holder(s,nation(s,actor)?.capitalId);
  if(!capital||settlementFood(s,capital,w.radius).days<10)return s;
  const units=formationIndex(s).byTown.get(capital.id)??[];
  const ready=units.find(row=>row.phase==='home');
  try{
-  if(!units.length)return militaryCommand(s,{action:'recruit',townId:capital.id,formationType:'warband'},w,command,actor);
-  if(!ready)return s;
   const threat=formations(s).find(row=>row.ownerId===enemy&&row.order?.host===actor&&row.phase==='outbound');
-  if(threat)return militaryCommand(s,{action:'deploy',id:ready.id,cell:threat.order.cell,intent:'garrison'},w,command,actor);
+  if(threat&&ready&&!deploymentPlan(s,w,ready,threat.order.cell,'garrison').blocker)return militaryCommand(s,{action:'deploy',id:ready.id,cell:threat.order.cell,intent:'garrison'},w,command,actor);
+  const recruit=rivalRecruitment(s,w,capital);
+  if(recruit)return militaryCommand(s,{action:'recruit',townId:capital.id,formationType:recruit},w,command,actor);
+  if(!ready)return s;
   // Use a bounded set of adjacent border districts, not a world-wide search.
-  const cells=Object.keys(s.owners).filter(cell=>s.owners[cell]===actor);
-  const candidates=new Set(cells.slice(0,64).flatMap(cell=>w.cells.neighbors(w.cells.row(+cell))).filter(cell=>s.owners[cell]===enemy));
-  for(const cell of [...candidates].slice(0,3)){
+  for(const cell of borderCandidates(s,w,actor,enemy,turn)){
    const intent=occupied(s,cell)?'raid':'contest';
    if(!deploymentPlan(s,w,ready,cell,intent).blocker)
     return militaryCommand(s,{action:'deploy',id:ready.id,cell,intent},w,command,actor);
@@ -286,6 +343,7 @@ export function validMilitary(s,w){
    !Number.isSafeInteger(row.members)||row.members<1||row.members>def.members||!validCell(row.cell)||!validPosition(row.position)||
    !['home','outbound','stationed','returning'].includes(row.phase))return false;
   ids.add(row.id);
+  if(row.phase==='stationed'&&s.owners[row.cell]!==row.ownerId)return false;
   if(row.phase==='outbound'&&(row.cell!==town.cell||!row.position.every((p,i)=>p===town.position[i])))return false;
   if(row.phase==='home'){if(row.order!==null||row.cell!==town.cell||row.position.some((p,i)=>p!==town.position[i]))return false;}
   else{
@@ -294,6 +352,12 @@ export function validMilitary(s,w){
     !Array.isArray(o.points)||o.points.length<2||o.points.length>3000||!o.points.every(validPosition)||
     !o.points[0].every((p,i)=>p===town.position[i])||!o.points.at(-1).every((p,i)=>p===o.position[i])||
     !Number.isSafeInteger(o.days)||o.days<1||!Number.isSafeInteger(o.due)||o.due<=s.day||o.due-s.day>(row.phase==='stationed'?rules.stationDays:o.days))return false;
+   if(w){
+    const range=rules.rangeM*(nation(s,row.ownerId).knowledge.includes('pathfinding')?2:1);
+    const length=o.points.slice(1).reduce((sum,p,i)=>sum+distanceM(o.points[i],p,w.radius),0);
+    const maxDays=transportTrailDays({points:[town.position,o.position],distanceM:range,effortM:range});
+    if(w.cells.pick(...o.position)!==w.cells.row(o.cell)||length>range+1||o.days>maxDays)return false;
+   }
    if(row.phase!=='outbound'&&(row.cell!==o.cell||!row.position.every((p,i)=>p===o.position[i])))return false;
   }
  }
@@ -301,7 +365,7 @@ export function validMilitary(s,w){
   (formationIndex(s).byTown.get(town.id)?.length??0)>rules.maxPerTown)return false;
  for(const row of m.wars){
   if(!row||!owners.has(row.a)||!owners.has(row.b)||row.a>=row.b||row.key!==pairKey(row.a,row.b)||pairs.has(row.key)||
-   !['war','peace'].includes(row.status)||!Number.isSafeInteger(row.since)||row.since<0||row.since>s.day||
+   !['war','peace'].includes(row.status)||row.turn!==undefined&&(!Number.isSafeInteger(row.turn)||row.turn<0)||!Number.isSafeInteger(row.since)||row.since<0||row.since>s.day||
    row.truceUntil!==(row.status==='peace'?row.since+rules.truceDays:0))return false;
   if(row.status==='war'&&(row.a===s.playerId||row.b===s.playerId)){
    const rel=s.council?.relations[row.a===s.playerId?row.b:row.a];

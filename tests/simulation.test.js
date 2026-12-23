@@ -9,6 +9,7 @@ import {advance,Clock,calendar} from '../src/simulation/clock.js';
 import {destination} from '../src/world/operating-region.js';
 import {foundation,claim,settlementPosition} from '../src/simulation/foundation.js';
 import {prepareCampaign,projection} from '../src/projects/campaign.js';
+import {NEW_CAMPAIGN_STOCK_RESOLUTION_M,DEFAULT_STOCK_RESOLUTION_M,stockKey} from '../src/resources/stocks.js';
 import {defaultEdits,newProject,sourceFoundation} from '../src/projects/project-schema.js';
 import {exportArchive,importArchive} from '../src/projects/project-archive.js';
 
@@ -115,6 +116,21 @@ test('clock preserves fractional progress on pause, drops stalls and bounds work
  fast.resume(0);
  assert.equal(fast.poll(2000),30);
  assert.equal(fast.poll(2001),0);
+});
+
+test('new map campaigns use larger stock cohorts; old physical reserves keep their original resolution',()=>{
+ const surface={name:'Westmark',source:'FMG full JSON',cellData:geography()};
+ const project=newProject({foundation:sourceFoundation([new File([JSON.stringify(source)],'map.json')],surface),surface});
+ const fresh=prepareCampaign({project,edits:defaultEdits(),surface});
+ assert.equal(fresh.edits.simulation.stockResolutionM,NEW_CAMPAIGN_STOCK_RESOLUTION_M);
+ const old=command(null,initialize,fresh.world);
+ const location=[-1,0],legacy=command(old,{type:'set-resource-stock',lon:location[0],lat:location[1],id:'oak',fraction:.25},fresh.world);
+ const key=stockKey(...location,fresh.world.radius,DEFAULT_STOCK_RESOLUTION_M);
+ assert.equal(legacy.stocks[key].oak,.25);
+ const {stockResolutionM,...v20}=legacy;
+ const loaded=restore(JSON.parse(JSON.stringify({...v20,version:20})),fresh.world);
+ assert.equal(loaded.stockResolutionM,DEFAULT_STOCK_RESOLUTION_M);
+ assert.deepEqual(loaded.stocks,legacy.stocks);
 });
 
 test('versioned archive restores the exact snapshot and rejects inconsistent references',async()=>{

@@ -1,4 +1,4 @@
-import {atWar,militaryRoom,warBetween} from './military-state.js';
+import {atWar,militaryRoom,warBetween,stationedStrength,retreatForeignGarrisons} from './military-state.js';
 import {spoilCargo} from './perishables.js';
 import {splitAges,validAges} from './stock-age.js';
 import {exchangeRules} from '../definitions/exchange.js';
@@ -75,7 +75,7 @@ function contact(c,n){
 function transferCell(s,cell,id){
  const update=row=>row.cell===cell?{...row,jurisdictionId:id,extraterritorial:false}:row;
  check(![...s.settlements,...s.facilities].some(a=>a.cell===cell&&a.ownerId!==id),'Occupied sites cannot be annexed.');
- return {...s,owners:{...s.owners,[cell]:id},settlements:s.settlements.map(update),facilities:s.facilities.map(update)};
+ return retreatForeignGarrisons({...s,owners:{...s.owners,[cell]:id},settlements:s.settlements.map(update),facilities:s.facilities.map(update)},cell,id);
 }
 export function frontier(s,w,id=s.playerId){
  const cells=new Set();
@@ -301,7 +301,7 @@ export function civicCommand(state,input,w,command){
        spatial.query(a.position,a.region).intersections.some(hit=>s.owners[hit.cell]===foreign.id)),
        'Withdraw your worksites from this nation before revoking passage.');
      }
-     const defence=borderStrength(s,foreign,w);
+     const defence=borderStrength(s,foreign,w)+stationedStrength(s,cell,foreign.id);
      won=c.force*(knows(s,'drill')?2:1)+(c.patrol?2:0)>defence;
      rel.standing-=30;rel.access=false;rel.grievances=(rel.grievances??0)+1;
      s=casualty(s,c,won?capital(s,foreign):t,command,w);
@@ -440,7 +440,7 @@ function expand(s,c,n,w,command){
    return log(s,n.name+' contests cell '+cell+'. Negotiate passage or prepare a defence.');
   }
   rel.standing-=5;
-  const defence=c.force*(knows(s,'drill')?2:1)+(c.patrol?3:0)+(completed(s,'palisades')?4:0);
+  const defence=c.force*(knows(s,'drill')?2:1)+(c.patrol?3:0)+(completed(s,'palisades')?4:0)+stationedStrength(s,cell,s.playerId);
   if(defence>=borderStrength(s,n,w))return log(casualty(s,c,t,command,w),'Defenders held cell '+cell+' against '+n.name+'.');
   delete c.claims[cell];
   if(c.force)s=casualty(s,c,capital(s),command,w);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {landRecord as r} from '../scripts/benchmark-food-labour.mjs';
 import {command,advanceCampaign,restore} from '../src/simulation/engine.js';
 import {formations,atWar,warBetween,militaryWorkers} from '../src/simulation/military-state.js';
-import {deploymentPlan,militaryCommand} from '../src/simulation/military.js';
+import {deploymentPlan,militaryCommand,militaryDay} from '../src/simulation/military.js';
 import {formationPosition} from '../src/game-ui/military-overlay.js';
 import {workforceSummary,nationalEconomy} from '../src/simulation/economy.js';
 import {inventoryId} from '../src/simulation/inventory.js';
@@ -106,6 +106,7 @@ test('international migration is opt-in, counts against the existing quota and c
  // Reuse the original dynamics sync command instead of inventing residents
  // in the live migration; the test starts with a deliberately constrained source.
  f.s=command(f.s,{type:'update-demographics',ownerId:enemy,settlementId:f.other.id,cohorts},w);
+ f.s={...f.s,immigration:{...f.s.immigration,sourcePosition:[150,-50]}};
  const addFood=command(f.s,{type:'deposit-goods',inventoryId:inventoryId(f.home.id),resourceId:'dried-apples',amount:2000,reason:'initialization'},w);
  f.s=command(addFood,{type:'immigration',percentage:25,minAge:18,maxAge:55,townId:f.home.id,foreign:true},w);
  f.s={...f.s,day:30};
@@ -113,6 +114,7 @@ test('international migration is opt-in, counts against the existing quota and c
  assert.equal(cohortTotal(before.cohorts)-cohortTotal(next.settlements.find(t=>t.id===f.other.id).cohorts),2);
  assert.equal(next.immigration.foreignAdmitted,2);
  assert.ok(immigrationOutlook(next,w).admitted>=2);
+ assert.equal(next.immigration.admissions.length,0,'unreachable regional households must not appear');
 });
 test('older save format 20 upgrades without fabricating troops or wars',()=>{
  const f=setup(0),old={...f.s,version:20};
@@ -140,4 +142,32 @@ test('foreign-to-foreign wars share the bilateral state without changing the pla
  assert.equal(f.s.council,c);
  f.s=reload(f.s);
  assert.ok(atWar(f.s,a.id,b.id));assert.equal(atWar(f.s,f.s.playerId,a.id),false);
+});
+
+test('two concurrent foreign wars rotate their own actors independently and save turn metadata',()=>{
+ const f=setup(4),[me,a,b,c,d]=f.s.nations;
+ f.s=militaryCommand(f.s,{action:'declare-war',otherId:b.id},w,command,a.id);
+ f.s=militaryCommand(f.s,{action:'declare-war',otherId:d.id},w,command,c.id);
+ for(const day of [12,24,36,48]){
+  f.tick(day-f.s.day);
+  f.s=reload(f.s);
+ }
+ assert.equal(warBetween(f.s,a.id,b.id).turn,2);
+ assert.equal(warBetween(f.s,c.id,d.id).turn,2);
+ // Actual staffed units prove more than one side of at least one war received a usable turn.
+ assert.ok(new Set(formations(f.s).map(row=>row.ownerId)).size>=3);
+
+});
+test('an invalidated paid march records the cancellation and starts its return',()=>{
+ const f=setup(),enemy=f.other.ownerId;
+ f.act('recruit',{townId:f.home.id,formationType:'warband'});
+ f.act('declare-war',{otherId:enemy});
+ const unit=formations(f.s)[0];
+ f.act('deploy',{id:unit.id,cell:f.other.cell,intent:'raid'});
+ const order=formations(f.s)[0].order;
+ f.s={...f.s,military:{...f.s.military,wars:f.s.military.wars.map(row=>({...row,status:'peace',since:f.s.day,truceUntil:f.s.day+90}))}};
+ f.tick(order.due-f.s.day);
+ assert.equal(formations(f.s)[0].phase,'returning');
+ assert.ok(f.s.events.some(row=>row.text?.includes('war ended')));
+ reload(f.s);
 });

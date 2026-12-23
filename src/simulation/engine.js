@@ -270,23 +270,30 @@ export function restore(saved,world){
  return saved.version<14?upgradeFoodRecovery(state):state;
 }
 
-export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,rivalPlanningInterval=rivalPlanning.interval}={}){
+export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,profileStage,rivalPlanningInterval=rivalPlanning.interval}={}){
  const configured=Number.isSafeInteger(rivalPlanningInterval)&&rivalPlanningInterval>0?rivalPlanningInterval:rivalPlanning.interval;
  const interval=Math.max(configured,Math.ceil((state.nations.length-1)/rivalPlanning.maxTurnsPerDay));
  const settings={...rivalPlanning,interval};
  return advance(state,days,{
   daily(next){
-   next=stampPerishables(spoilStores(next));
+   const mark=profileStage?(()=>{let start=performance.now();return name=>{const now=performance.now();profileStage(name,now-start);start=now;};})():()=>{};
+   next=stampPerishables(spoilStores(next));mark('spoil-and-stamp');
    const slot=1+(next.day-1)%interval;
    for(let i=slot;i<next.nations.length;i+=interval)
     if(next.nations[i].personality)next=develop(next,world,next.nations[i],command,settings,slot);
+   mark('rival-development');
    next=militaryDay(administrationDay(civicDay(next,world,command),world,command),world,command);
+   mark('civic-admin-military');
    const activity=practicalDiscovery?activityLog():null;
-   const delivered=wearEquipment(extractDay(next,world,activity?.record));
+   const extracted=extractDay(next,world,activity?.record);mark('extraction');
+   const delivered=wearEquipment(extracted);mark('tool-wear');
    const arrivals=reconcileArrivedStaffing(delivered,advanceTransport(delivered,world));
    const arrived=recordPopulationStaffing(reconcileLabour(delivered,arrivals.state,{}),arrivals.cuts);
+   mark('transport-arrivals');
    const fed=feedSettlements(repeatFarmDay(arrived,world,next.farmCycles??{}),world.radius);
+   mark('farm-and-meals');
    let produced=researchDay(samplePopulationMeals(facilityDay(fed,world.radius)),activity?.totals);
+   mark('facility-population-research');
    if(isMonthBoundary(next.day)){
     const prior=produced;
     const aged=advancePopulationMonth(prior);
@@ -297,9 +304,13 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
     produced=compactStockRecovery(advanceImmigration(produced,world),world.radius);
     produced=reviewSettlementRanks(produced,world.radius);
    }
+   mark('monthly');
    produced=replenishEquipment(reconcileEquipment(next,produced,world),world);
-   produced=stampPerishables(produced);
-   return sampleFoodOutlook(dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius)),world.radius);
+   mark('equipment');
+   produced=stampPerishables(produced);mark('stamp');
+   const dispatched=dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius));mark('dispatch');
+   const sampled=sampleFoodOutlook(dispatched,world.radius);mark('outlook');
+   return sampled;
   }
  },stopAfterDay);
 }

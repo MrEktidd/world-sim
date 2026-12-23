@@ -67,6 +67,7 @@ export async function checkCouncil(browser,url){
    };
    window.clearReceivingStore=()=>editInventory({capacity:capitalCapacity});
    window.peekFormations=()=>app.state.military?.formations??[];
+   window.peekWars=()=>app.state.military?.wars??[];
    window.peekTrade=()=>{
     const {missions,trades}=app.state.council;
     return {mission:missions.find(m=>m.cargo),trades,day:app.state.day,stone:capitalInventory().goods.stone};
@@ -225,6 +226,20 @@ export async function checkCouncil(browser,url){
   await press('Raise Warband');
   const formations=await page.evaluate(()=>window.peekFormations());
   assert.equal(formations.length,1);
+  const search=page.getByLabel('Search deployment targets');
+  await search.fill('No such district');
+  await page.getByText(/No matching targets/).waitFor();
+  assert.equal(await page.getByLabel('Deployment district').locator('option').count(),1,'the selected target remains accessible');
+  await search.fill('Cove');
+  await page.getByText(/matching targets/).waitFor();
+  assert.match(await page.getByLabel('Deployment district').locator('option').first().textContent(),/Cove/);
+  const declare=page.getByRole('button',{name:/Declare war on/}).first();
+  await declare.waitFor();
+  if(await declare.isEnabled()){
+   page.once('dialog',dialog=>dialog.dismiss());
+   await declare.click();
+   assert.equal((await page.evaluate(()=>window.peekWars())).length,0,'canceling war confirmation has no effects');
+  }
   await press('Dispatch garrison');
   assert.equal((await page.evaluate(()=>window.peekFormations()))[0].phase,'outbound');
   await page.evaluate(()=>window.reopen());
