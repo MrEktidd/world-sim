@@ -1,3 +1,4 @@
+import {MilitaryOverlay} from './game-ui/military-overlay.js';
 import {visibleCampaign} from './game-ui/contacts.js';
 import {LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
 import {routeCrews} from './simulation/transport.js';
@@ -56,10 +57,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.881'){
+if(document.documentElement.dataset.worldSimRelease!=='0.3.9'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.881'){
-  current.searchParams.set('release','0.3.881');
+ if(current.searchParams.get('release')!=='0.3.9'){
+  current.searchParams.set('release','0.3.9');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -262,6 +263,7 @@ let projectedSimulation,activeSupplyTrail,trackedSupplyRoute;
 const journeyLayer=$('layer-logistics-journeys');
 const clearTrail=$('clear-supply-trail');
 const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
+const militaryOverlay=new MilitaryOverlay($('military-overlay'));
 
 function clearSupplyTrail(){
  activeSupplyTrail=null;
@@ -1178,6 +1180,7 @@ function frame(ms,opening=false){
  if(journeyLayer.checked||trackedSupplyRoute||!journeyOverlay.canvas.hidden)
   journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
    showAll:journeyLayer.checked,accent:supplyTrailAccent()});
+ militaryOverlay.draw(view,projectedSimulation,supplyTrailAccent());
 }
 
 function drawGeographicOverlay(){
@@ -1321,7 +1324,7 @@ $('projects-back').onclick=async()=>{
   geography.overlay.bind([],1);
   clearSupplyTrail();
   journeyLayer.checked=false;
-  journeyOverlay.hide();
+  journeyOverlay.hide();militaryOverlay.hide();
   projectedSimulation=null;
   game.close();imported.release();
   atlasActive=false;

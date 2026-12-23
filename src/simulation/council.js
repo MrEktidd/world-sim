@@ -1,3 +1,4 @@
+import {atWar,militaryRoom,warBetween} from './military-state.js';
 import {spoilCargo} from './perishables.js';
 import {splitAges,validAges} from './stock-age.js';
 import {exchangeRules} from '../definitions/exchange.js';
@@ -258,7 +259,7 @@ export function civicCommand(state,input,w,command){
   const size=c.policies.recruitment?militia.levy:militia.regular;
   const {militaryMinimumAge:min,militaryMaximumAge:max}=s.laborPolicy;
   const adults=Object.entries(t.cohorts).reduce((a,[age,count])=>a+(+age>=min&&+age<=max?count:0),0);
-  check(!c.force&&free>=size&&adults>=size,'Free '+size+' workers and ensure enough adults aged '+min+'–'+max+'.');
+  check(!c.force&&free>=size&&adults>=size&&militaryRoom(s,t)>=size,'Free '+size+' workers and ensure enough adults aged '+min+'–'+max+'.');
   s=provision(s,t,size*3,command,w);
   if(availableQuantity(stock(s,t),'spear-kit')>=1)s=pay(s,t,{'spear-kit':1},command,w);
   else s=pay(s,t,{tools:militia.tools},command,w);
@@ -291,6 +292,7 @@ export function civicCommand(state,input,w,command){
     let won=true;
     if(foreign){
      const rel=contact(c,foreign);
+     check(!atWar(s,s.playerId,foreign.id)&&!(warBetween(s,s.playerId,foreign.id)?.truceUntil>s.day),'Use Military formations during war; respect the truce.');
      check(action==='contest'&&c.force&&!rel.pact,'Requires militia and no non-aggression pact.');
      check(!s.settlements.some(a=>a.cell===cell),'Settlements cannot be captured.');
      if(rel.access){
@@ -316,6 +318,7 @@ export function civicCommand(state,input,w,command){
  }else{
   const n=s.nations.find(n=>n.id===key),rel=c.relations[key];
   check(n&&rel,'Discover this civilization first.');
+  if(atWar(s,s.playerId,key))check(['recall','cancel-exchange'].includes(action),'End the war before opening diplomatic or trade agreements.');
   if(action==='exchange'||action==='charter-exchange'){
    const {from,to,give,get,q,k,interval}=input,terms={key,from,to,give,get,q,k};
    if(action==='charter-exchange'){
@@ -417,7 +420,8 @@ function expand(s,c,n,w,command){
  const candidates=frontier(s,w,n.id);
  const rel=c.relations[n.id];
  const open=candidates.filter(id=>!s.owners[id]);
- const disputed=candidates.filter(id=>c.claims[id]&&!rel?.pact&&!rel?.access);
+ const militaryConflict=warBetween(s,s.playerId,n.id);
+ const disputed=candidates.filter(id=>c.claims[id]&&!rel?.pact&&!rel?.access&&militaryConflict?.status!=='war'&&!(militaryConflict?.truceUntil>s.day));
  const pool=disputed.length?disputed:open;
  if(!pool.length)return s;
  const cell=disputed.includes(rel?.dispute)?rel.dispute:pool[Math.floor(s.day/90)%pool.length];

@@ -1,3 +1,7 @@
+import {formationTypes,militaryRules} from '../definitions/military.js';
+import {formations,wars,warBetween,atWar} from '../simulation/military-state.js';
+import {recruitmentPlan,deploymentPlan,formationStrength} from '../simulation/military.js';
+import {formationPosition} from './military-overlay.js';
 import {exchangePanel,exchangeTerms,invitationPreview} from './exchange.js';
 import {exchangeRules} from '../definitions/exchange.js';
 import {strategicIssues} from '../simulation/advisories.js';
@@ -18,7 +22,7 @@ import {annualImmigrationLimit,immigrationOutlook} from '../simulation/immigrati
 export const civicPages=Object.freeze({
  council:'Council',policies:'Policies','civic-settlements':'Settlements',
  frontier:'Frontier',expeditions:'Expeditions',relations:'Contacts',treaties:'Treaties',
- barter:'Barter',caravans:'Caravans',forces:'Militia'
+ barter:'Barter',caravans:'Caravans',forces:'Military forces'
 });
 const days=n=>n+' '+(n===1?'day':'days');
 const pretty=id=>id.replaceAll('-',' ');
@@ -73,6 +77,7 @@ function reconcileCouncil(parent,next){
    }
    reconcileCouncil(node,desired);
    if((node.tagName==='SELECT'||node.tagName==='INPUT')&&node.value!==desired.value)node.value=desired.value;
+   if(node.tagName==='INPUT'&&node.type==='checkbox')node.checked=desired.checked;
   }
   if(node!==cursor)parent.insertBefore(node,cursor);
   keep.add(node);
@@ -91,7 +96,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';
+   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.recruitTown=null;context.formationTargets={};
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -144,7 +149,7 @@ function immigrationSettings({box,report,context,refresh,save,research}){
   percentage:String(policy.percentage),
   minAge:policy.minAge==null?'':String(policy.minAge),
   maxAge:policy.maxAge==null?'':String(policy.maxAge),
-  townId:destination?.id??''
+  townId:destination?.id??'',foreign:Boolean(policy.foreign)
  };
  const draft={...saved,...context.immigrationDraft};
  if(!report.townOptions.some(town=>town.id===draft.townId))draft.townId=saved.townId;
@@ -186,6 +191,10 @@ function immigrationSettings({box,report,context,refresh,save,research}){
   entry.field.setAttribute('aria-describedby',ageHelp.id);ageFields.append(entry.label);
  }
  ages.append(ageFields,ageHelp);form.append(ages);
+ const foreignLabel=element('label',null,'civic-foreign-toggle');
+ const foreign=element('input');foreign.type='checkbox';foreign.name='foreign';foreign.checked=Boolean(draft.foreign);
+ foreignLabel.append(foreign,document.createTextNode(' Welcome migrants from known nations with passage'));form.append(foreignLabel);
+ box.row([['Foreign admissions this year',report.foreignAdmitted]]);
  const actions=element('div',null,'civic-actions');
  const apply=element('button','Apply immigration policy','primary');
  apply.type='submit';actions.append(apply);form.append(actions);
@@ -194,7 +203,7 @@ function immigrationSettings({box,report,context,refresh,save,research}){
  const remember=event=>{
   const {name,value}=event.target;
   if(!Object.hasOwn(saved,name))return;
-  context.immigrationDraft={...context.immigrationDraft,[name]:value};
+  context.immigrationDraft={...context.immigrationDraft,[name]:name==='foreign'?event.target.checked:value};
   if(name==='percentage')event.currentTarget.querySelector('#immigration-quota-help').textContent=draftAllowance(value);
   context.immigrationNotice='';
   const status=event.currentTarget.querySelector('[role=status]');
@@ -212,7 +221,7 @@ function immigrationSettings({box,report,context,refresh,save,research}){
    event.currentTarget.elements.namedItem('maxAge').focus({preventScroll:true});
    return;
   }
-  if(!save({type:'immigration',percentage:Number(fields.get('percentage')),minAge,maxAge,townId:fields.get('townId')}))return;
+  if(!save({type:'immigration',percentage:Number(fields.get('percentage')),minAge,maxAge,townId:fields.get('townId'),foreign:fields.has('foreign')}))return;
   context.immigrationDraft=null;context.immigrationNotice='Immigration policy saved.';
   refresh();
  };
@@ -308,6 +317,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
   }
   const partner=card('partner:'+n.id,n.name,n.personality);
   partner.row([['Standing',r.standing],['Passage',r.access?'Granted':'None'],['Non-aggression',r.pact?'Agreed':'None']]);
+  const war=warBetween(s,s.playerId,n.id);
+  if(war?.status==='war'||war?.truceUntil>s.day){partner.note(war.status==='war'?'At war':'Truce · '+days(war.truceUntil-s.day),war.status==='war'?'civic-warning':'civic-copy');partner.actions().link('Review military relations','forces');}
   if(r.dispute!=null)partner.note('Border dispute · Cell '+r.dispute,'civic-warning');
   return {n,r,partner};
  }
@@ -599,6 +610,61 @@ function render(app,{id:page,title,node:panel},context,refresh){
    }
   }
  }else if(page==='forces'){
+  const units=formations(s).filter(unit=>unit.ownerId===s.playerId);
+  const militaryAct=args=>app.economic({type:'military',...args});
+  const overview=card('formations-overview','Military formations',units.length+' formations');
+  overview.row([['Serving',units.reduce((sum,row)=>sum+row.members,0)],['Home',units.filter(row=>row.phase==='home').length],['Away',units.filter(row=>row.phase!=='home').length]]);
+  overview.note('Formations use local workers and equipment. Field orders pay extra provisions for the march, station and return; residents still count in settlement demand.');
+  const enlist=card('formation-recruit','Raise a formation');
+  const recruitTown=own.find(town=>town.id===context.recruitTown)??t;
+  const picker=element('select');picker.setAttribute('aria-label','Recruiting settlement');
+  for(const town of own)picker.append(new Option(town.name,town.id,false,town.id===recruitTown.id));
+  picker.onchange=event=>{context.recruitTown=event.currentTarget.value;refresh();};
+  const enlistLabel=element('label','Recruiting settlement','civic-picker');enlistLabel.append(picker);enlist.host.append(enlistLabel);
+  for(const [id,def] of formationTypes){
+   const plan=recruitmentPlan(s,w,recruitTown.id,id);
+   enlist.row([[def.name,def.members+' recruits'],['Equipment',Object.entries(def.equipment).map(([good,count])=>count+' '+goodName(good)).join(', ')],['Provisions',plan.cost+' rations']]);
+   if(plan.blocker)enlist.note(plan.blocker,'civic-warning');
+   enlist.actions().addControl('recruit:'+id,'Raise '+def.name,()=>militaryAct({action:'recruit',townId:recruitTown.id,formationType:id}),Boolean(plan.blocker),true);
+  }
+  for(const unit of units){
+   const home=own.find(town=>town.id===unit.homeId);
+   const box=card(unit.id,formationTypes.get(unit.type).name+' · '+home.name,unit.phase==='home'?'At home':unit.phase);
+   box.row([['Members',unit.members],['Strength',formationStrength(s,unit)],['Last reached district',unit.cell],['Next transition',unit.order?days(unit.order.due-s.day):'—']]);
+   if(unit.order){const span=unit.phase==='stationed'?militaryRules.stationDays:unit.order.days;const bar=progress('Formation '+unit.id+' '+unit.phase);bar.max=span;bar.value=Math.max(0,span-(unit.order.due-s.day));box.host.append(bar);box.note('Destination · district '+unit.order.cell);}
+   box.actions().addControl('focus:'+unit.id,'Locate formation',()=>app.api.focusSite(formationPosition(s,unit)));
+   if(unit.phase==='home'){
+    // Separate selectable operational targets from the authoritative validation.
+    const border=frontier(s,w).filter(cell=>{const host=s.owners[cell];return host&&atWar(s,s.playerId,host);});
+    const ownCells=Object.keys(s.owners).filter(cell=>s.owners[cell]===s.playerId).map(Number);
+    const options=[...ownCells.map(cell=>({cell,intent:'garrison'})),...border.flatMap(cell=>s.settlements.some(t=>t.cell===cell&&t.ownerId===s.owners[cell])?[{cell,intent:'raid'}]:s.facilities.some(t=>t.cell===cell)?[]:[{cell,intent:'contest'}])];
+    context.formationTargets??={};
+    const option=options.find(row=>row.cell===context.formationTargets[unit.id])??options.find(row=>row.cell===home.cell)??options[0];
+    if(option){
+     const select=element('select');select.setAttribute('aria-label','Deployment district');
+     for(const row of options)select.append(new Option((row.intent==='contest'?'Contest · ':row.intent==='raid'?'Raid · ':'Garrison · ')+'district '+row.cell,String(row.cell),false,row.cell===option.cell));
+     select.onchange=event=>{context.formationTargets[unit.id]=Number(event.currentTarget.value);refresh();};const targetLabel=element('label','Deployment district','civic-picker');targetLabel.append(select);box.host.append(targetLabel);
+     const plan=deploymentPlan(s,w,unit,option.cell,option.intent);
+     box.note(plan.blocker??('March '+days(plan.days)+' · '+(option.intent==='raid'?1:militaryRules.stationDays)+' days on station · '+plan.cost+' field rations'));
+     if(plan.position)box.actions().addControl('target:'+unit.id,'Locate destination',()=>app.api.focusSite(plan.position));
+     box.actions().addControl('deploy:'+unit.id,'Dispatch '+option.intent,()=>militaryAct({action:'deploy',id:unit.id,...option}),Boolean(plan.blocker),true);
+    }
+    box.actions().addControl('dismiss:'+unit.id,'Stand down',()=>militaryAct({action:'dismiss',id:unit.id}));
+   }else if(unit.phase==='stationed')box.actions().addControl('recall:'+unit.id,'Return home',()=>militaryAct({action:'recall',id:unit.id}));
+  }
+  const warCard=card('war-relations','War and peace');
+  if(!contacts.length)warCard.note('Discover a civilization before opening diplomatic relations.');
+  for(const n of contacts){
+   const war=warBetween(s,s.playerId,n.id),rel=c.relations[n.id],active=war?.status==='war';
+   const truce=war?.truceUntil>s.day;
+   warCard.row([[n.name,active?'At war':truce?'Truce · '+days(war.truceUntil-s.day):rel.pact?'Non-aggression pact':'Peace']]);
+   warCard.actions().addControl('war:'+n.id,active?'Conclude peace':'Declare war',()=>militaryAct({action:active?'peace':'declare-war',otherId:n.id}),
+    active?s.day-war.since<militaryRules.minimumPeaceDays:truce||rel.pact);
+  }
+  const discovered=new Set(contacts.map(n=>n.id));
+  const foreignWars=wars(s).filter(row=>row.status==='war'&&discovered.has(row.a)&&discovered.has(row.b));
+  if(foreignWars.length){const foreign=card('foreign-conflicts','Known foreign conflicts');for(const row of foreignWars)foreign.row([[s.nations.find(n=>n.id===row.a).name+' ↔ '+s.nations.find(n=>n.id===row.b).name,'At war']]);}
+  warCard.note('War breaks passage and trade; peace establishes a 90-day truce. Occupied districts cannot be captured; raids destroy unreserved tools and stone.');
   const box=card('militia','Capital militia',c.patrol?'On patrol':c.force?'Defending':'Not raised',c.patrol?'active':undefined);
   const stock=s.inventories[inventoryId(t.id)],kits=availableQuantity(stock,'spear-kit');
   box.row([['Serving',c.force],['Eligible workers free',crew.unassigned],['Monthly upkeep',c.force*(c.patrol?6:3)+' rations'],['Spear kits',kits]]);

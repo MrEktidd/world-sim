@@ -32,7 +32,7 @@ export async function checkCouncil(browser,url){
    const layout={expanded:()=>expanded,openPage(id){panels.forEach((panel,i)=>panel.hidden=pages[i]!==id);}};
    window.toggleCivic=()=>{expanded=!expanded;refresh();};
    const start=command(null,{type:'initialize',id:'smoke',seed:6},world);
-   const app={record:{world},api:{layout},state:command(start,{type:'found',nation:'Vale',capital:'Cove',cell:0,color:'#663322',rivals:1},world),
+   const app={record:{world},api:{layout,focusSite:()=>{}},state:command(start,{type:'found',nation:'Vale',capital:'Cove',cell:0,color:'#663322',rivals:1},world),
     economic(input){
      try{
       app.state=command(app.state,input,world);
@@ -66,6 +66,7 @@ export async function checkCouncil(browser,url){
     editInventory({capacity:{...capitalCapacity,massKg:0}});
    };
    window.clearReceivingStore=()=>editInventory({capacity:capitalCapacity});
+   window.peekFormations=()=>app.state.military?.formations??[];
    window.peekTrade=()=>{
     const {missions,trades}=app.state.council;
     return {mission:missions.find(m=>m.cargo),trades,day:app.state.day,stone:capitalInventory().goods.stone};
@@ -220,6 +221,20 @@ export async function checkCouncil(browser,url){
   assert.ok(force.patrol);
   await press('Stand down');
   assert.equal((await page.evaluate(()=>window.step())).force,0);
+  await page.evaluate(()=>{window.cacheBranch();window.provisionExchange();window.openPanel('forces');});
+  await press('Raise Warband');
+  const formations=await page.evaluate(()=>window.peekFormations());
+  assert.equal(formations.length,1);
+  await press('Dispatch garrison');
+  assert.equal((await page.evaluate(()=>window.peekFormations()))[0].phase,'outbound');
+  await page.evaluate(()=>window.reopen());
+  await page.evaluate(()=>window.step(1));
+  assert.equal((await page.evaluate(()=>window.peekFormations()))[0].phase,'stationed');
+  await press('Return home');
+  await page.evaluate(()=>window.step(1));
+  await page.locator('#forces-page').getByRole('button',{name:'Stand down',exact:true}).click();
+  assert.equal((await page.evaluate(()=>window.peekFormations())).length,0);
+  await page.evaluate(()=>window.resetBranch());
   await page.evaluate(()=>{window.provisionExchange();window.commandError=null;window.openPanel('barter');});
   await barter.getByRole('heading',{name:'Negotiate an exchange'}).waitFor();
   const quote=barter.locator('form').filter({has:page.getByRole('button',{name:'Send negotiated caravan'})}).first();

@@ -250,7 +250,7 @@
  #geographic-editor { inset:auto 8px 8px; width:auto; max-height:52%; }
 }
 
-#viewport :is(#politics-overlay,#geographic-overlay,#logistics-journey-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
+#viewport :is(#politics-overlay,#geographic-overlay,#logistics-journey-overlay,#military-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
  opacity:var(--map-overlay-opacity,1);
 }
 .geographic-resource-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 0; }
@@ -744,3 +744,8 @@
 .civic-rank-checks li {display:flex;gap:12px;justify-content:space-between;color:var(--muted)}
 .civic-rank-checks strong {white-space:nowrap;font-variant-numeric:tabular-nums}
 .civic-rank-checks li[data-met=true] strong {color:var(--accent)}
+
+#military-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+
+.civic-foreign-toggle {display:flex;align-items:center;gap:8px;font-size:.78rem;color:var(--secondary)}
+.civic-foreign-toggle input {accent-color:var(--focus);flex:none}
