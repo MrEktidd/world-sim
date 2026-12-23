@@ -1,3 +1,4 @@
+import {militaryWorkers,militaryEligible,legacyMilitia,reduceFormations} from './military-state.js';
 import {crops} from '../definitions/cultivation.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {siteRecipes} from '../definitions/production.js';
@@ -39,16 +40,23 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
  const lookup=()=>index??=economicIndex(state);
  const constrained=new Map();
  const towns=townIds?[...townIds].map(id=>lookup().holders.get(id)).filter(Boolean):state.settlements;
+ const ageCuts=new Map();
  for(const town of towns){
+  const serving=militaryWorkers(state,town.id);
+  const excess=serving?Math.max(0,serving-Math.max(0,militaryEligible(state,town)-legacyMilitia(state,town))):0;
+  if(excess){
+   state=reduceFormations(state,town.id,excess);
+   ageCuts.set(town.id,{released:excess,routes:0,workplaces:1,lostShipments:0,details:[{id:'duty:formations',type:'workplace',name:'Military formations',workers:excess}]});
+  }
   const work=householdShortage(state,town);
   if(work)constrained.set(town.id,{town,...work,routeList:[]});
  }
- if(!constrained.size)return {state,cuts:noCuts};
+ if(!constrained.size)return {state,cuts:ageCuts.size?ageCuts:noCuts};
  for(const route of state.transportRoutes??[])constrained.get(route.originId)?.routeList.push(route);
- const routeChanges=new Map(),cuts=new Map(),losses=[],chronicle=[];
+ const routeChanges=new Map(),cuts=ageCuts,losses=[],chronicle=[];
  let assignments=state.assignments,council=state.council;
  for(const {town,population,eligible,activeCarriers,assigned,routeList} of constrained.values()){
-  const report={released:0,routes:0,workplaces:0,lostShipments:0,details:[]};
+  const report=cuts.get(town.id)??{released:0,routes:0,workplaces:0,lostShipments:0,details:[]};
   const active=routeList.filter(route=>route.trip).sort(routePriority);
   const idle=routeList.filter(route=>!route.trip).sort(routePriority);
   const workplaces=(lookup().jobs.get(town.id)??[]).filter(site=>assignments[site.id]).sort(byId);
@@ -81,6 +89,11 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
    activeCount-=removed;remainingJobs-=removed;
   }
   let shortage=Math.max(0,remainingJobs-Math.max(eligible,activeCount));
+  const militaryCut=Math.min(shortage,militaryWorkers(state,town.id));
+  if(militaryCut){
+   state=reduceFormations(state,town.id,militaryCut);
+   shortage-=militaryCut;cut('duty:formations','workplace','Military formations',militaryCut);
+  }
   // Release militia before closing civilian jobs. If remaining missions
   // cannot be staffed even after all cuts, recall complete parties.
   if(council?.duty[town.id]&&shortage){

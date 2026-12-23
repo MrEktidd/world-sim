@@ -1,3 +1,5 @@
+import {militaryWorkers,formationIndex,formations,legacyMilitia} from './military-state.js';
+import {formationTypes} from '../definitions/military.js';
 import {splitAges} from './stock-age.js';
 import {reconcilePopulationStaffing} from './population-staffing.js';
 import {primitiveHousing} from '../definitions/housing.js';
@@ -154,7 +156,7 @@ function assignedBySettlement(assignments){
 }
 
 export function assignedWorkplaceWorkers(state,townId){
- return (assignedBySettlement(state.assignments??noAssignments).get(townId)??0)+(state.council?.duty?.[townId]??0);
+ return (assignedBySettlement(state.assignments??noAssignments).get(townId)??0)+(state.council?.duty?.[townId]??0)+militaryWorkers(state,townId);
 }
 
 export function workforceSummary(state,town){
@@ -202,12 +204,13 @@ export function workforceReport(state,town){
  }
  const duty=state.council?.duty?.[town.id]??0;
  if(duty){
-  const force=town.capital?state.council.force:0;
+  const force=legacyMilitia(state,town);
   for(const [name,workers,category] of [['Militia',force,'military'],['Scouts and caravans',duty-force,'logistics']]){
    if(workers)add({site:{name,id:'duty:'+category},workers,category,required:workers,maximum:workers,
     committed:true,duty:true,status:force&&category==='military'?'Manage in Military':'Committed until return'});
   }
  }
+ for(const unit of formationIndex(state).byTown.get(town.id)??[])add({site:{name:formationTypes.get(unit.type)?.name??'Formation',id:unit.id},workers:unit.members,category:'military',required:unit.members,maximum:unit.members,committed:true,duty:true,status:'Manage in Military'});
  for(const site of index.jobs.get(town.id)??[]){
   const job=workplaceReport(state,site);
   if(!job)continue;
@@ -240,7 +243,7 @@ export function nationalEconomy(state,ownerId=state.playerId){
  // An inventory change alone does not invalidate any headcounts.
  const previous=nationalLabour.get(population);
  let totals=previous?.totals;
- if(!previous||previous.assignments!==state.assignments||previous.routes!==state.transportRoutes||previous.duty!==state.council?.duty||previous.policy!==state.laborPolicy){
+ if(!previous||previous.assignments!==state.assignments||previous.routes!==state.transportRoutes||previous.duty!==state.council?.duty||previous.formations!==formations(state)||previous.policy!==state.laborPolicy){
   totals={eligible:0,assigned:0,activeCarriers:0,overcommitted:0,unassigned:0};
   for(const town of population.towns){
    const labour=workforceSummary(state,town);
@@ -250,7 +253,7 @@ export function nationalEconomy(state,ownerId=state.playerId){
    totals.overcommitted+=labour.overcommitted;
    totals.unassigned+=labour.unassigned;
   }
-  nationalLabour.set(population,{duty:state.council?.duty,assignments:state.assignments,routes:state.transportRoutes,policy:state.laborPolicy,totals});
+  nationalLabour.set(population,{duty:state.council?.duty,formations:formations(state),assignments:state.assignments,routes:state.transportRoutes,policy:state.laborPolicy,totals});
  }
  return {...population,...totals,
   inventories:Object.values(state.inventories).filter(inventory=>inventory.ownerId===ownerId)};
@@ -278,7 +281,7 @@ export function reconcileEconomy(previous,next){
   const profile=holderProfile(holder),id=inventoryId(holder.id);
   if(profile&&!inventories[id])editableInventories()[id]=makeInventory(holder,profile);
  }
- const remaining=new Map(next.settlements.map(town=>[town.id,Math.max(0,eligibleWorkers(town.cohorts,next.laborPolicy)-(next.council?.duty?.[town.id]??0)-transportWorkers(next,town.id))])),assignments={};
+ const remaining=new Map(next.settlements.map(town=>[town.id,Math.max(0,eligibleWorkers(town.cohorts,next.laborPolicy)-(next.council?.duty?.[town.id]??0)-militaryWorkers(next,town.id)-transportWorkers(next,town.id))])),assignments={};
  for(const [id,assignment] of Object.entries(next.assignments).sort(([a],[b])=>a.localeCompare(b))){
   const site=index.holders.get(id),capacity=workplace(site);
   if(!capacity||site.settlementId!==assignment.settlementId)continue;
@@ -580,7 +583,7 @@ export function validEconomy(state){
    !assignment.workers||assignment.workers>capacity.maximum)return false;
   counts.set(site.settlementId,(counts.get(site.settlementId)??0)+assignment.workers);
  }
- if(state.settlements.some(town=>!transportStaffingValid(state,town,(counts.get(town.id)??0)+(state.council?.duty?.[town.id]??0))))return false;
+ if(state.settlements.some(town=>!transportStaffingValid(state,town,(counts.get(town.id)??0)+(state.council?.duty?.[town.id]??0)+militaryWorkers(state,town.id))))return false;
  return state.transactions.every((event,i)=>validTransaction(event,state.day)&&
   (event.reservationId===undefined||/^reservation:[1-9][0-9]*$/.test(event.reservationId)&&
    Number(event.reservationId.split(':')[1])<state.nextReservationId)&&

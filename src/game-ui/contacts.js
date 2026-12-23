@@ -17,5 +17,6 @@ export function visibleCampaign(state){
  return {...state,nations:select(state.nations,rows=>rows.filter(n=>visible(n.id))),
   facilities:select(state.facilities,owned),settlements:select(state.settlements,owned),
   owners:select(state.owners,table=>Object.fromEntries(Object.entries(table).filter(([,id])=>visible(id)))),
-  events:select(state.events,rows=>rows.filter(e=>visible(e.nationId??e.ownerId)))};
+  events:select(state.events,rows=>rows.filter(e=>visible(e.nationId??e.ownerId)&&
+   (e.type!=='military'||visible(e.actorId)&&visible(e.otherId))))};
 }

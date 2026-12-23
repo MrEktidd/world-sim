@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.9 · The Age of Nations
+
+- Raise physically equipped Warbands and Spearmen from local military-age workers. Dispatch, garrison, contest vacant districts and raid adjacent settlements with verified land trails and prepaid field supplies.
+- Announce bilateral wars and truces, defend with real formations, and let rival conflicts develop independently. Existing militia remains playable.
+- Show formation positions, progress and costs in Military and on the globe. Known foreign conflicts are visible without discovering the whole planet.
+- Add opt-in foreign cohort migration through the existing intake policy and quota.
+- Save format 21 accepts format 20 and older supported campaigns. [Rules and implementation plan](docs/age-of-nations.md)
+
 ## 0.3.881 · A Neighbour Worth Knowing
 
 - Known neighbours can request food when their reserves are projected to fall short and offer what they can spare. Review the towns, quantities and trip costs before committing a caravan; ignoring an invitation carries no standing penalty.

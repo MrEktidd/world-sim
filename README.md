@@ -1,10 +1,14 @@
-# World Sim — Alpha 0.3.881 — A Neighbour Worth Knowing
+# World Sim — Alpha 0.3.9 — The Age of Nations
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## The Age of Nations
+
+Raise formations, dispatch garrisons, contest vacant enemy districts, raid neighbouring settlements and conclude peace. Optional international migration shares the existing admission quota. [Player guide and rules](docs/age-of-nations.md)
 
 ## A Neighbour Worth Knowing
 

@@ -67,7 +67,7 @@ test('extraction recipes use valid inventory conversion lots and natural units',
 });
 
 test('harvesting consumes only deposited lots across overlapping crews and campaign resolutions',()=>{
- for(const [resolution,radius] of [[100,1180],[160,10800]]){
+ for(const [resolution,radius] of [[100,1180],[160,10800],[250,1180]]){
   const {world,state,add}=fixture({densities:{blueberries:30},resolution,radius});
   let ready=add(state,'food-gathering',['blueberries']);
   ready=add(ready,'food-gathering',['blueberries']);

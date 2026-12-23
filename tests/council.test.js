@@ -239,7 +239,7 @@ test('local economic priorities affect only the supporting town and survive relo
 test('last release saves upgrade without introducing foreign settlements',()=>{
  const old={...found(0),version:17};
  const s=reload(old);
- assert.equal(s.version,20);
+ assert.equal(s.version,21);
  assert.equal(days(s,30).nations.length,1);
  assert.equal(s.council,undefined);
 });
@@ -365,6 +365,20 @@ test('a rival issues a real border dispute and passage removes the threat',async
  assert.equal(s.council.relations[n.id].dispute,cell);
  assert.ok(strategicIssues(s,s.settlements[0],nationalEconomy(s)).some(i=>i.key==='dispute'));
  assert.equal(days(s,interval).owners[cell],n.id);
+ // A stationed formation must participate in the same legacy border dispute.
+ let guarded=s;
+ for(let i=0;i<2;i++){
+  guarded=command(guarded,{type:'deposit-goods',inventoryId:inventoryId(guarded.settlements[0].id),resourceId:'dried-apples',amount:300},w);
+  guarded=command(guarded,{type:'military',action:'recruit',townId:guarded.settlements[0].id,formationType:'warband'},w);
+  const unit=guarded.military.formations.at(-1);
+  guarded=command(guarded,{type:'military',action:'deploy',id:unit.id,cell,intent:'garrison'},w);
+ }
+ // Stage the next review with valid stationed orders (the normal garrison duration is 15 days).
+ guarded=days(guarded,Math.max(...guarded.military.formations.map(unit=>unit.order.days)));
+ assert.ok(guarded.military.formations.every(unit=>unit.phase==='stationed'));
+ const reviewDay=s.day+interval;
+ guarded={...guarded,day:reviewDay-1,military:{...guarded.military,formations:guarded.military.formations.map(unit=>({...unit,order:{...unit.order,due:reviewDay+1}}))}};
+ assert.equal(days(guarded,1).owners[cell],s.playerId);
  s=command(s,{type:'deposit-goods',inventoryId:inventoryId(s.settlements[0].id),resourceId:'dried-apples',amount:300},w);
  s=days(order(s,'gift',n.id),8);
  s=order(s,'access',n.id);

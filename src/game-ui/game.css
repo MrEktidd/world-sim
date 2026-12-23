@@ -250,7 +250,7 @@
  #geographic-editor { inset:auto 8px 8px; width:auto; max-height:52%; }
 }
 
-#viewport :is(#politics-overlay,#geographic-overlay,#logistics-journey-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
+#viewport :is(#politics-overlay,#geographic-overlay,#logistics-journey-overlay,#military-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
  opacity:var(--map-overlay-opacity,1);
 }
 .geographic-resource-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 0; }
@@ -684,7 +684,7 @@
 .civic-parcel .illustrated-label {font-size:.75rem;min-width:0;overflow-wrap:anywhere}
 .civic-parcel > strong {font-variant-numeric:tabular-nums;font-size:.72rem}
 .civic-picker {display:grid;gap:5px;font-size:.73rem;color:var(--secondary)}
-.civic-picker select {min-width:0;max-width:100%;padding:4px;background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
+.civic-picker :is(select,input[type=search]) {min-width:0;max-width:100%;padding:4px;background:var(--panel-2);color:var(--text);border:1px solid var(--line)}
 .civic-immigration-form {
  display:grid;gap:8px;min-width:0;border-top:1px solid var(--line);padding-top:8px;
 }
@@ -744,3 +744,8 @@
 .civic-rank-checks li {display:flex;gap:12px;justify-content:space-between;color:var(--muted)}
 .civic-rank-checks strong {white-space:nowrap;font-variant-numeric:tabular-nums}
 .civic-rank-checks li[data-met=true] strong {color:var(--accent)}
+
+#military-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+
+.civic-foreign-toggle {display:flex;align-items:center;gap:8px;font-size:.78rem;color:var(--secondary)}
+.civic-foreign-toggle input {accent-color:var(--focus);flex:none}

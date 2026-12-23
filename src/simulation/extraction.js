@@ -10,7 +10,7 @@ import {cohortTotal} from './demographics.js';
 import {farmWork} from './cultivation.js';
 import {wrap} from '../geo.js';
 import {riversNear,riverAt} from '../resources/waterways.js';
-import {extractionRecipes,hauling,recoveryDays,renewableProducts,productionBalance,extractionAreaShare,extractionAbundanceShare} from '../definitions/extraction.js';
+import {extractionRecipes,extractionByResource,hauling,recoveryDays,renewableProducts,productionBalance,extractionAreaShare,extractionAbundanceShare} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {registry} from '../resources/registry.js';
@@ -37,6 +37,13 @@ function activeWorksites(state,index){
  return sites;
 }
 
+// Preserve immutable snapshots without spreading a large sparse stock dictionary.
+function copyStocks(rows){
+ const next={};
+ for(const key of Object.keys(rows))next[key]=rows[key];
+ return next;
+}
+
 function stockDraft(state){
  let {stocks,stockRecovery}=state;
  const touched=new Set();
@@ -44,9 +51,13 @@ function stockDraft(state){
   fraction(tile,id){
    return stockFraction(stocks,stockRecovery,state.day,tile.key,id,tile.legacy);
   },
+  fractionFor(id){
+   const duration=recoveryDays.get(id)??0;
+   return tile=>recoveredFraction(id,stocks[tile.key]?.[id]??stocks[tile.legacy]?.[id]??1,stockRecovery[tile.key]?.[id],state.day,duration);
+  },
   take(tile,id,fraction){
    if(!touched.has(tile.key)){
-    if(!touched.size){stocks={...stocks};stockRecovery={...stockRecovery};}
+    if(!touched.size){stocks=copyStocks(stocks);stockRecovery=copyStocks(stockRecovery);}
     stocks[tile.key]={...stocks[tile.key]};
     if(recoveryDays.get(id)||stockRecovery[tile.key])stockRecovery[tile.key]={...stockRecovery[tile.key]};
     touched.add(tile.key);
@@ -197,15 +208,29 @@ function productionGeometry(state,world,site,town,resources){
  return {targets,modifiers:{productiveKm2,distanceKm,area,distance},efficiency:distance*area};
 }
 
+// Geometry does not change when stocks recover or deplete. Cache its two
+// static reductions, and bind the stock method/recovery rate per target rather
+// than looking them up for every tile on every day. Actual richness and harvest
+// still use live, daily physical stocks; the reduction order is unchanged.
+const richnessGeometry=new WeakMap();
 function targetRichness(id,tiles,stocks,site){
  const resource=registry.definitions.get(id),productKey=renewableProducts.get(id);
  const normal=accessibleFraction(resource,1);
- let density=0,original=0,weight=0;
+ let geometry=richnessGeometry.get(tiles);
+ if(!geometry){
+  let original=0,weight=0;
+  for(const tile of tiles){original+=tile.amount*normal;weight+=tile.area;}
+  geometry={original,weight};richnessGeometry.set(tiles,geometry);
+ }
+ const {original,weight}=geometry;
+ const recipe=extractionByResource.get(id),method=recipe?.stock,fraction=resource.components.quantity.fraction;
+ const naturalAt=stocks.fractionFor(id),productAt=productKey?stocks.fractionFor(productKey):null;
+ let density=0;
  for(const tile of tiles){
-  const natural=stocks.fraction(tile,id);
-  density+=tile.amount*accessibleFraction(resource,natural,productKey?stocks.fraction(tile,productKey):1);
-  original+=tile.amount*normal;
-  weight+=tile.area;
+  const natural=naturalAt(tile);
+  const accessible=method==='deposit'?Math.max(0,natural-(1-fraction)):
+   method==='product'?natural*fraction*(productAt?productAt(tile):1):recipe?natural:0;
+  density+=tile.amount*accessible;
  }
  const richness=weight?Math.min(1,density/(weight*normal*resource.components.quantity.density*extractionAbundanceShare(site))):0;
  return {richness,reserveShare:original>0?Math.max(0,Math.min(1,density/original)):undefined};
@@ -437,6 +462,7 @@ function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{se
    if(edit)return recoveredFraction(id,edit.fraction,edit.day,day);
    return settled?1:stockFraction(state.stocks,state.stockRecovery,day,tile.key,id,tile.legacy);
   },
+  fractionFor(id){return tile=>this.fraction(tile,id);},
   take(tile,id,fraction){edits.set(key(tile,id),{fraction:Math.max(0,fraction),day});}
  };
  const activity=settled?null:state.worksiteActivity[site.id];

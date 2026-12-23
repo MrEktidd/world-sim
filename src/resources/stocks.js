@@ -10,7 +10,7 @@ function grid(radius,tileKm){
 function columns(row,rows,radius,tileKm){
  return Math.max(1,Math.ceil(2*Math.PI*radius*Math.cos(Math.PI*((row+.5)/rows-.5))/tileKm));
 }
-// Bands have roughly 100 m height and latitude-adjusted longitude widths.
+// Bands have roughly resolutionM height and latitude-adjusted longitude widths.
 export function stockKey(lon,lat,radius,resolutionM=100){
  if(radius===undefined) // Read the Alpha 0.3.01 coordinate keys.
   return Math.floor((wrap(lon)+180)*1000)+','+Math.min(179999,Math.floor((lat+90)*1000));
@@ -31,7 +31,10 @@ export function stockTile(key,radius){
  return {west,south,width,height,lon:west+width/2,lat:south+height/2,
   areaKm2:radius**2*width*rad*(Math.sin((south+height)*rad)-Math.sin(south*rad))};
 }
+// Keep the legacy key format and restore fallback at 100 m. New campaigns
+// select a coarser local stock cohort; existing saves retain their resolution.
 export const DEFAULT_STOCK_RESOLUTION_M=100;
+export const NEW_CAMPAIGN_STOCK_RESOLUTION_M=250;
 export const validStockResolution=value=>Number.isInteger(value)&&value>=1&&value<=100000;
 export function stockResolution(key){
  const match=/^physical(?:-([1-9]\d{0,5}))?:/.exec(key);

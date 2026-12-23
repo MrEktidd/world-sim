@@ -65,7 +65,7 @@ export const departments = [
   planned('diplomacy-envoys','Envoys','Manage diplomatic contacts and offers.')
  ]},
  {id:'military',label:'Military',order:48,pages:[
-  {id:'forces',width:475,label:'Militia',component:'forces-page',keywords:'patrol recruit stand down combat defence equipment readiness',available:founded},
+  {id:'forces',width:475,label:'Military forces',component:'forces-page',keywords:'patrol recruit stand down combat defence equipment readiness war peace formations raid garrison',available:founded},
   planned('military-forces','Forces','Review the forces your nation has organized.'),
   planned('military-recruitment','Recruitment','Review who is eligible to serve and where recruits are assigned.'),
   planned('military-readiness','Readiness','Check whether your forces have the people and supplies they need.')

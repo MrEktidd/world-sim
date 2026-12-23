@@ -1,3 +1,5 @@
+import {militaryCommand,militaryDay,validMilitary} from './military.js';
+import {formations} from './military-state.js';
 import {administrationCommand,administrationDay,validAdministration} from './administration.js';
 import {clearCorridorEntity,orderRoad,validCorridors} from './corridors.js';
 import {spoilStores,stampPerishables} from './perishables.js';
@@ -80,6 +82,7 @@ export function command(state,input,world){
  return reconcileEquipment(state,applyCommand(state,input,world),world,geographyChanged);
 }
 function applyCommand(state,input,world){
+ if(state&&input?.type==='military')return militaryCommand(state,input,world,command);
  if(input?.type==='council')return civicCommand(state,input,world,command);
  if(state&&input?.type==='approve-distribution-plan')return approveDistributionPlan(state,world,input,command);
  if(state&&input?.type==='set-administration')return administrationCommand(state,input);
@@ -128,6 +131,7 @@ function applyCommand(state,input,world){
  if(state&&(['remove-entity','abandon-worksite'].includes(input?.type)||geographicActions.has(input?.type))){
   if(['remove-entity','abandon-worksite'].includes(input.type)&&state.farmCycles?.[input.id])
    throw Error('Harvest or clear the active crop before removing this farm.');
+  if(['remove-entity','correct-entity'].includes(input.type)&&formations(state).some(unit=>unit.homeId===input.id))throw Error('Stand down all formations based here first.');
   if(input.type==='remove-entity'&&(state.council?.missions?.some(m=>m.cargo?.some(p=>p.from===input.id||p.to===input.id))||
    state.council?.contracts?.some(c=>c.from===input.id||c.to===input.id)))
    throw Error('Close active exchanges and trade agreements before removing this settlement.');
@@ -174,15 +178,15 @@ function applyCommand(state,input,world){
 
 }
 
-export const SIMULATION_VERSION=20;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,SIMULATION_VERSION];
+export const SIMULATION_VERSION=21;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={ageOfExchange:true,foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<11)state={...state,farmCycles:{}};
@@ -252,7 +256,7 @@ export function restore(saved,world){
   });
   state={...state,settlements,events};
  }
- if(!validCouncil(state,world)||!validGeographicState(state,world))fail();
+ if(!validMilitary(state,world)||!validCouncil(state,world)||!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);
  if(saved.version<15)state=migrateResearch(state);
@@ -266,23 +270,30 @@ export function restore(saved,world){
  return saved.version<14?upgradeFoodRecovery(state):state;
 }
 
-export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,rivalPlanningInterval=rivalPlanning.interval}={}){
+export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,profileStage,rivalPlanningInterval=rivalPlanning.interval}={}){
  const configured=Number.isSafeInteger(rivalPlanningInterval)&&rivalPlanningInterval>0?rivalPlanningInterval:rivalPlanning.interval;
  const interval=Math.max(configured,Math.ceil((state.nations.length-1)/rivalPlanning.maxTurnsPerDay));
  const settings={...rivalPlanning,interval};
  return advance(state,days,{
   daily(next){
-   next=stampPerishables(spoilStores(next));
+   const mark=profileStage?(()=>{let start=performance.now();return name=>{const now=performance.now();profileStage(name,now-start);start=now;};})():()=>{};
+   next=stampPerishables(spoilStores(next));mark('spoil-and-stamp');
    const slot=1+(next.day-1)%interval;
    for(let i=slot;i<next.nations.length;i+=interval)
     if(next.nations[i].personality)next=develop(next,world,next.nations[i],command,settings,slot);
-   next=administrationDay(civicDay(next,world,command),world,command);
+   mark('rival-development');
+   next=militaryDay(administrationDay(civicDay(next,world,command),world,command),world,command);
+   mark('civic-admin-military');
    const activity=practicalDiscovery?activityLog():null;
-   const delivered=wearEquipment(extractDay(next,world,activity?.record));
+   const extracted=extractDay(next,world,activity?.record);mark('extraction');
+   const delivered=wearEquipment(extracted);mark('tool-wear');
    const arrivals=reconcileArrivedStaffing(delivered,advanceTransport(delivered,world));
    const arrived=recordPopulationStaffing(reconcileLabour(delivered,arrivals.state,{}),arrivals.cuts);
+   mark('transport-arrivals');
    const fed=feedSettlements(repeatFarmDay(arrived,world,next.farmCycles??{}),world.radius);
+   mark('farm-and-meals');
    let produced=researchDay(samplePopulationMeals(facilityDay(fed,world.radius)),activity?.totals);
+   mark('facility-population-research');
    if(isMonthBoundary(next.day)){
     const prior=produced;
     const aged=advancePopulationMonth(prior);
@@ -293,9 +304,13 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
     produced=compactStockRecovery(advanceImmigration(produced,world),world.radius);
     produced=reviewSettlementRanks(produced,world.radius);
    }
+   mark('monthly');
    produced=replenishEquipment(reconcileEquipment(next,produced,world),world);
-   produced=stampPerishables(produced);
-   return sampleFoodOutlook(dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius)),world.radius);
+   mark('equipment');
+   produced=stampPerishables(produced);mark('stamp');
+   const dispatched=dispatchTransport(produced,world,protectedConstructionStock(produced,world.radius));mark('dispatch');
+   const sampled=sampleFoodOutlook(dispatched,world.radius);mark('outlook');
+   return sampled;
   }
  },stopAfterDay);
 }
