@@ -163,7 +163,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   header.append(label);
   const help=helpTrigger('Help: '+good.name);
   header.append(help);
-  addHelpPreview(help,{title:good.name,text:percent.format(rule.bonus)+' faster gathering per equipped worker. Shift estimates compare '+rule.outputLabel.toLowerCase()+' before other crews compete for stock or unloading space. Tools remain reserved locally until returned.'});
+  addHelpPreview(help,{title:good.name,text:percent.format(rule.bonus)+' faster gathering per equipped worker. Shift estimates compare '+rule.outputLabel.toLowerCase()+' with and without tools. Shared reserves and unloading space can change before the shift. Tools remain reserved locally until returned.'});
   const summary=element('strong',undefined,'equipment-coverage');
   const supply=element('span',undefined,'equipment-supply');
   const allocation=element('div',undefined,'equipment-allocation');
@@ -270,7 +270,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    const impact=rule.bonus*equipped/(workers||1);
    boost.textContent=(impact?'+':'')+percent.format(impact);
    boost.classList.toggle('is-gain',impact>0);
-   const {baseline:without,expected,diagnostic,partial:carry}=shiftForecast(state,world,live,rule.outputGoods);
+   const {baseline:without,expected,diagnostic,partial:carry,coverage}=shiftForecast(state,world,live,rule.outputGoods);
    estimate.textContent='≈ '+formatQuantity(rule.outputGoods[0],expected);
    baseline.textContent='≈ '+formatQuantity(rule.outputGoods[0],without);
    estimate.classList.toggle('is-gain',expected>without);
@@ -294,6 +294,12 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    note.replaceChildren();
    if(!staffed)note.append('Needs at least '+definition.staffing.required+' workers to harvest.');
    else if(!hint&&!carry&&equipped&&expected===without)note.append('Same whole harvest in this estimate.');
+   if(staffed){
+    if(note.childNodes.length)note.append(' ');
+    note.append(coverage==='isolated'?
+     'Conditional estimate. Other crews drawing on the same reserve could reduce this harvest.':
+     'Estimate uses current crews and resources. Changes before the next shift can affect it.');
+   }
    if(short&&replacements.root.hidden){
     if(note.childNodes.length)note.append(' ');
     note.append('Make more at the ',producer,' or send some here.');

@@ -260,7 +260,12 @@ function build(site,ledger,network,budget,state){
   ...(complete?{lifecycle:'established',establishedDay:state.day}:{})};
 }
 
-const batchCapacity=recipe=>recipe.capacityLots??1;
+function batchCapacity(recipe){
+ const capacity=recipe.capacityLots??1;
+ // Multiple lots currently use a single aggregate bill. Alternative materials
+ // need allocation per recipe option before these recipes can scale together.
+ return capacity>1&&recipeMaterials(recipe).some(row=>row.alternative||row.goods.length>1)?1:capacity;
+}
 const batchHours=(recipe,batch)=>recipe.hours*(batch?.lots??1);
 
 export function quoteProcessingBatch(recipe,network,budget,minimumDays,available=availableQuantity){

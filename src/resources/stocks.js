@@ -37,21 +37,30 @@ export const DEFAULT_STOCK_RESOLUTION_M=100;
 export const NEW_CAMPAIGN_STOCK_RESOLUTION_M=250;
 export const validStockResolution=value=>Number.isInteger(value)&&value>=1&&value<=100000;
 export const legacyStockModel=Object.freeze({version:1,poolResolutionM:null,groups:Object.freeze([])});
-const extractableGroups=new Set([...extractionByResource.keys()].map(id=>registry.definitions.get(id).group));
-export const newStockModel=Object.freeze({version:1,poolResolutionM:1000,groups:Object.freeze([...extractableGroups])});
+// Version 1 assigns these identities to pools for the life of the save.
+// A later recipe or catalogue group change requires an explicit stock-model decision.
+const stockGroupsV1=new Map(Object.entries({
+ Plants:['wheat','barley','rice','maize','potatoes','tomatoes','flax','cotton','blueberries','strawberries','apples','grapes','dates','olives','carrots'],
+ Wildlife:['wild-cattle','wild-goats','wild-sheep','wild-boar','deer','elk','bison','wild-horses','wild-chickens','rabbits','wild-ducks','bees'],
+ Freshwater:['salmon','trout','pike','perch','carp'],
+ Marine:['cod','tuna','herring','mackerel','sardines','crab','lobster','oysters','mussels','shrimp'],
+ Trees:['oak','pine','birch','spruce','cedar','maple','willow','acacia','palm','mahogany'],
+ 'Stone and soil':['salt','limestone','clay','gypsum','phosphate','obsidian']
+}));
+const poolGroupV1=new Map([...stockGroupsV1].flatMap(([group,ids])=>ids.map(id=>[id,group])));
+export const newStockModel=Object.freeze({version:1,poolResolutionM:1000,groups:Object.freeze([...stockGroupsV1.keys()])});
 
 export function validStockModel(model,resolution){
  return model?.version===1&&Array.isArray(model.groups)&&
   new Set(model.groups).size===model.groups.length&&
-  model.groups.every(group=>extractableGroups.has(group))&&
+  model.groups.every(group=>stockGroupsV1.has(group))&&
   (model.groups.length?validStockResolution(model.poolResolutionM)&&model.poolResolutionM>resolution:model.poolResolutionM===null);
 }
 
 export function stockResolutionFor(id,resolution,model){
- if(!model?.groups.length)return resolution;
+ if(model?.version!==1||!model.groups.length)return resolution;
  const resourceId=id.startsWith('yield:')?id.slice(6):id;
- const resource=registry.definitions.get(resourceId);
- return extractionByResource.has(resourceId)&&model.groups.includes(resource.group)?model.poolResolutionM:resolution;
+ return model.groups.includes(poolGroupV1.get(resourceId))?model.poolResolutionM:resolution;
 }
 export function stockResolution(key){
  const match=/^physical(?:-([1-9]\d{0,5}))?:/.exec(key);

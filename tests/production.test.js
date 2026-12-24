@@ -410,3 +410,12 @@ test('a funded multi-lot batch saves, waits for elapsed days and posts each outp
   processingRecipes.delete(recipe.id);
  }
 });
+
+test('mixed-alternative processing keeps one lot even when given a larger configured capacity',()=>{
+ const recipe={hours:2,days:1,capacityLots:100,
+  ingredients:[{goods:['pine-logs','oak-logs'],amount:1}],outputs:{sawdust:1}};
+ const network=[{...makeInventory({id:'mixed',ownerId:'nation'},'warehouse'),goods:{'pine-logs':2,'oak-logs':2}}];
+ const funded=quoteProcessingBatch(recipe,network,50,recipe.days);
+ assert.equal(funded.lots,1);
+ assert.equal(funded.debits.reduce((sum,{amount})=>sum+amount,0),1);
+});

@@ -32,6 +32,14 @@ function relation(amount,demand){
  return ' · '+percent.format(amount/demand)+' of local need';
 }
 
+export function firstDeliveryAssumption(report){
+ if(!report?.firstDeliveryHorizon)return null;
+ const sharing=report.sharedReserves?' Nearby crews can change shared reserves before harvest.':'';
+ const limits=report.firstShiftCoverage==='isolated'?' This estimate treats the site as working alone.':
+  report.firstShiftCoverage==='prior-crews'?' The first shift accounts for earlier crews where their work can be resolved. Later shifts assume no competing withdrawals.':'';
+ return 'Harvest and arrival estimates depend on crew, reserves and room to unload.'+sharing+limits;
+}
+
 export function foodForecastCard({title='Food contribution',compact=false,showActual=true}={}){
  const root=element('section',undefined,'worksite-food-forecast'+(compact?' is-compact':''));
  root.hidden=true;
@@ -44,32 +52,33 @@ export function foodForecastCard({title='Food contribution',compact=false,showAc
   const falling=showActual&&(report?.falling===true||report?.trend==='falling');
   const blocker=report?.reason==='no-stock'&&Number.isFinite(report.firstCatchDays)
    ?'There is not enough accessible stock to harvest today. The estimate allows time for recovery.':blockers[report?.reason];
-  const details=message??[blocker,falling?
-   'Deliveries may fall below this worksite’s earlier estimate. Check local reserves, crew and storage.':
-   Number.isFinite(settled)?'The long-run estimate allows for regrowth. Assumes the same crew, room to unload and no other sites drawing on this ground.':null,
-   diminishingReturns?diminishingReturns.workers+' workers would deliver about the same in the long run. Consider opening another ground.':null,
-   !showActual&&shortfallBeforeDelivery?'The pantry holds '+foodDays(report.pantryDays)+' of meals and could run out before this site’s first delivery.':null,
+  const details=[message??blocker,firstDeliveryAssumption(report),
+   falling?'Observed deliveries may fall below this worksite’s earlier estimate. Check reserves, crew and storage.':null,
+   Number.isFinite(settled)?'The long-run estimate allows for regrowth and assumes this site works those reserves alone.':null,
+   diminishingReturns?diminishingReturns.workers+' workers would deliver about the same in the long run. Look for a genuinely separate reserve, beyond the pools this site can reach.':null,
+   shortfallBeforeDelivery?'The pantry could run out before the estimated first delivery.':null,
   ].filter(Boolean).join(' ');
   const daysAgo=lastDelivery&&Number.isFinite(day)?Math.max(0,day-lastDelivery.day):null;
   const last=lastDelivery&&daysAgo!==null
    ?rationCount(lastDelivery.rations)+' · '+(daysAgo===0?'Today':foodDays(daysAgo)+' ago'):null;
-  const key=JSON.stringify([expected,demand,settled,actual,readings,report?.firstCatchDays,firstDeliveryDays,last,details,falling,settlement,report?.settledPending,report?.timingPending]);
+  const key=JSON.stringify([expected,demand,settled,actual,readings,report?.pantryDays,report?.firstCatchDays,firstDeliveryDays,last,details,falling,settlement,report?.settledPending,report?.timingPending]);
   root.hidden=!report&&!message;
   if(root.hidden||key===prior)return;
   prior=key;
   root.classList.toggle('is-falling',Boolean(falling||(!showActual&&shortfallBeforeDelivery)));
   rows.replaceChildren(...(report?[
-   metric(showActual?'Current estimate':'At first',Number.isFinite(expected)?
+   metric('Estimated worksite supply',Number.isFinite(expected)?
     units(expected)+relation(expected,demand):'Not available'),
    metric('Long-run estimate',Number.isFinite(settled)?units(settled)+relation(settled,demand):report.settledPending?'Calculating…':'Not available'),
    ...(Number.isFinite(demand)?[metric(settlement?settlement+' needs':'Settlement needs',units(demand))]:[]),
-   ...(!showActual&&report?.timingPending?[metric('First delivery','Calculating…')]:[]),
+   ...(Number.isFinite(report.pantryDays)?[metric('Current pantry outlook',foodDays(report.pantryDays)+' at current demand')]:[]),
+   ...(!showActual&&report.timingPending?[metric('Estimated first delivery','Calculating…')]:[]),
    ...(!showActual&&Number.isFinite(firstDeliveryDays)?[
-    ...(Number.isFinite(report.firstCatchDays)?[metric('First harvest','~'+foodDays(report.firstCatchDays))]:[]),
-    metric('First delivery','~'+foodDays(firstDeliveryDays)),
+    ...(Number.isFinite(report.firstCatchDays)?[metric('Estimated first harvest','~'+foodDays(report.firstCatchDays))]:[]),
+    metric('Estimated first delivery','~'+foodDays(firstDeliveryDays)),
    ]:[]),
-   ...(!showActual&&!report?.timingPending&&!Number.isFinite(firstDeliveryDays)&&report?.firstDeliveryHorizon?
-    [metric('First delivery','None forecast within '+foodDays(report.firstDeliveryHorizon))]:[]),
+   ...(!showActual&&!report.timingPending&&!Number.isFinite(firstDeliveryDays)&&report.firstDeliveryHorizon?
+    [metric('Estimated first delivery','None forecast within '+foodDays(report.firstDeliveryHorizon))]:[]),
    ...(showActual?[metric('Observed deliveries',Number.isFinite(actual)?
     units(actual)+relation(actual,demand)+(readings>0?' · '+foodDays(readings)+' observed':''):'Not enough delivery history yet')]:[]),
    ...(showActual&&last?[metric('Last delivery',last)]:[]),
@@ -106,7 +115,7 @@ export function deliveryProgressCard(){
    }
    return stage;
   }));
-  notice.textContent=report.warning??report.note??'';
+  notice.textContent=[report.warning,report.note].filter(Boolean).join(' ');
   notice.hidden=!notice.textContent;
  }
  return {root,update};

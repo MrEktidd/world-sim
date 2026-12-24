@@ -1,44 +1,17 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {extractionRecipes} from '../src/definitions/extraction.js';
+import {extractionByResource,extractionRecipes} from '../src/definitions/extraction.js';
 import {landRecord} from '../scripts/benchmark-food-labour.mjs';
 import {newStockModel,recoveredFraction,stockFraction,stockKey,stockResolutionFor,stockTile} from '../src/resources/stocks.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
-import {shiftForecast,worksiteTransitProgress} from '../src/simulation/extraction.js';
-import {foundation} from '../src/simulation/foundation.js';
+import {shiftForecast,worksiteFoodForecast,worksiteStockAccess,worksiteTransitProgress} from '../src/simulation/extraction.js';
+import {foodOutlook} from '../src/simulation/food-outlook.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {registry} from '../src/resources/registry.js';
-import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 
-function game({densities={oak:5500},model=newStockModel}={}){
- const features=[0,1,2].map(id=>{
-  const west=id*.2,east=(id+1)*.2;
-  return {properties:{id,type:'land',neighbors:[id-1,id+1].filter(i=>i>=0&&i<3)},geometry:{type:'Polygon',
-   coordinates:[[[west,0],[east,0],[east,.2],[west,.2],[west,0]]]}};
- });
- const radius=1180,world=foundation(buildCellData({features}),radius);
- const resolution=250;
- const resources={radius,point({lon,lat},{ids}){
-  return [...ids].flatMap(id=>densities[id]?[{id,density:densities[id],habitat:'land',stockKey:stockKey(lon,lat,radius,resolution)}]:[]);
- }};
- world.geography={resources:()=>resources,hasDeposit:id=>Boolean(densities[id])};
- const run=(state,input)=>command(state,input,world);
- const init=run(null,{type:'initialize',id:'shared-pools',seed:53,stockResolutionM:resolution,stockModel:model});
- const founded=run({...init,rules:{...init.rules,maxCells:1}},{type:'found',cell:0,nation:'West',capital:'Haven',color:'#79ac91',rivals:1});
- assert.equal(founded.nations.length,2);
- // Use the day after the rival planning slot so the test controls both crews.
- const state={...founded,day:1};
- const pool=stockKey(.3,.1,radius,1000),tile=stockTile(pool,radius),position=[tile.lon,tile.lat];
- assert.deepEqual(Object.keys(state.owners),['0','2']);
- function add(current,definitionId,resourceId,{town=state.settlements[0],at=position,metres=400,workers=8}={}){
-  const next=run(current,{type:'place-entity',definitionId,position:at,resourceTargets:[resourceId],
-   region:{type:'circle',radiusM:metres},ownerId:town.ownerId,settlementId:town.id,associationMode:'manual'});
-  return run(next,{type:'assign-workers',holderId:next.facilities.at(-1).id,ownerId:town.ownerId,workers});
- }
- const day=(state,days=1)=>advanceCampaign(state,days,world,{rivalPlanningInterval:1000});
- return {world,state,run,day,add,position,pool,tile};
-}
+import {game,contestedFood} from './resource-pool-fixture.js';
 
 test('overlapping player and rival timber crews share one reserve, and forecast through the daily planner',()=>{
  const {world,state,day,add,pool,tile}=game();
@@ -194,4 +167,90 @@ test('a shift forecast includes a competing crew that acts first on shared stock
  assert.equal(JSON.stringify(ready),before);
  const after=day(ready);
  assert.deepEqual(ready.facilities.map(site=>after.worksiteActivity[site.id].output['oak-logs']??0),forecasts);
+});
+
+test('competing food forecasts account for an earlier crew with the sole accessible lot',()=>{
+ const {world,ready,day}=contestedFood();
+ const before=JSON.stringify(ready);
+ const forecasts=ready.facilities.map(site=>worksiteFoodForecast(ready,world,site,undefined,{compareStaffing:false}));
+ const after=day(ready);
+ const amounts=ready.facilities.map(site=>after.worksiteActivity[site.id].output['rabbits-meat']??0);
+ assert.equal(amounts.filter(Boolean).length,1);
+ for(const [i,report] of forecasts.entries()){
+  const site=ready.facilities[i];
+  const town=ready.settlements.find(row=>row.id===site.settlementId);
+  assert.equal(report.firstShiftCoverage,'prior-crews');
+  assert.equal(report.firstCatchDays===1,amounts[i]>0);
+  assert.equal(report.firstDeliveryDays===1,amounts[i]>0);
+  assert.equal(report.pantryDays,foodOutlook(ready,town,world.radius).days);
+  assert.equal(report.lastDelivery,null);
+  assert.equal(JSON.stringify(ready),before);
+ }
+});
+
+test('non-touching regions can access the same pool, with usable geometry before staffing',()=>{
+ const {state,world,add,pool,position}=game();
+ const west=destination(position,230,-Math.PI/2,world.radius);
+ const east=destination(position,230,Math.PI/2,world.radius);
+ const ready=add(add(state,'wood-gathering','oak',{at:west,metres:80,workers:0}),
+  'wood-gathering','oak',{town:state.settlements[1],at:east,metres:80,workers:0});
+ for(const site of ready.facilities){
+  assert.equal(stockKey(...site.position,world.radius,1000),pool);
+  assert.deepEqual(worksiteStockAccess(ready,world,site,{poolsOnly:true}),{oak:1});
+  assert.equal(ready.worksiteActivity[site.id],undefined);
+ }
+});
+
+test('model version 1 does not pool a deposit when its first harvest recipe is added',()=>{
+ const {stockModel,stockResolutionM}=game().state;
+ const iron=registry.definitions.get('iron');
+ assert.ok(iron);
+ const original=extractionByResource.get(iron.id);
+ extractionByResource.set(iron.id,{stock:'deposit'});
+ try{
+  assert.equal(stockResolutionFor(iron.id,stockResolutionM,stockModel),stockResolutionM);
+ }finally{
+  if(original)extractionByResource.set(iron.id,original);
+  else extractionByResource.delete(iron.id);
+ }
+});
+
+test('an original v21 save keeps mixed angular depletion and dated fine-grid recovery through actual shifts and reload',()=>{
+ const fixture=game({densities:{oak:5500,limestone:40000}});
+ const saved=JSON.parse(readFileSync(new URL('./fixtures/v21-mixed-stock.json',import.meta.url),'utf8'));
+ assert.equal(saved.version,21);
+ const angular=Object.keys(saved.stocks).find(key=>!key.startsWith('physical'));
+ const fine=Object.keys(saved.stockRecovery).find(key=>key.startsWith('physical'));
+ assert.ok(angular&&fine);
+ assert.ok(saved.stocks[angular].oak<saved.stocks[fine].oak);
+ assert.equal(saved.stocks[angular].limestone,.75);
+ const state=restore(saved,fixture.world);
+ assert.equal(state.stockModel.poolResolutionM,null);
+ assert.deepEqual(state.stocks,saved.stocks);
+ assert.deepEqual(state.stockRecovery,saved.stockRecovery);
+ const oak=state.facilities.find(site=>site.definitionId==='wood-gathering');
+ const stone=state.facilities.find(site=>site.definitionId==='stone-gathering');
+ assert.ok(stockFraction(state.stocks,state.stockRecovery,state.day+1,fine,'oak',angular)>saved.stocks[fine].oak);
+ const after=fixture.day(state);
+ assert.ok(after.worksiteActivity[oak.id].output['oak-logs']>0);
+ assert.equal(after.worksiteActivity[stone.id].status,'depleted');
+ assert.equal(after.worksiteActivity[stone.id].output['limestone-raw'],undefined);
+ assert.deepEqual(after.stocks[angular],state.stocks[angular]);
+ assert.ok(after.stocks[fine].oak<stockFraction(state.stocks,state.stockRecovery,after.day,fine,'oak',angular));
+ assert.deepEqual(Object.keys(after.stocks).sort(),[angular,fine].sort());
+ const reloaded=restore(JSON.parse(JSON.stringify(after)),fixture.world);
+ assert.deepEqual(reloaded,after);
+ assert.deepEqual(fixture.day(reloaded,3),fixture.day(after,3));
+});
+
+test('a crowded forecast reports conditional coverage when the dependency budget is exhausted',()=>{
+ const {world,state,day,add}=game();
+ let ready=state;
+ for(let i=0;i<14;i++)ready=add(ready,'wood-gathering','oak',{workers:1});
+ const warm=day(ready);
+ const crowded={...warm,day:13};
+ const last=crowded.facilities.toSorted((a,b)=>a.id.localeCompare(b.id)).at(-1);
+ const before=JSON.stringify(crowded);
+ assert.equal(shiftForecast(crowded,world,last,'oak-logs').coverage,'isolated');
+ assert.equal(JSON.stringify(crowded),before);
 });
