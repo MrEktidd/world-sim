@@ -109,8 +109,9 @@ function profileWar(){
   longitudeSpan:span(0),latitudeSpan:span(1),loadedDays,deliveries,batches,inputWithdrawals}));
 }
 
-function rank(state,id){
- const ids=state.facilities.filter(site=>site.region&&state.assignments[site.id]).map(site=>site.id).sort();
+function rank(state,id,planned=[]){
+ const ids=state.facilities.filter(site=>site.region&&(state.assignments[site.id]||planned.includes(site.id)))
+  .map(site=>site.id).sort();
  const index=ids.indexOf(id);
  return index<0?-1:(index-(state.day+1)%ids.length+ids.length)%ids.length/ids.length;
 }
@@ -134,18 +135,17 @@ function inspectorFixture(){
    const ids=[];
    for(let i=0;i<2;i++){
     state=command(state,placement,world);
-    const id=state.facilities.at(-1).id;
-    ids.push(id);
-    state=command(state,{type:'assign-workers',ownerId:town.ownerId,holderId:id,workers:3},world);
+    ids.push(state.facilities.at(-1).id);
    }
    const placementMs=performance.now()-started;
    let id;
    for(let i=0;i<190;i++){
-    const ordered=ids.toSorted((a,b)=>rank(state,b)-rank(state,a));
-    if(rank(state,ordered[0])>.79&&rank(state,ordered[1])>=0){id=ordered[0];break;}
+    const ordered=ids.toSorted((a,b)=>rank(state,b,ids)-rank(state,a,ids));
+    if(rank(state,ordered[0],ids)>.86&&rank(state,ordered[1],ids)>=0){id=ordered[0];break;}
     state=advanceCampaign(state,1,world);
    }
    if(!id)continue;
+   for(const holderId of ids)state=command(state,{type:'assign-workers',ownerId:town.ownerId,holderId,workers:3},world);
    state={...state,nations:state.nations.map(n=>n.id===town.ownerId?
     {...n,knowledge:[...new Set([...n.knowledge,'axes'])]}:n)};
    state=command(state,{type:'deposit-goods',ownerId:town.ownerId,inventoryId:inventoryId(town.id),
@@ -191,6 +191,7 @@ async function profileInspector(){
    document.body.append(root);
    const js=[],frames=[],ranks=[];
    let sharedOutput=0,peerOutput=0;
+   const statuses=new Set();
    for(let i=0;i<28&&js.length<15;i++){
     const sorted=state.facilities.filter(row=>row.region&&state.assignments[row.id]).map(row=>row.id).sort();
     const start=(state.day+1)%sorted.length;
@@ -204,12 +205,13 @@ async function profileInspector(){
      await new Promise(requestAnimationFrame);
      frames.push(performance.now()-begin);
      ranks.push(order(id)/sorted.length);
+     statuses.add(state.worksiteActivity[id]?.status);
      sharedOutput+=Object.values(state.worksiteActivity[id]?.output??{}).reduce((sum,n)=>sum+n,0);
      peerOutput+=Object.values(state.worksiteActivity[peer]?.output??{}).reduce((sum,n)=>sum+n,0);
     }
     state=advanceCampaign(state,1,record.world);
    }
-   return {js,frames,ranks,loadMs,coldFirstDayMs,sharedOutput,peerOutput,equipped:root.querySelector('.equipment-coverage')?.textContent,
+   return {js,frames,ranks,loadMs,coldFirstDayMs,sharedOutput,peerOutput,statuses:[...statuses],equipped:root.querySelector('.equipment-coverage')?.textContent,
     browser:document.documentElement.dataset.worldSimRelease};
   },{source:foodBenchmarkMap,edits:{planet:edits.planet,generation:edits.generation},project,snapshot:state,id,peer});
   assert.equal(report.browser,'0.4.0');

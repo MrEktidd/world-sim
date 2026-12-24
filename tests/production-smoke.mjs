@@ -607,7 +607,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   const catchStage=huntProgress.locator('li').filter({hasText:'Next catch'});
   await catchStage.getByText(/^In ~[0-9.,]+ days?$/).waitFor();
   assert.ok(await catchStage.getByRole('progressbar',{name:'Estimated next catch progress'}).isVisible());
-  assert.match(await huntProgress.innerText(),/Haul[\s\S]*At Millbank[\s\S]*In ~[0-9.,]+ days?/);
+  assert.match(await huntProgress.innerText(),/Haul[\s\S]*Estimated arrival at Millbank[\s\S]*In ~[0-9.,]+ days?/);
   await department('atlas');
   const nationNav=$('management-pages');
   await activate(nationNav.getByRole('button',{name:'Overview',exact:true}));
