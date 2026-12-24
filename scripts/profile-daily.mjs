@@ -66,5 +66,5 @@ for(const rivals of counts){
  const sitePoolLinks=Object.values(state.worksiteActivity).flatMap(row=>Object.values(row.calculation?.targets??{}))
   .reduce((sum,target)=>sum+(target.poolCount??0),0);
  console.log(JSON.stringify({rivals,stockResolutionM:state.stockResolutionM,poolResolutionM:state.stockModel?.poolResolutionM,
-  stockTiles:keys.length-changedPools,changedPools,sitePoolLinks,fromDay:startDay+1,toDay:state.day,towns:state.settlements.length,worksites:state.facilities.length,activeWars:Math.max(...activeWars),formations:state.military?.formations?.length??0,size:saved.length,stateSHA256:createHash('sha256').update(saved).digest('hex'),total:stats(timings),stages:Object.fromEntries([...stages].map(([name,rows])=>[name,stats(rows)]))}));
+  stockTiles:keys.length-changedPools,changedPools,sitePoolLinks,fromDay:startDay+1,toDay:state.day,towns:state.settlements.length,worksites:state.facilities.length,activeWars:Math.max(...activeWars),formations:state.military?.formations?.length??0,size:Buffer.byteLength(saved),stateSHA256:createHash('sha256').update(saved).digest('hex'),total:stats(timings),stages:Object.fromEntries([...stages].map(([name,rows])=>[name,stats(rows)]))}));
 }
