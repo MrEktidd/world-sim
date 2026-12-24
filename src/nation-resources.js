@@ -79,7 +79,7 @@ export class NationResources {
   const id=++this.sequence;
   const site=this.site(stateId);
   this.requests.set(slot,{id,promise,resolve,stateId,siteKey:JSON.stringify(site)});
-  this.worker.postMessage({slot,id,site,stocks:this.simulation?.stocks,renewal:this.simulation?.stockRecovery,day:this.simulation?.day,resolutionM:this.simulation?.stockResolutionM,paint:this.edits.paint,generation:this.edits.generation});
+  this.worker.postMessage({slot,id,site,stocks:this.simulation?.stocks,renewal:this.simulation?.stockRecovery,day:this.simulation?.day,resolutionM:this.simulation?.stockResolutionM,stockModel:this.simulation?.stockModel,paint:this.edits.paint,generation:this.edits.generation});
   return promise;
  }
 }

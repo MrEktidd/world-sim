@@ -6,8 +6,9 @@ import {catalogueEntries} from '../src/game-ui/catalogue.js';
 import {economicIndex} from '../src/simulation/economy.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {foundation} from '../src/simulation/foundation.js';
-import {availableQuantity,inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
-import {facilityReport} from '../src/simulation/production.js';
+import {availableQuantity,inventoryId,inventoryUsage,makeInventory} from '../src/simulation/inventory.js';
+import {facilityReport,quoteProcessingBatch} from '../src/simulation/production.js';
+import {planThroughput} from '../src/simulation/throughput.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 
@@ -353,4 +354,68 @@ test('production outlook distinguishes the crew work rate from the recipe time f
   assert.equal(workersForFastestBatch,1);
   assert.equal(expectedDays,workers?2:null);
  }
+});
+
+test('an industrial-capacity quote plans one million lots with the same ledger reads as one lot',()=>{
+ const make=(lots,massKg=1e9)=>({...makeInventory({id:'works',ownerId:'nation'},'warehouse'),
+  goods:{'pine-logs':lots},capacity:{massKg,volumeM3:1e9}});
+ const recipe={inputs:{'pine-logs':1},outputs:{'pine-planks':6,sawdust:2},hours:2,days:1,capacityLots:1_000_000};
+ const quote=(input,budget)=>{
+  let reads=0;
+  const plan=quoteProcessingBatch(recipe,[input],budget,recipe.days,(inventory,id)=>{
+   reads++;
+   return availableQuantity(inventory,id);
+  });
+  return {plan,reads};
+ };
+ const one=quote(make(1),2),bulk=quote(make(1_000_000),2_000_000);
+ assert.equal(one.reads,1);
+ assert.equal(bulk.reads,one.reads);
+ assert.equal(bulk.plan.lots,1_000_000);
+ assert.equal(bulk.plan.debits[0].amount,1_000_000);
+ assert.deepEqual(bulk.plan.output.map(row=>[row.id,row.amount]),[['pine-planks',6_000_000],['sawdust',2_000_000]]);
+ const lacks=quote(make(400_000),2_000_000);
+ assert.equal(lacks.plan.lots,400_000);
+ assert.equal(lacks.plan.bottleneck,'inputs');
+ assert.ok(lacks.reads<24);
+ const blocked=quote(make(4,0),8);
+ assert.equal(blocked.plan.lots,0);
+ assert.equal(blocked.plan.bottleneck,'storage');
+ const shipment=planThroughput({capacity:1_000_000,rate:100,hours:10_000,limits:{transport:200,storage:500}});
+ assert.equal(shipment.lots,200);
+ assert.equal(shipment.hours,2);
+ assert.equal(shipment.bottleneck,'transport');
+});
+
+test('a funded multi-lot batch saves, waits for elapsed days and posts each output once',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,1);
+ f.tick(3);
+ const recipe={...processingRecipes.get('saw-oak'),id:'capacity-fixture',hours:4,capacityLots:1_000_000};
+ processingRecipes.set(recipe.id,recipe);
+ try{
+  f.deposit('oak-logs',10);
+  f.run('set-facility-recipe',{id,recipeId:recipe.id});
+  f.tick();
+  assert.equal(f.goods()['oak-logs'],6);
+  assert.equal(f.goods()['oak-planks'],undefined);
+  assert.equal(f.site(id).batch.lots,4);
+  assert.equal(f.site(id).batch.hours,8);
+  f.roundTrip();
+  f.tick();
+  assert.equal(f.site(id).batch,null);
+  assert.equal(f.goods()['oak-planks'],24);
+  assert.equal(f.goods().sawdust,8);
+  assert.equal(f.goods()['oak-logs'],6);
+ }finally{
+  processingRecipes.delete(recipe.id);
+ }
+});
+
+test('mixed-alternative processing keeps one lot even when given a larger configured capacity',()=>{
+ const recipe={hours:2,days:1,capacityLots:100,
+  ingredients:[{goods:['pine-logs','oak-logs'],amount:1}],outputs:{sawdust:1}};
+ const network=[{...makeInventory({id:'mixed',ownerId:'nation'},'warehouse'),goods:{'pine-logs':2,'oak-logs':2}}];
+ const funded=quoteProcessingBatch(recipe,network,50,recipe.days);
+ assert.equal(funded.lots,1);
+ assert.equal(funded.debits.reduce((sum,{amount})=>sum+amount,0),1);
 });

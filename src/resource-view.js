@@ -123,7 +123,7 @@ export class ResourceView {
   this.generation=edits.generation;
   this.stockOverlay=null;
   this.query=new ResourceQuery(surface,this.generation,edits.simulation?.stocks,coast,edits.simulation?.stockResolutionM);
-  this.query.setStocks(edits.simulation?.stocks,edits.simulation?.stockRecovery,edits.simulation?.day);
+  this.query.setStocks(edits.simulation?.stocks,edits.simulation?.stockRecovery,edits.simulation?.day,edits.simulation?.stockModel);
   this.waterSelection=null;
   $('resource-search').value='';
   this.naturalFilters();
@@ -248,11 +248,11 @@ export class ResourceView {
   const gl=this.gl;
   gl.activeTexture(gl.TEXTURE0+16);gl.bindTexture(gl.TEXTURE_2D,this.texture);gl.activeTexture(gl.TEXTURE0);
  }
- setStocks(stocks,renewal,day){
+ setStocks(stocks,renewal,day,stockModel){
   if(!this.query)return false;
   const changed=this.query.stocks!==stocks;
   const recovering=this.query.renewal!==renewal||this.query.day!==day&&Object.keys(renewal??{}).length>0;
-  this.query.setStocks(stocks,renewal,day);
+  this.query.setStocks(stocks,renewal,day,stockModel);
   if(changed)this.stockOverlay=null;
   if(changed||recovering)this.waterSelection=null;
   return changed||recovering;

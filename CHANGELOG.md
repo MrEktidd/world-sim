@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 · Economic Foundations
+
+- New campaigns pool natural reserves by resource and geographic area. Player and rival crews share depletion. Habitat and operating boundaries still determine access.
+- Production quotes use aggregate recipe lots and account for labour, inputs and storage. Existing recipes keep their resource requirements and timing.
+- Save format 22 records the campaign’s stock model. Older saves retain their original stock geometry and balances. [Architecture and validation](docs/economic-foundations.md)
+
 ## 0.3.9 · The Age of Nations
 
 - Raise physically equipped Warbands and Spearmen from local military-age workers. Dispatch, garrison, contest vacant districts and raid adjacent settlements with verified land trails and prepaid field supplies.

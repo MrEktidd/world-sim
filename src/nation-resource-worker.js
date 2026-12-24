@@ -19,7 +19,7 @@ self.onmessage=({data})=>{
   return;
  }
  if(data.ownership){surface.ownership=data.ownership;potential.clear();return;}
- const {slot,id,paint,generation,site,stocks,renewal,day,resolutionM}=data;
+ const {slot,id,paint,generation,site,stocks,renewal,day,resolutionM,stockModel}=data;
  try{
   const imported=importedResources(surface,slot);
   const painted=paintedResources(surface,slot,paint);
@@ -47,7 +47,7 @@ self.onmessage=({data})=>{
   if(!query||query.resolutionM!==resolutionM&&resolutionM!==undefined)
    query=new ResourceQuery(surface,generation,stocks,coast,resolutionM);
   else query.setGeneration(generation);
-  query.setStocks(stocks,renewal,day);
+  query.setStocks(stocks,renewal,day,stockModel);
   const accessible=site?query.within(site,site.km,{aquatic:true}).map(surveyQuantity):[];
   const samples=[];
   if(territory.land){

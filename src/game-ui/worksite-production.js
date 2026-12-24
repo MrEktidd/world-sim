@@ -1,7 +1,7 @@
 import {farmWindow} from '../simulation/farm-calendar.js';
 import {siteEquipment} from './site-equipment.js';
 import {productivity} from '../definitions/technologies.js';
-import {deliveryProgressCard,foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
+import {deliveryProgressCard,firstDeliveryAssumption,foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {foodDays,rationCount} from './food-alert.js';
@@ -14,7 +14,7 @@ import {farmSeedStatus} from '../simulation/seed-reserves.js';
 import {farmPlot,farmStage} from '../simulation/cultivation.js';
 import {extractionRecipes,hauling} from '../definitions/extraction.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
-import {deliveryStatus,productionStatus,worksiteFoodForecast,worksiteDeliveryPlan,worksiteLoadHours,worksiteReserveSignals,worksiteTransitProgress} from '../simulation/extraction.js';
+import {deliveryStatus,productionStatus,worksiteFoodForecast,worksiteDeliveryPlan,worksiteLoadHours,worksiteReserveSignals,worksiteStockAccess,worksiteTransitProgress} from '../simulation/extraction.js';
 import {economicIndex} from '../simulation/economy.js';
 import {registry} from '../resources/registry.js';
 import {inventoryId} from '../simulation/inventory.js';
@@ -64,8 +64,7 @@ function extractionDelivery({site,report,plan,status,activity,town,transit,field
  const warning=report.shortfallBeforeDelivery?
   'The pantry holds '+foodDays(report.pantryDays)+' of meals. Without other deliveries it could run out before this one gets home.':undefined;
  if(inTransit)return {stages:inTransit,warning:edible(transit.good)?warning:undefined};
- const townLabel=town?.name?'At '+town.name:'At town';
- const start=site.definitionId==='hunting'?'Next catch':'Next harvest';
+ const start=site.definitionId==='hunting'?'Estimated next catch':'Estimated next harvest';
  const fieldFood=Object.entries(fieldGoods??{}).reduce((n,[id,amount])=>n+amount*(edible(id)?.hunger??0),0);
  const waiting=fieldFood>0;
  const issue=status==='storage'?productionStatus.storage:status==='knowledge'?productionStatus.knowledge:
@@ -84,8 +83,8 @@ function extractionDelivery({site,report,plan,status,activity,town,transit,field
   waiting?stage('Harvested',rationCount(fieldFood)+' waiting in the field','complete'):
    stage(start,issue??timing(catchDays),issue?'blocked':'active',issue?undefined:report.catchProgress),
   stage('Haul',haulIssue??haulDetail,haulIssue?'blocked':'pending'),
-  stage(townLabel,arrival,'pending'),
- ],warning,note:!haulIssue&&Number.isFinite(deliveryDays)?'Timing assumes the current crew, enough stock and room to unload.':undefined};
+  stage('Estimated arrival '+(town?.name?'at '+town.name:'at town'),arrival,'pending'),
+ ],warning,note:firstDeliveryAssumption(report)};
 }
 
 function farmDelivery({stage:phase,cycle,crop,position,day,workers,plan,town,transit,activity,fieldGoods,learned,outlook}){
@@ -259,6 +258,17 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
     targets.append(catalogueLink(recipe.resourceId,null,'natural'));
    });
    metrics.unshift(['Harvest targets',selected.length?targets:'None selected · open Edit operating region to choose targets']);
+   const targetPools=Object.entries(worksiteStockAccess(state,world,current,{poolsOnly:true}));
+   if(targetPools.length){
+    const summary=element('span');
+    targetPools.forEach(([id,count],i)=>{
+     if(i)summary.append(' · ');
+     const access=count===null?'access unavailable':count===0?'no accessible pool':count===1?'1 accessible pool':count+' accessible pools';
+     summary.append(catalogueLink(id,null,'natural'),' ('+access+')');
+    });
+    summary.append(element('p','Nearby worksites, including rivals, can draw from the same pool even when their regions do not touch. Availability can change after a shift.','muted'));
+    metrics.push(['Shared reserves',summary]);
+   }
   }
   if(!definition.cultivation)delivery.update(extractionDelivery({site:current,report:foodReport,plan,status,activity:siteActivity,town,transit,fieldGoods}));
   if(definition.cultivation){
@@ -324,8 +334,8 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
      if(i)note.append(' · ');
      note.append(catalogueLink(id,null,'natural'),depleted?': no full harvest available':': scarce in this area');
     });
-    metrics.push(['Local reserves',note]);
-   }else if(status==='depleted')metrics.push(['Local reserves','No selected target has enough accessible stock for a harvest.']);
+    metrics.push(['Reserves on day '+number.format(siteActivity.day+1),note]);
+   }else if(status==='depleted')metrics.push(['Reserves on day '+number.format(siteActivity.day+1),'The recorded shift found too little accessible stock for a harvest.']);
    if(outlook?.demand&&outlook.days<foodSecurity.recoveryBufferDays&&!foodReport?.shortfallBeforeDelivery&&
      (outlook.net<0||outlook.meal?.shortfall||outlook.flow&&outlook.flow.delivered<outlook.demand&&outlook.net===null))
     metrics.push(['Town food supply','Local food is running short. A harvest only helps once it reaches town.']);
@@ -339,6 +349,16 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
     ...(!definition.cultivation?[['Last work day efficiency',Math.round(siteActivity.efficiency*100)+'% before resource abundance']]:[]),
     ['Last work day harvest',outputs(siteActivity.output,'None')],
     ['Last work day deliveries',outputs(siteActivity.delivered,'None')]);
+   const reserves=Object.entries(siteActivity.calculation?.targets??{})
+    .filter(([,target])=>target.poolCount&&Number.isFinite(target.reserveShare));
+   if(reserves.length){
+    const readings=element('span');
+    reserves.forEach(([id,target],i)=>{
+     if(i)readings.append(' · ');
+     readings.append(catalogueLink(id,null,'natural'),' '+Math.round(target.reserveShare*100)+'% of original accessible reserves');
+    });
+    historyMetrics.push(['Recorded reserves on day '+number.format(siteActivity.day+1),readings]);
+   }
    const abundance=Object.entries(siteActivity.abundance);
    if(abundance.length){
     const values=element('span');

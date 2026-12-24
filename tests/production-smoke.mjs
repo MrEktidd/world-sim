@@ -536,6 +536,10 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await place(storage,43,69);
   await action('Queue construction').click();
   await place(forest,72,0,'Oak');
+  await inspect(forest);
+  await inspector.getByText('Shared reserves',{exact:true}).waitFor();
+  assert.match(await inspector.innerText(),/accessible pool[\s\S]*even when their regions do not touch/);
+  assert.doesNotMatch(await inspector.innerText(),/Recorded reserves on day/);
   await staff(forest,7);
   const builders=page.getByRole('spinbutton',{name:hearth,exact:true});
   await builders.locator('xpath=ancestor::form').getByRole('button',{name:'Move workers here'}).press('Enter');
@@ -561,6 +565,9 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   assert.equal(building(current,'woodworking-shelter').lifecycle,'established');
   for(let i=0;i<8&&!inventory(current)['oak-logs'];i++)current=await step(1);
   assert.ok(inventory(current)['oak-logs']>0,'The worksite harvested and delivered oak logs.');
+  assert.equal(current.stockModel.poolResolutionM,1000);
+  await inspect(forest);
+  await inspector.getByText('Shared reserves',{exact:true}).waitFor();
   await staff(forest,0);
   await chooseRecipe(wood,'saw-oak');
   await inspect(wood);
@@ -599,8 +606,8 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   const huntProgress=inspector.locator('.worksite-delivery-progress');
   const catchStage=huntProgress.locator('li').filter({hasText:'Next catch'});
   await catchStage.getByText(/^In ~[0-9.,]+ days?$/).waitFor();
-  assert.ok(await catchStage.getByRole('progressbar',{name:'Next catch progress'}).isVisible());
-  assert.match(await huntProgress.innerText(),/Haul[\s\S]*At Millbank[\s\S]*In ~[0-9.,]+ days?/);
+  assert.ok(await catchStage.getByRole('progressbar',{name:'Estimated next catch progress'}).isVisible());
+  assert.match(await huntProgress.innerText(),/Haul[\s\S]*Estimated arrival at Millbank[\s\S]*In ~[0-9.,]+ days?/);
   await department('atlas');
   const nationNav=$('management-pages');
   await activate(nationNav.getByRole('button',{name:'Overview',exact:true}));
@@ -648,6 +655,27 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   assert.equal(await $('entity-name').textContent(),hearth);
   assert.match(await inspector.textContent(),/Missing inputs/);
   assert.deepEqual(errors,[]);
+  const contested=await page.evaluate(async()=>{
+   const [{contestedFood},{worksiteFoodForecast},{foodForecastCard}]=await Promise.all([
+    import('/tests/resource-pool-fixture.js'),import('/src/simulation/extraction.js'),import('/src/game-ui/worksite-food.js')
+   ]);
+   const {world,day,ready}=contestedFood();
+   const after=day(ready);
+   const site=ready.facilities.find(site=>!after.worksiteActivity[site.id].output['rabbits-meat']);
+   const report=worksiteFoodForecast(ready,world,site,undefined,{compareStaffing:false});
+   const card=foodForecastCard({showActual:false});
+   document.body.append(card.root);
+   card.update({...report,timingPending:true,settled:null,falling:true});
+   const pending=card.root.textContent;
+   card.update(report);
+   const resolved=card.root.textContent;
+   card.root.remove();
+   return {pending,resolved,firstDeliveryDays:report.firstDeliveryDays};
+  });
+  assert.match(contested.pending,/Current pantry outlook[\s\S]*Nearby crews can change shared reserves/);
+  assert.match(contested.resolved,/Estimated first delivery[\s\S]*Nearby crews can change shared reserves/);
+  assert.ok(contested.firstDeliveryDays===null||contested.firstDeliveryDays>1);
+  assert.doesNotMatch(contested.resolved,/guaranteed|will feed/i);
   console.log('Fresh production campaign passed: harvest and haul oak, build and reopen, saw boards, spend boards on storage, cook delivered game, feed residents first.');
  }finally{await page.close();}
 }

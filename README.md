@@ -1,10 +1,14 @@
-# World Sim — Alpha 0.3.9 — The Age of Nations
+# World Sim — Alpha 0.4.0 — Economic Foundations
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Economic Foundations
+
+New campaigns use shared geographic reserves for wild gathering, hunting, fishing, timber, and surface stone. The worksite inspector shows which harvests draw on shared reserves. Overlapping crews draw from the same stock, including crews from different nations. Existing campaigns retain their original reserve boundaries. [Architecture, save compatibility, and performance](docs/economic-foundations.md)
 
 ## The Age of Nations
 

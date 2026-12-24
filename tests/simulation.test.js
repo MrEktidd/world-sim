@@ -123,6 +123,7 @@ test('new map campaigns use larger stock cohorts; old physical reserves keep the
  const project=newProject({foundation:sourceFoundation([new File([JSON.stringify(source)],'map.json')],surface),surface});
  const fresh=prepareCampaign({project,edits:defaultEdits(),surface});
  assert.equal(fresh.edits.simulation.stockResolutionM,NEW_CAMPAIGN_STOCK_RESOLUTION_M);
+ assert.equal(fresh.edits.simulation.stockModel.poolResolutionM,1000);
  const old=command(null,initialize,fresh.world);
  const location=[-1,0],legacy=command(old,{type:'set-resource-stock',lon:location[0],lat:location[1],id:'oak',fraction:.25},fresh.world);
  const key=stockKey(...location,fresh.world.radius,DEFAULT_STOCK_RESOLUTION_M);

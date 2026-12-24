@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {landRecord as r} from '../scripts/benchmark-food-labour.mjs';
-import {command,advanceCampaign,restore} from '../src/simulation/engine.js';
+import {command,advanceCampaign,restore,SIMULATION_VERSION} from '../src/simulation/engine.js';
 import {formations,atWar,warBetween,militaryWorkers} from '../src/simulation/military-state.js';
 import {deploymentPlan,militaryCommand,militaryDay} from '../src/simulation/military.js';
 import {formationPosition} from '../src/game-ui/military-overlay.js';
@@ -119,7 +119,7 @@ test('international migration is opt-in, counts against the existing quota and c
 test('older save format 20 upgrades without fabricating troops or wars',()=>{
  const f=setup(0),old={...f.s,version:20};
  const next=reload(old);
- assert.equal(next.version,21);assert.equal(formations(next).length,0);assert.equal(next.military,undefined);
+ assert.equal(next.version,SIMULATION_VERSION);assert.equal(formations(next).length,0);assert.equal(next.military,undefined);
 });
 test('defending formations use actual recruited members, and a repulsed raid releases a real casualty',()=>{
  const f=setup(),enemy=f.other.ownerId;

@@ -4,6 +4,7 @@ import {militaryCommand} from '../src/simulation/military.js';
 import {writeFileSync,readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
+import {stockResolution} from '../src/resources/stocks.js';
 const world=r.world;
 const opt=(key,fallback)=>process.argv.find(a=>a.startsWith('--'+key+'='))?.split('=')[1]??fallback;
 const counts=opt('rivals','3,10,30').split(',').map(Number),warmup=+opt('warmup',720),days=+opt('days',30);
@@ -60,5 +61,10 @@ for(const rivals of counts){
  const saved=JSON.stringify(state);
  restore(JSON.parse(saved),world);
  assert.equal(state.nations.length,rivals+1);
- console.log(JSON.stringify({rivals,stockResolutionM:state.stockResolutionM,stockTiles:Object.keys(state.stocks).length,fromDay:startDay+1,toDay:state.day,towns:state.settlements.length,worksites:state.facilities.length,activeWars:Math.max(...activeWars),formations:state.military?.formations?.length??0,size:saved.length,stateSHA256:createHash('sha256').update(saved).digest('hex'),total:stats(timings),stages:Object.fromEntries([...stages].map(([name,rows])=>[name,stats(rows)]))}));
+ const keys=Object.keys(state.stocks);
+ const changedPools=keys.filter(key=>stockResolution(key)===state.stockModel?.poolResolutionM).length;
+ const sitePoolLinks=Object.values(state.worksiteActivity).flatMap(row=>Object.values(row.calculation?.targets??{}))
+  .reduce((sum,target)=>sum+(target.poolCount??0),0);
+ console.log(JSON.stringify({rivals,stockResolutionM:state.stockResolutionM,poolResolutionM:state.stockModel?.poolResolutionM,
+  stockTiles:keys.length-changedPools,changedPools,sitePoolLinks,fromDay:startDay+1,toDay:state.day,towns:state.settlements.length,worksites:state.facilities.length,activeWars:Math.max(...activeWars),formations:state.military?.formations?.length??0,size:Buffer.byteLength(saved),stateSHA256:createHash('sha256').update(saved).digest('hex'),total:stats(timings),stages:Object.fromEntries([...stages].map(([name,rows])=>[name,stats(rows)]))}));
 }

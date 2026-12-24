@@ -57,10 +57,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.3.9'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.0'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.3.9'){
-  current.searchParams.set('release','0.3.9');
+ if(current.searchParams.get('release')!=='0.4.0'){
+  current.searchParams.set('release','0.4.0');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -78,7 +78,7 @@ const projects=new ProjectManager((message,error,detail)=>{
 });
 projects.onUpdate=(patch,record)=>{
  if(!patch.simulation)return;
- const changed=renderer?.resourceView.setStocks(patch.simulation.stocks,patch.simulation.stockRecovery,patch.simulation.day);
+ const changed=renderer?.resourceView.setStocks(patch.simulation.stocks,patch.simulation.stockRecovery,patch.simulation.day,patch.simulation.stockModel);
  if(changed){
   dirty=true;
   if(cells.selected>=0)cells.render();

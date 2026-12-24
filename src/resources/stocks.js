@@ -36,6 +36,32 @@ export function stockTile(key,radius){
 export const DEFAULT_STOCK_RESOLUTION_M=100;
 export const NEW_CAMPAIGN_STOCK_RESOLUTION_M=250;
 export const validStockResolution=value=>Number.isInteger(value)&&value>=1&&value<=100000;
+export const legacyStockModel=Object.freeze({version:1,poolResolutionM:null,groups:Object.freeze([])});
+// Version 1 assigns these identities to pools for the life of the save.
+// A later recipe or catalogue group change requires an explicit stock-model decision.
+const stockGroupsV1=new Map(Object.entries({
+ Plants:['wheat','barley','rice','maize','potatoes','tomatoes','flax','cotton','blueberries','strawberries','apples','grapes','dates','olives','carrots'],
+ Wildlife:['wild-cattle','wild-goats','wild-sheep','wild-boar','deer','elk','bison','wild-horses','wild-chickens','rabbits','wild-ducks','bees'],
+ Freshwater:['salmon','trout','pike','perch','carp'],
+ Marine:['cod','tuna','herring','mackerel','sardines','crab','lobster','oysters','mussels','shrimp'],
+ Trees:['oak','pine','birch','spruce','cedar','maple','willow','acacia','palm','mahogany'],
+ 'Stone and soil':['salt','limestone','clay','gypsum','phosphate','obsidian']
+}));
+const poolGroupV1=new Map([...stockGroupsV1].flatMap(([group,ids])=>ids.map(id=>[id,group])));
+export const newStockModel=Object.freeze({version:1,poolResolutionM:1000,groups:Object.freeze([...stockGroupsV1.keys()])});
+
+export function validStockModel(model,resolution){
+ return model?.version===1&&Array.isArray(model.groups)&&
+  new Set(model.groups).size===model.groups.length&&
+  model.groups.every(group=>stockGroupsV1.has(group))&&
+  (model.groups.length?validStockResolution(model.poolResolutionM)&&model.poolResolutionM>resolution:model.poolResolutionM===null);
+}
+
+export function stockResolutionFor(id,resolution,model){
+ if(model?.version!==1||!model.groups.length)return resolution;
+ const resourceId=id.startsWith('yield:')?id.slice(6):id;
+ return model.groups.includes(poolGroupV1.get(resourceId))?model.poolResolutionM:resolution;
+}
 export function stockResolution(key){
  const match=/^physical(?:-([1-9]\d{0,5}))?:/.exec(key);
  return match?Number(match[1]??DEFAULT_STOCK_RESOLUTION_M):null;
@@ -50,31 +76,43 @@ export function accessibleFraction(resource,natural,product=1){
  return natural;
 }
 
-export function stockFraction(stocks,recovery,day,key,id,legacy){
- return recoveredFraction(id,stocks[key]?.[id]??stocks[legacy]?.[id]??1,recovery[key]?.[id],day);
+export function poolStockKey(key,model){
+ return Boolean(model?.poolResolutionM)&&stockResolution(key)===model.poolResolutionM;
 }
 
-export function validStocks(stocks,resolution=DEFAULT_STOCK_RESOLUTION_M,radius){
+export function stockFraction(stocks,recovery,day,key,id,legacy,pooled=false){
+ return recoveredFraction(id,stocks[key]?.[id]??stocks[legacy]?.[id]??1,recovery[key]?.[id],day,undefined,pooled);
+}
+
+export function validStocks(stocks,resolution=DEFAULT_STOCK_RESOLUTION_M,radius,model){
  return validStockResolution(resolution)&&stocks&&typeof stocks==='object'&&!Array.isArray(stocks)&&
   Object.entries(stocks).every(([key,values])=>{
    const match=/^(?:(physical(?:-[1-9]\d{0,5})?):)?(0|[1-9]\d*),(0|[1-9]\d*)$/.exec(key);
    if(!match)return false;
    const [,prefix,x,y]=match;
-   const expected=resolution===DEFAULT_STOCK_RESOLUTION_M?'physical':'physical-'+resolution;
    const coordinates=[Number(x),Number(y)];
-   return coordinates.every(Number.isSafeInteger)&&(prefix?prefix===expected:coordinates[0]<360000&&coordinates[1]<180000)&&
+   const keyedResolution=stockResolution(key);
+   const canonical=keyedResolution===DEFAULT_STOCK_RESOLUTION_M?'physical':'physical-'+keyedResolution;
+   const allowed=prefix===canonical&&(keyedResolution===resolution||keyedResolution===model?.poolResolutionM);
+   return coordinates.every(Number.isSafeInteger)&&(prefix?allowed:coordinates[0]<360000&&coordinates[1]<180000)&&
     (!radius||Boolean(stockTile(key,radius)))&&values&&typeof values==='object'&&!Array.isArray(values)&&
-    Object.entries(values).every(([id,fraction])=>(['deposit','wild'].includes(registry.definitions.get(id)?.kind)||renewableProducts.get(id.slice(6))===id)&&
-     Number.isFinite(fraction)&&fraction>=0&&fraction<=1);
+    Object.entries(values).every(([id,fraction])=>{
+     const stockResolution=stockResolutionFor(id,resolution,model);
+     return (prefix?keyedResolution===stockResolution:stockResolution===resolution)&&
+      (['deposit','wild'].includes(registry.definitions.get(id)?.kind)||renewableProducts.get(id.slice(6))===id)&&
+      Number.isFinite(fraction)&&fraction>=0&&fraction<=1;
+    });
   });
 }
 
 // Recovery approaches the original generated stock. Missing timestamps
 // describe fixed adjustments, including all pre-extraction campaign stocks.
-export function recoveredFraction(id,fraction,lastDay,day,duration=recoveryDays.get(id)){
+export function recoveredFraction(id,fraction,lastDay,day,duration=recoveryDays.get(id),pooled=false){
  if(!duration||lastDay===undefined||day<=lastDay)return fraction;
  const recovered=1-(1-fraction)*Math.exp(-(day-lastDay)/duration);
- return recovered>=.9999?1:recovered;
+ // On a large pool the old relative cleanup threshold can erase a
+ // complete harvest overnight. Let pool recovery approach capacity naturally.
+ return !pooled&&recovered>=.9999?1:recovered;
 }
 
 // Settle recovery accrued under the old rate before starting the new clock.
@@ -124,7 +162,7 @@ export function compactStockRecovery(state,radius){
  for(const [key,ids] of Object.entries(state.stockRecovery)){
   let values,times;
   for(const [id,day] of Object.entries(ids)){
-   if(recoveredFraction(id,state.stocks[key][id],day,state.day)!==1)continue;
+   if(recoveredFraction(id,state.stocks[key][id],day,state.day,undefined,poolStockKey(key,state.stockModel))!==1)continue;
    if(stocks===state.stocks){stocks={...stocks};stockRecovery={...stockRecovery};}
    values??={...stocks[key]};times??={...ids};
    const tile=stockTile(key,radius);

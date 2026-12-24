@@ -2,6 +2,7 @@ import {worksiteDeliveryPlan} from '../src/simulation/extraction.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {extractionRecipes} from '../src/definitions/extraction.js';
 import {ResourceQuery} from '../src/resources/query.js';
+import {legacyStockModel,newStockModel,stockResolution} from '../src/resources/stocks.js';
 import {splitResourceRules} from '../src/resource-rules.js';
 import {geoPoint,makeRiver} from '../src/river-model.js';
 import {seedCohorts} from '../src/simulation/demographics.js';
@@ -210,7 +211,7 @@ const generation={rules};
 let resourceQuery;
 activeWorld.geography={resources(current){
  resourceQuery??=new ResourceQuery(activeSurface,generation,current.stocks,undefined,current.stockResolutionM);
- resourceQuery.setStocks(current.stocks,current.stockRecovery,current.day);
+ resourceQuery.setStocks(current.stocks,current.stockRecovery,current.day,current.stockModel);
  return resourceQuery;
 }};
 const activeSites=Array.from({length:crews},(_,i)=>{
@@ -230,7 +231,8 @@ for(const site of activeSites){
 // river to measure blocked-haul behavior without filling every field store.
 const activeTowns=towns.map((town,i)=>i<crews&&i%5!==4&&Math.floor(i/5)%4!==0?
  {...town,position:byOffset(1850,400)}:town);
-const activeEconomy={...economicState,settlements:activeTowns,facilities:activeSites,inventories:harvestInventories,
+const stockModel=process.argv.includes("--fine-stocks")?legacyStockModel:newStockModel;
+const activeEconomy={...economicState,stockModel,settlements:activeTowns,facilities:activeSites,inventories:harvestInventories,
  assignments:Object.fromEntries(activeSites.map((site,i)=>[site.id,{settlementId:site.settlementId,workers:3+i%6}]))};
 const snapshotBytes=state=>Buffer.byteLength(JSON.stringify(state));
 globalThis.gc?.();
@@ -265,5 +267,9 @@ if(producedMethods!==methods.length||harvest.transactions.length>128)
 console.log({crews,days,targets:methods.reduce((sum,[,ids])=>sum+ids.length,0),
  worksiteHauling,firstDayMs,warmedMeanDayMs:Math.round(warmMs/warmDays),
  sustainedMeanDayMs:Math.round(sustainedMs/(days-1-warmDays)),sustainedMs:Math.round(sustainedMs),production,
- modifiedTiles:Object.keys(harvest.stocks).length,initialBytes,coldBytes,finalBytes,saveGrowthBytes:finalBytes-initialBytes,
+ modifiedStockRecords:Object.keys(harvest.stocks).length,
+ changedPools:Object.keys(harvest.stocks).filter(key=>stockResolution(key)===stockModel.poolResolutionM).length,
+ sitePoolLinks:Object.values(harvest.worksiteActivity).flatMap(row=>Object.values(row.calculation?.targets??{}))
+  .reduce((sum,target)=>sum+(target.poolCount??0),0),
+ initialBytes,coldBytes,finalBytes,saveGrowthBytes:finalBytes-initialBytes,
  memoryBefore,memoryCold,memoryAfter,peakRssMiB:mib(process.resourceUsage().maxRSS*1024)});
