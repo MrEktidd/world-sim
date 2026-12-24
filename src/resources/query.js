@@ -34,8 +34,8 @@ export class ResourceQuery {
  setStocks(stocks={},renewal={},day=0,stockModel){
   Object.assign(this,{stocks,renewal,day,stockModel});
  }
- fraction(key,id,legacy){
-  return stockFraction(this.stocks,this.renewal,this.day,key,id,legacy,poolStockKey(key,this.stockModel));
+ fraction(key,id,legacy,pooled=poolStockKey(key,this.stockModel)){
+  return stockFraction(this.stocks,this.renewal,this.day,key,id,legacy,pooled);
  }
  availability(key,id){
   const resource=this.byId.get(id)?.resource;
@@ -80,9 +80,9 @@ export class ResourceQuery {
    const model=resource.components.quantity??{density:resource.components.geology?.reserveDensity??45000,unit:'t',fraction:.25};
    const reference=value.reference??1;
    const older=this.stocks[legacyKey]?.[resource.id]??1;
-   const natural=ignoreStocks?1:legacyOnly?older:this.fraction(key,resource.id,legacyKey);
+   const natural=ignoreStocks?1:legacyOnly?older:this.fraction(key,resource.id,legacyKey,pooled);
    const productKey=renewableProducts.get(resource.id);
-   const product=ignoreStocks||legacyOnly||!productKey?1:this.fraction(key,productKey);
+   const product=ignoreStocks||legacyOnly||!productKey?1:this.fraction(key,productKey,undefined,pooled);
    const current=value.current*natural;
    const initialDensity=value.current/reference*model.density;
    const density=initialDensity*natural;

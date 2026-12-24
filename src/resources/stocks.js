@@ -37,8 +37,8 @@ export const DEFAULT_STOCK_RESOLUTION_M=100;
 export const NEW_CAMPAIGN_STOCK_RESOLUTION_M=250;
 export const validStockResolution=value=>Number.isInteger(value)&&value>=1&&value<=100000;
 export const legacyStockModel=Object.freeze({version:1,poolResolutionM:null,groups:Object.freeze([])});
-export const newStockModel=Object.freeze({version:1,poolResolutionM:1000,groups:Object.freeze(['Trees'])});
 const extractableGroups=new Set([...extractionByResource.keys()].map(id=>registry.definitions.get(id).group));
+export const newStockModel=Object.freeze({version:1,poolResolutionM:1000,groups:Object.freeze([...extractableGroups])});
 
 export function validStockModel(model,resolution){
  return model?.version===1&&Array.isArray(model.groups)&&

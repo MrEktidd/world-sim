@@ -490,7 +490,7 @@ export function facilityProduction(state,site,radius,command){
   if(!live?.construction)return;
   const job=live.construction;
   refreshForm?.(live);
-  const {status,workers,recipe,missing,workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch}=facilityReport(current,live,radius);
+  const {status,workers,recipe,missing,workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch,requiredHours,capacityLots}=facilityReport(current,live,radius);
   statusLine.textContent=status;
   statusLine.classList.toggle('geographic-warning',Boolean(missing.length||status==='Output storage is full'));
   const rows=[['Stage',facilityPhase[job.phase]]];
@@ -506,8 +506,9 @@ export function facilityProduction(state,site,radius,command){
     rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',catalogueMaterials(recipeMaterials(recipe))],
      ['Outputs per batch',requirements(recipe.outputs)],
      ['Processing pace',expectedDays?('About '+expectedDays+(expectedDays===1?' day':' days')+' per batch · one batch at a time'):'One batch at a time · assign workers to begin'],
-     ['Work done',numeric(live.batch?.hours??0)+' / '+recipe.hours+' worker-hours'],
+     ['Work done',numeric(live.batch?.hours??0)+' / '+requiredHours+' worker-hours'],
      ['Elapsed time',Math.min(live.batch?current.day-live.batch.startedDay+1:0,minimumDays)+' / '+minimumDays+' days minimum']);
+    if(capacityLots>1)rows.push(['Batch capacity',numeric(capacityLots)+' lots · '+numeric(live.batch?.lots??0)+' underway']);
     if(workers>workersForFastestBatch)rows.push(['Staffing tip',workersForFastestBatch+' '+(workersForFastestBatch===1?'worker reaches':'workers reach')+' the fastest batch time']);
     if(live.lastBatchDay!==undefined)rows.push(['Last batch','Campaign day '+(live.lastBatchDay+1)]);
    }

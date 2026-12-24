@@ -63,10 +63,10 @@ export function fits(inventory,id,amount){
 }
 
 // Work in integer ticks and measure each destination once when planning a deposit.
-export function depositCapacityTicks(inventory,id,requested){
+export function depositCapacityTicks(inventory,id,requested,usage){
  const dimensions=measured(id);
  if(!dimensions||!requested)return 0;
- const {capacity,massKg,volumeM3,overcapacity}=inventoryUsage(inventory);
+ const {capacity,massKg,volumeM3,overcapacity}=usage??inventoryUsage(inventory);
  if(overcapacity||!compatible(capacity,id))return 0;
  const scale=10**measurement(id).precision;
  const room=Math.min(((capacity.massKg??Infinity)-massKg+capacityTolerance)/dimensions.massKg,

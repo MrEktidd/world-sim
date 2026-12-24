@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {extractionRecipes} from '../src/definitions/extraction.js';
 import {landRecord} from '../scripts/benchmark-food-labour.mjs';
-import {newStockModel,recoveredFraction,stockKey,stockResolutionFor,stockTile} from '../src/resources/stocks.js';
+import {newStockModel,recoveredFraction,stockFraction,stockKey,stockResolutionFor,stockTile} from '../src/resources/stocks.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {shiftForecast,worksiteTransitProgress} from '../src/simulation/extraction.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {inventoryId} from '../src/simulation/inventory.js';
+import {registry} from '../src/resources/registry.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 
@@ -140,4 +141,57 @@ test('generated point and survey quantities read the same timber pool as the sto
  assert.deepEqual(depleted.stocks,{[row.stockKey]:{oak:.25}});
  assert.equal(point.extractableDensity,row.extractableDensity*.25);
  assert.equal(survey.extractable,point.extractableDensity);
+});
+
+test('a region spanning two pools uses both, while another species has its own reserve',()=>{
+ const {state,add,day,tile,pool,world}=game({densities:{oak:5500,pine:5500}});
+ const at=[tile.west+tile.width,tile.lat];
+ const next=day(add(state,'wood-gathering','oak',{at}));
+ const site=next.facilities[0];
+ assert.equal(next.worksiteActivity[site.id].calculation.targets.oak.poolCount,2);
+ assert.ok(Object.values(next.stocks).every(row=>row.pine===undefined));
+ const east=stockKey(at[0]+tile.width/4,at[1],world.radius,1000);
+ assert.notEqual(east,pool);
+ assert.ok([pool,east].includes(Object.keys(next.stocks)[0]));
+});
+
+test('surface stone cannot harvest buried reserves, even after monthly cleanup and reload',()=>{
+ const {world,state,day,add,run,position,pool}=game({densities:{limestone:40000}});
+ const rock=registry.definitions.get('limestone');
+ const underground=1-rock.components.quantity.fraction;
+ const [lon,lat]=position;
+ const adjusted=run(state,{type:'set-resource-stock',lon,lat,id:rock.id,fraction:underground});
+ const ready=add(adjusted,'stone-gathering',rock.id);
+ const played=day(restore(JSON.parse(JSON.stringify(ready)),world),32);
+ assert.equal(played.stocks[pool].limestone,underground);
+ assert.equal(played.stockRecovery[pool]?.limestone,undefined);
+ assert.equal(played.worksiteActivity[played.facilities[0].id].status,'depleted');
+ assert.equal(played.worksiteActivity[played.facilities[0].id].output['limestone-raw'],undefined);
+});
+
+test('renewable yield debits are separate from the natural stock and recover only with elapsed time',()=>{
+ const {state,add,day,pool}=game({densities:{blueberries:15000}});
+ const ready=add(state,'food-gathering','blueberries');
+ const next=day(ready);
+ const yieldKey='yield:blueberries';
+ assert.ok(next.worksiteActivity[ready.facilities[0].id].output['blueberries-crop']>0);
+ assert.ok(next.stocks[pool][yieldKey]<1);
+ assert.equal(next.stocks[pool].blueberries,undefined);
+ assert.equal(next.stockRecovery[pool][yieldKey],next.day);
+ const later=stockFraction(next.stocks,next.stockRecovery,next.day+20,pool,yieldKey,undefined,true);
+ assert.ok(later>next.stocks[pool][yieldKey]&&later<1);
+});
+
+test('a shift forecast includes a competing crew that acts first on shared stock',()=>{
+ const {world,state,run,day,add,position,tile}=game();
+ const [lon,lat]=position;
+ let ready=run(state,{type:'set-resource-stock',lon,lat,id:'oak',fraction:.26/(5500*tile.areaKm2)});
+ ready=add(add(ready,'wood-gathering','oak'),'wood-gathering','oak',{town:state.settlements[1]});
+ ready={...ready,worksiteActivity:Object.fromEntries(ready.facilities.map(site=>[site.id,{progress:{oak:.99999999}}]))};
+ const before=JSON.stringify(ready);
+ const forecasts=ready.facilities.map(site=>shiftForecast(ready,world,site,'oak-logs').expected);
+ assert.deepEqual(forecasts.toSorted(),[0,1]);
+ assert.equal(JSON.stringify(ready),before);
+ const after=day(ready);
+ assert.deepEqual(ready.facilities.map(site=>after.worksiteActivity[site.id].output['oak-logs']??0),forecasts);
 });

@@ -2,7 +2,7 @@ import {RESOURCES,generateField} from "../src/resource-model.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {exportArchive,importArchive} from '../src/projects/project-archive.js';
-import {defaultEdits, newProject, rasterFoundation, sourceFoundation,validateEdits,validateManifest,validateSourceFiles,MiB} from '../src/projects/project-schema.js';
+import {APP_VERSION,defaultEdits, newProject, rasterFoundation, sourceFoundation,validateEdits,validateManifest,validateSourceFiles,MiB} from '../src/projects/project-schema.js';
 import {ecosystemDefaults,LEGACY_RESOURCE_GENERATION} from '../src/resource-rules.js';
 import {makeRiver} from '../src/river-model.js';
 
@@ -122,7 +122,7 @@ test('a 0.1.78 archive opens with an empty studio and retains its authored map e
  assert.deepEqual(restored.edits,edits);
  const upgraded=await exportArchive({project:restored.project,foundation,edits:restored.edits});
  const upgradedManifest=(await importArchive(upgraded)).project;
- assert.equal(upgradedManifest.appVersion,'0.3.9');
+ assert.equal(upgradedManifest.appVersion,APP_VERSION);
  assert.equal(upgradedManifest.modules.studio,4);
  const required=JSON.parse(new TextDecoder().decode(entries['manifest.json']));
  required.modules.studio=1;

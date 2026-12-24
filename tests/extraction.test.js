@@ -14,7 +14,7 @@ import {extractionRecipes,recoveryDays,hauling,renewableProducts} from '../src/d
 import {catalogueEntries,catalogueKey} from '../src/game-ui/catalogue.js';
 import {resolveItemIcon} from '../src/game-ui/content-icons.js';
 import {registry} from '../src/resources/registry.js';
-import {recoveredFraction,stockKey,stockResolution,stockTile} from '../src/resources/stocks.js';
+import {legacyStockModel,newStockModel,recoveredFraction,stockKey,stockResolution,stockTile} from '../src/resources/stocks.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {inventoryId,availableQuantity,makeInventory} from '../src/simulation/inventory.js';
@@ -272,27 +272,31 @@ test('Catalogue is registry-driven and supports missing icons and related defini
  assert.deepEqual(resolveItemIcon({id:'missing',group:'Food'}),{src:null,glyph:'◉'});
 });
 
-test('tiny streams can sustain freshwater harvest without exposing land or marine resources',async()=>{
- const {world,state,add,town}=fixture();
- const {geoPoint,makeRiver}=await import('../src/river-model.js');
- const [lon,lat]=destination(town.position,300,Math.PI/2,world.radius);
- const river=makeRiver('creek',[geoPoint(lon,lat-.04),geoPoint(lon,lat+.04)],{discharge:40,widthScale:.17});
- const surface={name:'creek fixture',planet:{radiusKm:world.radius,seed:'fish'},width:1,height:1,
-  data:Uint8Array.of(25,5,1,0),temperature:Uint8Array.of(87),riverModel:[river]};
- world.cells.placementSurface=surface;
- const rules=splitResourceRules();
- Object.assign(rules.ecosystem,{guarantee:true,isolation:0,species:{trout:1}});
- const query=new ResourceQuery(surface,{rules});
- world.geography.resources=current=>{query.setStocks(current.stocks,current.stockRecovery,current.day);return query;};
- const licensed={...state,nations:state.nations.map(n=>({...n,knowledge:[...n.knowledge,'fishing']}))};
- const placed=add(licensed,'fishing',['trout','cod'],{at:[lon,lat],region:300});
- // The same already-built site in a pre-0.3.722 save keeps producing.
- const fishing=restore({...placed,nations:state.nations},world);
- assert.ok(query.point({lon,lat}).some(row=>row.id==='trout'&&row.habitat==='river'&&row.density>0));
- const after=advanceCampaign(fishing,5,world);
- assert.ok(sumGoods(after,'trout-catch')>0);
- assert.equal(sumGoods(after,'cod-catch'),0);
- assert.ok(Object.values(after.stocks).every(tile=>Object.keys(tile).every(id=>id==='trout')));
+test('tiny streams can sustain freshwater harvest on either stock grid without exposing land or marine resources',async()=>{
+ for(const stockModel of [legacyStockModel,newStockModel]){
+  const {world,state,add,town}=fixture();
+  state.stockModel=stockModel;
+  const {geoPoint,makeRiver}=await import('../src/river-model.js');
+  const [lon,lat]=destination(town.position,300,Math.PI/2,world.radius);
+  const river=makeRiver('creek',[geoPoint(lon,lat-.04),geoPoint(lon,lat+.04)],{discharge:40,widthScale:.17});
+  const surface={name:'creek fixture',planet:{radiusKm:world.radius,seed:'fish'},width:1,height:1,
+   data:Uint8Array.of(25,5,1,0),temperature:Uint8Array.of(87),riverModel:[river]};
+  world.cells.placementSurface=surface;
+  const rules=splitResourceRules();
+  Object.assign(rules.ecosystem,{guarantee:true,isolation:0,species:{trout:1}});
+  const query=new ResourceQuery(surface,{rules});
+  world.geography.resources=current=>{query.setStocks(current.stocks,current.stockRecovery,current.day,current.stockModel);return query;};
+  const licensed={...state,nations:state.nations.map(n=>({...n,knowledge:[...n.knowledge,'fishing']}))};
+  const placed=add(licensed,'fishing',['trout','cod'],{at:[lon,lat],region:300});
+  // The same already-built site in a pre-0.3.722 save keeps producing.
+  const fishing=restore({...placed,nations:state.nations},world);
+  assert.ok(query.point({lon,lat}).some(row=>row.id==='trout'&&row.habitat==='river'&&row.density>0));
+  const after=advanceCampaign(fishing,5,world);
+  assert.ok(sumGoods(after,'trout-catch')>0);
+  assert.equal(sumGoods(after,'cod-catch'),0);
+  assert.ok(Object.values(after.stocks).every(tile=>Object.keys(tile).every(id=>id==='trout')));
+  assert.ok(Object.keys(after.stocks).every(key=>stockResolution(key)===(stockModel.poolResolutionM??state.stockResolutionM)));
+ }
 });
 
 test('a fresh coastal settlement can put fish on the table throughout its first year',()=>{

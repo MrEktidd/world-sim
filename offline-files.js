@@ -38,6 +38,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/growth-headroom.js",
  "./src/simulation/growth-headroom.js",
  "./src/simulation/production.js",
+ "./src/simulation/throughput.js",
  "./src/definitions/extraction.js",
  "./src/definitions/extraction-content.js",
  "./src/definitions/cultivation.js",

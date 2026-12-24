@@ -1,4 +1,5 @@
 import {arrivingQuantity,splitAges} from './stock-age.js';
+import {lotEpsilon as EPS,planThroughput,productiveRate,wholeLots} from './throughput.js';
 import {equipmentFactor} from './equipment.js';
 import {productivity} from '../definitions/technologies.js';
 import {routeCrews} from './transport.js';
@@ -25,7 +26,8 @@ import {availableQuantity,changeInventory,depositCapacityTicks,inventoryId,inven
 import {addQuantity,measurement,quantityTicks,quantityFromTicks,validInventoryQuantity} from './quantity.js';
 
 const foodForecasts=new WeakMap(), settledForecasts=new WeakMap();
-const EPS=1e-9, footprints=new WeakMap(), activeCache=new WeakMap(), reserves=new WeakMap(), loads=new Map();
+const footprints=new WeakMap(), productionGeometries=new WeakMap(), activeCache=new WeakMap(), reserves=new WeakMap(), loads=new Map();
+const mandatoryOutputs=new WeakMap();
 const scale=id=>10**measurement(id).precision;
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 
@@ -76,14 +78,16 @@ function footprint(state,world,site,resources){
  const query=spatial.query(site.position,site.region),terrain=productiveArea(world.cells,site.position,query,world.radius);
  const ids=new Set(site.resourceTargets.filter(id=>extractionRecipes.get(site.definitionId).has(id)));
  const groups=new Map();
+ const queryUsesStockModel=resources.stockModel===state.stockModel;
  for(const point of productionSamples(world.cells,query,terrain,definition.terrain,state.stockResolutionM)){
+  let fallbackPool;
   for(const row of resources.point(point,{ids,ignoreStocks:true})){
    if(!(row.density>0)||point.habitat&&row.habitat!==point.habitat)continue;
    if(!groups.has(row.id))groups.set(row.id,new Map());
    const tiles=groups.get(row.id);
    const resolution=stockResolutionFor(row.id,state.stockResolutionM,state.stockModel);
    const pooled=resolution!==state.stockResolutionM;
-   const key=pooled?stockKey(point.lon,point.lat,world.radius,resolution):row.stockKey;
+   const key=pooled&&!queryUsesStockModel?(fallbackPool??=stockKey(point.lon,point.lat,world.radius,resolution)):row.stockKey;
    let tile=tiles.get(key);
    if(!tile){
     const geometry=stockTile(key,world.radius);
@@ -190,27 +194,48 @@ function collectionTarget(state,site,good,base){
 
 function fitLots(inventory,recipe,wanted){
  const usage=inventoryUsage(inventory);
- let mass=0,volume=0,lots=wanted;
- for(const [id,amount] of Object.entries(recipe.outputs)){
-  if(Object.hasOwn(recipe.incidental??{},id))continue;
-  const dimensions=registry.definitions.get(id).components.storage;
-  mass+=amount*dimensions.massKg;volume+=amount*dimensions.volumeM3;
-  const ticks=quantityTicks(id,amount);
-  lots=Math.min(lots,Math.floor(depositCapacityTicks(inventory,id,wanted*ticks)/ticks));
+ let outputs=mandatoryOutputs.get(recipe);
+ if(!outputs){
+  let mass=0,volume=0;
+  const goods=[];
+  for(const [id,amount] of Object.entries(recipe.outputs)){
+   if(Object.hasOwn(recipe.incidental??{},id))continue;
+   const dimensions=registry.definitions.get(id).components.storage;
+   mass+=amount*dimensions.massKg;
+   volume+=amount*dimensions.volumeM3;
+   goods.push({id,ticks:quantityTicks(id,amount)});
+  }
+  outputs={goods,mass,volume};
+  mandatoryOutputs.set(recipe,outputs);
  }
+ let lots=wanted;
+ const {goods,mass,volume}=outputs;
+ for(const {id,ticks} of goods)lots=Math.min(lots,Math.floor(depositCapacityTicks(inventory,id,wanted*ticks,usage)/ticks));
  return Math.max(0,Math.min(lots,
   Math.floor(((usage.capacity.massKg??Infinity)-usage.massKg+EPS)/mass),
   Math.floor(((usage.capacity.volumeM3??Infinity)-usage.volumeM3+EPS)/volume)));
 }
 
+export function worksiteStockAccess(state,world,site){
+ const resources=world.geography?.resources?.(state);
+ if(!resources||!extractionRecipes.has(site.definitionId))return {};
+ const {targets}=footprint(state,world,site,resources);
+ return Object.fromEntries([...targets].map(([id,stocks])=>[id,stocks.length]));
+}
+
 function productionGeometry(state,world,site,town,resources){
- const {productiveKm2,targets}=footprint(state,world,site,resources);
+ const access=footprint(state,world,site,resources);
+ const previous=productionGeometries.get(site);
+ if(previous?.access===access&&previous.townPosition===town.position)return previous.geometry;
+ const {productiveKm2,targets}=access;
  const def=geographicDefinitions.get(site.definitionId);
  const distanceKm=distanceM(site.position,town.position,world.radius)/1000;
  // Long expeditions already pay for every kilometre in hauling time.
  const distance=1/(1+Math.min(distanceKm,def.maxProductionDistancePenaltyKm??Infinity)/productionBalance.distanceKm);
  const area=Math.min(1,Math.sqrt(productiveKm2/(def.limits.maxAreaM2/1e6*extractionAreaShare(site.definitionId))));
- return {targets,modifiers:{productiveKm2,distanceKm,area,distance},efficiency:distance*area};
+ const geometry={targets,modifiers:{productiveKm2,distanceKm,area,distance},efficiency:distance*area};
+ productionGeometries.set(site,{access,townPosition:town.position,geometry});
+ return geometry;
 }
 
 // Geometry does not change when stocks recover or deplete. Cache its two
@@ -267,6 +292,7 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
  report.modifiers=geometry.modifiers;
  report.efficiency=geometry.efficiency;
  let status='depleted';
+ const technology=productivity(nation,site.definitionId,town);
  for(const recipe of targets){
   const {resourceId:id,lot}=recipe;
   const target=report.targets[id],tiles=geometry.targets.get(id);
@@ -275,10 +301,10 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   const {richness,reserveShare}=targetRichness(id,tiles,stocks,site.definitionId);
   if(reserveShare!==undefined)target.reserveShare=reserveShare;
   target.abundance=report.abundance[id]=richness;
-  const rate=recipe.rate*productivity(nation,site.definitionId,town)*factor*report.efficiency*richness/(hauling.hoursPerWorker*lot);
+  const rate=harvestRate(recipe,technology,factor,report.efficiency,richness);
   if(!(rate>EPS))continue;
   const progress=prior[id]??0;
-  const wanted=Math.max(1,Math.floor(progress+budget*rate+EPS));
+  const wanted=Math.max(1,wholeLots(progress+budget*rate));
   const capacity=fitLots(ledger.inventory(site),recipe,wanted);
   const harvest=harvestPlan(resources,tiles,id,Math.max(1,capacity)*lot,stocks);
   const reserveLots=Math.floor((harvest.amount+EPS)/lot);
@@ -289,13 +315,18 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
    const limit=collectionTarget(state,site,good,base);
    return [good,{limit,room:ledger.collectionCapacity(site,good,limit)}];
   }));
-  candidates.push({recipe,target,rate,progress,harvest,collection,maxLots:Math.min(capacity,reserveLots)});
+  candidates.push({recipe,target,rate,progress,harvest,reserveLots,collection,maxLots:Math.min(capacity,reserveLots)});
  }
  return finish(candidates.length?'accumulating':status);
 }
 
+function harvestRate(recipe,technology,equipment,efficiency,richness){
+ const productive=productiveRate(recipe.rate,{technology,equipment,access:efficiency});
+ return productive*richness/(hauling.hoursPerWorker*recipe.lot);
+}
+
 function expectedLots(candidate,hours){
- return Math.min(candidate.maxLots,Math.floor(candidate.progress+hours*candidate.rate+EPS));
+ return wholeLots(candidate.progress+hours*candidate.rate,candidate.maxLots);
 }
 
 // Estimate the labour needed to take planned output home. Destination
@@ -333,7 +364,7 @@ function extract(site,ledger,stocks,plan,hours,observe){
  for(let i=0;i<candidates.length;i++){
   const candidate=candidates[i],{recipe,target,rate,progress,harvest}=candidate;
   const share=remainingHours/(candidates.length-i);
-  const capacity=fitLots(ledger.inventory(site),recipe,candidate.maxLots);
+  const capacity=i===0?candidate.maxLots:fitLots(ledger.inventory(site),recipe,candidate.maxLots);
   const cap=Math.min(capacity,candidate.maxLots);
   const potential=progress+share*rate;
   if(observe)observe(candidate,ledger.inventory(site),cap,potential);
@@ -342,10 +373,8 @@ function extract(site,ledger,stocks,plan,hours,observe){
    target.expected[id]=room===undefined?potential*amount:Math.min(potential*amount,quantityFromTicks(id,room));
   }
   if(!cap){target.status='storage';continue;}
-  const accrued=Math.min(cap,potential);
-  const lots=Math.floor(accrued+EPS);
-  const carry=Math.max(0,accrued-lots);
-  const used=Math.min(share,Math.max(0,accrued-progress)/rate);
+  const {lots,progress:carry,hours:used}=planThroughput({capacity:candidate.reserveLots,rate,hours:share,progress,
+   limits:{storage:capacity}});
   remainingHours-=used;
   report.hours+=used;
   target.hours=used;
@@ -603,7 +632,7 @@ export function worksiteFoodForecast(state,world,site,workers=state.assignments[
    const tiles=geometry.targets.get(recipe.resourceId);
    if(!tiles)return [];
    const {richness}=targetRichness(recipe.resourceId,tiles,stocks,site.definitionId);
-   const rate=recipe.rate*technologyFactor*geometry.efficiency*richness/(hauling.hoursPerWorker*recipe.lot);
+   const rate=harvestRate(recipe,technologyFactor,1,geometry.efficiency,richness);
    if(rate<=EPS||harvestPlan(resources,tiles,recipe.resourceId,recipe.lot,stocks).amount+EPS<recipe.lot)return [];
    const collection=Object.fromEntries(Object.entries(recipe.incidental??{}).map(([good,base])=>{
     const limit=collectionTarget(state,site,good,base);
@@ -845,6 +874,10 @@ export function reconcileLabour(previous,state,input){
 }
 
 export function extractDay(state,world,recordActivity){
+ return runExtraction(state,world,recordActivity);
+}
+
+function runExtraction(state,world,recordActivity,stopBefore){
  const index=economicIndex(state),sites=activeWorksites(state,index);
  if(!sites.length)return state;
  const resources=world.geography?.resources?.(state);
@@ -855,6 +888,7 @@ export function extractDay(state,world,recordActivity){
  const start=state.day%sites.length;
  for(let i=0;i<sites.length;i++){
   const site=sites[(start+i)%sites.length],town=index.holders.get(site.settlementId);
+  if(site.id===stopBefore)break;
   if(!ledger.inventory(site))continue;
   const workers=state.assignments[site.id].workers,budget=budgetFor(state,labour,site,town,workers);
   const deliveryPlan=worksiteDeliveryPlan(state,world,site,town),tripHours=deliveryPlan.hours,previous=state.worksiteActivity[site.id];
@@ -1063,17 +1097,39 @@ function blockedTownGood(site,ledger){
 
 // Isolated next shift. Stage outstanding trips first, then run the same lot,
 // stock and hauling limits as extractDay without committing either draft.
+// On a shared reserve, the next shift sees the withdrawals of any eligible
+// crews ordered before it. Run the same rotation on an isolated ledger.
+function shiftStockState(state,world,site,geometry,resources){
+ const access=new Map();
+ for(const [id,pools] of geometry?.targets??[]){
+  if(pools[0].pooled)access.set(id,new Set(pools.map(pool=>pool.key)));
+ }
+ if(!access.size)return state;
+ const sites=activeWorksites(state,economicIndex(state));
+ const start=state.day%sites.length;
+ for(let i=0;i<sites.length;i++){
+  const candidate=sites[(start+i)%sites.length];
+  if(candidate.id===site.id)break;
+  if(!candidate.resourceTargets.some(id=>access.has(id)))continue;
+  const other=footprint(state,world,candidate,resources);
+  const overlaps=[...access].some(([id,keys])=>other.targets.get(id)?.some(pool=>keys.has(pool.key)));
+  if(overlaps)return runExtraction(state,world,null,site.id);
+ }
+ return state;
+}
+
 export function shiftForecast(current,world,site,outputGoods){
  const goods=Array.isArray(outputGoods)?outputGoods:[outputGoods];
  const sum=output=>goods.reduce((total,id)=>total+(output[id]??0),0);
- const state={...current,day:current.day+1};
+ let state={...current,day:current.day+1};
  const town=economicIndex(current).holders.get(site.settlementId);
  const workers=state.assignments[site.id]?.workers??0;
  if(!workers||!town)return {baseline:0,expected:0,diagnostic:!town?{kind:'no-trail'}:null,partial:null};
  const resources=world.geography?.resources?.(state);
  const geometry=resources&&productionGeometry(state,world,site,town,resources);
+ state=shiftStockState(state,world,site,geometry,resources);
  const previous=state.worksiteActivity[site.id],delivery=worksiteDeliveryPlan(state,world,site,town);
- const budget=budgetFor(current,labourForDay(state),site,town,workers);
+ const budget=budgetFor(state,labourForDay(state),site,town,workers);
  const simulate=(factor,diagnose)=>{
   const ledger=worksiteLedger(state,world.radius),stocks=stockDraft(state);
   const earlier=haul(site,town,ledger,budget,delivery,previous?.trip);

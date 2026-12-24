@@ -398,6 +398,7 @@ export function worksiteLedger(state,radius){
    goods.set(resourceId,goods.get(resourceId)+ticks);
   },
   deliveryCapacity(site,resourceId,ticks){
+   if(!ticks)return 0;
    const plan=destinationPlan(site,resourceId,ticks);
    return plan?ticks-plan.outstanding:0;
   },

@@ -561,6 +561,9 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   assert.equal(building(current,'woodworking-shelter').lifecycle,'established');
   for(let i=0;i<8&&!inventory(current)['oak-logs'];i++)current=await step(1);
   assert.ok(inventory(current)['oak-logs']>0,'The worksite harvested and delivered oak logs.');
+  assert.equal(current.stockModel.poolResolutionM,1000);
+  await inspect(forest);
+  await inspector.getByText('Shared reserves',{exact:true}).waitFor();
   await staff(forest,0);
   await chooseRecipe(wood,'saw-oak');
   await inspect(wood);

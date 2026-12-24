@@ -259,6 +259,21 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
     targets.append(catalogueLink(recipe.resourceId,null,'natural'));
    });
    metrics.unshift(['Harvest targets',selected.length?targets:'None selected · open Edit operating region to choose targets']);
+   const targetPools=selected.flatMap(({resourceId})=>{
+    const target=siteActivity?.calculation?.targets?.[resourceId];
+    if(!target?.poolCount)return [];
+    const remaining=target.reserveShare===undefined?'': ' · '+Math.round(target.reserveShare*100)+'% of local reserve';
+    const label=target.poolCount===1?'1 pool':target.poolCount+' pools';
+    return [[resourceId,label+remaining]];
+   });
+   if(targetPools.length){
+    const summary=element('span');
+    targetPools.forEach(([id,label],i)=>{
+     if(i)summary.append(' · ');
+     summary.append(catalogueLink(id,null,'natural'),' ('+label+')');
+    });
+    metrics.push(['Shared reserves',summary]);
+   }
   }
   if(!definition.cultivation)delivery.update(extractionDelivery({site:current,report:foodReport,plan,status,activity:siteActivity,town,transit,fieldGoods}));
   if(definition.cultivation){
