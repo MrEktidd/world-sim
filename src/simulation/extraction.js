@@ -14,7 +14,7 @@ import {extractionRecipes,extractionByResource,hauling,recoveryDays,renewablePro
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {foodSecurity} from '../definitions/food-security.js';
 import {registry} from '../resources/registry.js';
-import {stockKey,stockTile,stockFraction,recoveredFraction,accessibleFraction} from '../resources/stocks.js';
+import {stockKey,stockTile,stockFraction,recoveredFraction,accessibleFraction,stockResolutionFor} from '../resources/stocks.js';
 import {productiveArea,productionSamples} from '../world/geographic-terrain.js';
 import {distanceM} from '../world/operating-region.js';
 import {worksiteDeliveryPlan} from './worksite-route.js';
@@ -49,11 +49,11 @@ function stockDraft(state){
  const touched=new Set();
  return {
   fraction(tile,id){
-   return stockFraction(stocks,stockRecovery,state.day,tile.key,id,tile.legacy);
+   return stockFraction(stocks,stockRecovery,state.day,tile.key,id,tile.legacy,tile.pooled);
   },
   fractionFor(id){
    const duration=recoveryDays.get(id)??0;
-   return tile=>recoveredFraction(id,stocks[tile.key]?.[id]??stocks[tile.legacy]?.[id]??1,stockRecovery[tile.key]?.[id],state.day,duration);
+   return tile=>recoveredFraction(id,stocks[tile.key]?.[id]??stocks[tile.legacy]?.[id]??1,stockRecovery[tile.key]?.[id],state.day,duration,tile.pooled);
   },
   take(tile,id,fraction){
    if(!touched.has(tile.key)){
@@ -71,7 +71,7 @@ function stockDraft(state){
 
 function footprint(state,world,site,resources){
  const old=footprints.get(site),spatial=worksiteSpatial(world,state.stockResolutionM);
- if(old?.spatial===spatial&&old.resources===resources&&old.revision===resources.revision)return old;
+ if(old?.spatial===spatial&&old.resources===resources&&old.revision===resources.revision&&old.stockModel===state.stockModel)return old;
  const definition=geographicDefinitions.get(site.definitionId);
  const query=spatial.query(site.position,site.region),terrain=productiveArea(world.cells,site.position,query,world.radius);
  const ids=new Set(site.resourceTargets.filter(id=>extractionRecipes.get(site.definitionId).has(id)));
@@ -81,11 +81,16 @@ function footprint(state,world,site,resources){
    if(!(row.density>0)||point.habitat&&row.habitat!==point.habitat)continue;
    if(!groups.has(row.id))groups.set(row.id,new Map());
    const tiles=groups.get(row.id);
-   let tile=tiles.get(row.stockKey);
+   const resolution=stockResolutionFor(row.id,state.stockResolutionM,state.stockModel);
+   const pooled=resolution!==state.stockResolutionM;
+   const key=pooled?stockKey(point.lon,point.lat,world.radius,resolution):row.stockKey;
+   let tile=tiles.get(key);
    if(!tile){
-    const geometry=stockTile(row.stockKey,world.radius);
-    tile={key:row.stockKey,legacy:stockKey(geometry.lon,geometry.lat),amount:0,area:0};
-    tiles.set(row.stockKey,tile);
+    const geometry=stockTile(key,world.radius);
+    // Keep the reserve sampling density when a pool covers several fine tiles.
+    const samples=pooled?Math.min(16,Math.ceil(4*resolution/state.stockResolutionM)):4;
+    tile={key,legacy:pooled?undefined:stockKey(geometry.lon,geometry.lat),pooled,samples,amount:0,area:0};
+    tiles.set(key,tile);
    }
    tile.amount+=row.density*point.areaKm2;
    tile.area+=point.areaKm2;
@@ -93,7 +98,7 @@ function footprint(state,world,site,resources){
  }
  const targets=new Map([...groups].map(([id,tiles])=>[id,[...tiles.values()]
   .sort((a,b)=>b.amount-a.amount||a.key.localeCompare(b.key))]));
- const result={spatial,resources,revision:resources.revision,productiveKm2:(definition.terrain==='land'?terrain.landM2:terrain.waterM2)/1e6,targets};
+ const result={spatial,resources,revision:resources.revision,stockModel:state.stockModel,productiveKm2:(definition.terrain==='land'?terrain.landM2:terrain.waterM2)/1e6,targets};
  footprints.set(site,result);
  return result;
 }
@@ -131,15 +136,15 @@ function riverDensity(resources,tile,ids){
  return quantity/tile.areaKm2;
 }
 
-function reserveDensity(resources,geometry,id){
+function reserveDensity(resources,geometry,id,samples){
  const ids=new Set([id]),fresh=resources.surface&&registry.definitions.get(id).group==='Freshwater';
  let density=0;
- for(let y=0;y<4;y++)for(let x=0;x<4;x++){
-  const point={lon:geometry.west+geometry.width*(x+.5)/4,lat:geometry.south+geometry.height*(y+.5)/4};
+ for(let y=0;y<samples;y++)for(let x=0;x<samples;x++){
+  const point={lon:geometry.west+geometry.width*(x+.5)/samples,lat:geometry.south+geometry.height*(y+.5)/samples};
   const row=resources.point(point,{ids,ignoreStocks:true})[0];
   if(row&&(!fresh||row.habitat!=='river'))density+=row.density;
  }
- return density/16+(fresh?riverDensity(resources,geometry,ids):0);
+ return density/(samples*samples)+(fresh?riverDensity(resources,geometry,ids):0);
 }
 
 function tileCapacity(resources,tile,id){
@@ -147,10 +152,10 @@ function tileCapacity(resources,tile,id){
  const geometry=stockTile(tile.key,resources.radius);
  const identity=resources.revision??resources;
  if(!reserves.has(identity))reserves.set(identity,new Map());
- const cache=reserves.get(identity),key=tile.key+'/'+id;
+ const cache=reserves.get(identity),key=tile.key+'/'+id+'/'+tile.samples;
  if(!cache.has(key)){
   if(cache.size>=12000)cache.delete(cache.keys().next().value);
-  cache.set(key,reserveDensity(resources,geometry,id));
+  cache.set(key,reserveDensity(resources,geometry,id,tile.samples));
  }
  tile.capacity=cache.get(key)*geometry.areaKm2;
  // The footprint already weights productive habitat area, including narrow
@@ -266,6 +271,7 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   const {resourceId:id,lot}=recipe;
   const target=report.targets[id],tiles=geometry.targets.get(id);
   if(!tiles)continue;
+  if(tiles[0].pooled)target.poolCount=tiles.length;
   const {richness,reserveShare}=targetRichness(id,tiles,stocks,site.definitionId);
   if(reserveShare!==undefined)target.reserveShare=reserveShare;
   target.abundance=report.abundance[id]=richness;
@@ -459,8 +465,8 @@ function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{se
  const stocks={
   fraction(tile,id){
    const edit=edits.get(key(tile,id));
-   if(edit)return recoveredFraction(id,edit.fraction,edit.day,day);
-   return settled?1:stockFraction(state.stocks,state.stockRecovery,day,tile.key,id,tile.legacy);
+   if(edit)return recoveredFraction(id,edit.fraction,edit.day,day,undefined,tile.pooled);
+   return settled?1:stockFraction(state.stocks,state.stockRecovery,day,tile.key,id,tile.legacy,tile.pooled);
   },
   fractionFor(id){return tile=>this.fraction(tile,id);},
   take(tile,id,fraction){edits.set(key(tile,id),{fraction:Math.max(0,fraction),day});}
@@ -991,6 +997,7 @@ function validCalculation(report,site){
   record(report.targets)&&Object.entries(report.targets).every(([id,target])=>
    site.resourceTargets.includes(id)&&record(target)&&typeof target.unit==='string'&&
    [target.baseRate,target.lot,target.abundance,target.hours,target.limits?.fieldLots,target.limits?.reserveLots].every(nonnegative)&&
+   (target.poolCount===undefined||Number.isSafeInteger(target.poolCount)&&target.poolCount>0)&&
    (target.reserveShare===undefined||nonnegative(target.reserveShare)&&target.reserveShare<=1)&&
    Object.hasOwn(productionStatus,target.status)&&quantities(target.expected)&&quantities(target.actual));
 }

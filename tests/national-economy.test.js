@@ -395,7 +395,7 @@ test('temperate seasonal windows follow the hemisphere and persistent saves migr
  const f=fixture(),saved=JSON.parse(JSON.stringify(f.state));
  saved.version=19;delete saved.ageOfExchange;
  const restored=restore(saved,f.world);
- assert.equal(restored.version,21);
+ assert.equal(restored.version,SIMULATION_VERSION);
  assert.deepEqual(restored.inventories,saved.inventories);
  assert.equal(restored.ageOfExchange,true);
 });

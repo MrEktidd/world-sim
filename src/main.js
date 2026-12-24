@@ -78,7 +78,7 @@ const projects=new ProjectManager((message,error,detail)=>{
 });
 projects.onUpdate=(patch,record)=>{
  if(!patch.simulation)return;
- const changed=renderer?.resourceView.setStocks(patch.simulation.stocks,patch.simulation.stockRecovery,patch.simulation.day);
+ const changed=renderer?.resourceView.setStocks(patch.simulation.stocks,patch.simulation.stockRecovery,patch.simulation.day,patch.simulation.stockModel);
  if(changed){
   dirty=true;
   if(cells.selected>=0)cells.render();

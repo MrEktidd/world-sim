@@ -3,7 +3,7 @@ import {destination} from '../src/world/operating-region.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {landRecord as r} from '../scripts/benchmark-food-labour.mjs';
-import {command,advanceCampaign,restore} from '../src/simulation/engine.js';
+import {command,advanceCampaign,restore,SIMULATION_VERSION} from '../src/simulation/engine.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {nationalEconomy,workforceReport} from '../src/simulation/economy.js';
 import {townReport,council,frontier,reach,caravanBlocker,caravanDays} from '../src/simulation/council.js';
@@ -239,7 +239,7 @@ test('local economic priorities affect only the supporting town and survive relo
 test('last release saves upgrade without introducing foreign settlements',()=>{
  const old={...found(0),version:17};
  const s=reload(old);
- assert.equal(s.version,21);
+ assert.equal(s.version,SIMULATION_VERSION);
  assert.equal(days(s,30).nations.length,1);
  assert.equal(s.council,undefined);
 });

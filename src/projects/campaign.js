@@ -2,7 +2,7 @@ import {cohortTotal} from '../simulation/demographics.js';
 import {worldSeed} from '../terrain-lod.js';
 import {foundation} from '../simulation/foundation.js';
 import {command,restore,supportedSimulationVersions} from '../simulation/engine.js';
-import {NEW_CAMPAIGN_STOCK_RESOLUTION_M} from '../resources/stocks.js';
+import {NEW_CAMPAIGN_STOCK_RESOLUTION_M,newStockModel} from '../resources/stocks.js';
 import {ResourceQuery} from '../resources/query.js';
 import {emptyStudio} from '../studio/model.js';
 
@@ -14,7 +14,7 @@ export function prepareCampaign(record){
  const resources=state=>{
   if(query?.surface!==world.cells.placementSurface)
    query=new ResourceQuery(world.cells.placementSurface,edits.generation,state.stocks,world.geography.coast,state.stockResolutionM);
-  query.setStocks(state.stocks,state.stockRecovery,state.day);
+  query.setStocks(state.stocks,state.stockRecovery,state.day,state.stockModel);
   return query;
  };
  world.geography={
@@ -28,7 +28,7 @@ export function prepareCampaign(record){
  if(project.simulationVersion&&!edits.simulation)throw Error('Missing campaign state.');
  if(edits.simulation?.playerId&&edits.simulation.version<3)record.legacySimulation=edits.simulation;
  edits.simulation=edits.simulation?restore(edits.simulation,world):command(null,{
-  type:'initialize',id:project.id,seed:worldSeed(project.seed||surface.name),stockResolutionM:NEW_CAMPAIGN_STOCK_RESOLUTION_M
+  type:'initialize',id:project.id,seed:worldSeed(project.seed||surface.name),stockResolutionM:NEW_CAMPAIGN_STOCK_RESOLUTION_M,stockModel:newStockModel
  },world);
  world.geography.resolutionM=edits.simulation.stockResolutionM;
  project.simulationVersion=edits.simulation.version;

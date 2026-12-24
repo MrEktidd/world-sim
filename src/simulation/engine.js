@@ -30,7 +30,7 @@ import {advancePopulationMonth,initializePopulationDynamics,recordPopulationStaf
 import {reconcileArrivedStaffing,reconcilePopulationStaffing} from './population-staffing.js';
 import {defaultMapView,validMapView} from '../game-ui/map-preferences.js';
 import {landArea} from '../world/hydrology.js';
-import {compactStockRecovery,upgradeAquaticRecovery,upgradeFoodRecovery,validStocks,validStockRecovery,stockKey,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
+import {compactStockRecovery,upgradeAquaticRecovery,upgradeFoodRecovery,validStocks,validStockRecovery,stockKey,stockResolutionFor,validStockModel,legacyStockModel,validStockResolution,DEFAULT_STOCK_RESOLUTION_M} from '../resources/stocks.js';
 import {economicIndex,transaction,economicActions,economicCommand,establishEconomy,initialEconomy,nationalEconomy,reconcileEconomy,upgradeEconomy,upgradeInventoryHolds,validEconomy,validLogistics} from './economy.js';
 import {seedCohorts} from './demographics.js';
 import {scenarios} from '../definitions/scenarios.js';
@@ -91,8 +91,10 @@ function applyCommand(state,input,world){
  if(input?.type==='immigration')return immigrationCommand(state,input,world);
  if(input?.type==='initialize'){
   const stockResolutionM=input.stockResolutionM??DEFAULT_STOCK_RESOLUTION_M;
-  if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM)||input.logistics!==undefined&&!validLogistics(input.logistics))throw Error('Invalid campaign initialization.');
-  return {version:SIMULATION_VERSION,ageOfExchange:true,populationDynamics:{},foodOutlook:{},research:{},farmCycles:{},facilities:[],transportRoutes:[],mapView:defaultMapView(),stockResolutionM,removedEntities:[],stocks:{},stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{},crews:{},idle:{}},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
+  const stockModel=input.stockModel??legacyStockModel;
+  if(state||!world?.cells||!name(input.id)||!uint(input.seed)||!validStockResolution(stockResolutionM)||
+   !validStockModel(stockModel,stockResolutionM)||input.logistics!==undefined&&!validLogistics(input.logistics))throw Error('Invalid campaign initialization.');
+  return {version:SIMULATION_VERSION,ageOfExchange:true,populationDynamics:{},foodOutlook:{},research:{},farmCycles:{},facilities:[],transportRoutes:[],mapView:defaultMapView(),stockResolutionM,stockModel:structuredClone(stockModel),removedEntities:[],stocks:{},stockRecovery:{},worksiteActivity:{},worksiteLabour:{day:0,hours:{},crews:{},idle:{}},mode:'dawn',id:input.id,seed:input.seed,random:input.seed,day:0,
    playerId:null,nations:[],settlements:[],owners:{},events:[],rules:dawn,...initialEconomy(input.logistics)};
  }
  if(state&&input?.type==='set-map-view'){
@@ -101,10 +103,11 @@ function applyCommand(state,input,world){
  }
  if(input?.type==='set-resource-stock'&&state){
   const {lon,lat,id,fraction}=input;
-  if(!validPosition([lon,lat]))throw Error('Invalid stock position.');
-  const key=stockKey(lon,lat,world.radius,state.stockResolutionM);
+  if(!validPosition([lon,lat])||typeof id!=='string')throw Error('Invalid stock position or resource.');
+  const resolution=stockResolutionFor(id,state.stockResolutionM,state.stockModel);
+  const key=stockKey(lon,lat,world.radius,resolution);
   const stocks={...state.stocks,[key]:{...state.stocks[key],[id]:fraction}};
-  if(!validStocks(stocks,state.stockResolutionM,world.radius))throw Error('Invalid resource stock.');
+  if(!validStocks(stocks,state.stockResolutionM,world.radius,state.stockModel))throw Error('Invalid resource stock.');
   const stockRecovery={...state.stockRecovery};
   if(stockRecovery[key]){
    const times={...stockRecovery[key]};
@@ -178,17 +181,18 @@ function applyCommand(state,input,world){
 
 }
 
-export const SIMULATION_VERSION=21;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,SIMULATION_VERSION];
+export const SIMULATION_VERSION=22;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={ageOfExchange:true,foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
+  if(saved.version<22)state={...state,stockModel:legacyStockModel};
   if(saved.version<11)state={...state,farmCycles:{}};
   if(saved.version<10)state={...state,transportRoutes:[]};
   if(saved.version<8)state={...state,meals:{},foodDeliveries:{}};
@@ -203,7 +207,8 @@ export function restore(saved,world){
  }
  if(state?.version!==SIMULATION_VERSION||state.ageOfExchange!==true||state.mode!=='dawn'||!name(state.id)||!uint(state.seed)||!uint(state.random)||
   !quantity(state.day)||![state.nations,state.settlements,state.events].every(Array.isArray)||
-  !record(state.owners)||!validStocks(state.stocks,state.stockResolutionM,world?.radius)||!record(state.rules)||
+  !record(state.owners)||!validStockModel(state.stockModel,state.stockResolutionM)||
+  !validStocks(state.stocks,state.stockResolutionM,world?.radius,state.stockModel)||!record(state.rules)||
   !quantity(state.rules.maxCells)||state.rules.maxCells<1||
   !Number.isFinite(state.rules.areaKm2)||state.rules.areaKm2<=0||
   !Number.isFinite(state.rules.millisecondsPerDay)||state.rules.millisecondsPerDay<=0)fail();

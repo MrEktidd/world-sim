@@ -1,5 +1,5 @@
 import {ruleKey} from '../resource-rules.js';
-import {DEFAULT_STOCK_RESOLUTION_M,stockKey,stockResolution,stockTile,accessibleFraction,stockFraction} from './stocks.js';
+import {DEFAULT_STOCK_RESOLUTION_M,stockKey,stockResolution,stockTile,accessibleFraction,stockFraction,stockResolutionFor,poolStockKey} from './stocks.js';
 import {visibleResources} from './registry.js';
 import {renewableProducts} from '../definitions/extraction.js';
 import {occurrenceSampler} from './ecology.js';
@@ -31,11 +31,11 @@ export class ResourceQuery {
   this.setStocks(stocks);
   this.setGeneration(generation);
  }
- setStocks(stocks={},renewal={},day=0){
-  Object.assign(this,{stocks,renewal,day});
+ setStocks(stocks={},renewal={},day=0,stockModel){
+  Object.assign(this,{stocks,renewal,day,stockModel});
  }
  fraction(key,id,legacy){
-  return stockFraction(this.stocks,this.renewal,this.day,key,id,legacy);
+  return stockFraction(this.stocks,this.renewal,this.day,key,id,legacy,poolStockKey(key,this.stockModel));
  }
  availability(key,id){
   const resource=this.byId.get(id)?.resource;
@@ -59,13 +59,13 @@ export class ResourceQuery {
   if(this.entries.length!==previous.size||this.entries.some(entry=>previous.get(entry.resource.id)!==entry))
    this.revision={};
  }
- stockAt({lon,lat}){
-  const id=stockKey(lon,lat,this.radius,this.resolutionM);
+ stockAt({lon,lat},resourceId){
+  const resolution=resourceId?stockResolutionFor(resourceId,this.resolutionM,this.stockModel):this.resolutionM;
+  const id=stockKey(lon,lat,this.radius,resolution);
   return {id,...stockTile(id,this.radius)};
  }
  point({lon,lat},{aquatic=false,river,ignoreStocks=false,ids,legacyOnly=false,compareLegacy=false}={}){
-  const key=stockKey(lon,lat,this.radius,this.resolutionM);
-  const legacy=ignoreStocks?null:stockKey(lon,lat);
+  let fineKey,poolKey,legacy;
   const entries=ids?[...ids].map(id=>this.byId.get(id)).filter(Boolean):this.entries;
   const rows=[];
   for(const {resource,at} of entries){
@@ -73,10 +73,14 @@ export class ResourceQuery {
    if(aquatic&&!['sea','fresh'].includes(medium))continue;
    const value=at(lon,lat,{river});
    if(!value||!value.potential)continue;
+   const resolution=stockResolutionFor(resource.id,this.resolutionM,this.stockModel);
+   const pooled=resolution!==this.resolutionM;
+   const key=pooled?(poolKey??=stockKey(lon,lat,this.radius,resolution)):(fineKey??=stockKey(lon,lat,this.radius,resolution));
+   const legacyKey=pooled||ignoreStocks?undefined:(legacy??=stockKey(lon,lat));
    const model=resource.components.quantity??{density:resource.components.geology?.reserveDensity??45000,unit:'t',fraction:.25};
    const reference=value.reference??1;
-   const older=this.stocks[legacy]?.[resource.id]??1;
-   const natural=ignoreStocks?1:legacyOnly?older:this.fraction(key,resource.id,legacy);
+   const older=this.stocks[legacyKey]?.[resource.id]??1;
+   const natural=ignoreStocks?1:legacyOnly?older:this.fraction(key,resource.id,legacyKey);
    const productKey=renewableProducts.get(resource.id);
    const product=ignoreStocks||legacyOnly||!productKey?1:this.fraction(key,productKey);
    const current=value.current*natural;
