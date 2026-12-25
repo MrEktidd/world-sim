@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
@@ -123,11 +124,11 @@ export async function checkCivilization(browser,url){
   const cell=await $('inspect-data').textContent();
   for(const value of ['Saltwatch Crown','Salt Shore','Circle of the Lake','Saltwatch'])assert.ok(cell.includes(value));
 
-  await $('project-save').click();
+  await campaignAction(page,'project-save');
   await $('project-save-state').getByText('All changes saved locally',{exact:true}).waitFor();
-  const [file]=await Promise.all([page.waitForEvent('download'),$('project-backup').click()]);
+  const [file]=await Promise.all([page.waitForEvent('download'),campaignAction(page,'project-backup')]);
   const archive=await file.path();
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
   await $('world-archive-file').setInputFiles(archive);
   await ready();
   await openNation();
@@ -135,7 +136,7 @@ export async function checkCivilization(browser,url){
   await inspector.getByRole('tab',{name:'Article',exact:true}).click();
   await button(inspector,'Open article').click();
   await $('studio-blocks').getByText(/Moonstone/).waitFor({timeout:60000});
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
   const savedWorld=page.locator('.project-card').filter({has:page.getByRole('heading',{name:'Lake Endless',exact:true})}).first();
   await savedWorld.locator('summary').click();
   await button(savedWorld,'Make uninhabited copy').click();

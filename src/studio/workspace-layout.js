@@ -179,6 +179,7 @@ export class WorkspaceLayout {
    this.tradeUnderline?.getBoundingClientRect():null;
   this.section=department.id;
   this.page=page.id;
+  $('campaign-actions').hidden=department.id!=='settings';
   this.lastPages[this.section]=this.page;
   if(!this.mobile())this.desktopOpen=open;
   this.app.classList.toggle('sidebar-open',this.mobile()&&open);

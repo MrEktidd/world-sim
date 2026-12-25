@@ -1,0 +1,74 @@
+/* Stable instrument strip: identity, extensible stat row, independent clock. */
+#atlas-app .gamebar{
+ display:grid;grid-template-columns:minmax(80px,15ch) minmax(70px,17ch) minmax(0,1fr) auto;
+ align-items:center;gap:14px;padding:0 16px;z-index:8;
+}
+#atlas-app #hud{display:contents}
+#atlas-app #world-name{margin:0;text-align:left;font-size:14px;min-width:0;color:var(--text)}
+#atlas-app #nation-summary{color:var(--accent);font-size:12px;min-width:0;border-inline-start:1px solid var(--line);padding-inline-start:12px}
+#gamebar-stats{display:flex;align-items:stretch;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:thin;height:100%;padding-block:5px}
+#atlas-app .gamebar-tab{display:grid;grid-template-columns:22px minmax(0,1fr);grid-template-rows:auto auto;grid-template-areas:"icon label" "icon value";text-align:left;align-content:center;align-items:center;column-gap:7px;padding:4px 10px;flex:0 0 126px;min-width:0;position:relative;border:0;border-inline-start:1px solid var(--line);background:transparent;box-shadow:none;transition:background .15s}
+#atlas-app .gamebar-tab:hover,#atlas-app .gamebar-tab:focus-visible{background:var(--wash)}
+.gamebar-tab:after{content:"";position:absolute;inset:auto 8px 0;height:2px;background:currentColor;opacity:0;transition:opacity .15s}
+.gamebar-tab:hover:after,.gamebar-tab:focus-visible:after{opacity:.75}
+.gamebar-label{grid-area:label;font-size:10px;letter-spacing:.35px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gamebar-value{grid-area:value;font-size:16px;line-height:1.2;font-weight:650;color:inherit;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gamebar-icon{grid-area:icon;width:22px;height:22px;background:currentColor;mask:var(--stat-icon) center/contain no-repeat;opacity:.95}
+.gamebar-icon[data-icon=population]{--stat-icon:url("../../assets/icons/sidebar/population.svg")}
+.gamebar-icon[data-icon=food]{--stat-icon:url("../../assets/icons/map-nodes/food-storage.svg")}
+#atlas-app .gamebar-tab[data-tone=population]{color:#9db9d1}
+#atlas-app .gamebar-tab[data-tone=food]{color:#b8d09b}
+#atlas-app .gamebar-tab[data-tone=warning]{color:var(--warning)}
+#atlas-app .gamebar-tab[data-tone=neutral]{color:var(--muted)}
+#gamebar-clock{display:flex;justify-content:flex-end;align-items:center;gap:8px;white-space:nowrap}
+#gamebar-clock time{font-variant-numeric:tabular-nums;font-size:12px;min-width:22ch;text-align:right}
+#gamebar-clock #pause{min-width:74px}
+#gamebar-tooltip{
+ position:fixed;width:min(340px,calc(100vw - 16px));padding:13px 15px;background:var(--panel-2);border:1px solid var(--edge);border-top:2px solid var(--accent);
+ box-shadow:0 10px 25px #0008;z-index:15;backdrop-filter:var(--frost);max-height:calc(100dvh - 125px);overflow:auto;color:var(--text)
+}
+#gamebar-tooltip h3{font-size:13px;margin:0 0 10px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+#gamebar-tooltip dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;margin:0;font-size:12px}
+#gamebar-tooltip dt{color:var(--muted)}
+#gamebar-tooltip dd{margin:0;font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+#gamebar-tooltip .gamebar-note,#gamebar-tooltip .gamebar-hint{font-size:11px;line-height:1.4;margin-top:10px;color:var(--muted)}
+#gamebar-tooltip .gamebar-hint{color:var(--accent);border-top:1px solid var(--line);padding-top:7px}
+#campaign-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+#campaign-actions button{min-height:32px;flex:1;white-space:nowrap;padding:5px 9px;border:1px solid var(--line)}
+#campaign-actions #project-backup.backup-needed{color:var(--danger);border-color:var(--danger)}
+#atlas-app footer{font-family:var(--font);font-variant-numeric:tabular-nums}
+#atlas-app footer #game-version{flex:none;margin-right:10px;color:var(--secondary);font-size:9px;letter-spacing:.45px}
+@media(max-width:900px){
+ #atlas-app .gamebar{grid-template-columns:minmax(70px,12ch) minmax(60px,12ch) minmax(0,1fr) auto;gap:7px;padding-inline:9px}
+ #atlas-app #nation-summary{padding-inline-start:6px}
+ #atlas-app .gamebar-tab{flex-basis:97px;padding-inline:5px;column-gap:5px;grid-template-columns:18px minmax(0,1fr)}
+ .gamebar-icon{width:18px;height:18px}
+ #gamebar-clock{gap:5px}
+}
+@media(max-width:760px){
+ #atlas-app:has(#hud:not([hidden])){--studio-top:96px}
+ #atlas-app .gamebar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-rows:42px 48px;gap:0 10px;padding:2px 8px}
+ #atlas-app #world-name{grid-row:1;grid-column:1;min-width:0;font-size:12px}
+ #atlas-app #nation-summary{grid-row:1;grid-column:2}
+ #gamebar-clock{grid-row:1;grid-column:3}
+ #gamebar-stats{grid-row:2;grid-column:1/-1}
+ #atlas-app:not(:has(#hud:not([hidden]))) .gamebar{grid-template-rows:1fr}
+ #atlas-app footer #game-version{margin-right:4px;font-size:8px}
+}
+@media(max-width:480px){
+ #atlas-app:has(#hud:not([hidden])){--studio-top:120px}
+ #atlas-app .gamebar{grid-template-columns:1fr 1fr;grid-template-rows:24px 42px 48px}
+ #gamebar-clock{grid-row:2;grid-column:1/-1;justify-content:flex-end}
+ #gamebar-stats{grid-row:3}
+ #gamebar-clock time{font-size:11px;min-width:0;margin-right:auto}
+ #atlas-app footer #status{max-width:25%}
+}
+@media(prefers-reduced-motion:reduce){#atlas-app .gamebar-tab,.gamebar-tab:after{transition:none}}
+
+#food-overview-page .ui-table{width:100%;table-layout:auto}
+#food-overview-page .ui-table :is(td,th){text-align:right;padding:5px 4px;white-space:normal}
+#food-overview-page .ui-table :is(td,th):first-child{text-align:left}
+#food-overview-page .ui-table .entity-action{margin:0;padding:3px 0;text-align:left;min-height:28px}
+#food-overview-page .gamebar-food-summary dd{font-variant-numeric:tabular-nums;color:var(--text)}
+#food-overview-page h3{margin:18px 0 7px;color:var(--secondary)}
+#food-overview-page input[type=search]{margin:6px 0}

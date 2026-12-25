@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
@@ -20,7 +21,7 @@ export async function checkGeographic(browser,url){
   assert.match(await $('geographic-validation').innerText(),/Placement valid/);
  };
  const save=async()=>{
-  await click('project-save');
+  await campaignAction(page,'project-save');
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
  };
  const state=()=>page.evaluate(async()=>{
@@ -503,7 +504,7 @@ export async function checkGeographic(browser,url){
   assert.equal(saved.assignments[saved.facilities[1].id].workers,2);
   assert.deepEqual(saved.facilities[1].resourceTargets,['blueberries','apples']);
   assert.equal(saved.facilities[0].settlementId,original.id);
-  await click('projects-back');
+  await campaignAction(page,'projects-back');
   await page.getByRole('button',{name:'Open',exact:true}).click();
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
   assert.deepEqual(await state(),saved);

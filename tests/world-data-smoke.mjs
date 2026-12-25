@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {project,DEFAULT_VIEW} from '../src/geo.js';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
@@ -101,7 +102,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
  };
  const settlement=async name=>$('entity-name').getByText(name,{exact:true}).waitFor();
  const persist=async()=>{
-  await $('project-save').click();
+  await campaignAction(page,'project-save');
   await $('project-save-state').getByText('All changes saved locally',{exact:true}).waitFor();
  };
  const worldName='Civilization foundations';
@@ -231,7 +232,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   await settlement('Tidecross');
 
   await persist();
-  const [download]=await Promise.all([page.waitForEvent('download'),$('project-backup').click()]);
+  const [download]=await Promise.all([page.waitForEvent('download'),campaignAction(page,'project-backup')]);
   const path=await download.path();
   await page.reload();
   await page.locator('#project-library[aria-busy=false]').waitFor();
@@ -242,7 +243,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   await settlement('Tidecross');
   assert.match(await $('entity-content').textContent(),/8,400/);
 
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
   const stored=await page.evaluate(async name=>{
    const store=await import('/src/projects/project-store.js');
    const project=(await store.listProjects()).find(row=>row.name===name);
@@ -275,7 +276,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   await atlasClick(-46,4,'right');
   await radial('Inspect cell');
   await $('inspect-title').getByText('Cell 10',{exact:true}).waitFor();
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
 
   await $('world-archive-file').setInputFiles(path);
   await ready();
@@ -293,7 +294,7 @@ export async function checkWorldData(browser,baseUrl='http://localhost:8080'){
   await button($('sidebar'),'Restore settlement').click();
   await button(dialog,'Tidecross Authored settlement').click();
   await settlement('Tidecross');
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
 
   const empty=structuredClone(inspectorFixture);
   empty.info.mapName='Uninhabited';

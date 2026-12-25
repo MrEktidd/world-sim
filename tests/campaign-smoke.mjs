@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import {project,DEFAULT_VIEW} from '../src/geo.js';
 import {SIMULATION_VERSION} from '../src/simulation/engine.js';
 import assert from 'node:assert/strict';
@@ -471,6 +472,48 @@ export async function checkCampaign(browser,url){
   await page.locator('[data-mode="0"]').click();
   await click('found');
   assert.equal(await page.isVisible('#founding-guide'),false);
+  // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
+  assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
+  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.02/);
+  assert.ok((await page.locator('#game-version').boundingBox()).width>0);
+  const populationTab=page.locator('[data-stat=population]'),foodTab=page.locator('[data-stat=food]');
+  assert.equal(await populationTab.locator('.gamebar-value').textContent(),'120');
+  assert.equal(await foodTab.locator('.gamebar-value').textContent(),'30d');
+  assert.equal(await populationTab.locator('.gamebar-icon').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(157, 185, 209)');
+  assert.equal(await foodTab.locator('.gamebar-icon').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(184, 208, 155)');
+  await populationTab.hover();
+  assert.match(await page.locator('#gamebar-tooltip').innerText(),/Total population\s+120[\s\S]*Eligible workers\s+74[\s\S]*Researchers\s+0[\s\S]*Military personnel\s+0/);
+  await populationTab.click();
+  assert.ok(await page.locator('#population-page').isVisible());
+  await foodTab.hover();
+  await foodTab.focus();
+  assert.match(await page.locator('#gamebar-tooltip').innerText(),/Daily requirements\s+120 rations[\s\S]*Dried apples/);
+  await foodTab.press('Enter');
+  assert.ok(await page.locator('#food-overview-page').isVisible());
+  assert.match(await page.getByRole('table',{name:'Settlement food reserves'}).innerText(),/Riva[\s\S]*30 days/);
+  assert.match(await page.getByRole('table',{name:'Food types and output'}).innerText(),/Dried apples/);
+  for(const width of [1910,1140,760,320]){
+   await page.setViewportSize({width,height:760});
+   const bounds=await page.evaluate(()=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect();
+    const clock=rect('gamebar-clock'),header=document.querySelector('.gamebar').getBoundingClientRect(),stats=rect('gamebar-stats');
+    const controls=['date','pause','speed-trigger'].map(rect);
+    return {fits:controls.every(b=>b.left>=0&&b.right<=innerWidth+1&&b.bottom<=header.bottom+1),
+     right:clock.right>=header.right-18,statsFit:stats.right<=innerWidth+1,
+     overlap:innerWidth>760&&stats.right>clock.left};
+   });
+   assert.deepEqual(bounds,{fits:true,right:true,statsFit:true,overlap:false},'gamebar at '+width+'px');
+  }
+  await page.setViewportSize({width:1140,height:760});
+  await page.locator('[data-workspace=settings]').click();
+  assert.equal(await page.locator('#campaign-actions').isVisible(),true);
+  await page.locator('#project-save').click();
+  await page.waitForFunction(()=>document.querySelector('#project-save-state').textContent==='All changes saved locally');
+  await page.locator('[data-workspace=economy]').click();
+  await page.locator('[data-management-page=stockpile]').click();
+  await page.locator('[data-workspace=atlas]').click();
+  await page.locator('[data-management-page=overview]').click();
+
   const overview=page.locator('#capital-summary');
   await overview.getByText('30 days of food on hand',{exact:true}).waitFor();
   assert.equal(await page.isVisible('#capital-outlook-page'),false);
@@ -946,10 +989,12 @@ export async function checkCampaign(browser,url){
   await page.locator('#map-overlay-opacity').fill('65');
   await page.locator('#geographic-worksites').uncheck();
   await click('show-layers');
-  await click('project-save');
+  await campaignAction(page,'project-save');
   const download=page.waitForEvent('download');
-  await click('project-backup');
+  await campaignAction(page,'project-backup');
   const archive=await readFile(await (await download).path());
+  await page.locator('[data-workspace=territory]').click();
+  await page.locator('[data-management-page=source]').click();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
   await page.context().setOffline(true);
   await page.reload();
@@ -966,7 +1011,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
   assert.equal(await page.isChecked('#geographic-worksites'),false);
   await page.context().setOffline(false);
-  await click('projects-back');
+  await campaignAction(page,'projects-back');
   await page.waitForSelector('#project-launcher:not([hidden]) #project-library[aria-busy=false]');
   await page.evaluate(async()=>{
    const store=await import('/src/projects/project-store.js');

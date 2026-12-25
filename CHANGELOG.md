@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.02 · Campaign gamebar
+
+- Replace the branding header with the campaign identity, compact Population and Food statistics, and right-aligned time controls. Release version sits in the status bar.
+- Hover or focus statistics for contextual data; activate to open the existing detailed national management pages. Campaign actions are available throughout Settings.
+
 ## 0.4.01 · Autosave polish
 
 - Keep footer coordinates, scale and tool labels in stable columns as save status changes.

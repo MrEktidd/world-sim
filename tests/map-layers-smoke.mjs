@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {DEFAULT_VIEW,project} from '../src/geo.js';
 
@@ -81,7 +82,7 @@ export async function checkMapLayers(browser,baseUrl){
   await page.keyboard.press('Escape');
   await $('world-import-dialog').waitFor({state:'hidden'});
   await $('studio-data').getByText('No entities in this view.').waitFor();
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await page.evaluate(async()=>{
    const store=await import('./src/projects/project-store.js');

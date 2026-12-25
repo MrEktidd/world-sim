@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -27,7 +28,7 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   return {project:value.project,edits:value.edits,type:value.foundation.type,foundationId:value.foundation.id};
  },name);
  const flush=async page=>{
-  await page.locator('#project-save').click();
+  await campaignAction(page,'project-save');
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
  };
  try{
@@ -115,7 +116,7 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   assert.equal(independent.edits.paint.length,1);
   assert.equal(independent.edits.rivers,null);
   assert.equal(independent.edits.labels.length,0);
-  await page.locator('#projects-back').click();
+  await campaignAction(page,'projects-back');
   const independentCard=card(page,'Independent world');
   await independentCard.waitFor();
   await independentCard.locator('img').waitFor({state:'attached'});
@@ -125,11 +126,11 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   assert.equal(await originalCopper.isChecked(),false,'Reopening the world clears imported filters');
   assert.equal(await page.locator('#resource-undo-paint').isVisible(),true,'Stored paint is restored');
   const allocations=await page.evaluate(()=>window.gpuAllocations);
-  await page.locator('#projects-back').click();
+  await campaignAction(page,'projects-back');
   await independentCard.getByRole('button',{name:'Open',exact:true}).click();
   await atlasReady(page);
   assert.deepEqual(await page.evaluate(()=>window.gpuAllocations),allocations,'Project switches reuse the globe GPU objects');
-  await page.locator('#projects-back').click();
+  await campaignAction(page,'projects-back');
   await recovered.waitFor();
 
   const versioning=await page.evaluate(async()=>{
@@ -168,7 +169,7 @@ export async function checkProjectLibrary(browser,baseUrl='http://localhost:8080
   const restored=await record(fresh,'Recovered Damia');
   assert.notEqual(restored.project.id,migrated.project.id);
   for(const key of Object.keys(legacy))assert.deepEqual(restored.edits[key],legacy[key]);
-  await fresh.locator('#projects-back').click();
+  await campaignAction(fresh,'projects-back');
   const bytes=await readFile(path);
   await fresh.locator('#world-archive-file').setInputFiles({name:'corrupt.world',mimeType:'application/zip',buffer:bytes.subarray(0,-8)});
   await fresh.waitForFunction(()=>document.getElementById('project-message').classList.contains('project-error'));

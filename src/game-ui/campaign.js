@@ -1,3 +1,4 @@
+import {campaignGamebar} from './gamebar.js';
 import {nationalEconomyPanel} from './national-economy.js';
 import {syncButtonSelect} from './button-select.js';
 import {rivalCount} from '../simulation/rivals.js';
@@ -27,6 +28,7 @@ function date(day){
 export class Campaign {
  constructor(api){
   this.api=api;
+  this.gamebar=campaignGamebar($('gamebar-stats'),$('gamebar-tooltip'),id=>api.layout.openPage(id),town=>{if(api.layout.mobile())api.layout.collapse();api.selectSettlement(town,'storage');});
   const trendsHost=$('settlement-trends-page');
   this.updateTrends=settlementTrendsPanel(trendsHost);
   new MutationObserver(()=>{if(!trendsHost.hidden)this.updateTrends(this.state);})
@@ -109,6 +111,7 @@ export class Campaign {
  }
  mount(record){
   this.economicPaint=null;
+  this.gamebar.reset();
   this.nationalPlanning.reset();
   this.foodAlert.close();
   this.checkFoodCrisis=foodCrisisMonitor();
@@ -131,7 +134,7 @@ export class Campaign {
   this.render();
   if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
- close(){this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
+ close(){this.gamebar.reset();this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
  pause(){
   clearInterval(this.timer);
   this.clock?.pause();
@@ -164,6 +167,7 @@ export class Campaign {
    const report=this.refreshEconomy();
    if(demographicsChanged||previous.council?.duty!==this.state.council?.duty)this.refreshPeopleSummary(this.state,report);
   }
+  this.gamebar.update(this.state,this.record.world,this.economicPaint?.report??nationalEconomy(this.state),true);
   this.debug();
   if(!$('settlement-trends-page').hidden)this.updateTrends(this.state);
   if(previous.events!==this.state.events)$('chronicle').textContent=visibleCampaign(this.state).events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
@@ -276,7 +280,7 @@ export class Campaign {
    $(id).disabled=active;
   $('chronicle').textContent=visibleCampaign(state).events.map(e=>date(e.day)+'\n'+e.text).join('\n\n')||'Found your nation to begin its chronicle.';
   this.debug();
-  if(!active){this.refreshRivals();return;}
+  if(!active){this.gamebar.hide();this.refreshRivals();return;}
   const nation=state.nations[0],capital=state.settlements[0];
   const report=this.refreshEconomy();
   $('date').textContent=date(state.day);
@@ -287,6 +291,7 @@ export class Campaign {
   this.refreshNationalPlanning();
   this.refreshCouncil();
   this.refreshPeopleSummary(state,report);
+  this.gamebar.update(state,this.record.world,report);
   if(!$('settlement-trends-page').hidden)this.updateTrends(state);
  }
  navigationContext(){
@@ -310,7 +315,8 @@ export class Campaign {
  refreshPeopleSummary(state,report){
   const nation=state.nations.find(n=>n.id===state.playerId);
   const stats=totals(state,this.record.world,state.playerId,report);
-  $('nation-summary').textContent=nation.name+' · '+format(stats.population)+' people · '+format(stats.available)+' workers';
+  $('nation-summary').textContent=nation.name;
+  $('nation-summary').title=nation.name;
   renderStats($('statistics'),[['Population',stats.population],['Workforce',stats.available],
    ['Territory (km²)',stats.area],['Settlements',stats.count]]);
   renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);

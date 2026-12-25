@@ -17,7 +17,7 @@ export async function checkMobilePinch(browser, baseUrl = 'http://localhost:8080
    await page.setViewportSize({width,height:840});
    const globe=await page.locator('#globe').boundingBox();
    assert.equal(globe.width,width);
-   for(const selector of ['#project-backup','#atlas-thematic-mode-trigger','#studio-map-actions','#global-search-open']){
+   for(const selector of ['#world-name','#atlas-thematic-mode-trigger','#studio-map-actions','#global-search-open']){
     const box=await page.locator(selector).boundingBox();
     assert.ok(box.x>=0&&box.x+box.width<=width,selector+' fits the mobile viewport');
    }

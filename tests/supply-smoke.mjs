@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {eligibleWorkers} from '../src/simulation/demographics.js';
@@ -149,9 +150,9 @@ export async function checkSupply(browser,url){
   await dept('economy');
   const apples=$('inventory').getByRole('row').filter({hasText:'Dried apples'});
   assert.match(await apples.locator('[data-field=transit]').innerText(),/20\s*kg/);
-  await click('project-save');
+  await campaignAction(page,'project-save');
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
-  await click('projects-back');await button('Open').click();await atlas();await performance();await diagnostics();
+  await campaignAction(page,'projects-back');await button('Open').click();await atlas();await performance();await diagnostics();
   assert.deepEqual(await read(),loaded);
   await find(outpost.name);await click('entity-supply-tab');
   assert.match(await page.locator('.supply-panel').innerText(),/Next food delivery in 1 day/);
