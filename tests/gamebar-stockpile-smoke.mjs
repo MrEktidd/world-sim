@@ -15,7 +15,8 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
  const secondary=page.locator('.help-tooltip-preview:visible');
  const previewTitle=()=>secondary.locator('.help-tooltip-title').innerText();
  const expectPreview=async(name)=>{
-  await secondary.waitFor({state:'visible'});
+  // A prior item may remain during the intentional hover transition grace.
+  await page.waitForFunction(name=>[...document.querySelectorAll('.help-tooltip-preview:not([hidden]) .help-tooltip-title')].some(el=>el.textContent===name),name);
   assert.equal(await secondary.count(),1,'only one secondary preview is mounted');
   assert.equal(await previewTitle(),name);
  };
@@ -202,7 +203,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.equal(await tip.isVisible(),true,'Escape closes the secondary before the parent');
   // Scrolling the parent must invalidate an anchored child rather than leave
   // stale data floating over a different row.
-  await page.mouse.move(1200,400);await hover(stock);
+  await page.mouse.move(1900,905);await hover(stock);
   await appleRef.hover();await expectPreview('Dried apples');
   await tip.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   await secondary.waitFor({state:'hidden'});
