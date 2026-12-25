@@ -24,6 +24,8 @@
 .stockpile-view-full{--stockpile-columns:22px minmax(130px,1.55fr) minmax(70px,1fr) minmax(67px,1fr) minmax(67px,1fr);min-height:0;overflow:auto;flex:1;padding:0 14px 8px}
 .stockpile-grid-row{display:grid;grid-template-columns:var(--stockpile-columns);align-items:center;gap:7px;min-width:0;min-height:28px;padding:4px 3px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .stockpile-grid-row>span{min-width:0}
+/* Stripe goods only; category headings and metric headers do not affect parity. */
+.stockpile-grid-row[data-resource-id]:nth-child(even of [data-resource-id]){background:rgba(0,0,0,.14)}
 .stockpile-columns{color:var(--muted);font-size:10px;padding-block:8px;position:sticky;top:0;z-index:2;background:var(--panel-2);border-bottom:1px solid var(--edge)}
 .stockpile-columns>span:not(:first-child){text-align:right}
 .stockpile-view-full .stockpile-columns>span:nth-child(2){text-align:left}
