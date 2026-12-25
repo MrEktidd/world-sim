@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
@@ -148,18 +149,18 @@ export async function checkStudio(browser,baseUrl='http://localhost:8080') {
   await page.waitForFunction(()=>document.getElementById('mode-label').textContent==='RESOURCES');
   await $('studio-resume').click();
   await page.getByText(/Painted · Copper · 1 stroke/).waitFor({timeout:60000});
-  await $('project-save').click();
+  await campaignAction(page,'project-save');
   await $('project-save-state').getByText('All changes saved locally',{exact:true}).waitFor();
-  const [download]=await Promise.all([page.waitForEvent('download'),$('project-backup').click()]);
+  const [download]=await Promise.all([page.waitForEvent('download'),campaignAction(page,'project-backup')]);
   const archive=await download.path();
 
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
   await $('world-list').getByRole('button',{name:'Open',exact:true}).first().click();
   await ready();
   await $('studio-article-title').waitFor();
   assert.equal(await $('studio-article-title').inputValue(),'Westmark handbook');
   await page.getByText('42,000 inhabitants',{exact:true}).waitFor();
-  await $('projects-back').click();
+  await campaignAction(page,'projects-back');
   await $('world-archive-file').setInputFiles(archive);
   await ready();
   await page.keyboard.press('Control+k');

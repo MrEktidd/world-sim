@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-world-sim-release="0.4.01"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.01 — Economic Foundations</title><link rel="stylesheet" href="./src/theme.css?v=0.4.01"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.01"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.01"></head>
+<html lang="en" data-world-sim-release="0.4.02"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.02 — Economic Foundations</title><link rel="stylesheet" href="./src/theme.css?v=0.4.02"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.02"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.02"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.4.01</p>
+  <p>Local library <span>·</span> Alpha 0.4.02</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -200,11 +200,17 @@
  </div>
 </dialog>
 <div class="app" id="atlas-app" hidden>
-<header class="top"><div class="brand"><span class="logo">◉</span><span>World <span class="accent">Sim</span><small>ALPHA 0.4.01</small></span></div>
- <div id="hud" hidden><strong id="nation-summary"></strong><time id="date"></time>
- <button id="pause">Resume</button><select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></div>
+<header class="top gamebar">
  <strong id="world-name"></strong>
- <div class="top-right"><button id="projects-back" type="button">Campaigns</button><button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button><button id="project-backup" type="button">Export .world</button></div></header>
+ <div id="hud" hidden>
+  <strong id="nation-summary"></strong>
+  <nav id="gamebar-stats" aria-label="National statistics"></nav>
+  <div id="gamebar-clock"><time id="date"></time>
+   <button id="pause">Resume</button><select id="speed" aria-label="Simulation speed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
+  </div>
+ </div>
+ <div id="gamebar-tooltip" role="tooltip" hidden></div>
+</header>
 <nav class="rail" aria-label="Campaign navigation">
  <div id="department-navigation" role="group" aria-label="Departments"></div>
  <div class="rail-bottom" id="utility-navigation" role="group" aria-label="Reference and tools">
@@ -232,7 +238,12 @@
  </nav>
  <div class="management-panel">
  <header class="studio-side-header"><button id="management-back" class="studio-icon" type="button" aria-label="Previous management page" disabled>←</button><h1 id="studio-section-title">Overview</h1><button id="studio-fold" class="studio-icon" type="button" title="Collapse campaign panel" aria-label="Collapse campaign panel">«</button></header>
- <div id="management-content">
+ <section id="campaign-actions" aria-label="Campaign actions" hidden>
+ <button id="projects-back" type="button">Campaigns</button>
+ <button id="project-save" type="button" title="Save now (Ctrl or Command + S)">Save</button>
+ <button id="project-backup" type="button">Export .world</button>
+</section>
+<div id="management-content">
  <section id="nation-page" class="management-page">
   <form id="founding" class="campaign-panel">
    <p class="setup-kicker">Step 5 of 5 · Campaign setup</p><h2>Found your nation</h2>
@@ -270,6 +281,7 @@
  </section>
  <section id="population-page" class="management-page campaign-panel" hidden><h2>National workforce</h2><div id="workforce-stats"></div><button type="button" data-place-definition="worker-camp">Plan worker camp</button></section>
  <section id="demographics-page" class="management-page campaign-panel" hidden><h2>National population</h2><div id="national-demographics"></div></section>
+ <section id="food-overview-page" class="management-page campaign-panel" aria-label="National food outlook" hidden></section>
  <section id="economy-page" class="management-page campaign-panel" hidden><h2>National inventory</h2><div id="inventory"></div><button type="button" id="stockpile-capital">Inspect capital</button><div class="geographic-actions">
  <button type="button" data-place-definition="stockpile">Place stockpile</button><button type="button" data-place-definition="food-storage">Place food storage</button>
  <button type="button" data-place-definition="food-gathering">Designate gathering ground</button>
@@ -475,4 +487,4 @@
  </section>
 </aside>
 <div id="toast" role="status" hidden></div>
-<footer><span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>
+<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.02</span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>

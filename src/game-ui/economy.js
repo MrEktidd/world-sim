@@ -425,7 +425,7 @@ export function nationalPanels(state,{select},changed,report=nationalEconomy(sta
   towns.replaceChildren(...filtered.slice(page*40,page*40+40).map(town=>{
    const detail=workforceSummary(state,town),item=element('li');
    item.append(button(town.name,()=>select(town,'workforce'),'entity-action'),
-    element('small',detail.unassigned+' free · '+detail.assigned+' assigned · '+detail.activeCarriers+' committed'+
+    element('small',detail.population+' residents · '+detail.eligible+' eligible · '+detail.unassigned+' free · '+detail.assigned+' assigned · '+detail.activeCarriers+' committed'+
      (detail.overcommitted?' · short '+detail.overcommitted:'')));
    return item;
   }));

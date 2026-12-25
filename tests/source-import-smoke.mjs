@@ -1,3 +1,4 @@
+import {showCampaignActions} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 
@@ -82,8 +83,9 @@ export async function checkSourceImport(browser,baseUrl){
    files:[file,'original-rivers.geojson'],article:'Survey notes'
   })));
   await page.setViewportSize({width:320,height:680});
+  await showCampaignActions(page);
   const backup=await $('project-backup').boundingBox();
-  assert.ok(backup.x+backup.width<=320,'The banner keeps its actions in view on a narrow screen');
+  assert.ok(backup.x+backup.width<=320,'Settings keeps campaign actions in view on a narrow screen');
   await open();
   await page.keyboard.press('Escape');
   await panel.waitFor({state:'hidden'});

@@ -21,7 +21,8 @@ export const departments = [
    keywords:'population history births deaths workforce census records growth',available:founded,requires:['settlement-records']}
  ]},
  {id:'economy', label:'Economy', order:30, pages:[
-  {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded}
+  {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded},
+  {id:'food-overview',width:510,label:'Food outlook',component:'food-overview-page',keywords:'food rations pantry requirements production settlements',available:founded}
  ]},
  {id:'territory', label:'Territory', order:40, pages:[
   {id:'frontier',width:475,label:'Frontier',component:'frontier-page',keywords:'scout survey claim district frontier outpost contest',available:founded},
@@ -81,7 +82,7 @@ export const departments = [
   {id:'gameplay', label:'Gameplay', component:'gameplay-page', keywords:'auto-pause hunger food shortage warnings simulation'},
   {id:'graphics', label:'Graphics', width:460, component:'graphics-page', keywords:'terrain rendering resolution orbital background'},
   {id:'environment', parent:'graphics', label:'Environment', width:440, component:'environment-page', keywords:'shadows canopy water fog sunlight day night'},
-  {id:'storage', label:'Storage', component:'storage-page', keywords:'portable backup developer debug planet'}
+  {id:'storage', label:'Storage', component:'storage-page', keywords:'portable backup developer debug planet save export campaigns'}
  ]}
 ];
 

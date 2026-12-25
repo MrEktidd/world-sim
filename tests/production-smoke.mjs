@@ -1,3 +1,4 @@
+import {campaignAction} from './campaign-actions.mjs';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {graph} from '../src/definitions/technologies.js';
@@ -32,7 +33,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
  const read=async()=>JSON.parse(await $('snapshot').textContent());
  const diagnostics=()=>$('developer').evaluate(box=>{box.checked=true;box.dispatchEvent(new Event('change'));});
  const save=async()=>{
-  await click('project-save');
+  await campaignAction(page,'project-save',activate);
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
  };
  const step=async (days,speed=1)=>{
@@ -235,7 +236,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
     // Keep the real workshop and returned spare. Age only the equipped holds
     // in the saved fixture so the same near-break state is cheap to reproduce.
     await save();
-    await click('projects-back');
+    await campaignAction(page,'projects-back',activate);
     await page.locator('#project-library[aria-busy=false]').waitFor();
     const worn=await page.evaluate(async()=>{
      const [{listProjects,openProject,saveEdits},{conditionMax}]=await Promise.all([
@@ -445,7 +446,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
     await place('Food gathering ground',59,-37);
     await place('Basic stockpile',-60,-50);
     await save();
-    await click('projects-back');
+    await campaignAction(page,'projects-back',activate);
     await page.locator('#project-library[aria-busy=false]').waitFor();
     await page.evaluate(async()=>{
      const [{listProjects,openProject,saveEdits},{command}]=await Promise.all([
@@ -493,7 +494,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.ok(await growthBar.evaluate(bar=>bar.max===1&&bar.value>=0&&bar.value<1));
    await staff('Farm',0);
    await save();
-   await click('projects-back');
+   await campaignAction(page,'projects-back',activate);
    await activate(action('Open'));
    await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
    await diagnostics();
@@ -554,7 +555,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   assert.equal(building(current,'woodworking-shelter').construction.phase,'building');
   assert.equal(building(current,'communal-hearth').lifecycle,'established');
   await save();
-  await click('projects-back');
+  await campaignAction(page,'projects-back',activate);
   await action('Open').click();
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:60000});
   await $('quality').evaluate(control=>{control.value='performance';control.dispatchEvent(new Event('change'));});
