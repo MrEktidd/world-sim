@@ -18,7 +18,7 @@
 .gamebar-icon[data-icon=food]{--stat-icon:url("../../assets/icons/map-nodes/food-storage.svg")}
 .gamebar-icon[data-icon=stockpile]{--stat-icon:url("../../assets/icons/map-nodes/stockpile.svg")}
 #atlas-app .gamebar-tab[data-stat=stockpile]{--stat-color:#d8bc8f}
-#gamebar-tooltip[data-kind=stockpile]{width:min(620px,calc(100vw - 16px));max-height:calc(100dvh - 140px)}
+#gamebar-tooltip[data-kind=stockpile]{width:min(var(--stockpile-width,620px),calc(100vw - 16px));max-height:calc(100dvh - 140px)}
 #atlas-app .gamebar-tab[data-tone=population]{--stat-color:#9db9d1}
 #atlas-app .gamebar-tab[data-tone=food]{--stat-color:#b8d09b}
 #atlas-app .gamebar-tab[data-tone=warning]{--stat-color:var(--warning)}

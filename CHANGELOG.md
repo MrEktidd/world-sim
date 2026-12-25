@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.04 · Stockpile display presets
+
+- Compact multi-column stockpile with configurable metrics, density, grouping and item decoration.
+- Save and share custom local display presets between campaigns, including watched and favorite goods; favorite resources appear first.
+
 ## 0.4.03 · Research and Stockpile
 
 - Extend the national gamebar with live research progress, staffing rate and estimated completion, plus a reusable animated progress indicator.

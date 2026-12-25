@@ -226,6 +226,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/gamebar.js",
  "./src/game-ui/gamebar-research.js",
  "./src/game-ui/gamebar-stockpile.js",
+ "./src/game-ui/stockpile-display.js",
  "./src/game-ui/progress-indicator.js",
  "./src/game-ui/gamebar-data.js",
  "./src/game-ui/settlement-outlook.js",
