@@ -24,6 +24,8 @@
 .stockpile-view-full{--stockpile-columns:22px minmax(130px,1.55fr) minmax(70px,1fr) minmax(67px,1fr) minmax(67px,1fr);min-height:0;overflow:auto;flex:1;padding:0 14px 8px}
 .stockpile-grid-row{display:grid;grid-template-columns:var(--stockpile-columns);align-items:center;gap:7px;min-width:0;min-height:28px;padding:4px 3px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .stockpile-grid-row>span{min-width:0}
+/* Stripe goods only; category headings and metric headers do not affect parity. */
+.stockpile-grid-row[data-resource-id]:nth-child(even of [data-resource-id]){background:rgba(0,0,0,.14)}
 .stockpile-columns{color:var(--muted);font-size:10px;padding-block:8px;position:sticky;top:0;z-index:2;background:var(--panel-2);border-bottom:1px solid var(--edge)}
 .stockpile-columns>span:not(:first-child){text-align:right}
 .stockpile-view-full .stockpile-columns>span:nth-child(2){text-align:left}
@@ -67,3 +69,60 @@
  .stockpile-window-controls{padding:6px 8px}
  .stockpile-floating>.stockpile-description{padding:6px 8px}
 }
+/* Adaptive ledger: native balanced columns flow in reading order, letting long
+   categories continue onto another column without duplicating a watched good. */
+.stockpile-floating{width:min(var(--stockpile-width,630px),calc(100vw - 16px))}
+.stockpile-groups{column-count:var(--ledger-columns,1);column-gap:12px;column-rule:1px solid var(--line);column-fill:balance}
+.stockpile-view{--stockpile-columns:minmax(62px,1.5fr) repeat(var(--metric-count,3),minmax(42px,1fr))}
+.stockpile-view-full{--stockpile-columns:38px minmax(70px,1.5fr) repeat(var(--metric-count,3),minmax(42px,1fr))}
+.stockpile-category{break-inside:auto;margin-top:0;margin-bottom:7px}
+.stockpile-category-summary,.stockpile-group-label,.stockpile-columns{break-after:avoid}
+.stockpile-grid-row{break-inside:avoid;min-height:23px;padding:2px 2px;gap:4px;font-size:11px}
+.stockpile-columns{position:static;min-height:21px;font-size:9px;line-height:1.15;padding:4px 2px}
+.stockpile-view[data-density=comfortable] .stockpile-grid-row{min-height:31px;padding-block:5px}
+.stockpile-view[data-density=comfortable] .stockpile-item .content-icon{width:24px;height:24px}
+.stockpile-view[data-colors=false] .stockpile-name{color:var(--text)}
+.stockpile-item .content-icon{flex-shrink:0}
+.stockpile-check-cell{gap:3px;align-items:center}
+#atlas-app .stockpile-star{font-size:16px;color:var(--muted);line-height:1;min-height:20px;width:19px;padding:0;border:0;background:none}
+#atlas-app .stockpile-star[aria-pressed=true]{color:#e6bc68}
+.stockpile-production[data-active=true],.stockpile-balance[data-sign=positive]{color:#a7c79b}
+.stockpile-consumption[data-active=true],.stockpile-balance[data-sign=negative]{color:#dbac86}
+.stockpile-quantity[data-active=false]{color:var(--muted)}
+.stockpile-customize{border-top:1px solid var(--line);padding-top:5px}
+.stockpile-customize>summary{cursor:pointer;color:var(--secondary);font-size:11px;padding:4px 0}
+.stockpile-display-form{display:grid;gap:8px;padding:7px 0}
+.stockpile-metric-checks,.stockpile-display-options,.stockpile-preset-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px}
+.stockpile-display-form label{display:flex;gap:5px;align-items:center;color:var(--secondary);font-size:10px}
+.stockpile-display-form input[type=checkbox]{accent-color:#b89c6f}
+.stockpile-display-form select,.stockpile-display-form input:not([type=checkbox]){height:25px;border:1px solid var(--edge);background:var(--field);color:var(--text);padding:3px 5px;font-size:11px;max-width:100%}
+.stockpile-display-form input:not([type=checkbox]){width:115px}
+.stockpile-preset-bar{padding-top:5px;border-top:1px solid var(--line)}
+.stockpile-window-controls{flex:none;max-height:45vh;overflow:auto}
+.stockpile-category[data-category=Favorites]>.stockpile-group-label{color:#dfbc7d;border-bottom-color:#a88851}
+.stockpile-view-full{overflow:auto}
+.stockpile-view:has(.stockpile-grid-row:nth-child(2)){min-width:0}
+@media(max-width:480px){
+ .stockpile-view-full{--stockpile-columns:33px minmax(70px,1.4fr) repeat(var(--metric-count,3),minmax(40px,1fr))}
+ .stockpile-view:not(.stockpile-view-full){--stockpile-columns:minmax(66px,1.4fr) repeat(var(--metric-count,3),minmax(40px,1fr))}
+ .stockpile-grid-row{font-size:10px}
+}
+/* A single ledger column scrolls horizontally when all eight fields cannot fit
+   on a very small screen, rather than shrinking values into illegibility. */
+.stockpile-view{overflow-x:auto}
+.stockpile-view .stockpile-groups{min-width:var(--ledger-min-width,0)}
+.stockpile-hover .stockpile-groups{display:grid;grid-template-columns:repeat(var(--ledger-columns,1),minmax(0,1fr));column-count:auto;column-rule:none;gap:12px}
+.stockpile-ledger-column{min-width:0}
+.stockpile-ledger-column+.stockpile-ledger-column{border-left:1px solid var(--line);padding-left:9px}
+.stockpile-more-all{grid-column:1/-1}
+
+/* Compact mode is an actual density setting, not just a smaller font. */
+.stockpile-view[data-density=compact] .stockpile-grid-row{min-height:20px;padding-block:1px}
+.stockpile-view[data-density=compact] .stockpile-item,.stockpile-view[data-density=compact] .stockpile-item-link{min-height:18px}
+.stockpile-view[data-density=compact] .stockpile-item .content-icon{width:17px;height:17px}
+.stockpile-view[data-density=compact] .stockpile-category{margin-bottom:4px}
+.stockpile-view[data-density=compact] .stockpile-group-label{padding-block:3px}
+.stockpile-ledger-column>.stockpile-columns{margin-bottom:3px}
+
+.stockpile-view[data-density=compact] .stockpile-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.stockpile-view[data-density=compact] .stockpile-quantity{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

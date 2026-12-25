@@ -104,6 +104,7 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   const box=active.control.getBoundingClientRect(),width=tooltip.offsetWidth;
   tooltip.style.left=Math.max(8,Math.min(box.left,innerWidth-width-8))+'px';
   tooltip.style.top=box.bottom+6+'px';
+  tooltip.style.maxHeight=active.def.id==='stockpile'?Math.max(80,innerHeight-box.bottom-44)+'px':'';
  }
  function paint(){
   if(!active||!context)return;
@@ -122,10 +123,11 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   if(!context)return;
   if(tab.def.id==='stockpile'&&stockpile.isOpen()){hide();return;}
   cancelClose();
-  if(active!==tab){hide();active=tab;signature='';tooltip.scrollTop=0;}
+  const changed=active!==tab;
+  if(changed){hide();active=tab;signature='';}
   tooltip.dataset.kind=tab.def.id;
   tooltip.hidden=false;
-  tab.control.setAttribute('aria-describedby',tooltip.id);paint();position();
+  tab.control.setAttribute('aria-describedby',tooltip.id);paint();position();if(changed)tooltip.scrollTop=0;
  }
  for(const tab of tabs){
   tab.control.addEventListener('pointerenter',()=>show(tab));

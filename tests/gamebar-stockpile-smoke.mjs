@@ -15,6 +15,19 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
  const capture=async name=>{if(captureDir)await page.screenshot({path:join(captureDir,name+'.png')});};
  const hover=async tab=>{await tab.scrollIntoViewIfNeeded();await tab.hover();await tip.waitFor({state:'visible'});};
  const closeStock=async()=>{if(await panel.isVisible())await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});};
+ const customize=async()=>{
+  const details=panel.locator('.stockpile-customize');
+  if(!await details.evaluate(el=>el.open))await details.locator('summary').click();
+ };
+ const preset=panel.getByRole('combobox',{name:'Stockpile preset'});
+ const applyPreset=async value=>{await customize();await preset.selectOption(value);await panel.getByRole('button',{name:'Apply preset',exact:true}).click();};
+ const columns=panel.getByRole('combobox',{name:'Columns',exact:true});
+ const metric=label=>panel.getByRole('checkbox',{name:'Show '+label,exact:true});
+ const firstVisibleRows=()=>tip.evaluate(host=>{
+  const visible=host.getBoundingClientRect();
+  return [...host.querySelectorAll('[data-resource-id]')].filter(row=>{const r=row.getBoundingClientRect();return r.top>=visible.top&&r.bottom<=visible.bottom+1&&r.left>=visible.left&&r.right<=visible.right+1;}).length;
+ });
+
  const restoreOverview=async()=>{
   const nation=page.locator('[data-workspace=atlas]');
   if(await nation.getAttribute('aria-pressed')!=='true')await nation.click();
@@ -43,10 +56,10 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.match(await tip.innerText(),/Pine logs/i);
   assert.match(await tip.innerText(),/Stone/i);
   assert.doesNotMatch(await tip.innerText(),/Amethyst/i);
-  await capture('0403-starter-stockpile-hover');
+  await capture('0404-starter-stockpile-hover');
   await stock.click();await panel.waitFor();
   assert.equal(await stock.getAttribute('aria-expanded'),'true');
-  await capture('0403-starter-stockpile-window');
+  await capture('0404-starter-stockpile-window');
   await closeStock();
   // Research opens the existing management workspace; advance actual campaign days.
   await research.click();
@@ -66,7 +79,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await click('studio-fold');
   await hover(research);
   assert.match(await tip.innerText(),/Research points[\s\S]*40 \/ /);
-  await capture('0403-research-progress');
+  await capture('0404-research-progress');
   await page.mouse.move(1200,400);
   await campaignAction(page,'project-save');
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
@@ -102,7 +115,12 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await hover(stock);
   assert.match(await tip.innerText(),/Dried apples/i);
   assert.match(await tip.innerText(),new RegExp(filled.count+' watched'));
-  await capture('0403-full-stockpile-hover');
+  // A dense layout should reveal far more than the old single-column 20 rows.
+  await page.waitForFunction(()=>document.querySelectorAll('#gamebar-tooltip [data-resource-id]').length>=100);
+  const visibleDefault=await firstVisibleRows();
+  console.log('Default ledger visible goods:',visibleDefault,'columns:',await tip.locator('.stockpile-ledger-column').count());
+  assert.ok(visibleDefault>=65,'compact ledger shows at least three times the old visible rows');
+  await capture('0404-full-stockpile-hover');
   // The watchlist mounts in bounded chunks; all entries become reachable.
   await tip.hover({position:{x:100,y:50}});
   for(let i=0;i<6;i++){
@@ -113,7 +131,24 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   }
   assert.equal(await tip.locator('[data-resource-id]').count(),filled.count);
   await stock.click();await panel.waitFor();
-  await capture('0403-full-stockpile-window');
+  await capture('0404-full-stockpile-window');
+  await applyPreset('builtin:inventory');
+  assert.equal(await metric('On hand').isChecked(),true);
+  assert.equal(await metric('Produced/day').isChecked(),false);
+  await columns.selectOption('4');
+  await closeStock();await page.mouse.move(1200,400);await hover(stock);
+  await page.waitForFunction(()=>document.querySelectorAll('#gamebar-tooltip [data-resource-id]').length>=100);
+  await capture('0404-inventory-four-columns');
+  const visibleInventory=await firstVisibleRows();
+  console.log('Inventory preset visible goods:',visibleInventory,'columns:',await tip.locator('.stockpile-ledger-column').count());
+  assert.ok(visibleInventory>=100,'inventory preset fits at least 100 exact quantities at once: '+visibleInventory);
+  await stock.click();await panel.waitFor();
+  await applyPreset('builtin:production');
+  assert.equal(await metric('Production balance/day').isChecked(),true);
+  await applyPreset('builtin:supply');
+  assert.equal(await metric('Days of supply').isChecked(),true);
+  assert.equal(await metric('In transit').isChecked(),true);
+  await applyPreset('builtin:inventory');
   // Watchlist checks follow after synthetic screenshots, preserving auto mode in captures.
   const search=panel.getByRole('searchbox',{name:'Search stockpile goods'});
   await search.fill('Dried apples');
@@ -141,15 +176,69 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await panel.getByRole('button',{name:'Auto-watch active'}).click();
   await closeStock();
 
+  // A custom preset includes both the presentation and the player's watch/favorite set.
+  await stock.click();await panel.waitFor();await applyPreset('builtin:inventory');
+  await columns.selectOption('3');
+  await metric('Available').check();
+  await metric('Days of supply').check();
+  await panel.getByRole('combobox',{name:'Group by',exact:true}).selectOption('alphabetical');
+  await panel.getByRole('checkbox',{name:'Show icons',exact:true}).uncheck();
+  await panel.getByRole('button',{name:'Clear watchlist',exact:true}).click();
+  await search.fill('Dried apples');
+  const appleStar=panel.getByRole('button',{name:'Favorite Dried apples',exact:true});
+  await appleStar.click();assert.equal(await appleStar.getAttribute('aria-pressed'),'true');
+  assert.equal(await apples.isChecked(),true,'favoriting an item also watches it');
+  await search.fill('Stone');
+  await panel.getByRole('checkbox',{name:'Watch Stone',exact:true}).check();
+  await panel.getByRole('textbox',{name:'Preset name',exact:true}).fill('Construction priorities');
+  await panel.getByRole('button',{name:'Save preset',exact:true}).click();
+  const customId=await preset.inputValue();
+  assert.match(customId,/^custom:/);
+  await capture('0404-preset-editor');
+  await closeStock();await page.mouse.move(1200,400);await hover(stock);
+  assert.equal(await tip.locator('[data-resource-id]').count(),2);
+  assert.equal(await tip.locator('[data-resource-id=dried-apples]').count(),1);
+  assert.equal(await tip.locator('[data-category=Favorites] [data-resource-id=dried-apples]').count(),1);
+  assert.equal(await tip.locator('[data-resource-id]').first().getAttribute('data-resource-id'),'dried-apples');
+  await capture('0404-favorite-watchlist');
+
+  // The preset must be available in a different project and after an actual reload.
+  await page.mouse.move(1200,400);await campaignAction(page,'projects-back');
+  await page.locator('#project-library[aria-busy=false]').waitFor();
+  await page.evaluate(async()=>{
+   const store=await import('/src/projects/project-store.js');
+   const [project]=await store.listProjects();await store.duplicateProject(project.id,'Preset portability test');
+  });
+  await page.reload();await page.locator('#project-library[aria-busy=false]').waitFor();
+  await page.locator('.project-card').filter({has:page.getByRole('heading',{name:'Preset portability test',exact:true})}).getByRole('button',{name:'Open',exact:true}).click();
+  await ready();await stock.click();await panel.waitFor();await applyPreset(customId);
+  assert.equal(await metric('Available').isChecked(),true);
+  assert.equal(await metric('Days of supply').isChecked(),true);
+  assert.equal(await metric('Produced/day').isChecked(),false);
+  assert.equal(await columns.inputValue(),'3');
+  assert.equal(await panel.getByRole('combobox',{name:'Group by',exact:true}).inputValue(),'alphabetical');
+  assert.equal(await panel.getByRole('checkbox',{name:'Show icons',exact:true}).isChecked(),false);
+  await closeStock();await page.mouse.move(1200,400);await hover(stock);
+  assert.equal(await tip.locator('[data-resource-id]').count(),2);
+  assert.equal(await tip.locator('[data-category=Favorites] [data-resource-id=dried-apples]').count(),1);
+  assert.equal(await tip.locator('[data-resource-id=stone]').count(),1);
+  await stock.click();await panel.waitFor();await customize();await preset.selectOption(customId);
+  await panel.getByRole('button',{name:'Delete preset',exact:true}).click();
+  assert.equal(await preset.locator('option[value="'+customId+'"]').count(),0);
+  await applyPreset('builtin:inventory');
+  for(const label of ['Available','Reserved','In transit','Produced/day','Consumed/day','Production balance/day','Days of supply'])await metric(label).check();
+  await closeStock();
+
   for(const width of [1140,760,390]){
    await page.setViewportSize({width,height:760});
    await stock.scrollIntoViewIfNeeded();await stock.click();await panel.waitFor();
    const box=await panel.boundingBox();
    assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=760+1,'stockpile fits '+width+'px');
+   if(width===390){const scroll=await panel.locator('.stockpile-view-full').evaluate(el=>{el.scrollLeft=el.scrollWidth;return el.scrollLeft;});assert.ok(scroll>0,'eight fields retain a horizontal scroll fallback on mobile');}
    await closeStock();
   }
   assert.deepEqual(errors,[]);
-  console.log('Gamebar smoke passed: starter and '+filled.count+' storable items, actual research, catalogue/stockpile panel, responsive layout.');
+  console.log('Gamebar smoke passed: starter and '+filled.count+' goods, multi-column density, all eight fields, favorites, reusable presets across different saves, catalogue links and responsive layout.');
  }finally{await page.close();}
 }
 
