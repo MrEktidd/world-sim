@@ -1,7 +1,7 @@
 import {foodLabour} from './food-labour.js';
 import {cropContent} from './crop-content.js';
 import {registry} from '../resources/registry.js';
-import {meatGood} from '../resources/meat.js';
+import {meatGood,hideGood,featherGood} from '../resources/animal-products.js';
 import {logGood} from '../resources/timber.js';
 
 // Work rates use natural resource units per worker day. Yields use the
@@ -45,13 +45,14 @@ function conversion(family,resource){
  if(id==='bees')return {lot:50,rate:240,outputs:{'bees-honey':.025,'bees-wax':.004},incidental:{'bees-wax':incidentalStock.wax}};
  const mass=components.physical.typicalMassKg;
  const outputs={[meatGood(id)]:Math.round(mass*450)/1000},incidental={};
- if(registry.definitions.has(id+'-hide')){
-  outputs[id+'-hide']=1;
-  incidental[id+'-hide']=incidentalStock.hide;
+ const hide=hideGood(id),feathers=featherGood(id);
+ if(registry.definitions.has(hide)){
+  outputs[hide]=1;
+  incidental[hide]=incidentalStock.hide;
  }
- if(registry.definitions.has(id+'-feathers')){
-  outputs[id+'-feathers']=Math.round(mass*35)/1000;
-  incidental[id+'-feathers']=incidentalStock.feathers;
+ if(registry.definitions.has(feathers)){
+  outputs[feathers]=Math.round(mass*35)/1000;
+  incidental[feathers]=incidentalStock.feathers;
  }
  const {referenceMassKg,referenceCatchPerDay,massExponent}=foodLabour.hunting;
  const hunting=foodLabour.hunting,scale=mass/referenceMassKg;

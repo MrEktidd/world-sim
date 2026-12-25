@@ -160,7 +160,7 @@ export function validateDeal(state,world,terms,travel){
 export function validTradeTerms({give,get,q,k}={},historical=false){
  return (historical||give!==get)&&[give,get].every(id=>registry.definitions.get(id)?.components.storage)&&
   validInventoryQuantity(give,q)&&validInventoryQuantity(get,k)&&q>0&&k>0&&
-  q<=transportCapacity(give,rules.crew)&&k<=transportCapacity(get,rules.crew);
+  (historical||q<=transportCapacity(give,rules.crew)&&k<=transportCapacity(get,rules.crew));
 }
 export function validExchange(state){
  const c=state.council;

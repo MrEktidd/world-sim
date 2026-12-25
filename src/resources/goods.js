@@ -1,7 +1,7 @@
 import {cropContent} from '../definitions/crop-content.js';
 import {geology} from './geology.js';
 import {species} from './species.js';
-import {meatGood,meatNames} from './meat.js';
+import {meatGood,meatNames,hideGood,hideNames,featherGood,featherNames} from './animal-products.js';
 import {timberSpecies,logGood,plankGood,billetGood} from './timber.js';
 export const goods=[], recipes=[];
 function add(id,group,kind='harvest',unit='kg'){
@@ -40,7 +40,7 @@ for(const id of ['cattle','sheep','goats']){
  // Reserve the old registry color slot, but never expose a second inventory good.
  goods.push({id:id+'-meat',name:meatNames[meatGood(id)]+' (retired alias)',group:'Food',kind:'legacy',unit:'kg',tags:['retired-inventory-alias']});
  add(id+'-milk','Food','harvest','L');
- add(id+'-hide','Hides','harvest','hides');
+ goods.push({id:id+'-hide',name:hideNames[hideGood(id)]+' (retired alias)',group:'Hides',kind:'legacy',unit:'hides',tags:['retired-inventory-alias']});
 }
 add('sawdust','Byproducts');
 add('bran','Byproducts');
@@ -63,11 +63,16 @@ for(const {id,group,components} of species){
    edible[good]=[8,['protein']];
   }
   if(!['wild-chickens','wild-ducks','bees'].includes(id)){
-   add(id+'-hide','Hides','harvest','hides');
+   const hide=hideGood(id);
+   add(hide,'Hides','harvest','hides');
+   if(hideNames[hide])goods.at(-1).name=hideNames[hide];
    const massKg=Math.round(components.physical.typicalMassKg*80)/1000;
    goods.at(-1).components={storage:{massKg,volumeM3:massKg*.006}};
   }
-  if(['wild-chickens','wild-ducks'].includes(id))add(id+'-feathers','Byproducts');
+  if(['wild-chickens','wild-ducks'].includes(id)){
+   const feathers=featherGood(id);add(feathers,'Byproducts');
+   if(featherNames[feathers])goods.at(-1).name=featherNames[feathers];
+  }
   if(id==='bees')add('bees-wax','Byproducts');
  }
 }

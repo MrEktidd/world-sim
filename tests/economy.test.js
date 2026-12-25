@@ -1,5 +1,5 @@
 import {createRegistry,registry,isPlayerResource} from '../src/resources/registry.js';
-import {meatGood} from '../src/resources/meat.js';
+import {meatGood,hideGood,featherGood} from '../src/resources/animal-products.js';
 import {goods} from '../src/definitions/dawn.js';
 import {extractionRecipes} from '../src/definitions/extraction.js';
 import {processingRecipes} from '../src/definitions/production.js';
@@ -402,6 +402,54 @@ test('legacy separate cattle meat is pooled exactly on restore with reservations
  assert.equal(Object.values(result.reservations)[0].resourceId,beef);
  assert.deepEqual(result.ages[beef],[{born:0,expiry:16,ticks:5125}]);
  assert.equal(restored.economicHistory.daily[0][key(beef)],7.375);
+ assert.equal(Object.hasOwn(restored.economicHistory.daily[0],key(alias)),false);
+ assert.ok(restored.transactions.every(tx=>tx.resourceId!==alias));
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(restored)),world).inventories,restored.inventories);
+});
+
+test('animal hides are shared by source without losing species-specific storage dimensions or unique byproducts',()=>{
+ for(const [animal,label,mass] of [['cattle','Cattle hide',49.6],['goats','Goat hide',4.4],['sheep','Sheep hide',5.44]]){
+  const wild='wild-'+animal,id=hideGood(animal);
+  assert.equal(id,hideGood(wild));
+  assert.equal(goods[id],label);
+  assert.equal(Object.hasOwn(goods,animal+'-hide'),false);
+  assert.equal(isPlayerResource(animal+'-hide'),false);
+  assert.equal(extractionRecipes.get('hunting').get(wild).outputs[id],1);
+  assert.equal(registry.definitions.get(id).components.storage.massKg,mass);
+  assert.equal(registry.definitions.get(id).unit,'hides');
+ }
+ assert.equal(goods[hideGood('horses')],'Horse hide');
+ assert.equal(goods[featherGood('chickens')],'Chicken feathers');
+ assert.equal(goods[featherGood('ducks')],'Duck feathers');
+ const catalogue=[...registry.definitions.values()].filter(r=>isPlayerResource(r.id)&&Object.hasOwn(goods,r.id)&&r.components.storage);
+ assert.equal(catalogue.filter(r=>r.group==='Hides').length,9);
+ assert.equal(catalogue.filter(r=>/wild/i.test(r.name)).length,0);
+ const cfg=normalizeStockpileDisplay({watch:['sheep-hide','wild-sheep-hide'],favorites:['sheep-hide']},new Set(Object.keys(goods)));
+ assert.deepEqual(cfg.watch,['wild-sheep-hide']);
+ assert.deepEqual(cfg.favorites,['wild-sheep-hide']);
+});
+
+test('v23 hides merge exactly with stock, holds and ledger history preserved',()=>{
+ const hide=hideGood('sheep'),alias='sheep-hide';
+ let state=start(),id=store(state);
+ state=run(state,movement('deposit-goods',id,hide,5));
+ state=run(state,movement('deposit-goods',id,hide,3));
+ state=run(state,movement('reserve-goods',id,hide,2,{purpose:'Preserve hides',requester:{type:'project',id:'hide-test'}}));
+ const old=JSON.parse(JSON.stringify(state));old.version=23;
+ const inv=old.inventories[id];
+ inv.goods[hide]=5;inv.goods[alias]=3;
+ Object.values(inv.reservations)[0].resourceId=alias;
+ old.transactions.at(-1).resourceId=alias;
+ old.transactions.at(-2).resourceId=alias;
+ const town=capital(state),key=resource=>JSON.stringify([state.playerId,town.id,resource,'production']);
+ old.economicHistory.daily[0][key(hide)]=5;
+ old.economicHistory.daily[0][key(alias)]=3;
+ const restored=restore(old,world),result=restored.inventories[id];
+ assert.equal(result.goods[hide],8);
+ assert.equal(Object.hasOwn(result.goods,alias),false);
+ assert.equal(availableQuantity(result,hide),6);
+ assert.equal(Object.values(result.reservations)[0].resourceId,hide);
+ assert.equal(restored.economicHistory.daily[0][key(hide)],8);
  assert.equal(Object.hasOwn(restored.economicHistory.daily[0],key(alias)),false);
  assert.ok(restored.transactions.every(tx=>tx.resourceId!==alias));
  assert.deepEqual(restore(JSON.parse(JSON.stringify(restored)),world).inventories,restored.inventories);
