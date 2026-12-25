@@ -1,5 +1,7 @@
 import {nationPantries,nationWorkforceDetail,nationFoodDetail} from './gamebar-data.js';
 import {foodDays} from './food-alert.js';
+import {researchGamebarCategory} from './gamebar-research.js';
+import {createStockpileGamebar} from './gamebar-stockpile.js';
 import {element,button,dataTable,stats} from './ui.js';
 
 const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
@@ -27,10 +29,14 @@ function foodDetail({state,world,pantries}){
 // Add a definition for future stats without changing the clock or the header.
 export const gamebarCategories=[
  {id:'population',label:'Population',page:'workforce',icon:'population',
-  value:({population})=>short(population),detail:populationDetail},
+  value:({population})=>short(population),detail:populationDetail,ariaLabel:({population})=>'Population '+fmt(population)},
  {id:'food',label:'Food',page:'food-overview',icon:'food',
   value:({pantries})=>days(pantries.days),tone:({pantries})=>pantries.atRisk?'warning':pantries.days==null?'neutral':'food',
-  detail:foodDetail}
+  detail:foodDetail,ariaLabel:({pantries})=>'Food on hand '+(pantries.days==null?'unavailable':foodDays(pantries.days))+
+   (pantries.atRisk?', '+pantries.atRisk+' settlements below 7 days':'')},
+ researchGamebarCategory,
+ {id:'stockpile',label:'Stockpile',icon:'stockpile',value:({stockpileSummary})=>stockpileSummary.value,
+  ariaLabel:({stockpileSummary})=>stockpileSummary.ariaLabel}
 ];
 
 export function campaignGamebar(root,tooltip,openPage,openTown){
@@ -78,16 +84,20 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   button('Open national economy',()=>openPage('national-economy')));
  new MutationObserver(()=>{if(!panel.hidden){lastFull=null;paintFull();}}).observe(panel,{attributes:true,attributeFilter:['hidden']});
  const title=element('h3'),rows=element('dl'),note=element('p',null,'gamebar-note'),hint=element('p','Click to open full breakdown','gamebar-hint');
- tooltip.append(title,rows,note,hint);
+ const stockpileHover=element('div',null,'gamebar-stockpile-hover');stockpileHover.hidden=true;
+ tooltip.append(title,rows,stockpileHover,note,hint);
+ const stockpile=createStockpileGamebar({hoverHost:stockpileHover,panelHost:document.getElementById('atlas-app')});
  const tabs=gamebarCategories.map(def=>{
   const icon=element('span',null,'gamebar-icon');icon.dataset.icon=def.icon;icon.setAttribute('aria-hidden','true');
   const label=element('span',def.label,'gamebar-label'),value=element('strong','—','gamebar-value');
-  const control=button(null,()=>{hide();openPage(def.page);},'gamebar-tab');
+  const control=button(null,()=>{hide();if(def.id==='stockpile')stockpile.toggle(control);else openPage(def.page);},'gamebar-tab');
+  if(def.id==='stockpile'){control.setAttribute('aria-expanded','false');control.setAttribute('aria-controls','gamebar-stockpile-panel');}
   control.dataset.stat=def.id;control.append(icon,label,value);
-  return {def,control,value};
+  const extra=def.mount?.({control,label,value});
+  return {def,control,value,extra};
  });
  function cancelClose(){clearTimeout(closeTimer);}
- function hide(){cancelClose();active?.control.removeAttribute('aria-describedby');active=null;tooltip.hidden=true;signature='';}
+ function hide(){cancelClose();active?.control.removeAttribute('aria-describedby');if(active?.def.id==='stockpile')stockpile.hideHover();active=null;tooltip.hidden=true;signature='';}
  function delayClose(){cancelClose();closeTimer=setTimeout(hide,100);}
  function position(){
   if(!active)return;
@@ -97,6 +107,11 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  }
  function paint(){
   if(!active||!context)return;
+  if(active.def.id==='stockpile'){
+   title.textContent='Stockpile · Nation';rows.hidden=note.hidden=true;stockpileHover.hidden=false;
+   hint.textContent='Click to open stockpile and customize your watchlist';stockpile.showHover();position();return;
+  }
+  rows.hidden=note.hidden=false;stockpileHover.hidden=true;hint.textContent='Click to open full breakdown';
   const data=active.def.detail(context),key=JSON.stringify(data);
   if(signature===key)return;
   signature=key;title.textContent=active.def.label+' · Nation';
@@ -105,8 +120,10 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  }
  function show(tab){
   if(!context)return;
+  if(tab.def.id==='stockpile'&&stockpile.isOpen()){hide();return;}
   cancelClose();
-  if(active!==tab){hide();active=tab;signature='';}
+  if(active!==tab){hide();active=tab;signature='';tooltip.scrollTop=0;}
+  tooltip.dataset.kind=tab.def.id;
   tooltip.hidden=false;
   tab.control.setAttribute('aria-describedby',tooltip.id);paint();position();
  }
@@ -123,24 +140,24 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  root.addEventListener('scroll',hide);
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&active)hide();});
  return {
-  update(state,world,report,sampled=false){
-   if(!state?.playerId){context=null;hide();return;}
+  update(state,world,report,sampled=false,projectId=state?.id){
+   if(!state?.playerId){context=null;hide();stockpile.reset();return;}
    const towns=report.towns;
-   context={state,world,towns,population:report.population,pantries:nationPantries(state,world,towns,{sampled})};
-   for(const {def,control,value} of tabs){
+   context={state,world,towns,report,projectId,population:report.population,pantries:nationPantries(state,world,towns,{sampled})};
+   stockpile.update(context);context.stockpileSummary=stockpile.summary();
+   for(const {def,control,value,extra} of tabs){
     const next=def.value(context);
     if(value.textContent!==next)value.textContent=next;
     control.dataset.tone=def.tone?.(context)??def.id;
-    // Exact current figures stay available even when compact formatting is used.
-    control.setAttribute('aria-label',def.id==='population'?'Population '+fmt(context.population):
-     'Food on hand '+(context.pantries.days==null?'unavailable':foodDays(context.pantries.days))+
-     (context.pantries.atRisk?', '+context.pantries.atRisk+' settlements below 7 days':''));
+    extra?.update(context);
+    const accessible=def.ariaLabel?.(context)??def.label+' '+next;
+    if(control.getAttribute('aria-label')!==accessible)control.setAttribute('aria-label',accessible);
    }
    if(!sampled||performance.now()-detailPaintAt>=350){
     detailPaintAt=performance.now();
     if(active)paint();
     paintFull();
    }
-  },hide,reset(){context=null;lastFull=null;detailContext=null;townSignature=foodSignature='';search.value='';page=0;hide();}
+  },hide,reset(){context=null;lastFull=null;detailContext=null;townSignature=foodSignature='';search.value='';page=0;hide();stockpile.reset();}
  };
 }

@@ -167,7 +167,7 @@ export class Campaign {
    const report=this.refreshEconomy();
    if(demographicsChanged||previous.council?.duty!==this.state.council?.duty)this.refreshPeopleSummary(this.state,report);
   }
-  this.gamebar.update(this.state,this.record.world,this.economicPaint?.report??nationalEconomy(this.state),true);
+  this.gamebar.update(this.state,this.record.world,this.economicPaint?.report??nationalEconomy(this.state),true,this.record.project.id);
   this.debug();
   if(!$('settlement-trends-page').hidden)this.updateTrends(this.state);
   if(previous.events!==this.state.events)$('chronicle').textContent=visibleCampaign(this.state).events.map(e=>date(e.day)+'\n'+e.text).join('\n\n');
@@ -291,7 +291,7 @@ export class Campaign {
   this.refreshNationalPlanning();
   this.refreshCouncil();
   this.refreshPeopleSummary(state,report);
-  this.gamebar.update(state,this.record.world,report);
+  this.gamebar.update(state,this.record.world,report,false,this.record.project.id);
   if(!$('settlement-trends-page').hidden)this.updateTrends(state);
  }
  navigationContext(){

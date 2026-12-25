@@ -1,0 +1,39 @@
+/* Research is deliberately wider than a single-number tile. The name is
+   compact, with an independently aligned ETA, rate, and determinate meter. */
+#atlas-app .gamebar-research{
+ flex:0 0 226px;
+ --stat-color:#c0b3e2;
+ grid-template-columns:22px minmax(0,1fr) auto;
+ grid-template-rows:11px 15px 11px 3px;
+ grid-template-areas:"icon label eta" "icon value value" "icon rate percent" "meter meter meter";
+ column-gap:7px;row-gap:1px;align-content:center;padding:2px 10px;
+}
+#atlas-app .gamebar-research[data-tone=research-idle],
+#atlas-app .gamebar-research[data-tone=research-idle]:is(:hover,:focus-visible){color:#a99fbe}
+#atlas-app .gamebar-research[data-tone=research]:is(:hover,:focus-visible){color:#c0b3e2}
+.gamebar-icon[data-icon=research]{--stat-icon:url("../../assets/icons/sidebar/research.svg")}
+.gamebar-research .gamebar-value{font-size:13px;line-height:15px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.gamebar-research-eta{
+ grid-area:eta;white-space:nowrap;font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;
+ color:inherit
+}
+.gamebar-research-rate{
+ grid-area:rate;font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap;
+ font-variant-numeric:tabular-nums
+}
+.gamebar-research-percent{
+ grid-area:percent;text-align:end;white-space:nowrap;font-size:10px;font-weight:500;color:var(--muted);
+ font-variant-numeric:tabular-nums
+}
+.gamebar-research-progress{grid-area:meter;height:3px;--progress-color:#bca9e4}
+.gamebar-research[data-research-status="Paused"] .gamebar-research-progress,
+.gamebar-research[data-research-status="No researchers assigned"] .gamebar-research-progress,
+.gamebar-research[data-research-status="Requirements missing"] .gamebar-research-progress{--progress-color:#91869f}
+.gamebar-research[data-research-status="Idle"] .gamebar-research-progress{--progress-color:#67616e}
+#atlas-app .gamebar-research:after{inset:auto 8px 0;height:1px}
+@media(min-width:901px) and (max-width:1250px){
+ #atlas-app .gamebar-research{flex-basis:198px;padding-inline:6px}
+}
+@media(max-width:900px){
+ #atlas-app .gamebar-research{flex-basis:188px;grid-template-columns:18px minmax(0,1fr) auto;column-gap:5px;padding-inline:5px}
+}

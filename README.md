@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.02 — Economic Foundations
+# World Sim — Alpha 0.4.03 — Economic Foundations
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 

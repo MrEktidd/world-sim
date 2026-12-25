@@ -1,0 +1,20 @@
+/* Reusable determinant meter. No idle animation, external textures or shaders;
+   only the tiny fill and a short compositor-friendly light pass move. */
+.ui-progress-indicator{
+ --progress-color:var(--accent,#b6c9f6);
+ display:block;position:relative;overflow:hidden;isolation:isolate;
+ height:4px;background:color-mix(in srgb,var(--progress-color) 17%,transparent);
+}
+.ui-progress-indicator-fill{
+ position:absolute;inset:0;overflow:hidden;transform:scaleX(0);transform-origin:left center;
+ background:linear-gradient(90deg,color-mix(in srgb,var(--progress-color) 52%,transparent),var(--progress-color));
+}
+.ui-progress-indicator[data-motion=true] .ui-progress-indicator-fill{transition:transform .5s cubic-bezier(.2,.7,.25,1)}
+.ui-progress-indicator-light{
+ position:absolute;inset:0;opacity:0;
+ background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--progress-color) 65%,white) 55%,transparent);
+}
+@media(prefers-reduced-motion:reduce){
+ .ui-progress-indicator-fill{transition:none!important}
+ .ui-progress-indicator-light{display:none}
+}

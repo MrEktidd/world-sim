@@ -6,6 +6,7 @@ import {checkProduction} from './production-smoke.mjs';
 import {checkPopulation} from './population-smoke.mjs';
 import {checkSupply} from './supply-smoke.mjs';
 import {checkCampaign} from './campaign-smoke.mjs';
+import {checkGamebarStockpile} from './gamebar-stockpile-smoke.mjs';
 import {checkMapRendering} from './map-rendering-smoke.mjs';
 const baseUrl=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
 const executablePath=process.env.WORLDBUILDER_CHROMIUM;
@@ -35,6 +36,7 @@ async function checkRendering(browser,baseUrl){
 const suites=new Map([
  ['rendering',checkRendering],
  ['campaign',checkCampaign],
+ ['gamebar',checkGamebarStockpile],
  ['council',checkCouncil],
  ['geography',async(browser,url)=>{
   await checkGeographic(browser,url);
