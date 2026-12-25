@@ -1,4 +1,11 @@
-import {createRegistry,registry} from '../src/resources/registry.js';
+import {createRegistry,registry,isPlayerResource} from '../src/resources/registry.js';
+import {meatGood} from '../src/resources/meat.js';
+import {goods} from '../src/definitions/dawn.js';
+import {extractionRecipes} from '../src/definitions/extraction.js';
+import {processingRecipes} from '../src/definitions/production.js';
+import {cropContent} from '../src/definitions/crop-content.js';
+import {perishability} from '../src/definitions/perishability.js';
+import {normalizeStockpileDisplay} from '../src/game-ui/stockpile-display.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -345,4 +352,57 @@ test('two gatherers build a shelter and become its operators at completion',()=>
  assert.deepEqual(distribution(),[['food',4],['processing',2]]);
  assert.equal(state.assignments[build.id].workers,2);
  assert.equal(state.facilities[1].retention,'high');
+});
+
+test('wild and domestic animals share one harvested meat commodity, and gathered and cultivated crops already share their output',()=>{
+ for(const [animal,label] of [['cattle','Beef'],['sheep','Mutton'],['goats','Goat meat']]){
+  const wild='wild-'+animal,canonical=meatGood(animal);
+  assert.equal(canonical,meatGood(wild));
+  assert.equal(goods[canonical],label);
+  assert.equal(isPlayerResource(animal+'-meat'),false);
+  assert.equal(Object.hasOwn(goods,animal+'-meat'),false);
+  assert.ok(extractionRecipes.get('hunting').get(wild).outputs[canonical]>0);
+  assert.equal(processingRecipes.get('cook-'+wild).inputs[canonical],2);
+  assert.ok(registry.definitions.get(canonical).components.food.hunger>0);
+  assert.ok(perishability.has(canonical));
+  assert.ok(registry.definitions.has(wild)&&registry.definitions.has(animal),'living animal types remain separate');
+ }
+ assert.equal(goods['wild-horses-meat'],'Horse meat');
+ for(const [id,crop] of cropContent){
+  assert.ok(extractionRecipes.get('food-gathering').get(id).outputs[crop.harvestGood]>0);
+  assert.ok(Object.hasOwn(goods,crop.harvestGood));
+  if(crop.seedName)assert.notEqual(crop.seedGood,crop.harvestGood);
+ }
+ const display=normalizeStockpileDisplay({watch:['cattle-meat','wild-cattle-meat'],favorites:['cattle-meat']},new Set(Object.keys(goods)));
+ assert.deepEqual(display.watch,['wild-cattle-meat']);
+ assert.deepEqual(display.favorites,['wild-cattle-meat']);
+});
+
+test('legacy separate cattle meat is pooled exactly on restore with reservations, ages and production history',()=>{
+ const beef=meatGood('cattle'),alias='cattle-meat';
+ let state=start(),id=store(state);
+ state=run(state,movement('deposit-goods',id,beef,5.125));
+ state=run(state,movement('deposit-goods',id,beef,2.25));
+ state=run(state,movement('reserve-goods',id,beef,1.125,{purpose:'Preserve stock',requester:{type:'project',id:'meat-test'}}));
+ const old=JSON.parse(JSON.stringify(state));old.version=22;
+ const inv=old.inventories[id];
+ inv.goods[beef]=5.125;inv.goods[alias]=2.25;
+ inv.ages={[beef]:[{born:0,expiry:16,ticks:5125}]};
+ const reservation=Object.values(inv.reservations)[0];reservation.resourceId=alias;
+ old.transactions.at(-1).resourceId=alias;
+ old.transactions.at(-2).resourceId=alias;
+ const town=capital(state);
+ const key=resource=>JSON.stringify([state.playerId,town.id,resource,'production']);
+ old.economicHistory.daily[0][key(beef)]=5.125;
+ old.economicHistory.daily[0][key(alias)]=2.25;
+ const restored=restore(old,world),result=restored.inventories[id];
+ assert.equal(result.goods[beef],7.375);
+ assert.equal(Object.hasOwn(result.goods,alias),false);
+ assert.equal(availableQuantity(result,beef),6.25);
+ assert.equal(Object.values(result.reservations)[0].resourceId,beef);
+ assert.deepEqual(result.ages[beef],[{born:0,expiry:16,ticks:5125}]);
+ assert.equal(restored.economicHistory.daily[0][key(beef)],7.375);
+ assert.equal(Object.hasOwn(restored.economicHistory.daily[0],key(alias)),false);
+ assert.ok(restored.transactions.every(tx=>tx.resourceId!==alias));
+ assert.deepEqual(restore(JSON.parse(JSON.stringify(restored)),world).inventories,restored.inventories);
 });

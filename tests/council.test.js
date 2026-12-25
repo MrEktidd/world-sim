@@ -384,3 +384,24 @@ test('a rival issues a real border dispute and passage removes the threat',async
  s=order(s,'access',n.id);
  assert.equal(reload(days(s,interval)).owners[cell],s.playerId);
 });
+
+test('obsolete domestic/wild meat barter recalls in-flight cargo and keeps historical quantities',()=>{
+ const base=meet(found()),key=base.nations[1].id;
+ const old=JSON.parse(JSON.stringify(order(base,'trade',key,{offer:0})));
+ old.version=22;
+ const mission=old.council.missions[0],[out,back]=mission.cargo;
+ mission.negotiated=true;mission.originId=out.from;
+ mission.cargo=[{...out,id:'cattle-meat',amount:1},{...back,id:'wild-cattle-meat',amount:2}];
+ const terms={key,from:out.from,to:out.to,give:'cattle-meat',get:'wild-cattle-meat',q:1,k:2};
+ old.council.contracts=[{...terms,interval:30,due:old.day+30,paused:false}];
+ old.council.tradeHistory=[{...terms,day:old.day}];
+ const migrated=reload(old),restored=migrated.council.missions[0];
+ assert.equal(restored.returning,true);
+ assert.equal(restored.consolidated,true);
+ assert.deepEqual(restored.cargo.map(p=>[p.id,p.amount]),[['wild-cattle-meat',1],['wild-cattle-meat',2]]);
+ assert.deepEqual(migrated.council.contracts,[]);
+ assert.deepEqual(migrated.council.tradeHistory.map(({give,get,q,k})=>[give,get,q,k]),[['wild-cattle-meat','wild-cattle-meat',1,2]]);
+ const returned=reload(days(migrated,restored.due-migrated.day));
+ assert.equal(returned.council.missions.length,0);
+ assert.equal(returned.council.trades,old.council.trades);
+});

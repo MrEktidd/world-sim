@@ -195,7 +195,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   });
   assert.ok(siblingKey,'there is another accessible resource hotlink');
   const sibling=tip.locator('button.stockpile-item-link[data-catalogue-ref="'+siblingKey+'"]');
-  const siblingName=await sibling.locator('.stockpile-name').innerText();
+  const siblingName=await sibling.getAttribute('aria-label');
   await sibling.hover();
   await page.waitForFunction(name=>[...document.querySelectorAll('.help-tooltip-preview:not([hidden]) .help-tooltip-title')].some(el=>el.textContent===name),siblingName);
   await expectPreview(siblingName);
@@ -238,7 +238,22 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
    await page.waitForFunction(previous=>document.querySelectorAll('#gamebar-tooltip [data-resource-id]').length>previous,before);
   }
   assert.equal(await tip.locator('[data-resource-id]').count(),filled.count);
+  // Full catalogue names and IDs remain available even when the row label is shorter.
+  async function assertReadableLabels(surface){
+   for(const [id,short,canonical] of [['wheat-crop','wheat','wheat crop'],['trout-catch','trout','trout catch'],['wild-horses-meat','Horse meat','Horse meat']]){
+    const ref=surface.locator('[data-resource-id="'+id+'"] button.stockpile-item-link');
+    assert.equal(await ref.locator('.stockpile-name').innerText(),short);
+    assert.equal(await ref.getAttribute('aria-label'),canonical);
+    assert.equal(await ref.getAttribute('data-catalogue-ref'),'good/'+id);
+   }
+   const clipped=await surface.locator('.stockpile-name').evaluateAll(names=>names.filter(el=>el.clientWidth>0&&(el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)).map(el=>el.textContent));
+   assert.deepEqual(clipped,[],'stockpile labels must remain readable instead of clipping');
+  }
+  await assertReadableLabels(tip);
   await stock.click();await panel.waitFor();
+  // Expand any bounded category so the same labels can be checked in the pinned ledger.
+  for(const more of await panel.locator('.stockpile-category .stockpile-more-button').all())await more.click();
+  await assertReadableLabels(panel);
   await capture('0404-full-stockpile-window');
   await applyPreset('builtin:inventory');
   assert.equal(await metric('On hand').isChecked(),true);

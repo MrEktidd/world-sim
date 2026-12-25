@@ -3,6 +3,7 @@ import {recipes} from '../resources/goods.js';
 import {billetGood,billetGoods,logGood,timberSpecies} from '../resources/timber.js';
 import {registry} from '../resources/registry.js';
 import {species} from '../resources/species.js';
+import {meatGood} from '../resources/meat.js';
 
 // Fixed and interchangeable inputs share the same planner representation.
 // Cache static definitions so planning and inspectors don't rebuild each list.
@@ -44,7 +45,7 @@ const cook = species.flatMap(({id,group})=>{
  return [{
   id:'cook-'+id,name:'Cook '+id.replace(/^wild-/,'').replaceAll('-',' '),site:'communal-hearth',workClass:'food',
   knowledge:recipeKnowledge('communal-hearth'),hours:4,days:1,
-  inputs:{[id+(fish?'-catch':'-meat')]:2},ingredients:[timberBillets(1)],outputs:{[fish?'cooked-fish':'cooked-game']:2}
+  inputs:{[fish?id+'-catch':meatGood(id)]:2},ingredients:[timberBillets(1)],outputs:{[fish?'cooked-fish':'cooked-game']:2}
  }];
 });
 const porridge={id:'make-barley-porridge',name:'Make barley porridge',site:'communal-hearth',workClass:'food',

@@ -558,7 +558,7 @@ export function validCouncil(s,world){
    if(!foreign||!c.relations[m.key]||!Array.isArray(m.cargo))return false;
    const [out,back]=m.cargo;
    const holders=economicIndex(s).holders;
-   if(m.spoiled===true)return m.returning===true&&m.cargo.length<=2&&m.cargo.every(p=>
+   if(m.spoiled===true||m.consolidated===true)return m.returning===true&&m.cargo.length<=2&&m.cargo.every(p=>
     validInventoryQuantity(p.id,p.amount)&&p.amount>0&&validAges(p.id,p.ages,p.amount,s.day)&&
     [holders.get(p.from)?.ownerId,holders.get(p.to)?.ownerId].sort().join('|')===[m.key,s.playerId].sort().join('|'));
    if(m.cargo.some(p=>!validAges(p.id,p.ages,p.amount,s.day)))return false;

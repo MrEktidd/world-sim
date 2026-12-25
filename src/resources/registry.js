@@ -68,7 +68,7 @@ export function createRegistry(...packs){
   }
   formulas.set(recipe.id,recipe);
  }
- return {definitions,recipes:formulas,natural:[...definitions.values()].filter(r=>['deposit','wild','legacy'].includes(r.kind))};
+ return {definitions,recipes:formulas,natural:[...definitions.values()].filter(r=>['deposit','wild','legacy'].includes(r.kind)&&!r.tags.includes('retired-inventory-alias'))};
 }
 export const registry=createRegistry({version:1,resources:[...geology,...species,...goods],recipes});
 export const RESOURCES=registry.natural;
