@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.03 · Research and Stockpile
+
+- Extend the national gamebar with live research progress, staffing rate and estimated completion, plus a reusable animated progress indicator.
+- Add Stockpile with a categorized, customizable watchlist and pinned inventory panel, real catalogue links and recent produced/consumed balances.
+
 ## 0.4.02 · Campaign gamebar
 
 - Replace the branding header with the campaign identity, compact Population and Food statistics, and right-aligned time controls. Release version sits in the status bar.

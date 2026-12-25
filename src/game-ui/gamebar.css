@@ -16,10 +16,14 @@
 .gamebar-icon{grid-area:icon;width:22px;height:22px;background:currentColor;mask:var(--stat-icon) center/contain no-repeat;opacity:.95}
 .gamebar-icon[data-icon=population]{--stat-icon:url("../../assets/icons/sidebar/population.svg")}
 .gamebar-icon[data-icon=food]{--stat-icon:url("../../assets/icons/map-nodes/food-storage.svg")}
-#atlas-app .gamebar-tab[data-tone=population]{color:#9db9d1}
-#atlas-app .gamebar-tab[data-tone=food]{color:#b8d09b}
-#atlas-app .gamebar-tab[data-tone=warning]{color:var(--warning)}
-#atlas-app .gamebar-tab[data-tone=neutral]{color:var(--muted)}
+.gamebar-icon[data-icon=stockpile]{--stat-icon:url("../../assets/icons/map-nodes/stockpile.svg")}
+#atlas-app .gamebar-tab[data-stat=stockpile]{--stat-color:#d8bc8f}
+#gamebar-tooltip[data-kind=stockpile]{width:min(620px,calc(100vw - 16px));max-height:calc(100dvh - 140px)}
+#atlas-app .gamebar-tab[data-tone=population]{--stat-color:#9db9d1}
+#atlas-app .gamebar-tab[data-tone=food]{--stat-color:#b8d09b}
+#atlas-app .gamebar-tab[data-tone=warning]{--stat-color:var(--warning)}
+#atlas-app .gamebar-tab[data-tone=neutral]{--stat-color:var(--muted)}
+#atlas-app .gamebar-tab[data-tone],#atlas-app .gamebar-tab[data-tone]:not(:disabled):hover{color:var(--stat-color,var(--text))}
 #gamebar-clock{display:flex;justify-content:flex-end;align-items:center;gap:8px;white-space:nowrap}
 #gamebar-clock time{font-variant-numeric:tabular-nums;font-size:12px;min-width:22ch;text-align:right}
 #gamebar-clock #pause{min-width:74px}
@@ -38,6 +42,12 @@
 #campaign-actions #project-backup.backup-needed{color:var(--danger);border-color:var(--danger)}
 #atlas-app footer{font-family:var(--font);font-variant-numeric:tabular-nums}
 #atlas-app footer #game-version{flex:none;margin-right:10px;color:var(--secondary);font-size:9px;letter-spacing:.45px}
+@media(min-width:761px) and (max-width:1250px){
+ #atlas-app .gamebar{grid-template-columns:minmax(66px,11ch) minmax(58px,11ch) minmax(0,1fr) auto;gap:9px;padding-inline:10px}
+ #atlas-app .gamebar-tab{flex-basis:105px;padding-inline:6px}
+ #gamebar-clock{gap:5px}
+ #gamebar-clock time{min-width:19ch}
+}
 @media(max-width:900px){
  #atlas-app .gamebar{grid-template-columns:minmax(70px,12ch) minmax(60px,12ch) minmax(0,1fr) auto;gap:7px;padding-inline:9px}
  #atlas-app #nation-summary{padding-inline-start:6px}
