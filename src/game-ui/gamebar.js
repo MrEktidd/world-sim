@@ -28,7 +28,7 @@ function foodDetail({state,world,pantries}){
 export const gamebarCategories=[
  {id:'population',label:'Population',page:'workforce',icon:'population',
   value:({population})=>short(population),detail:populationDetail},
- {id:'food',label:'Food on hand',page:'food-overview',icon:'food',
+ {id:'food',label:'Food',page:'food-overview',icon:'food',
   value:({pantries})=>days(pantries.days),tone:({pantries})=>pantries.atRisk?'warning':pantries.days==null?'neutral':'food',
   detail:foodDetail}
 ];

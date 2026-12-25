@@ -475,9 +475,12 @@ export async function checkCampaign(browser,url){
   // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
   assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
   assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.02/);
+  assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const populationTab=page.locator('[data-stat=population]'),foodTab=page.locator('[data-stat=food]');
   assert.equal(await populationTab.locator('.gamebar-value').textContent(),'120');
   assert.equal(await foodTab.locator('.gamebar-value').textContent(),'30d');
+  assert.equal(await populationTab.locator('.gamebar-icon').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(157, 185, 209)');
+  assert.equal(await foodTab.locator('.gamebar-icon').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(184, 208, 155)');
   await populationTab.hover();
   assert.match(await page.locator('#gamebar-tooltip').innerText(),/Total population\s+120[\s\S]*Eligible workers\s+74[\s\S]*Researchers\s+0[\s\S]*Military personnel\s+0/);
   await populationTab.click();

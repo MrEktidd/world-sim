@@ -7,7 +7,7 @@
 #atlas-app #world-name{margin:0;text-align:left;font-size:14px;min-width:0;color:var(--text)}
 #atlas-app #nation-summary{color:var(--accent);font-size:12px;min-width:0;border-inline-start:1px solid var(--line);padding-inline-start:12px}
 #gamebar-stats{display:flex;align-items:stretch;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:thin;height:100%;padding-block:5px}
-#atlas-app .gamebar-tab{display:grid;grid-template-columns:22px minmax(0,1fr);grid-template-rows:auto auto;grid-template-areas:"icon label" "icon value";text-align:left;align-content:center;align-items:center;column-gap:7px;padding:4px 10px;flex:0 0 115px;min-width:0;position:relative;border-inline-start:1px solid var(--line);background:transparent;transition:background .15s}
+#atlas-app .gamebar-tab{display:grid;grid-template-columns:22px minmax(0,1fr);grid-template-rows:auto auto;grid-template-areas:"icon label" "icon value";text-align:left;align-content:center;align-items:center;column-gap:7px;padding:4px 10px;flex:0 0 126px;min-width:0;position:relative;border:0;border-inline-start:1px solid var(--line);background:transparent;box-shadow:none;transition:background .15s}
 #atlas-app .gamebar-tab:hover,#atlas-app .gamebar-tab:focus-visible{background:var(--wash)}
 .gamebar-tab:after{content:"";position:absolute;inset:auto 8px 0;height:2px;background:currentColor;opacity:0;transition:opacity .15s}
 .gamebar-tab:hover:after,.gamebar-tab:focus-visible:after{opacity:.75}
@@ -16,10 +16,10 @@
 .gamebar-icon{grid-area:icon;width:22px;height:22px;background:currentColor;mask:var(--stat-icon) center/contain no-repeat;opacity:.95}
 .gamebar-icon[data-icon=population]{--stat-icon:url("../../assets/icons/sidebar/population.svg")}
 .gamebar-icon[data-icon=food]{--stat-icon:url("../../assets/icons/map-nodes/food-storage.svg")}
-.gamebar-tab[data-tone=population]{color:#9db9d1}
-.gamebar-tab[data-tone=food]{color:#b8d09b}
-.gamebar-tab[data-tone=warning]{color:var(--warning)}
-.gamebar-tab[data-tone=neutral]{color:var(--muted)}
+#atlas-app .gamebar-tab[data-tone=population]{color:#9db9d1}
+#atlas-app .gamebar-tab[data-tone=food]{color:#b8d09b}
+#atlas-app .gamebar-tab[data-tone=warning]{color:var(--warning)}
+#atlas-app .gamebar-tab[data-tone=neutral]{color:var(--muted)}
 #gamebar-clock{display:flex;justify-content:flex-end;align-items:center;gap:8px;white-space:nowrap}
 #gamebar-clock time{font-variant-numeric:tabular-nums;font-size:12px;min-width:22ch;text-align:right}
 #gamebar-clock #pause{min-width:74px}
@@ -36,6 +36,7 @@
 #campaign-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
 #campaign-actions button{min-height:32px;flex:1;white-space:nowrap;padding:5px 9px;border:1px solid var(--line)}
 #campaign-actions #project-backup.backup-needed{color:var(--danger);border-color:var(--danger)}
+#atlas-app footer{font-family:var(--font);font-variant-numeric:tabular-nums}
 #atlas-app footer #game-version{flex:none;margin-right:10px;color:var(--secondary);font-size:9px;letter-spacing:.45px}
 @media(max-width:900px){
  #atlas-app .gamebar{grid-template-columns:minmax(70px,12ch) minmax(60px,12ch) minmax(0,1fr) auto;gap:7px;padding-inline:9px}
