@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.01 · Autosave polish
+
+- Keep footer coordinates, scale and tool labels in stable columns as save status changes.
+- Coalesce running simulation saves into 30-second intervals; player edits remain promptly saved, and pause, manual save, backgrounding and library return flush pending changes. No save-format change.
+
 ## 0.4.0 · Economic Foundations
 
 - New campaigns pool natural reserves by resource and geographic area. Player and rival crews share depletion. Habitat and operating boundaries still determine access.

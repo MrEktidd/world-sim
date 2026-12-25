@@ -25,10 +25,14 @@ export const readArchive=(archive,progress)=>runWorker('./archive-worker.js',{ar
 export const estimateArchive=record=>runWorker('./archive-worker.js',{record,usage:true});
 export const writeArchive=(record,progress)=>runWorker('./archive-worker.js',{record},progress);
 
+export const SIMULATION_AUTOSAVE_MS=30_000;
+const EDIT_AUTOSAVE_MS=240;
+
 export class ProjectManager {
  saveThumbnail(id,thumbnail){return store.saveThumbnail(id,thumbnail);}
- constructor(status){
+ constructor(status,{saveEdits=store.saveEdits}={}){
   this.status=status;
+  this.saveEdits=saveEdits;
   this.pending={};
  }
  use(record){
@@ -36,44 +40,56 @@ export class ProjectManager {
   this.savedStudio=record.edits.studio;
   this.status('All changes saved locally',false);
  }
- update(patch){
+ update(patch,{background=false}={}){
   if(!this.active)return;
   if(this.active.edits.simulation?.playerId&&Object.keys(patch).some(key=>key!=='simulation'))
    throw Error('Dawn foundation settings are locked after founding.');
+  const wasPending=Object.keys(this.pending).length>0;
   Object.assign(this.active.edits,patch);
   Object.assign(this.pending,patch);
   this.onUpdate?.(patch,this.active);
-  this.status('Saving changes…',false);
-  if(this.timer)return;
-  this.timer=setTimeout(()=>this.flush().catch(()=>{}),240);
+  if(!wasPending&&!this.inFlight)this.status('Autosave pending',false);
+  this.schedule(background);
  }
- flush(){
+ schedule(background){
+  // A player edit may bring an existing periodic save forward; background
+  // ticks never postpone it, so continuous play has a bounded save interval.
+  if(this.timer&&(background||!this.backgroundTimer))return;
+  clearTimeout(this.timer);
+  this.backgroundTimer=background;
+  this.timer=setTimeout(()=>this.flush({drain:false}).catch(()=>{}),
+   background?SIMULATION_AUTOSAVE_MS:EDIT_AUTOSAVE_MS);
+ }
+ flush({drain=true}={}){
   clearTimeout(this.timer);
   this.timer=null;
-  if(this.inFlight)return this.inFlight;
+  if(this.inFlight)return drain?this.inFlight.then(()=>this.flush()):this.inFlight;
   const active=this.active;
   if(!active||!Object.keys(this.pending).length)return Promise.resolve();
   this.inFlight=this.commit(active).finally(()=>{this.inFlight=null;});
-  return this.inFlight;
+  return this.inFlight.then(()=>{
+   if(!Object.keys(this.pending).length)return;
+   if(drain)return this.flush();
+   // Do not continuously serialize a running campaign if storage is slow.
+   if(!this.timer)this.schedule(true);
+  });
  }
  async commit(active){
-  while(Object.keys(this.pending).length){
-   this.status('Saving changes…',false);
-   const patch=this.pending;
-   this.pending={};
-   const radius=active.edits.planet.radius??active.surface.planet?.radiusKm??null;
-   const meta={planet:{radiusKm:radius}};
-   if(active.thumbnail)meta.thumbnail=active.thumbnail;
-   try{
-    active.project=await store.saveEdits(active.project.id,active.project.revision,patch,meta,this.savedStudio);
-    if(patch.studio)this.savedStudio=patch.studio;
-   }catch(error){
-    this.pending={...patch,...this.pending};
-    this.status('Changes not saved. Export a backup.',true,error.message);
-    throw error;
-   }
+  this.status('Saving changes…',false);
+  const patch=this.pending;
+  this.pending={};
+  const radius=active.edits.planet.radius??active.surface.planet?.radiusKm??null;
+  const meta={planet:{radiusKm:radius}};
+  if(active.thumbnail)meta.thumbnail=active.thumbnail;
+  try{
+   active.project=await this.saveEdits(active.project.id,active.project.revision,patch,meta,this.savedStudio);
+   if(patch.studio)this.savedStudio=patch.studio;
+  }catch(error){
+   this.pending={...patch,...this.pending};
+   this.status('Changes not saved. Export a backup.',true,error.message);
+   throw error;
   }
-  this.status('All changes saved locally',false);
+  this.status(Object.keys(this.pending).length?'Autosave pending':'All changes saved locally',false);
  }
  async updateLayers(files,progress,confirmReplacement,expected){
   const {active}=this;

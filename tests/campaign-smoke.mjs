@@ -312,6 +312,26 @@ export async function checkCampaign(browser,url){
   await page.fill('#start-population','120');
   await click('setup-next');
   await ready();
+  // Every save message, including errors, leaves the other footer labels in place.
+  for(const width of [1910,1140,320]){
+   await page.setViewportSize({width,height:760});
+   const result=await page.evaluate(()=>{
+    const status=document.querySelector('#project-save-state'),prior=status.textContent;
+    const boxes=()=>['coordinates','scale','studio-active-tool'].map(id=>{
+     const el=document.getElementById(id),rect=el.getBoundingClientRect();
+     return [rect.x,rect.width,rect.y,rect.height];
+    });
+    const original=boxes();
+    const stable=['Autosave pending','Saving changes…','All changes saved locally','Changes not saved. Export a backup.'].every(message=>{
+     status.textContent=message;
+     return JSON.stringify(boxes())===JSON.stringify(original);
+    });
+    status.textContent=prior;
+    return {stable,inside:original.every(([x,w])=>x>=0&&x+w<=innerWidth+1)};
+   });
+   assert.deepEqual(result,{stable:true,inside:true},'footer layout at '+width+'px');
+  }
+  await page.setViewportSize({width:1140,height:760});
   assert.equal(await page.isVisible('#founding-guide'),true);
   assert.match(await text('founding-guide'),/Step 5 of 5[\s\S]*Found your nation/i);
   assert.deepEqual(await uncovered(':is(#founding,#founding-guide) :is(input,button):not(.help-tip-trigger)'),[]);
@@ -731,6 +751,15 @@ export async function checkCampaign(browser,url){
   await page.waitForFunction(()=>!document.querySelector('#date').textContent.startsWith('Day 1 ·'));
   const date=await text('date');
   await verify(date);
+  await page.waitForFunction(()=>document.querySelector('#project-save-state').textContent==='All changes saved locally');
+  const savedDay=await page.evaluate(async()=>{
+   const store=await import('/src/projects/project-store.js');
+   const [project]=await store.listProjects();
+   return (await store.openProject(project.id)).edits.simulation.day;
+  });
+  const [,savedDateDay,savedDateMonth,savedDateYear]=date.match(/^Day (\d+) · Month (\d+) · Year (\d+)$/).map(Number);
+  assert.equal(savedDay,savedDateDay-1+(savedDateMonth-1)*30+(savedDateYear-1)*360,'pausing saves the current campaign');
+
   await page.click('[data-workspace=settings]');
   const surface=selector=>page.locator(selector).evaluate(el=>{
    const style=getComputedStyle(el);
