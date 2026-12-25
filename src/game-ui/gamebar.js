@@ -3,6 +3,8 @@ import {foodDays} from './food-alert.js';
 import {researchGamebarCategory} from './gamebar-research.js';
 import {createStockpileGamebar} from './gamebar-stockpile.js';
 import {element,button,dataTable,stats} from './ui.js';
+import {catalogueLink} from './catalogue.js';
+import {hasHelpTipWithin,dismissHelpTipWithin,helpTipContains} from './help-tooltip.js';
 
 const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
 const compact=new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1});
@@ -23,7 +25,7 @@ function foodDetail({state,world,pantries}){
  return {rows:[['Food on hand',fmt(pantries.rations)+' rations'],['Daily requirements',fmt(pantries.demand)+' rations'],
   ['Recorded edible output / day',d.output==null?'Awaiting first day':fmt(d.output)+' rations'],
   ['Settlements below 7 days',fmt(pantries.atRisk)],
-  ...d.types.slice(0,8).map(row=>[row.name,fmt(row.stored)+' · '+(d.span?fmt(row.produced)+'/d':'—')])],
+  ...d.types.slice(0,8).map(row=>[{id:row.id,type:'good',label:row.name},fmt(row.stored)+' · '+(d.span?fmt(row.produced)+'/d':'—')])],
   note:'Local edible reserves only; excludes seed reserves, cargo and distant field stock. Output is actual gross production over the last '+(d.span||'7')+' campaign days (not net supply). Food types: stock · output/day.'};
 }
 // Add a definition for future stats without changing the clock or the header.
@@ -40,7 +42,7 @@ export const gamebarCategories=[
 ];
 
 export function campaignGamebar(root,tooltip,openPage,openTown){
- let context,active,signature='',closeTimer,detailPaintAt=0;
+ let context,active,signature='',closeTimer,detailPaintAt=0,suppressFocus=false;
  const panel=document.getElementById('food-overview-page');
  const national=element('dl',null,'gamebar-food-summary');
  const foods=element('table',null,'ui-table'),townsTable=element('table',null,'ui-table');
@@ -86,7 +88,8 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  const title=element('h3'),rows=element('dl'),note=element('p',null,'gamebar-note'),hint=element('p','Click to open full breakdown','gamebar-hint');
  const stockpileHover=element('div',null,'gamebar-stockpile-hover');stockpileHover.hidden=true;
  tooltip.append(title,rows,stockpileHover,note,hint);
- const stockpile=createStockpileGamebar({hoverHost:stockpileHover,panelHost:document.getElementById('atlas-app')});
+ tooltip.dataset.helpSurface='';tooltip.setAttribute('role','region');tooltip.setAttribute('aria-label','National statistics details');
+ const stockpile=createStockpileGamebar({hoverHost:stockpileHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide});
  const tabs=gamebarCategories.map(def=>{
   const icon=element('span',null,'gamebar-icon');icon.dataset.icon=def.icon;icon.setAttribute('aria-hidden','true');
   const label=element('span',def.label,'gamebar-label'),value=element('strong','—','gamebar-value');
@@ -97,8 +100,19 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   return {def,control,value,extra};
  });
  function cancelClose(){clearTimeout(closeTimer);}
- function hide(){cancelClose();active?.control.removeAttribute('aria-describedby');if(active?.def.id==='stockpile')stockpile.hideHover();active=null;tooltip.hidden=true;signature='';}
- function delayClose(){cancelClose();closeTimer=setTimeout(hide,100);}
+ function hide(){
+  cancelClose();const old=active;active=null;dismissHelpTipWithin(tooltip);
+  old?.control.removeAttribute('aria-controls');if(old?.def.id!=='stockpile')old?.control.removeAttribute('aria-expanded');
+  if(old?.def.id==='stockpile'){old.control.setAttribute('aria-controls','gamebar-stockpile-panel');stockpile.hideHover();}
+  tooltip.hidden=true;signature='';
+ }
+ function retained(){return active&&(active.control.matches(':hover,:focus-visible')||tooltip.matches(':hover')||tooltip.contains(document.activeElement)||hasHelpTipWithin(tooltip));}
+ function delayClose(){cancelClose();closeTimer=setTimeout(()=>{if(!retained())hide();},280);}
+ const links=()=>[...tooltip.querySelectorAll('button:not(:disabled),a[href]')].filter(el=>el.getClientRects().length);
+ const detailCell=(tag,value)=>{
+  const cell=element(tag);if(value&&typeof value==='object'&&value.id)cell.append(catalogueLink(value.id,value.label,value.type));
+  else cell.textContent=value??'';return cell;
+ };
  function position(){
   if(!active)return;
   const box=active.control.getBoundingClientRect(),width=tooltip.offsetWidth;
@@ -116,7 +130,8 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   const data=active.def.detail(context),key=JSON.stringify(data);
   if(signature===key)return;
   signature=key;title.textContent=active.def.label+' · Nation';
-  rows.replaceChildren(...data.rows.flatMap(([name,value])=>[element('dt',name),element('dd',value)]));
+  dismissHelpTipWithin(tooltip);
+  rows.replaceChildren(...data.rows.flatMap(([name,value])=>[detailCell('dt',name),detailCell('dd',value)]));
   note.textContent=data.note;position();
  }
  function show(tab){
@@ -127,20 +142,42 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   if(changed){hide();active=tab;signature='';}
   tooltip.dataset.kind=tab.def.id;
   tooltip.hidden=false;
-  tab.control.setAttribute('aria-describedby',tooltip.id);paint();position();if(changed)tooltip.scrollTop=0;
+  if(tab.def.id!=='stockpile'){tab.control.setAttribute('aria-controls',tooltip.id);tab.control.setAttribute('aria-expanded','true');}
+  paint();position();if(changed)tooltip.scrollTop=0;
  }
  for(const tab of tabs){
-  tab.control.addEventListener('pointerenter',()=>show(tab));
+  tab.control.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')show(tab);});
   tab.control.addEventListener('pointerleave',delayClose);
-  tab.control.addEventListener('focus',()=>show(tab));
+  tab.control.addEventListener('focus',()=>{if(!suppressFocus)show(tab);});
   tab.control.addEventListener('blur',delayClose);
+  tab.control.addEventListener('keydown',event=>{
+   if(event.key!=='ArrowDown'&&!(event.key==='Tab'&&!event.shiftKey))return;
+   if(active!==tab)show(tab);
+   const first=links()[0];if(!first)return;
+   event.preventDefault();first.focus();
+  });
   root.append(tab.control);
  }
  tooltip.addEventListener('pointerenter',cancelClose);
  tooltip.addEventListener('pointerleave',delayClose);
+ tooltip.addEventListener('focusin',cancelClose);
+ tooltip.addEventListener('focusout',delayClose);
+ tooltip.addEventListener('help-tip-change',()=>{if(active&&!retained())delayClose();});
+ tooltip.addEventListener('keydown',event=>{
+  if(event.key==='Tab'&&event.shiftKey&&event.target===links()[0]&&active){event.preventDefault();active.control.focus({preventScroll:true});}
+ });
+ tooltip.addEventListener('click',event=>{if(event.target.closest('[data-catalogue-ref]'))hide();},true);
+ document.addEventListener('pointerdown',event=>{
+  if(active&&!tooltip.contains(event.target)&&!active.control.contains(event.target)&&!helpTipContains(tooltip,event.target))hide();
+ },true);
  window.addEventListener('resize',position);
  root.addEventListener('scroll',hide);
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&active)hide();});
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!active)return;
+  const tab=active,restore=tooltip.contains(document.activeElement);
+  hide();
+  if(restore){suppressFocus=true;tab.control.focus({preventScroll:true});suppressFocus=false;}
+ });
  return {
   update(state,world,report,sampled=false,projectId=state?.id){
    if(!state?.playerId){context=null;hide();stockpile.reset();return;}

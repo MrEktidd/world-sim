@@ -376,7 +376,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    const topButtons=await research.locator('.tech-tools button:visible').evaluateAll(buttons=>buttons.map(button=>button.offsetWidth));
    assert.ok(topButtons.every(width=>width<160),'tree controls should not span the panel');
    await cultivationNode.hover();
-   const preview=page.getByRole('tooltip');
+   const preview=page.getByRole('region',{name:'Cultivation details',exact:true});
    await preview.getByText(/7,600 RP/).waitFor();
    assert.match(await preview.innerText(),/Unlocks.*Farm/s);
    await page.keyboard.press('Escape');

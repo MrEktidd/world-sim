@@ -6,6 +6,7 @@ import {formatQuantity} from '../simulation/quantity.js';
 import {registry} from '../resources/registry.js';
 import {addHelpPreview,dismissHelpTip} from './help-tooltip.js';
 import {button,element} from './ui.js';
+import {catalogueLink} from './catalogue.js';
 
 // Approximate the badge; use exact inventory units in the tooltip.
 export function compactSeedCount(value){
@@ -52,6 +53,7 @@ export function farmCropPicker(getState,getFarm,world,choose){
   const {state,farm,stock}=read(def),id=def.seedGood;
   const contents=element('div',undefined,'crop-seed-details');
   if(!farm)return {text:'This farm is no longer available.'};
+  const seedLink=element('p');seedLink.append('Seed good: ',catalogueLink(id,null,'good'));contents.append(seedLink);
   const town=state.settlements.find(row=>row.id===farm.settlementId);
   const local=localCropStock(state,town,world.radius,id);
   const plot=farmPlot(state,world,farm,def.id);

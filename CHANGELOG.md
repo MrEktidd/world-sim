@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.06 · Interactive tooltips
+
+- Known items and research entries link directly to the World Catalogue from contextual tooltips. Stockpile references open a single on-demand secondary preview of their stockpile metrics and storage.
+- Pointer and keyboard navigation keep the parent information surface usable while exploring a second layer.
+
 ## 0.4.05 · Compact national identity
 
 - Stack the planet name above the larger nation name, tinted with the player's nation colour, freeing header space for future game statistics.

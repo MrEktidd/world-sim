@@ -31,7 +31,8 @@ function coverageStrip(icon,rule,good){
   text:'Tools wear during productive work, not while hauling. Green fill shows remaining condition in 10% steps.',
   content:()=>{
    shownCondition=element('p',lastDescription,'equipment-condition-details');
-   return {extra:shownCondition};
+   const details=element('div');details.append(shownCondition,catalogueLink(good.id,good.name,'good'));
+   return {extra:details};
   },
   inspect:true
  });

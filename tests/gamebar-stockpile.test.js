@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registry} from '../src/resources/registry.js';
 import {goods} from '../src/definitions/dawn.js';
-import {stockpileKindCount,stockpileRates,stockpileSnapshot,trackedStockpileIds,normalizedStockpileWatch} from '../src/game-ui/gamebar-stockpile.js';
+import {stockpileKindCount,stockpileRates,stockpileSnapshot,stockpileStorageLocations,trackedStockpileIds,normalizedStockpileWatch} from '../src/game-ui/gamebar-stockpile.js';
 const state = ({day=8,goods:stored={'dried-apples':10,'stone':2},daily={}}={}) => ({
  id:'campaign',playerId:'our-nation',day,
  inventories:{
@@ -51,4 +51,14 @@ test('full registry storage load has stable nonlegacy catalog entries and correc
  assert.equal(snapshot.owned,Object.keys(stored).length);
  assert.equal(trackedStockpileIds(snapshot,null).size,snapshot.owned);
  assert.ok([...snapshot.entries.values()].every(row=>row.stored===1));
+});
+
+test('per-good location detail is player-owned, grouped, bounded and quantity-exact',()=>{
+ const s=state();
+ s.settlements=[{id:'capital',name:'Capital',ownerId:s.playerId},{id:'town',name:'Town',ownerId:s.playerId},{id:'rival-town',name:'Rival',ownerId:'rival'}];
+ s.facilities=[{id:'store',name:'Store',ownerId:s.playerId,settlementId:'capital'},{id:'remote',name:'Remote',ownerId:s.playerId},{id:'rival-store',name:'Rival store',ownerId:'rival'}];
+ s.inventories=Object.fromEntries([['capital',3],['store',4],['town',5],['remote',2],['rival-town',1000],['rival-store',500]].map(([holderId,n])=>[holderId,{holderId,ownerId:holderId.startsWith('rival')?'rival':s.playerId,goods:{stone:n},reservations:{}}]));
+ assert.deepEqual(stockpileStorageLocations(s,null,'stone',2),{shown:[{name:'Capital',stored:7},{name:'Town',stored:5}],remaining:1,remainingStored:2});
+ assert.deepEqual(stockpileStorageLocations(s,null,'pine-logs'),{shown:[],remaining:0,remainingStored:0});
+ assert.deepEqual(stockpileStorageLocations(s,{inventories:Object.values(s.inventories)},'stone',2),stockpileStorageLocations(s,null,'stone',2));
 });

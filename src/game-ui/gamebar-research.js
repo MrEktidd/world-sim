@@ -83,7 +83,7 @@ export const researchGamebarCategory={
   if(!r.project)return {rows:[['Current project','None selected'],['Research rate','0 RP/day']],
    note:'Open Research to choose a technology and assign a supporting settlement and crew.'};
   return {rows:[
-   ['Current project',r.name],['Field',r.category],['Status',r.status],
+   ['Current project',{id:r.project,type:'knowledge',label:r.name}],['Field',r.category],['Status',r.status],
    ['Supporting settlement',r.town??'—'],['Assigned researchers',fmt(r.workers)],
    ['Research points',fmt(r.rp)+' / '+fmt(r.rpTarget)+' RP ('+projectPercent(r)+'%)'],
    ['Estimated completion',r.eta===null?'—':'~'+integer.format(r.eta)+' days'],
