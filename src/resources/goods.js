@@ -1,6 +1,7 @@
 import {cropContent} from '../definitions/crop-content.js';
 import {geology} from './geology.js';
 import {species} from './species.js';
+import {meatGood,meatNames} from './meat.js';
 import {timberSpecies,logGood,plankGood,billetGood} from './timber.js';
 export const goods=[], recipes=[];
 function add(id,group,kind='harvest',unit='kg'){
@@ -36,7 +37,8 @@ for(const {id,group} of species){
 for(const id of ['cattle','sheep','goats']){
  add(id,'Livestock','domestic','head');
  goods.at(-1).components={ancestor:'wild-'+id};
- add(id+'-meat','Food');
+ // Reserve the old registry color slot, but never expose a second inventory good.
+ goods.push({id:id+'-meat',name:meatNames[meatGood(id)]+' (retired alias)',group:'Food',kind:'legacy',unit:'kg',tags:['retired-inventory-alias']});
  add(id+'-milk','Food','harvest','L');
  add(id+'-hide','Hides','harvest','hides');
 }
@@ -54,8 +56,12 @@ for(const {id,group,components} of species){
   edible[id+'-catch']=[10,['protein']];
  }
  if(group==='Wildlife'){
-  add(id+(id==='bees'?'-honey':'-meat'),'Food');
-  if(id!=='bees')edible[id+'-meat']=[8,['protein']];
+  const good=id==='bees'?'bees-honey':meatGood(id);
+  add(good,'Food');
+  if(id!=='bees'){
+   if(meatNames[good])goods.at(-1).name=meatNames[good];
+   edible[good]=[8,['protein']];
+  }
   if(!['wild-chickens','wild-ducks','bees'].includes(id)){
    add(id+'-hide','Hides','harvest','hides');
    const massKg=Math.round(components.physical.typicalMassKg*80)/1000;

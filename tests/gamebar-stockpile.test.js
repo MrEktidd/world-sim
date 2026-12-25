@@ -64,7 +64,7 @@ test('per-good location detail is player-owned, grouped, bounded and quantity-ex
 });
 
 test('stockpile labels omit only redundant harvest suffixes without mutating canonical names',()=>{
- for(const [id,name] of [['wheat-crop','wheat'],['trout-catch','trout'],['wild-horses-meat','wild horses meat'],['oak-logs','oak logs'],['dried-apples','Dried apples']]){
+ for(const [id,name] of [['wheat-crop','wheat'],['trout-catch','trout'],['wild-horses-meat','Horse meat'],['oak-logs','oak logs'],['dried-apples','Dried apples']]){
   const resource=registry.definitions.get(id),original=resource.name;
   assert.equal(stockpileDisplayName(resource),name);
   assert.equal(resource.name,original);

@@ -1,6 +1,7 @@
 import {foodLabour} from './food-labour.js';
 import {cropContent} from './crop-content.js';
 import {registry} from '../resources/registry.js';
+import {meatGood} from '../resources/meat.js';
 import {logGood} from '../resources/timber.js';
 
 // Work rates use natural resource units per worker day. Yields use the
@@ -43,7 +44,7 @@ function conversion(family,resource){
  if(family.site==='fishing')return {lot:.001,outputs:{[id+'-catch']:.001}};
  if(id==='bees')return {lot:50,rate:240,outputs:{'bees-honey':.025,'bees-wax':.004},incidental:{'bees-wax':incidentalStock.wax}};
  const mass=components.physical.typicalMassKg;
- const outputs={[id+'-meat']:Math.round(mass*450)/1000},incidental={};
+ const outputs={[meatGood(id)]:Math.round(mass*450)/1000},incidental={};
  if(registry.definitions.has(id+'-hide')){
   outputs[id+'-hide']=1;
   incidental[id+'-hide']=incidentalStock.hide;

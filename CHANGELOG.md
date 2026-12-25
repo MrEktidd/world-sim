@@ -4,6 +4,7 @@
 
 - Remove redundant crop/catch suffixes from stockpile display labels while preserving canonical item names and links.
 - Give dense multi-column ledgers more name space and wrap long labels instead of truncating them.
+- Use one meat commodity per species; cattle from wild or domestic sources share Beef, sheep share Mutton, and goats share Goat meat. Remove redundant wild labels from harvested foods while preserving living wildlife distinctions.
 
 ## 0.4.06 · Interactive tooltips
 

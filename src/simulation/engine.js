@@ -11,6 +11,7 @@ import {advanceImmigration,clearRemovedImmigrationDestination,immigrationCommand
 import {locations,develop,rivalCount} from './rivals.js';
 import {civicCommand,civicDay,validCouncil} from './council.js';
 import {migrateTimber} from './timber-migration.js';
+import {migrateMeat} from './meat-migration.js';
 import {equip,reconcileEquipment,replenishEquipment,setEquipmentTarget,validEquipment,wearEquipment} from './equipment.js';
 import {sampleFoodOutlook,validFoodOutlook} from './food-outlook.js';
 import {researchActions,researchCommand,researchDay,validResearch,migrateResearch,activityLog} from './research.js';
@@ -181,15 +182,15 @@ function applyCommand(state,input,world){
 
 }
 
-export const SIMULATION_VERSION=22;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,SIMULATION_VERSION];
+export const SIMULATION_VERSION=23;
+export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,SIMULATION_VERSION];
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
  if(state?.version===SIMULATION_VERSION){
   state={ageOfExchange:true,foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<22)state={...state,stockModel:legacyStockModel};
@@ -261,6 +262,7 @@ export function restore(saved,world){
   });
   state={...state,settlements,events};
  }
+ if(saved.version<23)state=migrateMeat(state);
  if(!validMilitary(state,world)||!validCouncil(state,world)||!validGeographicState(state,world))fail();
  if(upgrade)state=upgradeEconomy(state);
  if(saved?.version===4)state=upgradeInventoryHolds(state);

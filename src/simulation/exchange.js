@@ -157,8 +157,8 @@ export function validateDeal(state,world,terms,travel){
  return {origin,destination};
 }
 
-export function validTradeTerms({give,get,q,k}={}){
- return give!==get&&[give,get].every(id=>registry.definitions.get(id)?.components.storage)&&
+export function validTradeTerms({give,get,q,k}={},historical=false){
+ return (historical||give!==get)&&[give,get].every(id=>registry.definitions.get(id)?.components.storage)&&
   validInventoryQuantity(give,q)&&validInventoryQuantity(get,k)&&q>0&&k>0&&
   q<=transportCapacity(give,rules.crew)&&k<=transportCapacity(get,rules.crew);
 }
@@ -175,7 +175,7 @@ export function validExchange(state){
     Number.isInteger(deal.need.days)&&deal.need.days>=1&&deal.need.days<=rules.invitationReviewDays)))return false;
  return Array.isArray(contracts)&&contracts.length<=rules.contractLimit&&contracts.every(deal=>validTradeTerms(deal)&&parties(deal)&&
    rules.intervals.includes(deal.interval)&&typeof deal.paused==='boolean'&&(deal.lastSkip===undefined||typeof deal.lastSkip==='string'&&deal.lastSkip.length<=160)&&Number.isSafeInteger(deal.due)&&deal.due>=0)&&
-  Array.isArray(history)&&history.length<=rules.historyLimit&&history.every(entry=>validTradeTerms(entry)&&
+  Array.isArray(history)&&history.length<=rules.historyLimit&&history.every(entry=>validTradeTerms(entry,entry.consolidated===true)&&
    state.nations.some(n=>n.id===entry.key)&&Number.isSafeInteger(entry.day)&&entry.day>=0&&entry.day<=state.day)&&
   Object.values(c.relations).every(rel=>['embargo','tradePact'].every(id=>rel[id]===undefined||typeof rel[id]==='boolean')&&
    (rel.grievances===undefined||Number.isSafeInteger(rel.grievances)&&rel.grievances>=0));

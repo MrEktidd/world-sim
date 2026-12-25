@@ -240,7 +240,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.equal(await tip.locator('[data-resource-id]').count(),filled.count);
   // Full catalogue names and IDs remain available even when the row label is shorter.
   async function assertReadableLabels(surface){
-   for(const [id,short,canonical] of [['wheat-crop','wheat','wheat crop'],['trout-catch','trout','trout catch'],['wild-horses-meat','wild horses meat','wild horses meat']]){
+   for(const [id,short,canonical] of [['wheat-crop','wheat','wheat crop'],['trout-catch','trout','trout catch'],['wild-horses-meat','Horse meat','Horse meat']]){
     const ref=surface.locator('[data-resource-id="'+id+'"] button.stockpile-item-link');
     assert.equal(await ref.locator('.stockpile-name').innerText(),short);
     assert.equal(await ref.getAttribute('aria-label'),canonical);

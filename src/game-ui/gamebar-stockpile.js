@@ -1,5 +1,6 @@
 // The gamebar and its pinned ledger share one national inventory model and row renderer.
 // All totals are physical stock; observed rates never run extraction or a forecast.
+import {canonicalMeatGood} from '../resources/meat.js';
 import {registry,isPlayerResource} from '../resources/registry.js';
 import {goods} from '../definitions/dawn.js';
 import {inventoryTotals} from '../simulation/economy.js';
@@ -65,7 +66,7 @@ export function stockpileSnapshot(state,report,balances=inventoryTotals(playerIn
 }
 export const isStockActive=row=>Boolean(row.stored||row.production||row.consumption||row.transit);
 export function normalizedStockpileWatch(value){
- return Array.isArray(value?.ids)?new Set(value.ids.filter(id=>catalogIds.has(id))):null;
+ return Array.isArray(value?.ids)?new Set(value.ids.map(canonicalMeatGood).filter(id=>catalogIds.has(id))):null;
 }
 export function trackedStockpileIds(snapshot,watch){
  return watch===null?new Set([...snapshot.entries.values()].filter(isStockActive).map(row=>row.id)):new Set([...watch].filter(id=>snapshot.entries.has(id)));
