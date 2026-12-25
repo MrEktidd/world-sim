@@ -1,7 +1,7 @@
 // Stockpile layout and preset data are view preferences, not campaign simulation.
 // Custom named presets are shared across local campaigns; active customization
 // is stored by the stockpile controller under its existing campaign preference.
-import {canonicalMeatGood} from '../resources/meat.js';
+import {canonicalAnimalGood} from '../resources/animal-products.js';
 import {formatScaledQuantity} from '../simulation/quantity.js';
 import {cargoByGood} from './logistics.js';
 import {readPreference,savePreference} from './ui.js';
@@ -31,7 +31,7 @@ export const BUILTIN_STOCKPILE_PRESETS=Object.freeze([
 const presetKey='world-sim.stockpile-presets.v1';
 const builtinIds=new Set(BUILTIN_STOCKPILE_PRESETS.map(p=>p.id));
 const validId=(id,ids)=>typeof id==='string'&&(!ids||ids.has(id));
-const cleanIds=(list,ids)=>Array.isArray(list)?[...new Set(list.map(canonicalMeatGood).filter(id=>validId(id,ids)))]:[];
+const cleanIds=(list,ids)=>Array.isArray(list)?[...new Set(list.map(canonicalAnimalGood).filter(id=>validId(id,ids)))]:[];
 export function normalizeStockpileDisplay(value,validIds){
  const raw=value&&typeof value==='object'?value:{};
  const fields=Array.isArray(raw.fields)?[...new Set(raw.fields.filter(id=>fieldIds.has(id)))]:[...defaultFields];

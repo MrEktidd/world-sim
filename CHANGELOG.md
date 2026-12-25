@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.08 · Shared animal hides
+
+- Consolidate domestic and hunted cattle, sheep and goat hides into one commodity each; simplify other hide and feather names.
+- Reuse one animal-product identity and save migration for meat and hides, preserving quantities and existing hunting dimensions.
+
 ## 0.4.07 · Readable stockpile labels
 
 - Remove redundant crop/catch suffixes from stockpile display labels while preserving canonical item names and links.

@@ -3,7 +3,7 @@ import {recipes} from '../resources/goods.js';
 import {billetGood,billetGoods,logGood,timberSpecies} from '../resources/timber.js';
 import {registry} from '../resources/registry.js';
 import {species} from '../resources/species.js';
-import {meatGood} from '../resources/meat.js';
+import {meatGood} from '../resources/animal-products.js';
 
 // Fixed and interchangeable inputs share the same planner representation.
 // Cache static definitions so planning and inspectors don't rebuild each list.

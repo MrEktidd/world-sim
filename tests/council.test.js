@@ -405,3 +405,26 @@ test('obsolete domestic/wild meat barter recalls in-flight cargo and keeps histo
  assert.equal(returned.council.missions.length,0);
  assert.equal(returned.council.trades,old.council.trades);
 });
+
+test('legacy cattle hide barter too heavy under canonical dimensions returns existing parcels and keeps history',()=>{
+ const base=meet(found()),key=base.nations[1].id;
+ const old=JSON.parse(JSON.stringify(order(base,'trade',key,{offer:0})));
+ old.version=23;
+ const mission=old.council.missions[0],[out,back]=mission.cargo;
+ mission.negotiated=true;mission.originId=out.from;
+ mission.cargo=[{...out,id:'cattle-hide',amount:1},{...back,id:'stone',amount:6}];
+ const terms={key,from:out.from,to:out.to,give:'cattle-hide',get:'stone',q:1,k:6};
+ old.council.contracts=[{...terms,interval:30,due:old.day+30,paused:false}];
+ old.council.tradeHistory=[{...terms,day:old.day}];
+ for(const t of old.settlements)old.inventories[inventoryId(t.id)].capacity={massKg:null,volumeM3:null};
+ const migrated=reload(old),restored=migrated.council.missions[0];
+ assert.equal(restored.returning,true);
+ assert.equal(restored.consolidated,true);
+ assert.deepEqual(restored.cargo.map(p=>[p.id,p.amount]),[['wild-cattle-hide',1],['stone',6]]);
+ assert.deepEqual(migrated.council.contracts,[]);
+ assert.deepEqual(migrated.council.tradeHistory.map(({give,get,q,k})=>[give,get,q,k]),[['wild-cattle-hide','stone',1,6]]);
+ const returned=reload(days(migrated,restored.due-migrated.day));
+ assert.equal(returned.council.missions.length,0);
+ assert.equal(returned.council.trades,old.council.trades);
+ assert.equal(goods(returned)['wild-cattle-hide'],1);
+});
