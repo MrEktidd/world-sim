@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {registry} from '../src/resources/registry.js';
 import {goods} from '../src/definitions/dawn.js';
-import {stockpileKindCount,stockpileRates,stockpileSnapshot,stockpileStorageLocations,trackedStockpileIds,normalizedStockpileWatch} from '../src/game-ui/gamebar-stockpile.js';
+import {stockpileKindCount,stockpileRates,stockpileSnapshot,stockpileStorageLocations,stockpileDisplayName,trackedStockpileIds,normalizedStockpileWatch} from '../src/game-ui/gamebar-stockpile.js';
 const state = ({day=8,goods:stored={'dried-apples':10,'stone':2},daily={}}={}) => ({
  id:'campaign',playerId:'our-nation',day,
  inventories:{
@@ -61,4 +61,17 @@ test('per-good location detail is player-owned, grouped, bounded and quantity-ex
  assert.deepEqual(stockpileStorageLocations(s,null,'stone',2),{shown:[{name:'Capital',stored:7},{name:'Town',stored:5}],remaining:1,remainingStored:2});
  assert.deepEqual(stockpileStorageLocations(s,null,'pine-logs'),{shown:[],remaining:0,remainingStored:0});
  assert.deepEqual(stockpileStorageLocations(s,{inventories:Object.values(s.inventories)},'stone',2),stockpileStorageLocations(s,null,'stone',2));
+});
+
+test('stockpile labels omit only redundant harvest suffixes without mutating canonical names',()=>{
+ for(const [id,name] of [['wheat-crop','wheat'],['trout-catch','trout'],['wild-horses-meat','wild horses meat'],['oak-logs','oak logs'],['dried-apples','Dried apples']]){
+  const resource=registry.definitions.get(id),original=resource.name;
+  assert.equal(stockpileDisplayName(resource),name);
+  assert.equal(resource.name,original);
+ }
+ assert.equal(registry.definitions.get('wheat-crop').name,'wheat crop');
+ assert.equal(registry.definitions.get('trout-catch').name,'trout catch');
+ const stored=[...registry.definitions.values()].filter(r=>r.kind!=='legacy'&&Object.hasOwn(goods,r.id)&&r.components.storage);
+ const labels=stored.map(r=>stockpileDisplayName(r).toLowerCase());
+ assert.equal(new Set(labels).size,labels.length,'all displayed goods remain distinguishable without category headings');
 });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.07 · Readable stockpile labels
+
+- Remove redundant crop/catch suffixes from stockpile display labels while preserving canonical item names and links.
+- Give dense multi-column ledgers more name space and wrap long labels instead of truncating them.
+
 ## 0.4.06 · Interactive tooltips
 
 - Known items and research entries link directly to the World Catalogue from contextual tooltips. Stockpile references open a single on-demand secondary preview of their stockpile metrics and storage.

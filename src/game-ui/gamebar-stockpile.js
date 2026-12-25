@@ -16,6 +16,16 @@ const number=new Intl.NumberFormat(undefined,{maximumFractionDigits:1});
 const catalog=[...registry.definitions.values()].filter(r=>isPlayerResource(r.id)&&Object.hasOwn(goods,r.id)&&r.components.storage)
  .sort((a,b)=>a.group.localeCompare(b.group)||a.name.localeCompare(b.name));
 const catalogIds=new Set(catalog.map(r=>r.id));
+// These suffixes describe how a good was harvested, not how it is identified
+// in the stockpile. Keep every canonical ID/name for searching and previews.
+// Check the entire catalogue so favorites/alphabetical lists remain unambiguous.
+const compactCandidates=new Map(catalog.map(r=>[r.id,/-(crop|catch)$/.test(r.id)?r.name.replace(/ (crop|catch)$/i,''):r.name]));
+const compactCounts=new Map();
+for(const name of compactCandidates.values())compactCounts.set(name.toLowerCase(),(compactCounts.get(name.toLowerCase())??0)+1);
+export function stockpileDisplayName(resource){
+ const candidate=compactCandidates.get(resource.id)??resource.name;
+ return compactCounts.get(candidate.toLowerCase())===1?candidate:resource.name;
+}
 const groups=new Map();
 for(const resource of catalog){
  if(!groups.has(resource.group))groups.set(resource.group,[]);
@@ -123,9 +133,9 @@ function createRow(resource,display,{configurable=false,onWatch,onFavorite,onCat
   star=button('☆',()=>onFavorite(resource.id),'stockpile-star');star.setAttribute('aria-label','Favorite '+resource.name);
   track.append(watch,star);row.append(track);
  }
- const item=cell('stockpile-item'),name=element('span',resource.name,'stockpile-name');name.style.setProperty('--stockpile-item-color',resource.color);
+ const item=cell('stockpile-item'),name=element('span',stockpileDisplayName(resource),'stockpile-name');name.style.setProperty('--stockpile-item-color',resource.color);
  const icon=display.icons?contentIcon(resource):null;
- const ref=button(null,null,'catalogue-inline stockpile-item-link');if(icon)ref.append(icon);ref.append(name);
+ const ref=button(null,null,'catalogue-inline stockpile-item-link');ref.setAttribute('aria-label',resource.name);if(icon)ref.append(icon);ref.append(name);
  ref.addEventListener('click',onCatalogue);bindCatalogueReference(ref,resource.id,'good',undefined,{content:()=>onPreview(resource.id),side:'near'});item.append(ref);
  row.append(item);
  const cells=new Map();
@@ -229,7 +239,7 @@ export function createStockpileGamebar({hoverHost,panelHost,onNavigate}){
   const view=configurable?full:hoverView,container=configurable?fullGroups:hoverGroups,host=configurable?panel:hoverHost.closest('#gamebar-tooltip'),minWidth=(configurable?155:134)+STOCKPILE_FIELDS.filter(f=>display.fields.includes(f.id)).reduce((sum,f)=>sum+f.minWidth,0),desired=display.columns==='auto'?Math.min(4,Math.max(1,Math.ceil(source.length/20))):Number(display.columns)||1,columns=Math.max(1,Math.min(desired,Math.max(1,source.length),Math.floor((innerWidth-40)/minWidth)));
   // Give dense multi-column views enough name space to avoid wrapping
   // routine item names into two rows. The width is still clamped to viewport.
-  const roomyWidth=columns>1?Math.max(minWidth+16,display.fields.length===1?260:minWidth+42):minWidth+16;
+  const roomyWidth=columns>1?Math.max(minWidth+16,display.fields.length===1?260:minWidth+66):minWidth+16;
   host?.style.setProperty('--stockpile-width',Math.min(innerWidth-16,columns*roomyWidth+30)+'px');view.style.setProperty('--ledger-columns',columns);view.style.setProperty('--metric-count',display.fields.length);view.style.setProperty('--ledger-min-width',minWidth+'px');view.dataset.density=display.density;view.dataset.colors=String(display.colors);view.dataset.configurable=String(configurable);view.dataset.columns=String(columns);if(!configurable)hoverLimit=Math.max(hoverLimit,columns*35);
   status.textContent=selected.size+' watched · '+favorites.size+' favorites · '+summaryCount+' goods in stock · '+catalog.length+' catalogue goods';hoverStatus.textContent=selected.size+' watched · '+favorites.size+' favorites · '+(watch===null?'Auto-watch active goods':'Custom watchlist');
   panelNote.textContent=hoverNote.textContent=note();auto.setAttribute('aria-pressed',String(watch===null));

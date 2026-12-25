@@ -73,8 +73,8 @@
    categories continue onto another column without duplicating a watched good. */
 .stockpile-floating{width:min(var(--stockpile-width,630px),calc(100vw - 16px))}
 .stockpile-groups{column-count:var(--ledger-columns,1);column-gap:12px;column-rule:1px solid var(--line);column-fill:balance}
-.stockpile-view{--stockpile-columns:minmax(62px,1.5fr) repeat(var(--metric-count,3),minmax(42px,1fr))}
-.stockpile-view-full{--stockpile-columns:38px minmax(70px,1.5fr) repeat(var(--metric-count,3),minmax(42px,1fr))}
+.stockpile-view{--stockpile-columns:minmax(62px,1.8fr) repeat(var(--metric-count,3),minmax(42px,1fr))}
+.stockpile-view-full{--stockpile-columns:38px minmax(70px,1.8fr) repeat(var(--metric-count,3),minmax(42px,1fr))}
 .stockpile-category{break-inside:auto;margin-top:0;margin-bottom:7px}
 .stockpile-category-summary,.stockpile-group-label,.stockpile-columns{break-after:avoid}
 .stockpile-grid-row{break-inside:avoid;min-height:23px;padding:2px 2px;gap:4px;font-size:11px}
@@ -124,11 +124,13 @@
 .stockpile-view[data-density=compact] .stockpile-group-label{padding-block:3px}
 .stockpile-ledger-column>.stockpile-columns{margin-bottom:3px}
 
-.stockpile-view[data-density=compact] .stockpile-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* Keep the ordinary rows single-line, but let genuinely long names wrap
+   instead of hiding their distinguishing words. Metrics stay aligned. */
+.stockpile-view[data-density=compact] .stockpile-name{white-space:normal;overflow-wrap:anywhere;min-width:0}
 .stockpile-view[data-density=compact] .stockpile-quantity{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Resource references keep ledger density; secondary details live outside the ledger. */
-#atlas-app button.stockpile-item-link{max-width:100%;min-width:0;overflow:hidden}
+#atlas-app button.stockpile-item-link{max-width:100%;min-width:0;white-space:normal;overflow:hidden}
 #atlas-app button.stockpile-item-link:is(:hover,:focus-visible,.help-tip-open) .stockpile-name{color:var(--text);text-decoration-color:currentColor}
 .stockpile-preview-details{margin-block-start:7px}
 .stockpile-preview-metrics,.stockpile-preview-locations{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin:0;padding-block:5px;border-top:1px solid var(--line);font-size:11px}
