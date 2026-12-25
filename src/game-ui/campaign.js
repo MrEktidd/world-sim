@@ -317,6 +317,7 @@ export class Campaign {
   const stats=totals(state,this.record.world,state.playerId,report);
   $('nation-summary').textContent=nation.name;
   $('nation-summary').title=nation.name;
+  $('nation-summary').style.setProperty('--nation-color',nation.color);
   renderStats($('statistics'),[['Population',stats.population],['Workforce',stats.available],
    ['Territory (km²)',stats.area],['Settlements',stats.count]]);
   renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);

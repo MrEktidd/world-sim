@@ -71,7 +71,7 @@ export async function checkGeographic(browser,url){
    return {l,r,app,rail};
   };
   assert.equal(await $('world-name').isVisible(),true);
-  assert.equal(await $('world-name').evaluate(el=>el.parentElement.classList.contains('top')),true);
+  assert.equal(await $('world-name').evaluate(el=>el.parentElement.classList.contains('gamebar-identity')&&Boolean(el.closest('header.top.gamebar'))),true);
   assert.equal(await page.locator('#viewport #view-name').count(),0);
   const fixed=await toolbar.boundingBox(), fixedLeft=await leftTitle.boundingBox();
   const fixedRight=await rightTitle.boundingBox();
