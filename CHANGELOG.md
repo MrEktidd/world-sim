@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.05 · Compact national identity
+
+- Stack the planet name above the larger nation name, tinted with the player's nation colour, freeing header space for future game statistics.
+
 ## 0.4.04 · Stockpile display presets
 
 - Compact multi-column stockpile with configurable metrics, density, grouping and item decoration.
