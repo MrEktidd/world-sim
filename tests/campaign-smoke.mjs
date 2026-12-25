@@ -478,11 +478,11 @@ export async function checkCampaign(browser,url){
   assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const identity=await page.evaluate(()=>{
    const planet=document.querySelector('#world-name'),nation=document.querySelector('#nation-summary');
-   const p=planet.getBoundingClientRect(),n=nation.getBoundingClientRect();
-   return {stacked:p.bottom<=n.top&&Math.abs(p.left-n.left)<1,larger:parseFloat(getComputedStyle(nation).fontSize)>parseFloat(getComputedStyle(planet).fontSize),
+   const p=planet.getBoundingClientRect(),n=nation.getBoundingClientRect(),header=document.querySelector('header.gamebar').getBoundingClientRect();
+   return {insideHeader:p.top>=header.top&&n.bottom<=header.bottom,stacked:p.bottom<=n.top&&Math.abs(p.left-n.left)<1,larger:parseFloat(getComputedStyle(nation).fontSize)>parseFloat(getComputedStyle(planet).fontSize),
     planetWhite:getComputedStyle(planet).color==='rgb(255, 255, 255)',nationColor:getComputedStyle(nation).color===getComputedStyle(document.getElementById('nation-title')).borderLeftColor};
   });
-  assert.deepEqual(identity,{stacked:true,larger:true,planetWhite:true,nationColor:true});
+  assert.deepEqual(identity,{insideHeader:true,stacked:true,larger:true,planetWhite:true,nationColor:true});
   const populationTab=page.locator('[data-stat=population]'),foodTab=page.locator('[data-stat=food]');
   assert.equal(await populationTab.locator('.gamebar-value').textContent(),'120');
   assert.equal(await foodTab.locator('.gamebar-value').textContent(),'30d');
