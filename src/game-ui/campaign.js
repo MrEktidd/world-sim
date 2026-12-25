@@ -96,7 +96,11 @@ export class Campaign {
    this.clock.setSpeed(Number($('speed').value));
   };
   $('pause').onclick=()=>{
-   if(this.clock.last!==null){this.tick();return this.pause();}
+   if(this.clock.last!==null){
+    this.tick();this.pause();
+    this.api.projects.flush().catch(error=>this.api.toast(error.message));
+    return;
+   }
    this.clock.resume(performance.now());
    $('pause').textContent='Pause';
    this.timer=setInterval(()=>this.tick(),100);
@@ -146,7 +150,7 @@ export class Campaign {
    this.pause();
    this.foodAlert.show(alerts);
   }
-  this.api.projects.update({simulation:this.state});
+  this.api.projects.update({simulation:this.state},{background:!alerts?.length});
   this.refreshNavigation(true);
   this.api.project(this.record);
   $('date').textContent=date(this.state.day);
