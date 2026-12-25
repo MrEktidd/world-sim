@@ -74,7 +74,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await closeStock();
   const food=page.locator('#gamebar-stats [data-stat=food]');
   await hover(food);
-  const foodRef=tip.locator('button[data-catalogue-ref="good/dried-apples"]');
+  const foodRef=tip.locator('dl:visible button[data-catalogue-ref="good/dried-apples"]');
   await foodRef.hover();await expectPreview('Dried apples');
   await page.keyboard.press('Escape');await secondary.waitFor({state:'hidden'});
   assert.equal(await tip.isVisible(),true);
@@ -193,7 +193,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
    })?.dataset.catalogueRef;
   });
   assert.ok(siblingKey,'there is another accessible resource hotlink');
-  const sibling=tip.locator('button[data-catalogue-ref="'+siblingKey+'"]');
+  const sibling=tip.locator('button.stockpile-item-link[data-catalogue-ref="'+siblingKey+'"]');
   const siblingName=await sibling.locator('.stockpile-name').innerText();
   await sibling.hover();
   await page.waitForFunction(name=>[...document.querySelectorAll('.help-tooltip-preview:not([hidden]) .help-tooltip-title')].some(el=>el.textContent===name),siblingName);
@@ -215,7 +215,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.equal(await page.locator('#catalogue-page .catalogue-detail h2 span').last().innerText(),'Dried apples');
   await tip.waitFor({state:'hidden'});await secondary.waitFor({state:'hidden'});
   await page.mouse.move(1200,400);await stock.focus();await stock.press('ArrowDown');
-  assert.equal(await tip.locator('button[data-catalogue-ref]').first().evaluate(el=>el===document.activeElement),true,'keyboard enters the hover ledger');
+  assert.equal(await tip.locator('button.stockpile-item-link[data-catalogue-ref]').first().evaluate(el=>el===document.activeElement),true,'keyboard enters the hover ledger');
   await secondary.waitFor({state:'visible'});
   const keyboardName=await previewTitle();
   await page.keyboard.press('Enter');
