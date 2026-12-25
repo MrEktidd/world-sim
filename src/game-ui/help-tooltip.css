@@ -59,3 +59,12 @@ button.help-tip-trigger:is(:hover,:focus-visible,.help-tip-open) { color:var(--t
  margin-block-start:7px;padding-block-start:6px;border-block-start:1px solid var(--line);
  color:var(--muted);font-size:10px;
 }
+
+/* Body-hosted popovers need the same visible, compact reference affordance. */
+.help-tooltip-secondary{border-inline-start-color:var(--tip-reference-color,var(--accent))}
+.help-tooltip .catalogue-reference {
+ display:inline;padding:0;border:0;min-height:0;background:none;box-shadow:none;
+ color:color-mix(in srgb,var(--catalogue-resource-color,var(--accent)) 65%,var(--text));
+ font:inherit;text-decoration:underline dotted;text-underline-offset:2px;text-align:start;
+}
+.help-tooltip .catalogue-reference:is(:hover,:focus-visible){color:var(--text);text-decoration-style:solid}

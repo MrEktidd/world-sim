@@ -34,11 +34,19 @@ jobs:
       - run: bash scripts/test-browser-ci.sh "$BROWSER_SUITE"
         env:
           BROWSER_SUITE: ${{ matrix.suite }}
+          WORLDSIM_GAMEBAR_SCREENSHOTS: ${{ matrix.suite == 'gamebar' && 'test-results/gamebar' || '' }}
       - uses: actions/upload-artifact@v4
         if: always() && matrix.suite == 'rendering'
         with:
           name: webgl-regression-preview
           path: test-results/*.jpg
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.suite == 'gamebar'
+        with:
+          name: gamebar-regression-previews
+          path: test-results/gamebar/*.png
           if-no-files-found: ignore
           retention-days: 7
 

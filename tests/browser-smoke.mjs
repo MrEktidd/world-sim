@@ -1,5 +1,6 @@
 import {checkCouncil} from './council-smoke.mjs';
 import {createRequire} from 'node:module';
+import {mkdir} from 'node:fs/promises';
 import {checkGeographic} from './geographic-smoke.mjs';
 import {checkWorksiteRecovery} from './worksite-recovery-smoke.mjs';
 import {checkProduction} from './production-smoke.mjs';
@@ -36,7 +37,11 @@ async function checkRendering(browser,baseUrl){
 const suites=new Map([
  ['rendering',checkRendering],
  ['campaign',checkCampaign],
- ['gamebar',checkGamebarStockpile],
+ ['gamebar',async(browser,url)=>{
+  const captureDir=process.env.WORLDSIM_GAMEBAR_SCREENSHOTS;
+  if(captureDir)await mkdir(captureDir,{recursive:true});
+  await checkGamebarStockpile(browser,url,{captureDir});
+ }],
  ['council',checkCouncil],
  ['geography',async(browser,url)=>{
   await checkGeographic(browser,url);

@@ -102,6 +102,15 @@ const itemRelationships=[
  ['used-in-recipes','Used in recipes',usedIn],
  ['used-in-construction','Used in construction',builtWith]
 ];
+/** Bounded, read-only summaries for compact item previews. Uses the same
+ * definitions as the full Catalogue and never advances the simulation. */
+export function catalogueGoodRelationships(id){
+ return itemRelationships.flatMap(([key,label,index])=>{
+  const group=index.get(id);
+  return group?.length?[{key,label,names:group.slice(0,2).map(entry=>entryName(entry)+
+   (entry.type==='recipe'&&!entry.active?' (planned)':'')),more:Math.max(0,group.length-2)}]:[];
+ });
+}
 function relationshipSection(id,label,group){
  const section=element('details',undefined,'catalogue-group catalogue-relationship');
  section.dataset.relationship=id;
@@ -212,13 +221,13 @@ export function cataloguePreview(id,type){
 
 let openEntry;
 /** Style and connect a control with custom markup to an explicit Catalogue ID. */
-export function bindCatalogueReference(control,id,type,activate){
+export function bindCatalogueReference(control,id,type,activate,previewOptions={}){
  const preview=cataloguePreview(id,type);
  if(!preview)return control;
  control.classList.add('catalogue-reference');
  control.dataset.catalogueRef=preview.ref;
  if(preview.color)control.style.setProperty('--catalogue-resource-color',preview.color);
- addHelpPreview(control,{...preview,hint:'Open in World Catalogue'});
+ addHelpPreview(control,{...preview,hint:'Open in World Catalogue',...previewOptions});
  control.addEventListener('click',event=>{
   event.preventDefault();event.stopPropagation();
   if(activate)activate(preview.ref);
