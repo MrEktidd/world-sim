@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.22 · Leaner Simulation
+
+- Add adjustable base-day pacing and bound clock catch-up work so late callbacks cannot execute many simulated days in one synchronous burst.
+- Keep exactly 30 rolling days of detailed economic history, with older player settlement and rival national summaries. Preserve real economic activity, planning and inventory behavior.
+- Reuse unchanged field/depot capacity measurements and exact worksite delivery geometry; preserve all physical extraction, storage and delivery calculations.
+- Preserve the separate experimental worker branch for future hardware testing; no background worker is introduced by this release. [Performance scope and validation](docs/leaner-simulation.md).
+
 ## 0.4.21 · Economic Balance & Performance
 
 - Add a compact actionable Next decisions review within National Economy, with precise links to supply, blocked routes, workforce and unlocked production recipes.

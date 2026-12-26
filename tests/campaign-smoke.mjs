@@ -486,7 +486,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#economic-map-overlay'),false);
   // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
   assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
-  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.21/);
+  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.22/);
   assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const identity=await page.evaluate(()=>{
    const planet=document.querySelector('#world-name'),nation=document.querySelector('#nation-summary');
@@ -794,6 +794,30 @@ export async function checkCampaign(browser,url){
   await page.selectOption("#atlas-thematic-mode","7",{force:true});
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
   await page.selectOption("#atlas-thematic-mode","4",{force:true});
+  // Pacing is a player preference, not a change to the simulated calendar.
+  const pacing=page.locator('#simulation-day-duration');
+  const gameplay=async()=>{
+   await page.click('[data-workspace=settings]');
+   await page.getByRole('button',{name:'Gameplay',exact:true}).click();
+  };
+  const clockBoxes=()=>page.evaluate(()=>['date','pause','speed-trigger'].map(id=>{
+   const {x,y,width,height}=document.getElementById(id).getBoundingClientRect();
+   return [x,y,width,height];
+  }));
+  await gameplay();
+  assert.equal(await pacing.inputValue(),'');
+  const defaultPacing=await text('simulation-pacing-current');
+  assert.match(defaultPacing,/1 s\/day at 1×/);
+  const initialClock=await clockBoxes();
+  await pacing.selectOption('2000');
+  assert.match(await text('simulation-pacing-current'),/2 s\/day at 1×/);
+  assert.deepEqual(await clockBoxes(),initialClock,'Changing pacing must not move the header clock');
+  await pacing.selectOption('5000');
+  assert.match(await text('simulation-pacing-current'),/5 s\/day at 1×/);
+  await pacing.selectOption('');
+  assert.equal(await text('simulation-pacing-current'),defaultPacing);
+  await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  await page.click('[data-workspace=territory]');
   await page.locator('#speed-trigger').click();
   await page.locator('#speed-menu').getByRole('menuitemradio',{name:'10×',exact:true}).click();
   assert.equal(await page.inputValue('#speed'),'10');
@@ -822,7 +846,10 @@ export async function checkCampaign(browser,url){
   const [,savedDateDay,savedDateMonth,savedDateYear]=date.match(/^Day (\d+) · Month (\d+) · Year (\d+)$/).map(Number);
   assert.equal(savedDay,savedDateDay-1+(savedDateMonth-1)*30+(savedDateYear-1)*360,'pausing saves the current campaign');
 
-  await page.click('[data-workspace=settings]');
+  await gameplay();
+  await pacing.selectOption('2000');
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('world-sim-day-pacing')).millisecondsPerDay),2000);
+  await page.getByRole('button',{name:'Appearance',exact:true}).click();
   const surface=selector=>page.locator(selector).evaluate(el=>{
    const style=getComputedStyle(el);
    return [style.backgroundColor,style.backdropFilter];
@@ -1035,6 +1062,9 @@ export async function checkCampaign(browser,url){
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
   assert.equal(await page.isChecked('#geographic-worksites'),false);
+  await gameplay();
+  assert.equal(await pacing.inputValue(),'2000','Pacing persists across an offline reload');
+  assert.match(await text('simulation-pacing-current'),/2 s\/day at 1×/);
   await page.context().setOffline(false);
   await campaignAction(page,'projects-back');
   await page.waitForSelector('#project-launcher:not([hidden]) #project-library[aria-busy=false]');
@@ -1055,11 +1085,40 @@ export async function checkCampaign(browser,url){
   assert.deepEqual(await catalog(),lakes);
   assert.equal(await page.inputValue('#map-overlay-opacity'),'65');
   assert.equal(await page.isChecked('#geographic-worksites'),false);
+  await gameplay();
+  assert.equal(await pacing.inputValue(),'2000','Archive import keeps the player preference');
+  await pacing.selectOption('');
+  assert.match(await text('simulation-pacing-current'),/1 s\/day at 1×/);
   const archiveVersions=await page.evaluate(async()=>{
    const store=await import('/src/projects/project-store.js');
    return (await store.listProjects()).map(project=>project.simulationVersion);
   });
   assert.deepEqual(archiveVersions,[SIMULATION_VERSION,SIMULATION_VERSION]);
+  await page.locator('#speed').evaluate(control=>{control.value='10';control.dispatchEvent(new Event('change'));});
+  // One delayed timer callback must not synchronously consume the entire
+  // elapsed-time backlog. Pause must discard unsubmitted whole-day debt.
+  const campaignDay=async()=>{
+   const [,day,month,year]=(await text('date')).match(/^Day (\d+) · Month (\d+) · Year (\d+)$/).map(Number);
+   return day-1+(month-1)*30+(year-1)*360;
+  };
+  assert.equal(await text('pause'),'Resume');
+  await page.clock.install();
+  await page.clock.pauseAt(await page.evaluate(()=>Date.now()+4000));
+  try{
+   const before=await campaignDay();
+   await page.locator('#pause').evaluate(button=>button.click());
+   await page.clock.fastForward(1000);
+   assert.equal(await campaignDay(),before+1,'One delayed 10× callback commits at most one day');
+   await page.locator('#pause').evaluate(button=>button.click());
+   assert.equal(await campaignDay(),before+1,'Pause does not advance accumulated wall-time debt');
+   await page.clock.fastForward(1000);
+   assert.equal(await campaignDay(),before+1,'Paused campaign does not continue catching up');
+   await page.locator('#pause').evaluate(button=>button.click());
+   await page.clock.runFor(100);
+   assert.equal(await campaignDay(),before+2,'Resume advances exactly one newly due day at 10×');
+   await page.locator('#pause').evaluate(button=>button.click());
+   assert.equal(await campaignDay(),before+2);
+  }finally{await page.clock.resume();}
   await page.setViewportSize({width:390,height:844});
   await page.waitForTimeout(300);
   assert.equal(await page.isVisible('#pause'),true);

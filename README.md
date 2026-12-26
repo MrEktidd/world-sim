@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.21 — Economic Balance & Performance
+# World Sim — Alpha 0.4.22 — Leaner Simulation
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -7,6 +7,10 @@
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Leaner Simulation
+
+The calendar clock processes bounded daily steps and offers an adjustable base day length. Recent economic activity remains exact while older history uses compact summaries. [Performance scope and validation](docs/leaner-simulation.md).
 
 ## Economic Foundations
 
