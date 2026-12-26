@@ -14,15 +14,18 @@ import {createProvisioningOutlook} from './provisioning-outlook.js';
 import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
 import {cargoByGood,logisticsPanel} from './logistics.js';
-import {stats as renderStats} from './ui.js';
+import {stats as renderStats,readPreference,savePreference} from './ui.js';
+import {addHelpTip} from './help-tooltip.js';
 import {lakeAt} from '../world/hydrology.js';
 import {advanceCampaign,command,totals} from '../simulation/engine.js';
-import {Clock,calendar,daysPerMonth} from '../simulation/clock.js';
+import {Clock,calendar,daysPerMonth,preferredDayDuration} from '../simulation/clock.js';
 import {claim,settlementPosition} from '../simulation/foundation.js';
 
 const $=id=>document.getElementById(id);
 const format=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
 const populationMonth=day=>Math.floor(day/daysPerMonth);
+const pacingPreferenceKey='world-sim-day-pacing';
+const savedPacing=()=>preferredDayDuration(readPreference(pacingPreferenceKey)?.millisecondsPerDay,null);
 function date(day){
  const d=calendar(day);
  return 'Day '+d.day+' · Month '+d.month+' · Year '+d.year;
@@ -109,13 +112,27 @@ export class Campaign {
   $('found-suggest').onclick=()=>this.suggest();
   $('developer').onchange=()=>this.debug();
   $('pause-food-crisis').addEventListener('change',()=>{this.checkFoodCrisis=foodCrisisMonitor();});
+  const pacing=$('simulation-day-duration');
+  addHelpTip($('simulation-pacing-help'),{
+   title:'Base day length',control:pacing,
+   text:'Choose the real seconds per simulated day at 1×. The 1×, 2×, 5× and 10× controls multiply the requested pace. Busy worlds may run slower instead of forcing a burst of overdue days. Longer days do not change production, research, growth or travel per simulated day. This preference follows you between campaigns; Campaign default uses the saved rule.'
+  });
+  pacing.onchange=()=>{
+   const choice=preferredDayDuration(Number(pacing.value),null);
+   savePreference(pacingPreferenceKey,{millisecondsPerDay:choice});
+   if(!this.clock||!this.state)return;
+   this.tick(); // Account for elapsed time at the old pacing first.
+   this.clock.setDuration(choice??this.state.rules.millisecondsPerDay);
+   this.syncPacingControl(choice);
+  };
   $('speed').onchange=()=>{
    this.tick();
    this.clock.setSpeed(Number($('speed').value));
   };
   $('pause').onclick=()=>{
    if(this.clock.last!==null){
-    this.tick();this.pause();
+    // Pausing is immediate: retain fractional progress, not overdue days.
+    this.clock.poll(performance.now(),{maxDays:0});this.pause();
     this.api.projects.flush().catch(error=>this.api.toast(error.message));
     return;
    }
@@ -124,6 +141,12 @@ export class Campaign {
    this.timer=setInterval(()=>this.tick(),100);
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)this.pause();});
+ }
+ syncPacingControl(choice){
+  const control=$('simulation-day-duration');
+  control.options[0].textContent='Default ('+this.state.rules.millisecondsPerDay/1000+' s)';
+  control.value=choice===null?'':String(choice);
+  $('simulation-pacing-current').textContent='Requested: '+this.clock.duration/1000+' s/day at 1× · '+this.clock.duration/10000+' s/day at 10×';
  }
  mount(record){
   this.economicPaint=null;
@@ -136,7 +159,9 @@ export class Campaign {
   $('inventory').replaceChildren();
   this.record=record;
   this.state=record.edits.simulation;
-  this.clock=new Clock(this.state.rules.millisecondsPerDay);
+  const choice=savedPacing();
+  this.clock=new Clock(choice??this.state.rules.millisecondsPerDay);
+  this.syncPacingControl(choice);
   $('speed').value='1';
   syncButtonSelect($('speed'));
   $('founding').reset();
@@ -160,7 +185,8 @@ export class Campaign {
  }
  tick(){
   if(document.hidden)return this.pause();
-  const days=this.clock.poll(performance.now());
+  if(!this.clock)return;
+  const days=this.clock.poll(performance.now(),{maxDays:1,retainedDays:1});
   if(!days)return;
   const previous=this.state;
   let alerts;

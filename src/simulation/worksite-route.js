@@ -21,8 +21,19 @@ export function worksiteDeliveryRange(state,site){
  return Math.max(state.logistics.worksiteDeliveryM,geographicDefinitions.get(site.definitionId)?.expeditionDeliveryM??0);
 }
 
+// Reachability uses fixed geometry, not daily population or inventory.
+// Validate support every time; only cache the exact physical distance test.
+const deliveryReachability=new WeakMap();
 export function deliveryRoute(state,site,town,radius){
- return supportedWorksite(site,town)&&storageReach(town,site.position,radius)<=worksiteDeliveryRange(state,site);
+ if(!supportedWorksite(site,town))return false;
+ const range=worksiteDeliveryRange(state,site);
+ const cached=deliveryReachability.get(site);
+ const sitePosition=site.position,townPosition=town.position,anchorPosition=town.anchorPosition??townPosition;
+ if(cached&&cached.radius===radius&&cached.range===range&&cached.sitePosition===sitePosition&&
+  cached.townPosition===townPosition&&cached.anchorPosition===anchorPosition)return cached.reachable;
+ const reachable=storageReach(town,sitePosition,radius)<=range;
+ deliveryReachability.set(site,{radius,range,sitePosition,townPosition,anchorPosition,reachable});
+ return reachable;
 }
 
 // One route summary per worksite and world. Position, map surface, and
@@ -39,9 +50,14 @@ export function worksiteDeliveryPlan(state,world,site,town){
   fieldTrails.set(world,cache);
  }
  const maxDistanceM=worksiteDeliveryRange(state,site);
- const key=[town.id,...site.position,...town.position,site.definitionId,maxDistanceM].join('/');
+ // Compare the same fields as the old joined key without generating
+ // a temporary array/string every day. Coordinate-equivalent restored
+ // objects still reuse the exact original route.
+ const [siteLon,siteLat]=site.position,[townLon,townLat]=town.position;
  const found=cache.entries.get(site.id);
- if(found?.key===key){
+ if(found&&found.townId===town.id&&found.definitionId===site.definitionId&&
+  found.siteLon===siteLon&&found.siteLat===siteLat&&found.townLon===townLon&&found.townLat===townLat&&
+  found.maxDistanceM===maxDistanceM){
   // Touch on use so an abandoned worksite is evicted before an active one.
   cache.entries.delete(site.id);cache.entries.set(site.id,found);
   return found.plan;
@@ -60,7 +76,7 @@ export function worksiteDeliveryPlan(state,world,site,town){
  const capacity=Math.max(2048,(state.facilities?.length??0)+1024);
  if(!found&&cache.entries.size>=capacity)cache.entries.delete(cache.entries.keys().next().value);
  else if(found)cache.entries.delete(site.id);
- cache.entries.set(site.id,{key,plan});
+ cache.entries.set(site.id,{townId:town.id,definitionId:site.definitionId,siteLon,siteLat,townLon,townLat,maxDistanceM,plan});
  return plan;
 }
 

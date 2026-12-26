@@ -55,15 +55,15 @@ function summarize(state){
   const f=workforceSummary(state,town);
   for(const key of Object.keys(workforce))workforce[key]+=f[key]??0;
  }
- for(const tier of Object.values(state.economicHistory??{}))for(const rows of Object.values(tier))for(const [key,amount] of Object.entries(rows)){
+ for(const [tier,periods] of Object.entries(state.economicHistory??{}))for(const [period,rows] of Object.entries(periods))for(const [key,amount] of Object.entries(rows)){
   const [owner,town,id,category]=JSON.parse(key);
-  if(category==='production'&&amount>0){production[id]=(production[id]??0)+amount;towns.add(town);}
+  if(category==='production'&&amount>0){production[id]=(production[id]??0)+amount;if(tier==='daily'&&Number(period)>state.day-30&&town!==null)towns.add(town);}
  }
  for(const site of state.facilities)for(const order of site.orders??[])industry[order.recipeId]=(industry[order.recipeId]??0)+(order.produced??0);
  const skips={};
  for(const deal of c.foreignContracts??[])if(deal.lastSkip)skips[deal.lastSkip]=(skips[deal.lastSkip]??0)+1;
  return {ranks,workforce,unassignedPercent:round(workforce.unassigned/Math.max(1,workforce.eligible)*100),
-  productionTowns:towns.size,productionByCommodity:Object.fromEntries(Object.entries(production).map(([id,amount])=>[id,round(amount)])),
+  productionTowns:towns.size,productionTownsWindowDays:30,productionByCommodity:Object.fromEntries(Object.entries(production).map(([id,amount])=>[id,round(amount)])),
   manufacturingByRecipe:industry,orderedWorkshops:state.facilities.filter(s=>s.orders?.length).length,
   equippedTowns:state.settlements.filter(t=>t.domestic).length,activeRelationships:Object.keys(c.foreignRelations??{}).length,
   contracts:c.foreignContracts?.length??0,activeContracts:c.foreignContracts?.filter(d=>!d.paused&&!d.lastSkip).length??0,

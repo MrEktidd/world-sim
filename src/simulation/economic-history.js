@@ -5,7 +5,8 @@ export const RECENT_TRANSACTIONS=128;
 const DAYS_PER_MONTH=30;
 const MONTHS_PER_YEAR=12;
 const MONTHS_RETAINED=24;
-const DAYS_RETAINED_MONTHS=3;
+const LEGACY_DAYS_RETAINED_MONTHS=3;
+export const DAILY_HISTORY_DAYS=30;
 const activityKinds=new Set(['initialization','production','consumption','loss','distributed-in','distributed-out','imported','exported']);
 const operations=new Map([
  ['deposit',new Set(['initialization','production'])],
@@ -63,25 +64,54 @@ export function recordEconomicTransactions(state,events){
  return {...state,economicHistory,transactions:[...state.transactions,...events].slice(-RECENT_TRANSACTIONS)};
 }
 
-function foldPeriods(source,destination, cutoff,interval){
+function foldPeriods(source,destination, cutoff,interval,playerId,periods=Object.keys(source)){
  let remaining=source,rolled=destination;
- for(const [period,rows] of Object.entries(source)){
-  if(Number(period)>=cutoff)continue;
+ for(const period of periods){
+  const rows=source[period];
+  if(!rows||Number(period)>=cutoff)continue;
   if(remaining===source)remaining={...source};
   if(rolled===destination)rolled={...destination};
   const target=Math.floor(Number(period)/interval);
   if(rolled[target]===destination[target])rolled[target]={...destination[target]};
-  for(const [key,amount] of Object.entries(rows))addRow(rolled[target],key,amount);
+  for(const [key,amount] of Object.entries(rows))addRow(rolled[target],historicalKey(key,playerId),amount);
   delete remaining[period];
  }
  return [remaining,rolled];
 }
 
-export function compactEconomicHistory(history,day){
- const month=Math.floor(day/DAYS_PER_MONTH);
- const [daily,newMonthly]=foldPeriods(history.daily,history.monthly,(month-DAYS_RETAINED_MONTHS+1)*DAYS_PER_MONTH,DAYS_PER_MONTH);
- const [monthly,annual]=foldPeriods(newMonthly,history.annual,month-MONTHS_RETAINED+1,MONTHS_PER_YEAR);
+// Older rivals retain exact national totals, not reconstructible settlement
+// details. Null settlementId explicitly identifies the national scope.
+function historicalKey(key,playerId){
+ const [owner,town,resource,category]=JSON.parse(key);
+ return owner===playerId||town===null?key:JSON.stringify([owner,null,resource,category]);
+}
+function aggregateLegacyPeriods(periods,playerId){
+ const next={};
+ for(const [period,rows] of Object.entries(periods)){
+  const bucket={};
+  for(const [key,amount] of Object.entries(rows))addRow(bucket,historicalKey(key,playerId),amount);
+  next[period]=bucket;
+ }
+ return next;
+}
+
+// Clock invokes once per actual day. Only the newly expired daily bucket is
+// folded. Monthly expiry happens on month boundaries; never scan annual rows.
+export function compactEconomicHistory(history,day,playerId){
+ const month=Math.floor(day/DAYS_PER_MONTH),cutoff=day-DAILY_HISTORY_DAYS+1;
+ const [daily,newMonthly]=foldPeriods(history.daily,history.monthly,cutoff,DAYS_PER_MONTH,playerId,[String(cutoff-1)]);
+ const [monthly,annual]=day%DAYS_PER_MONTH===0?
+  foldPeriods(newMonthly,history.annual,month-MONTHS_RETAINED+1,MONTHS_PER_YEAR,playerId):[newMonthly,history.annual];
  return daily===history.daily&&monthly===history.monthly&&annual===history.annual?history:{daily,monthly,annual};
+}
+
+// One-off validated v1–24 restore. Preserve actual aggregate quantities from
+// all old tiers; leave the exact 30-day detailed window unchanged.
+export function migrateEconomicHistory(history,day,playerId){
+ const month=Math.floor(day/DAYS_PER_MONTH),cutoff=day-DAILY_HISTORY_DAYS+1;
+ const [daily,newMonthly]=foldPeriods(history.daily,aggregateLegacyPeriods(history.monthly,playerId),cutoff,DAYS_PER_MONTH,playerId);
+ const [monthly,annual]=foldPeriods(newMonthly,aggregateLegacyPeriods(history.annual,playerId),month-MONTHS_RETAINED+1,MONTHS_PER_YEAR,playerId);
+ return {daily,monthly,annual};
 }
 
 // Daily and monthly reports contain only periods still retained at their
@@ -132,10 +162,10 @@ export function economicSeries(history,interval,{nationId,settlementId,resourceI
  return [...periods].sort(([a],[b])=>a-b).map(([period,rows])=>({period,rows:[...rows.values()]}));
 }
 
-export function validEconomicHistory(history,day){
+export function validEconomicHistory(history,day,{legacy=false,playerId}={}){
  const month=Math.floor(day/DAYS_PER_MONTH);
- const limits={daily:[Math.max(0,(month-DAYS_RETAINED_MONTHS+1)*DAYS_PER_MONTH),day],
-  monthly:[Math.max(0,month-MONTHS_RETAINED+1),month-DAYS_RETAINED_MONTHS],
+ const limits={daily:[Math.max(0,legacy?(month-LEGACY_DAYS_RETAINED_MONTHS+1)*DAYS_PER_MONTH:day-DAILY_HISTORY_DAYS+1),day],
+  monthly:[Math.max(0,month-MONTHS_RETAINED+1),legacy?month-LEGACY_DAYS_RETAINED_MONTHS:Math.floor((day-DAILY_HISTORY_DAYS)/DAYS_PER_MONTH)],
   annual:[0,Math.floor((month-MONTHS_RETAINED)/MONTHS_PER_YEAR)]};
  if(!record(history))return false;
  return Object.entries(limits).every(([tier,[minimum,maximum]])=>record(history[tier])&&
@@ -147,6 +177,7 @@ export function validEconomicHistory(history,day){
      const values=JSON.parse(key);
      return Array.isArray(values)&&values.length===4&&JSON.stringify(values)===key&&
       scopeValid({nationId:values[0],settlementId:values[1]})&&activityKinds.has(values[3])&&
+      (legacy||tier==='daily'||playerId===undefined||values[0]===playerId||values[1]===null)&&
       amount>0&&validInventoryQuantity(values[2],amount);
     }catch{return false;}
    });

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {advance} from '../src/simulation/clock.js';
+const atDay=(state,day)=>advance(state,day-state.day);
 import {tradeableStock,validateDeal} from '../src/simulation/exchange.js';
 import {council,civicDay,commercialObligations,exchangeTravel} from '../src/simulation/council.js';
 import {foundation} from '../src/simulation/foundation.js';
@@ -33,7 +35,7 @@ function start(){
 }
 test('rivals autonomously exchange physical goods and bind real workers with saveable trade',()=>{
  const f=start(),{world,towns,actors}=f;
- let state={...f.state,day:30};
+ let state=atDay(f.state,30);
  const before=state;
  state=civicDay(state,world,command);
  const m=state.council.missions.find(m=>m.actorId);
@@ -45,7 +47,7 @@ test('rivals autonomously exchange physical goods and bind real workers with sav
  assert.equal(commercialObligations(state).length,2);
  state=restore(JSON.parse(JSON.stringify(state)),world);
  const beforeArrival=state;
- state=civicDay({...state,day:m.due},world,command);
+ state=civicDay(atDay(state,m.due),world,command);
  assert.equal(state.council.foreignHistory.length,1);
  assert.equal(state.council.duty[m.originId]??0,0);
  for(const p of m.cargo)assert.equal(state.inventories[inventoryId(p.to)].goods[p.id],beforeArrival.inventories[inventoryId(p.to)].goods[p.id]+p.amount);
@@ -55,18 +57,18 @@ test('rivals autonomously exchange physical goods and bind real workers with sav
 
 test('rival embargo pauses recurring departures; player cannot recall foreign cargo',()=>{
  const f=start(),{world}=f;
- let state=civicDay({...f.state,day:30},world,command);
+ let state=civicDay(atDay(f.state,30),world,command);
  const m=state.council.missions.find(m=>m.actorId);
  assert.ok(m);
  const blocked={...state,council:{...state.council,missions:state.council.missions.map(row=>row===m?{...row,blocked:true}:row)}};
  assert.throws(()=>command(blocked,{type:'council',action:'recall',key:state.council.missions.indexOf(m)},world),/own caravan/);
  const pair=JSON.stringify([m.actorId,m.key].sort());
  state={...state,council:{...state.council,foreignRelations:{...state.council.foreignRelations,[pair]:{...state.council.foreignRelations[pair],embargo:true}}}};
- state=civicDay({...state,day:m.due},world,command);
+ state=civicDay(atDay(state,m.due),world,command);
  assert.equal(state.council.foreignHistory.length,1,'cargo already departed completes despite embargo');
  assert.equal(commercialObligations(state).length,0);
  const due=state.council.foreignContracts[0].due;
- state=civicDay({...state,day:due},world,command);
+ state=civicDay(atDay(state,due),world,command);
  assert.ok(!state.council.missions.some(row=>row.actorId));
  assert.match(state.council.foreignContracts[0].lastSkip,/suspended/);
  assert.doesNotThrow(()=>restore(JSON.parse(JSON.stringify(state)),world));
@@ -75,16 +77,16 @@ test('rival embargo pauses recurring departures; player cannot recall foreign ca
 test('war recalls both physical rival lots to original owners and records no completed barter',async()=>{
  const {militaryCommand}=await import('../src/simulation/military.js');
  const f=start(),{world}=f;
- let state=civicDay({...f.state,day:30},world,command);
+ let state=civicDay(atDay(f.state,30),world,command);
  const m=state.council.missions.find(m=>m.actorId);
  const before=state;
  state=militaryCommand(state,{action:'declare-war',otherId:m.key},world,command,m.actorId);
- state=civicDay({...state,day:m.due},world,command);
+ state=civicDay(atDay(state,m.due),world,command);
  const returning=state.council.missions.find(row=>row.actorId);
  assert.ok(returning.returning);
  assert.deepEqual(returning.cargo,m.cargo);
  state=restore(JSON.parse(JSON.stringify(state)),world);
- state=civicDay({...state,day:returning.due},world,command);
+ state=civicDay(atDay(state,returning.due),world,command);
  assert.equal(state.council.foreignHistory?.length??0,0);
  assert.equal(state.council.duty[m.originId]??0,0);
  for(const p of m.cargo)assert.equal(state.inventories[inventoryId(p.from)].goods[p.id],before.inventories[inventoryId(p.from)].goods[p.id]+p.amount);
@@ -93,26 +95,26 @@ test('war recalls both physical rival lots to original owners and records no com
 test('foreign delivery is atomic when blocked; automatic recall returns remaining lots safely',async()=>{
  const {depositCapacityTicks}=await import('../src/simulation/inventory.js');
  const f=start(),{world}=f;
- let state=civicDay({...f.state,day:30},world,command);
+ let state=civicDay(atDay(f.state,30),world,command);
  const m=state.council.missions.find(m=>m.actorId);
  const outgoing=m.cargo[0],incoming=m.cargo[1],sender=inventoryId(m.originId),receiver=inventoryId(outgoing.to);
  const fill=depositCapacityTicks(state.inventories[receiver],'stone',100000);
  if(fill)state=command(state,{type:'deposit-goods',inventoryId:receiver,ownerId:m.key,resourceId:'stone',amount:fill,reason:'initialization'},world);
  const before=state;
- state=civicDay({...state,day:m.due},world,command);
+ state=civicDay(atDay(state,m.due),world,command);
  const blocked=state.council.missions.find(row=>row.actorId);
  assert.ok(blocked?.blocked);
  assert.equal(state.inventories[sender].goods[incoming.id],before.inventories[sender].goods[incoming.id]);
  assert.equal(state.inventories[receiver].goods[outgoing.id],before.inventories[receiver].goods[outgoing.id]);
  state=restore(JSON.parse(JSON.stringify(state)),world);
- state=civicDay({...state,day:m.due+7},world,command);
+ state=civicDay(atDay(state,m.due+7),world,command);
  const returning=state.council.missions.find(row=>row.actorId);
  assert.ok(returning.returning);
  // The original storage may also be full after a failed delivery. Free exact
  // space by removing the fixture's extra stone before return.
  if(fill)state=command(state,{type:'withdraw-goods',inventoryId:receiver,ownerId:m.key,resourceId:'stone',amount:fill},world);
  const preReturn=state;
- state=civicDay({...state,day:returning.due},world,command);
+ state=civicDay(atDay(state,returning.due),world,command);
  assert.ok(!state.council.missions.some(row=>row.actorId));
  assert.equal(state.council.foreignHistory?.length??0,0);
  for(const p of returning.cargo)assert.equal(state.inventories[inventoryId(p.from)].goods[p.id],preReturn.inventories[inventoryId(p.from)].goods[p.id]+p.amount);
@@ -125,7 +127,7 @@ test('blocked rival recall prioritizes a legal local stockpile and releases crew
  const {quantityTicks}=await import('../src/simulation/quantity.js');
  const {develop}=await import('../src/simulation/rivals.js');
  const {world,state:initial}=start();
- let state=civicDay({...initial,day:30},world,command);
+ let state=civicDay(atDay(initial,30),world,command);
  const m=state.council.missions.find(m=>m.actorId);
  assert.ok(m);
  // Fill both original depots using legitimate stock commands. The
@@ -137,12 +139,12 @@ test('blocked rival recall prioritizes a legal local stockpile and releases crew
    if(amount)state=command(state,{type:'deposit-goods',inventoryId:id,ownerId,resourceId,amount,reason:'initialization'},world);
   }
  }
- state=civicDay({...state,day:m.due},world,command);
+ state=civicDay(atDay(state,m.due),world,command);
  assert.ok(state.council.missions.find(row=>row.contractId===m.contractId)?.blocked);
- state=civicDay({...state,day:m.due+7},world,command);
+ state=civicDay(atDay(state,m.due+7),world,command);
  const returning=state.council.missions.find(row=>row.contractId===m.contractId);
  assert.ok(returning?.returning);
- state=civicDay({...state,day:returning.due},world,command);
+ state=civicDay(atDay(state,returning.due),world,command);
  assert.ok(state.council.missions.find(row=>row.contractId===m.contractId)?.blocked);
  const blocked=returning.cargo.filter(p=>localDepositPlan(localInventories(state,p.from,world.radius),p.id,quantityTicks(p.id,p.amount)).outstanding);
  assert.ok(blocked.length>0);
@@ -158,7 +160,7 @@ test('blocked rival recall prioritizes a legal local stockpile and releases crew
  }
  const before=returning.cargo.map(p=>({p,stock:inventoryTotals(localInventories(state,p.from,world.radius))[p.id]?.stored??0}));
  const current=state.council.missions.find(row=>row.contractId===m.contractId);
- state=civicDay({...state,day:current.due},world,command);
+ state=civicDay(atDay(state,current.due),world,command);
  assert.ok(!state.council.missions.some(row=>row.contractId===m.contractId));
  assert.equal(state.council.foreignHistory?.length??0,0);
  assert.equal(state.council.duty[m.originId]??0,0);
@@ -169,7 +171,7 @@ test('blocked rival recall prioritizes a legal local stockpile and releases crew
 test('known partner suggests ordinary complementary goods but only explicit acceptance dispatches',()=>{
  const f=start(),{world}=f;
  const home=f.state.settlements[0],other=f.towns[1];
- let state={...f.state,day:28,settlements:f.state.settlements.map(t=>t.id===home.id?{...t,economicPlan:{specialization:'generalist',foodDays:0,goods:{tools:200}}}:t),
+ let state={...atDay(f.state,28),settlements:f.state.settlements.map(t=>t.id===home.id?{...t,economicPlan:{specialization:'generalist',foodDays:0,goods:{tools:200}}}:t),
   council:{...council(f.state),relations:{[other.ownerId]:{standing:0,access:false,pact:false}}}};
  state=civicDay(state,world,command);
  const invite=state.council.invitations.find(row=>row.key===other.ownerId);
@@ -185,7 +187,7 @@ test('known partner suggests ordinary complementary goods but only explicit acce
 
 test('preferred partners and good-specific export restrictions respect player consent and in-flight cargo',()=>{
  const f=start(),{world}=f,home=f.state.settlements[0],other=f.towns[1],key=other.ownerId;
- let state={...f.state,day:28,settlements:f.state.settlements.map(t=>t.id===home.id?{...t,economicPlan:{specialization:'generalist',foodDays:0,goods:{tools:200}}}:t),
+ let state={...atDay(f.state,28),settlements:f.state.settlements.map(t=>t.id===home.id?{...t,economicPlan:{specialization:'generalist',foodDays:0,goods:{tools:200}}}:t),
   council:{...council(f.state),relations:{[key]:{standing:0,access:false,pact:false}}}};
  state=civicDay(state,world,command);
  const invite=state.council.invitations.find(row=>row.key===key);
@@ -204,6 +206,6 @@ test('preferred partners and good-specific export restrictions respect player co
  act({action:'restrict-export',resourceId:invite.give,restricted:true});
  assert.deepEqual(state.council.missions[0].cargo,cargo);
  state=restore(JSON.parse(JSON.stringify(state)),world);
- state=civicDay({...state,day:state.council.missions[0].due},world,command);
+ state=civicDay(atDay(state,state.council.missions[0].due),world,command);
  assert.equal(state.council.trades,1,'existing in-flight delivery settles normally');
 });

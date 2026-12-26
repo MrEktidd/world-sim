@@ -200,8 +200,7 @@ function collectionTarget(state,site,good,base){
  return Math.min(Number.MAX_SAFE_INTEGER,Math.max(objective,working+reserve,seed));
 }
 
-function fitLots(inventory,recipe,wanted){
- const usage=inventoryUsage(inventory);
+function fitLots(inventory,recipe,wanted,usage=inventoryUsage(inventory)){
  let outputs=mandatoryOutputs.get(recipe);
  if(!outputs){
   let mass=0,volume=0;
@@ -306,6 +305,9 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
  report.efficiency=geometry.efficiency;
  let status='depleted';
  const technology=productivity(nation,site.definitionId,town);
+ // Planning never changes the field inventory; all targets share the
+ // same exact measurement until extract() begins staging physical lots.
+ let fieldUsage;
  for(const recipe of targets){
   const {resourceId:id,lot}=recipe;
   const target=report.targets[id],tiles=geometry.targets.get(id);
@@ -318,7 +320,8 @@ function productionPlan(state,world,site,town,workers,budget,prior,ledger,stocks
   if(!(rate>EPS))continue;
   const progress=prior[id]??0;
   const wanted=Math.max(1,wholeLots(progress+budget*rate));
-  const capacity=fitLots(ledger.inventory(site),recipe,wanted);
+  const field=ledger.inventory(site);
+  const capacity=fitLots(field,recipe,wanted,fieldUsage??=inventoryUsage(field));
   const harvest=harvestPlan(resources,tiles,id,Math.max(1,capacity)*lot,stocks);
   const reserveLots=Math.floor((harvest.amount+EPS)/lot);
   target.limits={fieldLots:capacity,reserveLots};

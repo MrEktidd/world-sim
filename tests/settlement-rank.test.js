@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {destination} from '../src/world/operating-region.js';
 import {landRecord} from '../scripts/benchmark-food-labour.mjs';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {advance} from '../src/simulation/clock.js';
 import {townReport} from '../src/simulation/council.js';
 import {housingId} from '../src/simulation/economy.js';
 import {reviewSettlementRanks,settlementRecognition} from '../src/simulation/settlement-rank.js';
@@ -16,7 +17,7 @@ const found=(scenario={})=>{
 };
 const reload=s=>restore(JSON.parse(JSON.stringify(s)),world);
 const report=s=>townReport(s,s.settlements[0],world);
-const month=(s,day)=>reviewSettlementRanks({...s,day},world.radius);
+const month=(s,day)=>reviewSettlementRanks(advance(s,day-s.day),world.radius);
 
 function mixed(scenario){
  let s=found(scenario);
@@ -97,7 +98,7 @@ test('City recognition requires shelter, food and sustained productive livelihoo
  assert.equal(get(30,town,{...facts,recentProcessing:false}).met,false);
  assert.equal(get(30,town,{...facts,recentProcessing:false,recentCommerce:true}).met,true);
  assert.equal(get(30).reviewRequired,3);
- const valid=reload({...s,day:60,settlements:[{...s.settlements[0],rank:'Town',rankReview:{month:2,streak:2}}]});
+ const valid=reload({...advance(s,60-s.day),settlements:[{...s.settlements[0],rank:'Town',rankReview:{month:2,streak:2}}]});
  assert.equal(valid.settlements[0].rankReview.streak,2);
- assert.throws(()=>reload({...s,day:90,settlements:[{...s.settlements[0],rank:'Town',rankReview:{month:3,streak:3}}]}));
+ assert.throws(()=>reload({...advance(s,90-s.day),settlements:[{...s.settlements[0],rank:'Town',rankReview:{month:3,streak:3}}]}));
 });

@@ -572,6 +572,23 @@ test('an unstaffed worksite reports zero current production and retains its hist
 });
 
 
+test('cached worksite delivery reach revalidates anchor, warning, support, range and radius',()=>{
+ const {world,add,state,town}=fixture({densities:{blueberries:3000}});
+ const at=destination(town.position,1500,Math.PI/2,world.radius);
+ const ready=add(state,'food-gathering',['blueberries'],{at}),site=ready.facilities.at(-1);
+ const original=worksiteDeliveryPlan(ready,world,site,town);
+ assert.ok(original.hours>0);
+ const anchor=destination(town.position,ready.logistics.worksiteDeliveryM*2,3*Math.PI/2,world.radius);
+ assert.equal(worksiteDeliveryPlan(ready,world,site,{...town,anchorPosition:anchor}).kind,'out-of-range');
+ assert.equal(worksiteDeliveryPlan(ready,world,site,{...town,placementWarning:'invalid'}).kind,'out-of-range');
+ assert.equal(worksiteDeliveryPlan(ready,world,{...site,lifecycle:'planned'},town).kind,'out-of-range');
+ assert.equal(worksiteDeliveryPlan(ready,world,{...site,ownerId:'foreign'},town).kind,'out-of-range');
+ assert.equal(worksiteDeliveryPlan(ready,world,site,{...town,id:'elsewhere'}).kind,'out-of-range');
+ assert.equal(worksiteDeliveryPlan({...ready,logistics:{...ready.logistics,worksiteDeliveryM:500}},world,site,town).kind,'out-of-range');
+ assert.equal(worksiteDeliveryPlan(ready,{...world,radius:world.radius*100},site,town).kind,'out-of-range');
+ assert.equal(worksiteDeliveryPlan(ready,world,site,town),original,'restoring original geometry restores exact cached land trail');
+});
+
 test('land delivery shares ford costs, caches geometry and stops goods at a wide river',()=>{
  const {world,add,state,town}=fixture({densities:{blueberries:3000}});
  const at=destination(town.position,1500,Math.PI/2,world.radius),width=360,height=180;

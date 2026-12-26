@@ -322,7 +322,7 @@ export function transaction(state,operation,reason,resourceId,amount,{from,to,re
   ...(reservation?{reservationId:reservation.id,purpose:reservation.purpose,requester:{...reservation.requester}}:{})};
 }
 
-export function localDepositPlan(inventories,resource,requested){
+export function localDepositPlan(inventories,resource,requested,usageFor){
  const scale=10**measurement(resource).precision;
  let outstanding=requested;
  const placements=[];
@@ -331,7 +331,7 @@ export function localDepositPlan(inventories,resource,requested){
   Number(!!storageProfiles[b.profile]?.preferCompatible)-Number(!!storageProfiles[a.profile]?.preferCompatible)):inventories;
  for(const inventory of ordered){
   if(!outstanding)break;
-  const ticks=depositCapacityTicks(inventory,resource,outstanding);
+  const ticks=depositCapacityTicks(inventory,resource,outstanding,usageFor?.(inventory));
   if(!ticks)continue;
   placements.push({inventory,amount:ticks/scale});
   outstanding-=ticks;
@@ -357,6 +357,14 @@ function depositIntoNetwork(state,town,input,radius){
 export function worksiteLedger(state,radius){
  const {holders,bySettlement}=economicIndex(state),networks=new Map(),collection=new Map(),events=[],food=new Map();
  const capacityByTown=new Map(),reachable=new Map();
+ // Capacity is a pure measurement of one immutable inventory version.
+ // Different material previews can share it; every staged deposit replaces
+ // the object, so no stale capacity survives a physical balance change.
+ const usages=new WeakMap(),usageFor=inventory=>{
+  let usage=usages.get(inventory);
+  if(!usage){usage=inventoryUsage(inventory);usages.set(inventory,usage);}
+  return usage;
+ };
  let inventories=state.inventories;
  const network=townId=>{
   if(!networks.has(townId))networks.set(townId,localInventories(state,townId,radius).map(inv=>inv.id));
@@ -367,7 +375,7 @@ export function worksiteLedger(state,radius){
   return reachable.get(site.id);
  };
  const destinationPlan=(site,resourceId,ticks)=>canDeliver(site)?
-  localDepositPlan(network(site.settlementId).map(id=>inventories[id]),resourceId,ticks):null;
+  localDepositPlan(network(site.settlementId).map(id=>inventories[id]),resourceId,ticks,usageFor):null;
  // Capacity-only previews do not need a sorted placement plan. The total
  // available integer ticks are identical regardless of compatible-dedicated
  // inventory priority. Cache that total for this day's immutable geometry
@@ -378,7 +386,8 @@ export function worksiteLedger(state,radius){
   if(!goods.has(resourceId)){
    let room=0;
    for(const id of network(townId)){
-    room+=depositCapacityTicks(inventories[id],resourceId,Number.MAX_SAFE_INTEGER-room);
+    const inventory=inventories[id];
+    room+=depositCapacityTicks(inventory,resourceId,Number.MAX_SAFE_INTEGER-room,usageFor(inventory));
     if(room===Number.MAX_SAFE_INTEGER)break;
    }
    goods.set(resourceId,room);
@@ -577,7 +586,7 @@ export function validEconomy(state){
   state.laborPolicy.retirementAge<=state.laborPolicy.minimumAge||
   state.laborPolicy.militaryMaximumAge<state.laborPolicy.militaryMinimumAge||!validLogistics(state.logistics)||
   !Number.isSafeInteger(state.nextReservationId)||state.nextReservationId<1||
-  !validEconomicHistory(state.economicHistory,state.day)||!isRecord(state.inventories)||!isRecord(state.assignments)||
+  !validEconomicHistory(state.economicHistory,state.day,{playerId:state.playerId})||!isRecord(state.inventories)||!isRecord(state.assignments)||
   !Array.isArray(state.transactions)||state.transactions.length>RECENT_TRANSACTIONS||
   !state.nations.every(nation=>Array.isArray(nation.knowledge)&&new Set(nation.knowledge).size===nation.knowledge.length&&
    nation.knowledge.every(id=>inheritedKnowledge.has(id)||learnedKnowledge.has(id))))return false;
