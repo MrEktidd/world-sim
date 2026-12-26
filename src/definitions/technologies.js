@@ -41,6 +41,7 @@ const definitions=[
  {id:'field-systems',name:'Field Systems',category:'food',rp:4200,prerequisites:['cultivation'],
   ...practice(760,'farm'),description:'Organize fields up to eight hectares. Larger plots need more seed, labour, hauling and storage.'},
  {id:'food-preservation',name:'Food Preservation',category:'food',rp:3600,prerequisites:['granaries'],
+  ...practice(4800,'hunting','fishing'),
   description:'Dry fruit, tan hides and smoke game or fish into compact provisions for reserves and land supply routes.',
   recipes:['drying-shed'],unlocks:[place('drying-shed')]},
  {id:'grain-processing',name:'Grain Processing',category:'food',rp:4000,prerequisites:['cultivation','granaries'],

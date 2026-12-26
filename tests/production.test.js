@@ -515,3 +515,17 @@ test('a prosperous rival schedules timber from local stock and turns boards into
  assert.equal(advanced.inventories[f.store].goods.housewares,4);
  assert.equal(advanced.inventories[f.store].goods['pine-logs'],3);
 });
+
+test('an Artisan with two logs can finish joinery while retaining a building log',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ f.withdraw('pine-logs',2);
+ f.run('update-demographics',{settlementId:f.town.id,cohorts:{30:5}});
+ const developAs=personality=>develop(f.state,f.world,{...f.state.nations[0],personality},command);
+ assert.equal(economicIndex(developAs('Merchant')).holders.get(id).orders,undefined);
+ const state=developAs('Artisan');
+ assert.equal(economicIndex(state).holders.get(id).orders[0].reserves['pine-logs'],1);
+ const after=advanceCampaign(state,8,f.world);
+ assert.equal(after.inventories[f.store].goods['pine-logs'],1);
+ assert.equal(after.inventories[f.store].goods.housewares,4);
+});

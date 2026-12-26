@@ -140,13 +140,14 @@ function improveTown(s,world,nation,town,command,phase){
  }
  if(hearth?.lifecycle==='established'&&!hearth.recipeId)
   return attempt(()=>command(s,{type:'set-facility-recipe',id:hearth.id,recipeId:'make-barley-porridge'},world));
- // A small local joinery chain, with a two-log building reserve. Select
- // the saw recipe from actual deliveries and leave scarce crews on food.
+ // Artisans can commit one extra log to joinery. Other towns keep two.
+ // Keep scarce crews on food and select a saw only from physical stock.
  if(food.days>=35&&nation.knowledge.includes('woodworking')){
+  const floor=nation.personality==='Artisan'?1:2;
   const workshop=sites.find(site=>site.definitionId==='woodworking-shelter');
   if(!workshop||workshop.lifecycle==='established'&&!workshop.recipeId&&!workshop.orders){
    const saw=siteRecipes.get('woodworking-shelter').find(recipe=>recipe.id.startsWith('saw-')&&
-    availableQuantity(stock,Object.keys(recipe.inputs)[0])>=(workshop?3:5));
+    availableQuantity(stock,Object.keys(recipe.inputs)[0])>=floor+(workshop?1:3));
    if(saw){
     if(!workshop&&free>=4&&availableQuantity(stock,'stone')>=8){
      const placed=attempt(()=>developSite(s,world,town,'woodworking-shelter',destination(town.position,75,phase*2.4,world.radius),command,{workers:2}));
@@ -154,7 +155,7 @@ function improveTown(s,world,nation,town,command,phase){
     }else if(workshop){
      const order={type:'production-order',action:'add',id:workshop.id,mode:'maintain'};
      const next=attempt(()=>command(command(s,{...order,recipeId:saw.id,target:3,
-      reserves:{[Object.keys(saw.inputs)[0]]:2}},world),{...order,recipeId:'carve-housewares',target:4,priority:2},world));
+      reserves:{[Object.keys(saw.inputs)[0]]:floor}},world),{...order,recipeId:'carve-housewares',target:4,priority:2},world));
      if(next!==s)return next;
     }
    }

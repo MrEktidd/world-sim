@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 · The Age of Industry
+
+- Manage workshop queues, input reserves, priorities and domestic coverage from Nation → Production & Industry. Inspect unassigned labour from the Workforce gamebar.
+- Add sixteen recipes and nine goods across woodworking, tanning, weaving, preservation, charcoal and stoneworking. Households issue and replace durable goods monthly.
+- Protect planned stocks from automatic disposal, add reserve-aware transfers and workshop delegation, and let rivals build local joinery chains.
+- See the [industry guide and campaign results](docs/industry.md).
+
 ## 0.4.08 · Shared animal hides
 
 - Consolidate domestic and hunted cattle, sheep and goat hides into one commodity each; simplify other hide and feather names.

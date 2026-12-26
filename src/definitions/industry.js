@@ -50,6 +50,8 @@ export const industryRecipes=[
  batch(shop,'carve-housewares','Carve household utensils',12,2,{}, {housewares:4,sawdust:1},plank),
  batch(loom,'tailor-tunics','Tailor cloth tunics',8,1,{'woven-cloth':3},{tunics:4}),
  batch(loom,'weave-blankets','Weave blankets',10,2,{'woven-cloth':3},{blankets:2}),
+ batch('toolmaker','dress-stone','Dress stone blocks',8,1,{}, {stone:4},
+  {goods:['limestone-raw','gypsum-raw'],amount:.016,label:'Workable stone'}),
  batch('toolmaker','haft-picks','Haft stone picks',14,2,{}, {'stone-pick':2},
   {goods:['stone'],amount:2,alternative:{goods:['limestone-raw','obsidian-raw'],amount:.004}},billets(3))
 ];

@@ -104,13 +104,14 @@ export function industryPanel(host,submit,inspect,open){
   inputs=recipeInputGoods(current).map(id=>[id,amount(id,0)]);
   const fields=row();
   for(const [id,input] of inputs)fields.append(field(name(id)+' · '+measurement(id).unit,input));
-  reserves.replaceChildren(el('summary','Protected inputs · '+inputs.length+' materials'),fields);
+  reserves.replaceChildren(el('summary','Protected inputs · '+inputs.length+(inputs.length===1?' material':' materials')),fields);
   add.disabled=!site||!state.nations.find(n=>n.id===state.playerId).knowledge.includes(current.knowledge);
   changeMode();paint();
  }
  function navigate(r){
   workshop.value=sites.find(s=>s.definitionId===r.site)?.id??'';
   chooseSite(r.id);
+  recipe.focus({preventScroll:true});recipe.scrollIntoView({block:'nearest'});
  }
  function chooseSite(id){
   site=sites.find(s=>s.id===workshop.value);
