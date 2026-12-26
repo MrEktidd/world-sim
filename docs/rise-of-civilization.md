@@ -44,6 +44,23 @@ Run `npm run playtest:rise-of-civilization`. Each approach starts from the same 
 
 None of these runs recorded a capital meal shortage. Unrestricted raw-material hauling filled the stores in earlier trials. Holding material crews to stock goals and reassigning weak food crews left storage and labour for the selected approach. The three campaigns used the existing Welcoming Customs policy with a 12% annual intake ceiling after they could support it. Population, immigration, settlement recognition and spoilage use the existing rules. The three runs share a fishing and wild-food base. They represent different investments on one map, and Commerce is covered by the shared exchange tests.
 
+## Validation
+
+The Node suite passed all 583 tests. After tuning rival review offsets and avoiding redundant economy lookups, 33 targeted tests passed again. The static campaign browser test covered import, founding, clock, archive, offline reload and narrow layout. The Council and gamebar suites passed. A separate Chromium check opened the ten-year Territory archive through the normal launcher, exercised civic housing and charter controls, and checked the settlement panel at 360 px.
+
+## Mature-world benchmark
+
+The baseline is `6f373b77`. The runner writes identical baseline day-3600 snapshots for 10 and 30 rivals. Each measured run restores those snapshots, advances 30 untimed days, then times days 3631–3990. Use the same runner in the two checkouts and `--rivals=10,30 --warmup=3600 --days=1 --save-fixtures=DIR` on the baseline to produce the fixtures. Run each revision with `--rivals=10,30 --warmup=30 --days=360 --load-fixtures=DIR`. The recorded trials used Node 24.22.3 on one pinned Cloud CPU.
+
+The table reports medians from three baseline runs and two runs with the final scheduling change. Save size is the final uncompressed simulation JSON.
+
+| Rivals | Mean day, baseline → 0.4.3 | p95 day, baseline → 0.4.3 | Save, baseline → 0.4.3 |
+| ---: | ---: | ---: | ---: |
+| 10 | 21.96 → 26.21 ms | 48.56 → 55.48 ms | 2,750.33 → 2,751.19 KiB |
+| 30 | 43.99 → 50.43 ms | 71.58 → 82.52 ms | 6,976.01 → 6,978.09 KiB |
+
+Both sampled timing medians increased. The 30-rival p95 ranged from 65.26 to 99.19 ms on baseline and from 69.46 to 95.57 ms on 0.4.3. Both final saves grew by less than 0.04%, and town, worksite and workshop counts matched. Nine and 22 nations earned national recognition in the 10- and 30-rival replays respectively. No rival office or charter was completed in those replay windows. A separate 180-day profiled replay with 30 rivals averaged 48.82 → 49.27 ms/day. Rival development accounted for 4.35 → 4.41 ms/day and extraction for 23.80 → 23.63 ms/day. The ten-year test covers one geography and three player approaches. It leaves comparative Commerce campaigns and tighter performance measurements on target hardware open.
+
 ## Government screenshots
 
 - [Development and civic institutions](rise-of-civilization/institutions.jpg)
