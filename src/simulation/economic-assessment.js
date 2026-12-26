@@ -7,7 +7,7 @@ import {crops} from '../definitions/cultivation.js';
 import {recipeMaterials,processingRecipes} from '../definitions/production.js';
 import {economicIndex,inventoryTotals,localInventories,workforceSummary,workplace} from './economy.js';
 import {economicDays} from './economic-history.js';
-import {foodReserveDays,stockObjective} from './economic-policy.js';
+import {foodReserveDays,orderReserves} from './economic-policy.js';
 import {incomingFood,routeArrival} from './food-security.js';
 import {projectPantry} from './food-forecast.js';
 import {worksiteTransitProgress} from './extraction.js';
@@ -20,7 +20,7 @@ import {routeCrews} from './transport.js';
 
 const latest=new WeakMap();
 const stockFields=['stored','reserved','available','field','fieldCommitted','construction','constructionMissing','constructionCommitted',
- 'seed','objective','routeReserve','inbound','blocked','outbound','recall','batchInputs','outputCapacity','processingPerDay','seedPerDay'];
+ 'seed','orderReserve','objective','routeReserve','inbound','blocked','outbound','recall','batchInputs','outputCapacity','processingPerDay','seedPerDay'];
 const historyFields=['production','consumption','imported','exported','loss'];
 const amount=(id,ticks)=>quantityFromTicks(id,ticks??0);
 const sum=(rows,key)=>rows.reduce((total,row)=>total+row[key],0);
@@ -77,6 +77,7 @@ function assessTown(state,world,town,history,index){
  };
  for(const [id,row] of Object.entries(inventoryTotals(network)))Object.assign(good(id),row);
  for(const [id,value] of Object.entries(town.economicPlan?.goods??{}))good(id).objective=value;
+ for(const [id,amount] of orderReserves(state,town.id))good(id).orderReserve=amount;
  for(const [id,ticks] of seedReserveTargets(state).get(town.id)??[])good(id).seed=amount(id,ticks);
  const observedDays=Math.min(planningDays,state.day-town.establishedDay);
  for(const {id,category,amount:value} of history??[]){
@@ -170,7 +171,7 @@ function assessTown(state,world,town,history,index){
   const {id}=row;
   for(const key of historyFields)row.history[key]=observedDays?row.history[key]/observedDays:null;
   foodCapacity+=foodRations(id,row.outputCapacity)-foodRations(id,row.processingPerDay+row.seedPerDay);
-  row.desired=Math.max(row.objective,row.routeReserve,row.seed+row.constructionCommitted);
+  row.desired=Math.max(row.orderReserve,row.objective,row.routeReserve,row.seed+row.constructionCommitted);
   row.exportable=Math.max(0,row.available-row.desired);
   if(foodRations(id,1)){
    const foodSurplus=Math.max(0,pantry.rations-Math.max(target,pantry.demand));
@@ -180,7 +181,7 @@ function assessTown(state,world,town,history,index){
   row.forecast=timeline(Math.max(0,row.available-row.constructionCommitted),row.projectedUse,row.loads,planningDays);
   const expectedUse=row.projectedUse*planningDays;
   const availableByHorizon=row.available+sum(row.loads.filter(load=>load.days<=planningDays),'amount');
-  const needed=expectedUse+row.constructionMissing+row.constructionCommitted+Math.max(row.objective,row.seed);
+  const needed=expectedUse+row.constructionMissing+row.constructionCommitted+Math.max(row.objective,row.orderReserve,row.seed);
   const earlyGap=row.forecast.firstShortage===null?0:row.projectedUse;
   row.shortage=Math.max(0,earlyGap,needed-availableByHorizon);
  }

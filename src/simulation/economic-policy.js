@@ -32,3 +32,25 @@ export function validEconomicPolicies(state){
   plan.foodDays>=0&&plan.foodDays<=foodObjective.max&&record(plan.goods)&&
   Object.entries(plan.goods).every(([id,value])=>value>0&&validStock(id,value)));
 }
+
+// Standing orders describe a shared floor, not separate claims on the same
+// units. Retain it through pauses, and drop it when the order is removed.
+const reservesBySites=new WeakMap();
+export function orderReserves(state,townId){
+ let byTown=reservesBySites.get(state.facilities);
+ if(!byTown){
+  byTown=new Map();
+  reservesBySites.set(state.facilities,byTown);
+ }
+ if(!byTown.has(townId)){
+  const reserves=new Map();
+  for(const site of economicIndex(state).bySettlement.get(townId)??[]){
+   for(const order of site.orders??[]){
+    for(const [id,amount] of Object.entries(order.reserves??{}))
+     reserves.set(id,Math.max(reserves.get(id)??0,amount));
+   }
+  }
+  byTown.set(townId,reserves);
+ }
+ return byTown.get(townId);
+}

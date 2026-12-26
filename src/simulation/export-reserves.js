@@ -1,5 +1,5 @@
 import {registry} from '../resources/registry.js';
-import {foodReserveDays,stockObjective} from './economic-policy.js';
+import {foodReserveDays,stockObjective,orderReserves} from './economic-policy.js';
 import {settlementFood} from './food.js';
 import {measurement,quantityTicks,quantityFromTicks} from './quantity.js';
 import {seedReserveTargets} from './seed-reserves.js';
@@ -12,7 +12,7 @@ export function exportQuote(state,town,radius,id,stocked,claims,routeFloor=0,tra
  const unreserved=stocked(id),construction=claims?.get(id)??0;
  const seed=seedReserveTargets(state).get(town.id)?.get(id)??0;
  const protectedExports=state.playerId===town.ownerId&&state.council?.policies.reserves?10:0;
- const reserve=Math.max(routeFloor,quantityTicks(id,Math.max(stockObjective(town,id),protectedExports)));
+ const reserve=Math.max(routeFloor,quantityTicks(id,Math.max(stockObjective(town,id),protectedExports,orderReserves(state,town.id).get(id)??0)));
  const local=construction+seed;
  let ticks=Math.max(0,unreserved-Math.max(reserve,local));
  let reason=unreserved&&!ticks?(reserve>local?'origin-reserve':seed&&unreserved>construction?'seed-reserve':'construction-reserve'):'no-stock';
