@@ -514,3 +514,45 @@ test('a shortage invitation makes accepting, declining, and embargoing different
   audit(state,'stone');audit(state,offer.give);workforceNeverDuplicated(state);
  }
 });
+
+test('a town can supply household goods to a neighbour after covering local needs and its stock goal',()=>{
+ const f=fixture(),ridge=f.settle('Stone Ridge',4000,0,12,7);
+ f.put(ridge,'dried-apples',40);
+ const id='housewares',row=town=>f.report().byId.get(town.id).goods.get(id);
+ f.act('set-economic-plan',{townId:f.home.id,resourceId:id,amount:3});
+ const local=row(f.home).domestic,requested=row(ridge).domestic;
+ assert.ok(local>0&&requested>0);
+ f.put(f.home,id,local+3);
+ assert.equal(row(f.home).exportable,0);
+ f.put(f.home,id,requested);
+ assert.equal(row(f.home).exportable,requested);
+ const plan=distributionPlans(f.state,f.world,{townId:ridge.id,resourceId:id}).find(row=>row.cargo);
+ assert.equal(plan.load,requested);
+ approve(f,plan);
+ f.tick();
+ assert.equal(row(f.home).outbound,requested);
+ f.reload();
+ f.tick(29);
+ assert.equal(f.stock(f.home,id),3);
+ assert.equal(f.stock(ridge,id),0);
+ assert.equal(row(f.home).domestic,0);
+ assert.equal(row(ridge).domestic,0);
+ assert.equal(row(ridge).shortage,0,'a durable issue must not imply daily consumption');
+ audit(f.state,id);
+});
+
+test('a completed workshop target does not propose importing its former materials',()=>{
+ const f=fixture({population:120}),ridge=f.settle('Timber Ridge',4000,0,40,7);
+ f.put(ridge,'pine-logs',20);
+ const shop=f.place('woodworking-shelter',f.home,145,0);
+ f.build(shop,2);f.tick(3);
+ f.act('production-order',{id:shop.id,action:'add',recipeId:'saw-pine',mode:'maintain',target:6});
+ f.tick(5);
+ assert.equal(f.stock(f.home,'pine-planks'),6);
+ const available=f.stock(f.home,'pine-logs');
+ if(available)f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'pine-logs',amount:available});
+ const plans=()=>distributionPlans(f.state,f.world,{townId:f.home.id,resourceId:'pine-logs'}).filter(p=>p.cargo);
+ assert.equal(plans().length,0);
+ f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'pine-planks',amount:6});
+ assert.ok(plans().length>0,'a newly unmet order needs actual supplies');
+});

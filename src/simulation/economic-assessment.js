@@ -1,26 +1,29 @@
+import {domesticRules} from '../definitions/domestic.js';
+import {domesticNeeds} from './domestic.js';
 import {farmWindow} from './farm-calendar.js';
 import {immigrationRules} from '../definitions/immigration.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {hauling} from '../definitions/extraction.js';
 import {planningDays,specializations,specializationBySite} from '../definitions/national-economy.js';
 import {crops} from '../definitions/cultivation.js';
-import {recipeMaterials,processingRecipes} from '../definitions/production.js';
+import {recipeMaterials,processingRecipes,recipeInputGoods} from '../definitions/production.js';
 import {economicIndex,inventoryTotals,localInventories,workforceSummary,workplace} from './economy.js';
 import {economicDays} from './economic-history.js';
-import {foodReserveDays,stockObjective} from './economic-policy.js';
+import {foodReserveDays,orderReserves} from './economic-policy.js';
 import {incomingFood,routeArrival} from './food-security.js';
 import {projectPantry} from './food-forecast.js';
 import {worksiteTransitProgress} from './extraction.js';
 import {foodOutlook,foodRations} from './food-outlook.js';
 import {inventoryId,inventoryUsage} from './inventory.js';
-import {constructionDemand,staffedProductionDays} from './production.js';
+import {constructionDemand,workshopOutlook} from './production.js';
 import {quantityFromTicks} from './quantity.js';
 import {seedReserveTargets} from './seed-reserves.js';
 import {routeCrews} from './transport.js';
 
-const latest=new WeakMap();
+const latest=new WeakMap(),householdGoods=new Set(domesticRules.map(rule=>rule.good));
+const workshopInputs=new Set([...processingRecipes.values()].flatMap(recipeInputGoods));
 const stockFields=['stored','reserved','available','field','fieldCommitted','construction','constructionMissing','constructionCommitted',
- 'seed','objective','routeReserve','inbound','blocked','outbound','recall','batchInputs','outputCapacity','processingPerDay','seedPerDay'];
+ 'seed','domestic','orderReserve','objective','routeReserve','inbound','blocked','outbound','recall','batchInputs','outputCapacity','processingPerDay','processingNext','seedPerDay'];
 const historyFields=['production','consumption','imported','exported','loss'];
 const amount=(id,ticks)=>quantityFromTicks(id,ticks??0);
 const sum=(rows,key)=>rows.reduce((total,row)=>total+row[key],0);
@@ -77,6 +80,9 @@ function assessTown(state,world,town,history,index){
  };
  for(const [id,row] of Object.entries(inventoryTotals(network)))Object.assign(good(id),row);
  for(const [id,value] of Object.entries(town.economicPlan?.goods??{}))good(id).objective=value;
+ for(const {good:id,required,equipped} of domesticNeeds(state,town))
+  if(required>equipped)good(id).domestic+=required-equipped;
+ for(const [id,amount] of orderReserves(state,town.id))good(id).orderReserve=amount;
  for(const [id,ticks] of seedReserveTargets(state).get(town.id)??[])good(id).seed=amount(id,ticks);
  const observedDays=Math.min(planningDays,state.day-town.establishedDay);
  for(const {id,category,amount:value} of history??[]){
@@ -99,7 +105,6 @@ function assessTown(state,world,town,history,index){
   }
   if(site.lifecycle!=='established')continue;
   const activity=state.worksiteActivity[site.id];
-  const recipe=processingRecipes.get(site.recipeId);
   const farm=crops.get(site.farming?.cropId),cycle=state.farmCycles[site.id];
   if(cycle&&farm)cropsUnderway.push({site,crop:farm,remaining:cycle.remaining,
    maturity:cycle.maturesDay===null?null:farmWindow(farm,site.position,Math.max(cycle.maturesDay,state.day),'harvest').next-state.day});
@@ -118,19 +123,6 @@ function assessTown(state,world,town,history,index){
 
    }
   }
-  const days=staffedProductionDays(state,site,recipe);
-  if(recipe&&(days||site.batch)){
-   for(const req of recipeMaterials(recipe)){
-    const id=req.goods.find(id=>good(id).available>=req.amount)??req.goods.find(id=>good(id).available>0)??req.goods[0];
-    if(days)good(id).processingPerDay+=req.amount/days;
-    if(site.batch){
-     // A batch has already paid for its ingredients. The exact mix of
-     // interchangeable goods remains in historical consumption.
-     if(req.goods.length===1)good(id).batchInputs+=req.amount;
-    }
-   }
-   if(days)for(const [id,value] of Object.entries(recipe.outputs))good(id).outputCapacity+=value/days;
-  }
   const plot=site.farming?.potential;
   if(farm&&workers&&(plot||cycle)){
    const yieldAmount=plot?.yield??cycle.expected;
@@ -140,6 +132,15 @@ function assessTown(state,world,town,history,index){
    if(farm.seedGood!==farm.harvestGood)good(farm.seedGood).outputCapacity+=yieldAmount*farm.seedFraction/duration;
    if(site.farming.repeat)good(farm.seedGood).seedPerDay+=site.farming.seed/duration;
   }
+ }
+ for(const {recipe,paid,output,inputs} of workshopOutlook(state,town,network,world.radius,planningDays)){
+  for(const {id,amount,next} of inputs){
+   good(id).processingPerDay+=amount;
+   good(id).processingNext+=next;
+  }
+  if(paid)for(const req of recipeMaterials(recipe))
+   if(req.goods.length===1&&!req.alternative)good(req.goods[0]).batchInputs+=req.amount*paid;
+  if(output)for(const [id,value] of Object.entries(recipe.outputs))good(id).outputCapacity+=value*output;
  }
  const routes=routeCrews(state),blocked=[];
  for(const route of routes.byOrigin.get(town.id)??[]){
@@ -170,17 +171,23 @@ function assessTown(state,world,town,history,index){
   const {id}=row;
   for(const key of historyFields)row.history[key]=observedDays?row.history[key]/observedDays:null;
   foodCapacity+=foodRations(id,row.outputCapacity)-foodRations(id,row.processingPerDay+row.seedPerDay);
-  row.desired=Math.max(row.objective,row.routeReserve,row.seed+row.constructionCommitted);
+  row.desired=Math.max(row.orderReserve,row.objective+row.domestic,row.routeReserve,row.seed+row.constructionCommitted);
   row.exportable=Math.max(0,row.available-row.desired);
   if(foodRations(id,1)){
    const foodSurplus=Math.max(0,pantry.rations-Math.max(target,pantry.demand));
    row.exportable=Math.min(row.exportable,foodSurplus/foodRations(id,1));
   }
-  row.projectedUse=Math.max(row.processingPerDay+row.seedPerDay,row.history.consumption??0);
+  // Past construction, paid batches and household issues are not recurring
+  // workshop demand. For edible ingredients retain the actual latest meal;
+  // other goods without workshop use retain their observed consumption.
+  const otherUse=householdGoods.has(id)?0:workshopInputs.has(id)?
+   (state.meals[town.id]?.eaten[id]??0):row.history.consumption??0;
+  row.projectedUse=workshopInputs.has(id)?row.processingPerDay+row.seedPerDay+otherUse:
+   Math.max(row.processingPerDay+row.seedPerDay,otherUse);
   row.forecast=timeline(Math.max(0,row.available-row.constructionCommitted),row.projectedUse,row.loads,planningDays);
   const expectedUse=row.projectedUse*planningDays;
   const availableByHorizon=row.available+sum(row.loads.filter(load=>load.days<=planningDays),'amount');
-  const needed=expectedUse+row.constructionMissing+row.constructionCommitted+Math.max(row.objective,row.seed);
+  const needed=expectedUse+row.constructionMissing+row.constructionCommitted+Math.max(row.objective+row.domestic,row.orderReserve,row.seed);
   const earlyGap=row.forecast.firstShortage===null?0:row.projectedUse;
   row.shortage=Math.max(0,earlyGap,needed-availableByHorizon);
  }

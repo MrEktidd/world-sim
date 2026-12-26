@@ -14,12 +14,13 @@ for(const count of counts){
  let state=command(r.edits.simulation,{type:'found',cell:130,nation:'Spring',capital:'Ash',color:'#203040',rivals:count},world);
  const foundingMs=round(performance.now()-start);
  if(warmup)state=advanceCampaign(state,warmup,world);
- const initialDay=state.day,startSize=bytes(state),timings=[];
+ const initialDay=state.day,startSize=bytes(state),timings=[],cpu=process.cpuUsage();
  for(let i=0;i<days;i++){
   const before=performance.now();
   state=advanceCampaign(state,1,world);
   timings.push(performance.now()-before);
  }
+ const elapsed=process.cpuUsage(cpu);
  timings.sort((a,b)=>a-b);
  const saved=JSON.stringify(state),endSize=Buffer.byteLength(saved);
  restore(JSON.parse(saved),world);
@@ -29,6 +30,8 @@ for(const count of counts){
  console.log(JSON.stringify({rivals:count,fromDay:initialDay+1,toDay:state.day,foundingMs,
   meanDayMs:round(timings.reduce((a,b)=>a+b,0)/days),p50DayMs:round(timings[Math.ceil(days*.5)-1]),
   p95DayMs:round(timings[Math.ceil(days*.95)-1]),maxDayMs:round(timings.at(-1)),
+  cpuMsPerDay:round((elapsed.user+elapsed.system)/1000/days),orderedWorkshops:state.facilities.filter(s=>s.orders?.length).length,
+  equippedTowns:state.settlements.filter(t=>t.domestic).length,
   towns:state.settlements.length,worksites:state.facilities.filter(site=>site.region).length,
   activeTradeMissions:council?.missions?.filter(m=>m.action==='trade').length??0,
   completedTrades:council?.trades??0,saveKiB:round(endSize/1024),saveGrowthKiB:round((endSize-startSize)/1024)}));

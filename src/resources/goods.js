@@ -1,3 +1,4 @@
+import {industrialGoods} from '../definitions/industry.js';
 import {cropContent} from '../definitions/crop-content.js';
 import {geology} from './geology.js';
 import {species} from './species.js';
@@ -18,6 +19,7 @@ add('cooked-game','Food','processed');
 goods.push({id:'barley-porridge',name:'Barley porridge',kind:'processed',group:'Food',unit:'kg'});
 export const starterFood='dried-apples';
 const edible={
+ 'smoked-meat':[16,['protein']],
  'smoked-fish':[18,['protein']], 'cooked-grain':[10,['grains']], 'cooked-fish':[11,['protein']], 'cooked-game':[9,['protein']], 'barley-porridge':[12,['grains']],
  food:[1,[]], // Provisions from existing saves.
  'dried-apples':[12,['fruit']],bread:[8,['grains']],
@@ -106,6 +108,7 @@ goods.push({id:'smoked-fish',name:'Smoked fish',kind:'processed',group:'Food',un
 add('ceramic-jar','Storage goods','manufactured','jars');
 add('woven-cloth','Textiles','manufactured','bolts');
 add('pack-frame','Equipment','manufactured','frames');
+goods.push(...industrialGoods);
 
 // Volumes are packed or loose bulk estimates. Livestock volumes represent
 // standing space with clearance. Metal estimates include room between ingots.

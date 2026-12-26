@@ -8,7 +8,7 @@ export function strategicIssues(state,town,workforce){
  const contacts=Object.values(c?.relations??{});
  if(contacts.some(r=>r.dispute!=null))keys.push('dispute');
  const inv=state.inventories[inventoryId(town.id)];
- if(!c?.policies.reserves&&inv&&Object.entries(inv.goods).some(([id,q])=>q>40&&/-(seed|hide)$/.test(id))){
+ if(!c?.policies.reserves&&inv&&Object.entries(inv.goods).some(([id,q])=>q>(town.economicPlan?.goods[id]??0)&&/-(seed|hide)$/.test(id))){
   const {massKg,volumeM3,capacity}=inventoryUsage(inv);
   if(massKg>=.8*capacity.massKg||volumeM3>=.8*capacity.volumeM3)keys.push('storage');
  }

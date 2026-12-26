@@ -6,6 +6,7 @@ import {routeCrews} from './transport.js';
 import {foodLabour} from '../definitions/food-labour.js';
 import {daysPerMonth,monthsPerYear} from './clock.js';
 import {foodOutlook} from './food-outlook.js';
+import {orderReserves,stockObjective} from './economic-policy.js';
 import {seedReserveTargets} from './seed-reserves.js';
 import {cohortTotal} from './demographics.js';
 import {farmWork} from './cultivation.js';
@@ -189,7 +190,14 @@ function harvestPlan(resources,tiles,id,wanted,stocks){
 }
 
 function collectionTarget(state,site,good,base){
- return Math.max(quantityTicks(good,base),seedReserveTargets(state).get(site.settlementId)?.get(good)??0);
+ const town=economicIndex(state).holders.get(site.settlementId);
+ // Keep collecting a working supply above protected workshop inputs.
+ // Stopping at the reserve itself would deadlock a surplus order.
+ const working=quantityTicks(good,base);
+ const reserve=quantityTicks(good,orderReserves(state,site.settlementId).get(good)??0);
+ const objective=quantityTicks(good,town?stockObjective(town,good):0);
+ const seed=seedReserveTargets(state).get(site.settlementId)?.get(good)??0;
+ return Math.min(Number.MAX_SAFE_INTEGER,Math.max(objective,working+reserve,seed));
 }
 
 function fitLots(inventory,recipe,wanted){

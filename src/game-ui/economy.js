@@ -481,7 +481,7 @@ export function facilityProduction(state,site,radius,command){
     displayedRecipe=live.recipeId;
     select.value=live.recipeId??'';
    }
-   select.disabled=submit.disabled=Boolean(live.batch);
+   select.disabled=submit.disabled=Boolean(live.batch||live.orders?.length);
   };
   label.append(select);form.append(label,submit);root.append(form);
  }

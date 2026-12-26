@@ -1,3 +1,4 @@
+import {orderComplete} from './production-orders.js';
 import {corridorLevel} from './corridors.js';
 import {routeCrews} from './transport.js';
 import {localDecision} from './administration.js';
@@ -8,7 +9,8 @@ import {distributionPlans} from './distribution-plans.js';
 import {establishOutpost,foundingPartyPlan} from './founders.js';
 import {localCropStock} from './seed-reserves.js';
 import {availableQuantity,inventoryUsage} from './inventory.js';
-import {afterSeedReserve} from './seed-reserves.js';
+import {siteRecipes,recipeInputGoods,processingRecipes} from '../definitions/production.js';
+import {formatQuantity,quantityTicks,quantityFromTicks} from './quantity.js';
 import {landArea} from '../world/hydrology.js';
 import {registry} from '../resources/registry.js';
 import {inventoryId} from './inventory.js';
@@ -16,7 +18,7 @@ import {geographicDefinitions,eligibleResources} from '../definitions/geographic
 import {strategies} from '../definitions/civilization.js';
 import {destination,distanceM} from '../world/operating-region.js';
 import {settlementPosition,claim} from './foundation.js';
-import {economicIndex,workforceSummary,housingId} from './economy.js';
+import {economicIndex,workforceSummary,housingId,localInventories,localDepositPlan} from './economy.js';
 import {settlementFood} from './food.js';
 import {learnedKnowledge} from '../definitions/technologies.js';
 import {eligible} from './research.js';
@@ -138,6 +140,27 @@ function improveTown(s,world,nation,town,command,phase){
  }
  if(hearth?.lifecycle==='established'&&!hearth.recipeId)
   return attempt(()=>command(s,{type:'set-facility-recipe',id:hearth.id,recipeId:'make-barley-porridge'},world));
+ // Artisans can commit one extra log to joinery. Other towns keep two.
+ // Keep scarce crews on food and select a saw only from physical stock.
+ if(food.days>=35&&nation.knowledge.includes('woodworking')){
+  const floor=nation.personality==='Artisan'?1:2;
+  const workshop=sites.find(site=>site.definitionId==='woodworking-shelter');
+  if(!workshop||workshop.lifecycle==='established'&&!workshop.recipeId&&!workshop.orders){
+   const saw=siteRecipes.get('woodworking-shelter').find(recipe=>recipe.id.startsWith('saw-')&&
+    availableQuantity(stock,Object.keys(recipe.inputs)[0])>=floor+(workshop?1:3));
+   if(saw){
+    if(!workshop&&free>=4&&availableQuantity(stock,'stone')>=8){
+     const placed=attempt(()=>developSite(s,world,town,'woodworking-shelter',destination(town.position,75,phase*2.4,world.radius),command,{workers:2}));
+     if(placed!==s)return placed;
+    }else if(workshop){
+     const order={type:'production-order',action:'add',id:workshop.id,mode:'maintain'};
+     const next=attempt(()=>command(command(s,{...order,recipeId:saw.id,target:3,
+      reserves:{[Object.keys(saw.inputs)[0]]:floor}},world),{...order,recipeId:'carve-housewares',target:4,priority:2},world));
+     if(next!==s)return next;
+    }
+   }
+  }
+ }
  if(nation.personality==='Artisan'&&food.days>=21){
   const industries=[
    {tech:'permanent-storage',id:'pottery-kiln',recipe:'fire-jars'},
@@ -212,7 +235,7 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
    priority:nation.personality==='Artisan'?'building':'food'},{rivalEquipment:true});
   if(plan)try{s=command(s,plan,world);}catch{/* Use the next available work order. */}
  }
- s=manageSurplus(s,town,command,world,true);
+ s=manageSurplus(s,town,command,world);
  if(s.research[nation.id]?.rewards.includes('cultivation')){
   try{s=command(s,{type:'claim-research-supplies',id:'cultivation'},world);}catch{/* Full storage leaves the reward available. */}
  }
@@ -245,15 +268,56 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
  return {...s,playerId};
 }
 
+// Only an actual blocked food delivery warrants losing stored goods.
+// Recheck the live local network: meals may have freed space since hauling.
+function blockedProvisions(s,town,sites,radius){
+ for(const site of sites){
+  if(!site.region||s.worksiteActivity[site.id]?.delivery!=='blocked'||!s.assignments[site.id]?.workers)continue;
+  const field=s.inventories[inventoryId(site.id)];
+  for(const id of Object.keys(field?.goods??{})){
+   const def=registry.definitions.get(id);
+   if(!def?.components.food)continue;
+   const ticks=quantityTicks(id,availableQuantity(field,id));
+   if(!ticks)continue;
+   const {outstanding}=localDepositPlan(localInventories(s,town.id,radius),id,ticks);
+   if(outstanding)return {id,amount:quantityFromTicks(id,outstanding),...def.components.storage};
+  }
+ }
+}
+
 export function manageSurplus(s,town,command,world,player=false){
  const stock=s.inventories[inventoryId(town.id)];
- const unprotected=afterSeedReserve(s,town.id,[stock]);
- // Discard unusable byproducts before hides and seeds crowd out provisions.
- for(const id of Object.keys(stock.goods)){
-  if(player&&!/-(seed|hide)$/.test(id))continue;
-  if(registry.definitions.get(id)?.components.food)continue;
-  const amount=Math.floor(unprotected(stock,id))-(id.endsWith('-logs')?4:40);
-  if(amount>0)s=command(s,{type:'withdraw-goods',inventoryId:stock.id,resourceId:id,amount,reason:'loss'},world);
+ const candidates=Object.keys(stock.goods).filter(id=>/-(seed|hide)$/.test(id)&&!registry.definitions.get(id)?.components.food);
+ if(!candidates.length)return s;
+ const sites=economicIndex(s).bySettlement.get(town.id)??[];
+ const food=blockedProvisions(s,town,sites,world.radius);
+ if(!food)return s;
+ const ingredients=new Set();
+ for(const site of sites){
+  for(const {recipeId} of [site,...(site.orders??[]).filter(order=>!orderComplete(order))]){
+   const recipe=processingRecipes.get(recipeId);
+   if(recipe)for(const good of recipeInputGoods(recipe))ingredients.add(good);
+  }
  }
- return s;
+ const {goods}=assessNation(s,world,town.ownerId).byId.get(town.id);
+ const losses=[];
+ for(const id of candidates.sort()){
+  if(ingredients.has(id))continue;
+  const row=goods.get(id);
+  const available=quantityTicks(id,availableQuantity(stock,id));
+  const floor=Math.round(Math.max(row.desired,player?10:0)*quantityTicks(id,1));
+  const free=Math.min(available,quantityTicks(id,row.available)-floor);
+  if(free<=0)continue;
+  const {massKg,volumeM3,capacity}=inventoryUsage(s.inventories[stock.id]);
+  const size=registry.definitions.get(id).components.storage;
+  const needed=Math.max((massKg+food.massKg*food.amount-(capacity.massKg??Infinity))/size.massKg,
+   (volumeM3+food.volumeM3*food.amount-(capacity.volumeM3??Infinity))/size.volumeM3);
+  if(!(needed>1e-8))break;
+  const amount=quantityFromTicks(id,Math.min(free,Math.ceil(needed*quantityTicks(id,1)-1e-8)));
+  s=command(s,{type:'withdraw-goods',inventoryId:stock.id,resourceId:id,amount,reason:'loss'},world);
+  losses.push(formatQuantity(id,amount)+' '+registry.definitions.get(id).name);
+ }
+ if(!player||!losses.length)return s;
+ const text=town.name+' cleared '+losses.join(', ')+' to make room for blocked '+registry.definitions.get(food.id).name+' under Protect reserves.';
+ return {...s,events:[...s.events,{type:'council',day:s.day,text}]};
 }

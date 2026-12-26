@@ -1,3 +1,5 @@
+import {localDecision} from '../src/simulation/administration.js';
+import {develop} from '../src/simulation/rivals.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {processingRecipes,recipeInputGoods} from '../src/definitions/production.js';
@@ -7,7 +9,7 @@ import {economicIndex} from '../src/simulation/economy.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {foundation} from '../src/simulation/foundation.js';
 import {availableQuantity,inventoryId,inventoryUsage,makeInventory} from '../src/simulation/inventory.js';
-import {facilityReport,quoteProcessingBatch} from '../src/simulation/production.js';
+import {facilityReport,quoteProcessingBatch,orderReport} from '../src/simulation/production.js';
 import {planThroughput} from '../src/simulation/throughput.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
@@ -418,4 +420,171 @@ test('mixed-alternative processing keeps one lot even when given a larger config
  const funded=quoteProcessingBatch(recipe,network,50,recipe.days);
  assert.equal(funded.lots,1);
  assert.equal(funded.debits.reduce((sum,{amount})=>sum+amount,0),1);
+});
+
+test('queued work survives saves, honours priority and reserves, and preserves paid inputs after cancellation',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ const order=(action,extra)=>f.run('production-order',{id,action,...extra});
+ const add=(mode,extra)=>order('add',{recipeId:'saw-pine',mode,...extra});
+ assert.throws(()=>add('surplus',{reserves:{stone:3}}));
+ assert.throws(()=>add('surplus',{reserves:{'pine-logs':1.2}}));
+ assert.throws(()=>add('quantity',{target:-1}));
+ add('surplus',{reserves:{'pine-logs':3}});
+ add('quantity',{priority:2,target:6});
+ f.tick();
+ assert.equal(f.site(id).batch.orderIndex,1);
+ const invalid=structuredClone(f.state);
+ invalid.facilities.find(s=>s.id===id).batch.orderIndex=7;
+ assert.throws(()=>restore(invalid,f.world));
+ order('up',{index:1});
+ assert.equal(f.site(id).batch.orderIndex,0);
+ f.roundTrip();
+ f.tick(3);
+ assert.equal(f.site(id).orders[0].produced,6);
+ assert.equal(f.goods()['pine-logs'],3);
+ assert.match(orderReport(f.state,f.site(id),1,f.world.radius).status,/reserve/);
+ assert.match(facilityReport(f.state,f.site(id),f.world.radius).status,/reserve/);
+ f.deposit('pine-logs',1);
+ order('pause',{index:1});
+ f.tick();
+ assert.equal(f.goods()['pine-logs'],4);
+ order('resume',{index:1});
+ f.tick();
+ assert.equal(f.goods()['pine-logs'],3);
+ order('cancel',{index:1});
+ order('cancel',{index:0});
+ f.roundTrip();
+ f.tick(4);
+ assert.equal(f.goods()['pine-planks'],12);
+ assert.equal(f.site(id).recipeId,null);
+ f.roundTrip();
+});
+
+test('two maintain orders count funded lots once and resume after withdrawal',()=>{
+ const f=fixture(),a=f.queue('woodworking-shelter',145,2),b=f.queue('woodworking-shelter',180,2);
+ f.tick(2);
+ for(const id of [a,b])f.run('production-order',{id,action:'add',recipeId:'saw-pine',mode:'maintain',target:6});
+ f.tick(5);
+ assert.equal(f.goods()['pine-planks'],6);
+ assert.equal(f.goods()['pine-logs'],1);
+ f.withdraw('pine-planks',5);
+ f.tick(3);
+ assert.equal(f.goods()['pine-planks'],7);
+ f.roundTrip();
+});
+
+test('blocked orders yield to fundable alternatives while cross-workshop priority protects scarce inputs',()=>{
+ const f=fixture(),a=f.queue('woodworking-shelter',145,2),b=f.queue('woodworking-shelter',180,2);
+ f.tick(2);
+ f.withdraw('pine-logs',1);
+ for(const [id,priority,recipeId] of [[a,1,'saw-pine'],[b,2,'saw-oak'],[b,2,'saw-pine']])
+  f.run('production-order',{id,action:'add',recipeId,mode:'continuous',priority});
+ f.tick(2);
+ assert.equal(f.site(b).orders[1].produced,6);
+ assert.equal(f.site(a).orders[0].produced,0);
+});
+
+test('delegated workshops choose a fundable target and preserve local inputs',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ for(const [resourceId,amount] of [['pine-logs',4],['pine-planks',12]])f.run('set-economic-plan',{townId:f.town.id,resourceId,amount});
+ const policy={roles:['industry'],priority:'building',keepFree:0};
+ const plan=()=>localDecision(f.state,f.world,f.state.settlements[0],policy);
+ assert.equal(plan(),null);
+ f.deposit('pine-logs',1);
+ const action=plan();
+ assert.equal(action.id,id);
+ assert.equal(action.recipeId,'saw-pine');
+ assert.deepEqual(action.reserves,{'pine-logs':4});
+ f.run(action.type,action);
+ f.tick(4);
+ assert.equal(f.goods()['pine-logs'],4);
+ assert.equal(f.goods()['pine-planks'],6);
+ assert.equal(plan(),null);
+});
+
+test('a prosperous rival schedules timber from local stock and turns boards into housewares',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ f.run('update-demographics',{settlementId:f.town.id,cohorts:{30:5}});
+ const state=develop(f.state,f.world,{...f.state.nations[0],personality:'Artisan'},command);
+ const orders=economicIndex(state).holders.get(id).orders;
+ assert.deepEqual(orders?.map(o=>o.recipeId),['saw-pine','carve-housewares']);
+ const advanced=advanceCampaign(state,4,f.world);
+ assert.equal(advanced.inventories[f.store].goods.housewares,4);
+ assert.equal(advanced.inventories[f.store].goods['pine-logs'],3);
+});
+
+test('an Artisan with two logs can finish joinery while retaining a building log',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ f.withdraw('pine-logs',2);
+ f.run('update-demographics',{settlementId:f.town.id,cohorts:{30:5}});
+ const developAs=personality=>develop(f.state,f.world,{...f.state.nations[0],personality},command);
+ assert.equal(economicIndex(developAs('Merchant')).holders.get(id).orders,undefined);
+ const state=developAs('Artisan');
+ assert.equal(economicIndex(state).holders.get(id).orders[0].reserves['pine-logs'],1);
+ const after=advanceCampaign(state,8,f.world);
+ assert.equal(after.inventories[f.store].goods['pine-logs'],1);
+ assert.equal(after.inventories[f.store].goods.housewares,4);
+});
+
+test('national forecasts stop when a maintain target is met, without erasing measured consumption',async()=>{
+ const {assessNation}=await import('../src/simulation/economic-assessment.js');
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ const order=(action,options={})=>f.run('production-order',{id,action,...options});
+ const row=good=>assessNation(f.state,f.world).byId.get(f.town.id).goods.get(good);
+ order('add',{recipeId:'saw-pine',mode:'maintain',target:6});
+ f.tick(5);
+ assert.equal(f.goods()['pine-planks'],6);
+ assert.equal(orderReport(f.state,f.site(id),0,f.world.radius).status,'Stock target met');
+ assert.equal(row('pine-logs').processingPerDay,0);
+ assert.equal(row('pine-logs').projectedUse,0);
+ assert.equal(row('pine-logs').shortage,0);
+ assert.ok(row('pine-logs').history.consumption>0);
+ f.withdraw('pine-planks',5);
+ assert.equal(row('pine-logs').processingPerDay,1/30);
+ order('pause',{index:0});
+ assert.equal(row('pine-logs').processingPerDay,0);
+ order('resume',{index:0});
+ assert.equal(row('pine-logs').processingPerDay,1/30);
+ f.tick();
+ assert.ok(f.site(id).batch);
+ assert.equal(row('pine-logs').processingPerDay,0,'funded lot is not charged twice');
+ assert.equal(row('pine-logs').batchInputs,1);
+ f.roundTrip();
+ assert.equal(row('pine-logs').projectedUse,0);
+});
+
+test('forecasts choose a fundable fallback, respect finite orders and do not invent surplus demand',async()=>{
+ const {assessNation}=await import('../src/simulation/economic-assessment.js');
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ const order=(action,options={})=>f.run('production-order',{id,action,...options});
+ const row=good=>assessNation(f.state,f.world).byId.get(f.town.id).goods.get(good);
+ order('add',{recipeId:'saw-oak',mode:'continuous',priority:2});
+ order('add',{recipeId:'saw-pine',mode:'quantity',target:6,priority:1});
+ assert.equal(row('pine-logs').processingPerDay,1/30);
+ assert.equal(row('oak-logs')?.processingPerDay??0,0);
+ order('pause',{index:0});
+ f.tick(3);
+ assert.equal(row('pine-logs').processingPerDay,0);
+ assert.equal(f.site(id).orders[1].produced,6);
+ order('add',{recipeId:'saw-pine',mode:'surplus',reserves:{'pine-logs':f.goods()['pine-logs']}});
+ assert.equal(row('pine-logs').processingPerDay,0);
+ assert.equal(row('pine-logs').shortage,0);
+});
+
+test('shared maintain orders forecast only one funded replacement across workshops',async()=>{
+ const {assessNation}=await import('../src/simulation/economic-assessment.js');
+ const f=fixture(),a=f.queue('woodworking-shelter',145,2),b=f.queue('woodworking-shelter',180,2);
+ f.tick(2);
+ for(const id of [a,b])f.run('production-order',{id,action:'add',recipeId:'saw-pine',mode:'maintain',target:6});
+ const row=()=>assessNation(f.state,f.world).byId.get(f.town.id).goods.get('pine-logs');
+ assert.equal(row().processingPerDay,1/30);
+ f.tick();
+ assert.equal(row().processingPerDay,0);
+ assert.equal(row().batchInputs,1);
 });

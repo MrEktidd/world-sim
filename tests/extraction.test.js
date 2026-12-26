@@ -1,3 +1,5 @@
+import {manageSurplus} from '../src/simulation/rivals.js';
+import {tradeableStock} from '../src/simulation/exchange.js';
 import {logGoods} from '../src/resources/timber.js';
 import {equipmentIndex,equipmentBySite} from '../src/definitions/equipment.js';
 import {equipmentFactor} from '../src/simulation/equipment.js';
@@ -17,7 +19,7 @@ import {registry} from '../src/resources/registry.js';
 import {legacyStockModel,newStockModel,recoveredFraction,stockKey,stockResolution,stockTile} from '../src/resources/stocks.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
-import {inventoryId,availableQuantity,makeInventory} from '../src/simulation/inventory.js';
+import {inventoryId,inventoryUsage,availableQuantity,makeInventory} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
 import {ResourceQuery} from '../src/resources/query.js';
 import {worksiteDeliveryPlan,worksiteProductionReport,worksiteFoodForecast,worksiteTransitProgress} from '../src/simulation/extraction.js';
@@ -904,4 +906,73 @@ test('haul-constrained forecast preserves a measured gain in progress when compl
  const day=advanceCampaign(equipped,1,world).worksiteActivity[site.id];
  assert.equal(day.output['oak-logs'],forecast.expected);
  assert.ok(Math.abs(day.progress.oak-forecast.partial.expected)<1e-9);
+});
+
+test('a wild collection target overrides the incidental cap without inventing goods',()=>{
+ const {state,world,town,run,add}=fixture({densities:{apples:12000}});
+ const resourceId='apples-seed',keep=extractionRecipes.get('food-gathering').get('apples').incidental[resourceId];
+ let s=add(state,'food-gathering',['apples'],{workers:8,region:500});
+ s=run(s,{type:'deposit-goods',inventoryId:inventoryId(town.id),resourceId,amount:keep});
+ s=run(s,{type:'set-economic-plan',townId:town.id,resourceId,amount:keep+.01});
+ const harvested=advanceCampaign(s,2,world);
+ assert.equal(quantityTicks(resourceId,sumGoods(harvested,resourceId)),quantityTicks(resourceId,keep+.01));
+ assert.equal(totals(harvested,resourceId,'production'),keep+.01);
+});
+
+test('Council frees only space needed by blocked food, never reserved or targeted stock',()=>{
+ const {state,world,town,run,add}=fixture({densities:{apples:12000}});
+ const resourceId='apples-seed',capital=inventoryId(town.id);
+ let s=add(state,'food-gathering',['apples'],{workers:8,region:500});
+ const site=s.facilities.at(-1);
+ s=run(s,{type:'deposit-goods',inventoryId:capital,resourceId,amount:100});
+ s=run(s,{type:'reserve-goods',inventoryId:capital,resourceId,amount:5,purpose:'Seed trial',requester:{type:'project',id:'trial'}});
+ s=run(s,{type:'deposit-goods',inventoryId:inventoryId(site.id),resourceId:'apples-crop',amount:4.025});
+ const manage=s=>manageSurplus(s,s.settlements[0],command,world,true);
+ assert.equal(manage(s),s);
+ s={...s,worksiteActivity:{[site.id]:{delivery:'blocked'}}};
+ assert.equal(manage(s),s,'other stores can still take the load');
+ const inv=s.inventories[capital],{massKg}=inventoryUsage(inv);
+ s={...s,inventories:{...s.inventories,[capital]:{...inv,capacity:{massKg}}}};
+ const relieved=manage(s);
+ assert.equal(totals(relieved,resourceId,'loss'),4.025);
+ assert.equal(availableQuantity(relieved.inventories[capital],resourceId),90.975);
+ assert.match(relieved.events.at(-1).text,/blocked apples crop/);
+ assert.equal(manage(relieved),relieved);
+ s=run(s,{type:'set-economic-plan',townId:town.id,resourceId,amount:94.75});
+ const limited=manage(s);
+ assert.equal(totals(limited,resourceId,'loss'),.25);
+ assert.equal(availableQuantity(limited.inventories[capital],resourceId),94.75);
+ assert.equal(manage(limited),limited);
+});
+
+test('queued tanning protects all eligible hide inputs during congestion and export respects its floor',()=>{
+ const {state,world,town,run,add}=fixture({densities:{apples:12000}});
+ const resourceId='deer-hide',capital=inventoryId(town.id);
+ let s=add(state,'food-gathering',['apples'],{workers:8,region:500});
+ const site=s.facilities.at(-1);
+ s=run(s,{type:'deposit-goods',inventoryId:capital,resourceId,amount:60});
+ s=run(s,{type:'deposit-goods',inventoryId:inventoryId(site.id),resourceId:'apples-crop',amount:50});
+ const inv=s.inventories[capital],{massKg}=inventoryUsage(inv);
+ s={...s,worksiteActivity:{[site.id]:{delivery:'blocked'}},inventories:{...s.inventories,[capital]:{...inv,capacity:{massKg}}}};
+ assert.ok(tradeableStock(s,world,town,resourceId)>0);
+ const queued={...s,facilities:[...s.facilities,{id:'tanner',settlementId:town.id,ownerId:town.ownerId,definitionId:'drying-shed',
+  lifecycle:'established',position:town.position,orders:[{recipeId:'tan-hides',mode:'continuous',paused:true,reserves:{[resourceId]:60}}]}]};
+ assert.equal(tradeableStock(queued,world,town,resourceId),0);
+ const unfloored={...queued,facilities:[site,{...queued.facilities.at(-1),orders:[{recipeId:'tan-hides',reserves:{}}]}]};
+ assert.equal(manageSurplus(unfloored,town,command,world,true),unfloored);
+ assert.equal(totals(manageSurplus(s,town,command,world,true),resourceId,'loss'),7);
+});
+
+test('hunters collect above a tanning reserve and release it when the order finishes',()=>{
+ const {state,world,run,add,town}=fixture({densities:{deer:14}});
+ let ready=add(state,'hunting',['deer'],{workers:3,region:900});
+ const resourceId='deer-hide',reserve=10;
+ ready=run(ready,{type:'deposit-goods',inventoryId:inventoryId(town.id),resourceId,amount:reserve});
+ const queued=produced=>({...ready,facilities:[...ready.facilities,{id:'tanner',settlementId:town.id,ownerId:town.ownerId,
+  definitionId:'drying-shed',lifecycle:'established',position:town.position,orders:[{recipeId:'tan-hides',
+   mode:'quantity',target:3,produced,paused:false,reserves:{[resourceId]:reserve}}]}]});
+ assert.equal(tradeableStock(queued(0),world,town,resourceId),0);
+ assert.ok(tradeableStock(queued(3),world,town,resourceId)>0);
+ assert.ok(sumGoods(advanceCampaign(queued(0),28,world),resourceId)>reserve);
+ assert.equal(sumGoods(advanceCampaign(queued(3),28,world),resourceId),reserve);
 });

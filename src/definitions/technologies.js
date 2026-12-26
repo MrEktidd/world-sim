@@ -1,3 +1,4 @@
+import {domesticProductivity} from './domestic.js';
 import {studies,projects,localProductivity} from './civilization.js';
 import {researchImages} from './research-images.js';
 import {capabilities} from './capabilities.js';
@@ -40,7 +41,8 @@ const definitions=[
  {id:'field-systems',name:'Field Systems',category:'food',rp:4200,prerequisites:['cultivation'],
   ...practice(760,'farm'),description:'Organize fields up to eight hectares. Larger plots need more seed, labour, hauling and storage.'},
  {id:'food-preservation',name:'Food Preservation',category:'food',rp:3600,prerequisites:['granaries'],
-  description:'Dry fruit and smoke fish into compact provisions for reserves and land supply routes.',
+  ...practice(4800,'hunting','fishing'),
+  description:'Dry fruit, tan hides and smoke game or fish into compact provisions for reserves and land supply routes.',
   recipes:['drying-shed'],unlocks:[place('drying-shed')]},
  {id:'grain-processing',name:'Grain Processing',category:'food',rp:4000,prerequisites:['cultivation','granaries'],
   description:'Process larger batches of barley, wheat, maize and rice. Fuel and crews are still required.',
@@ -53,7 +55,7 @@ const definitions=[
   ['fishing'],3200,'fishing',.15,practice(3200,'fishing')),
  improvement('wedges','Splitting wedges','materials','Use wedges to free workable surface rock.',
   ['stone-tools','woodworking'],3500,'stone-gathering',.15),
- {id:'axes',name:'Hafted Axes',category:'industry',description:'Build a Toolmaker’s Workshop to turn timber billets and stone into axes. Equip them at a wood gathering area.',
+ {id:'axes',name:'Hafted Axes',category:'industry',description:'Build a Toolmaker’s Workshop to turn timber billets and stone into axes and picks. Equip logging crews or quarries.',
   prerequisites:['wedges'],rp:4200,...practice(3900,'wood-gathering'),recipes:['toolmaker'],unlocks:[place('toolmaker'),grant('hafted-cutting')]},
  improvement('beats','Coordinated drives','military','Coordinate teams to steer game toward waiting hunters.',
   ['hunting','seasonal-rounds'],4800,'hunting',.12),
@@ -196,6 +198,6 @@ export function productivity(nation,target,town){
   modifiers.set(nation.knowledge,rates);
  }
  const factor=nation.guildLabour?(target==='food-gathering'?.8:['stone-gathering','wood-gathering'].includes(target)?1.3:1):1;
- return (modifiers.get(nation.knowledge).get(target)??1)*factor*localProductivity(town,target);
+ return (modifiers.get(nation.knowledge).get(target)??1)*factor*localProductivity(town,target)*domesticProductivity(town,target);
 }
 export const effectText=e=>'+'+Math.round(e.bonus*100)+'% '+e.target.replaceAll('-',' ')+' productivity';

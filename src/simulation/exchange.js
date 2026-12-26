@@ -42,17 +42,20 @@ export function tradeableStock(state,world,town,id,travel=0){
   availableQuantity(state.inventories[inventoryId(town.id)],id),transportCapacity(id,rules.crew));
 }
 
-function worth(id){
+export function worth(id){
  const def=registry.definitions.get(id);
  const unit=def.components.storage;
- return def.components.food?.hunger??Math.max(2,unit.massKg*.55,unit.volumeM3*140);
+ return def.components.food?.hunger??def.components.exchangeValue??Math.max(2,unit.massKg*.55,unit.volumeM3*140);
 }
 const priceFor=(state,origin,relation)=>Math.max(1+rules.minimumSpread,1+rules.baseSpread-relation.standing*.004-(relation.tradePact?.04:0)-
  ((economicIndex(state).bySettlement.get(origin.id)??[]).some(site=>site.definitionId==='marketplace'&&site.lifecycle==='established')?.03:0));
 function demand(report,id){
  const row=report.goods.get(id);
  const food=registry.definitions.get(id).components.food;
- return Math.min(3,1+(row?.shortage>0?1:.0)+(food&&report.food.days<14?1:0)+(row?.available?0:.5));
+ // An empty shelf alone is not demand. Incidental byproducts would
+ // otherwise displace staples even where no workshop uses them.
+ const shortage=row?.shortage>0?(row.available?1:1.5):0;
+ return Math.min(3,1+shortage+(food&&report.food.days<14?1:0));
 }
 // The same unit has one reference value for these two depots, no matter
 // which way it travels. Local demand affects it, but cannot be counted as

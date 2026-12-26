@@ -28,5 +28,6 @@ export function equipmentIndex(rows){
  return bySite;
 }
 export const equipmentBySite=equipmentIndex([
+ {site:'quarry',good:'stone-pick',outputGoods:[...extractionRecipes.get('quarry').values()].flatMap(recipe=>Object.keys(recipe.outputs)),outputLabel:'Quarried material',capability:'hafted-cutting',workersPerUnit:1,bonus:.22},
  {site:'wood-gathering',good:'hafted-stone-axe',outputGoods:logGoods,outputLabel:'Logs',capability:'hafted-cutting',workersPerUnit:1,bonus:.18}
 ]);

@@ -1,5 +1,7 @@
 import {administrationRules as rules} from '../definitions/exchange.js';
-import {economicIndex,workforceSummary,workplace} from './economy.js';
+import {siteRecipes,recipeInputGoods} from '../definitions/production.js';
+import {primaryGood,stockOf} from './production-orders.js';
+import {economicIndex,localInventories,workforceSummary,workplace} from './economy.js';
 import {facilityReport} from './production.js';
 import {distributionPlans} from './distribution-plans.js';
 import {cohortTotal} from './demographics.js';
@@ -8,7 +10,8 @@ import {equipmentBySite} from '../definitions/equipment.js';
 export const responsibilities=Object.freeze([
  ['staff','Staff established workplaces'],['reserves','Fill missing food reserve objectives'],
  ['supply','Create domestic supply routes'],
- ['construction','Fund placed construction plans']
+ ['construction','Fund placed construction plans'],
+ ['industry','Start idle workshops for local stock targets']
 ]);
 // Legacy saves may include the former equipment permission. Existing targets refill
 // through the normal equipment system, not settlement administration.
@@ -37,9 +40,9 @@ export function validAdministration(state){
 }
 
 const orders={
- food:['reserves','supply','staff','equipment','construction'],
- building:['construction','staff','equipment','reserves','supply'],
- workforce:['staff','equipment','reserves','supply','construction']
+ food:['reserves','supply','staff','equipment','construction','industry'],
+ building:['construction','staff','equipment','industry','reserves','supply'],
+ workforce:['staff','equipment','industry','reserves','supply','construction']
 };
 
 export function localDecision(state,world,town,policy,{rivalEquipment=false}={}){
@@ -49,6 +52,22 @@ export function localDecision(state,world,town,policy,{rivalEquipment=false}={})
   if(!policy.roles.includes(role))continue;
   if(role==='reserves'&&!town.economicPlan){
    return {type:'set-economic-plan',townId:town.id,foodDays:14};
+  }
+  if(role==='industry'&&town.economicPlan){
+   const targets=town.economicPlan.goods;
+   const network=localInventories(state,town.id,world.radius);
+   const knowledge=state.nations.find(n=>n.id===town.ownerId).knowledge;
+   for(const site of sites){
+    if(site.lifecycle!=='established'||site.recipeId||site.batch||site.orders)continue;
+    for(const recipe of siteRecipes.get(site.definitionId)??[]){
+     const id=primaryGood(recipe),target=targets[id];
+     if(!target||!knowledge.includes(recipe.knowledge)||stockOf(network,id)>=target)continue;
+     const reserves=Object.fromEntries(recipeInputGoods(recipe).filter(g=>targets[g]).map(g=>[g,targets[g]]));
+     const action={type:'production-order',action:'add',id:site.id,recipeId:recipe.id,mode:'maintain',target,reserves};
+     if(!facilityReport(state,{...site,recipeId:recipe.id},world.radius,action).missing.length&&state.assignments[site.id]?.workers)
+      return action;
+    }
+   }
   }
   if(role==='staff'&&free){
    const site=sites.find(site=>{

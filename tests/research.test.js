@@ -121,3 +121,13 @@ test('research retention competes with other jobs during workforce cuts',()=>{
   assert.deepEqual(Object.keys(reduced.assignments),[retention==='high'?f.holderId:'crew']);
  }
 });
+
+test('preservation practice pools hunting and fishing after learning granaries',()=>{
+ const f=fixture(),log=activityLog();
+ log.record(f.id,'hours:hunting',12);
+ log.record(f.id,'hours:fishing',12);
+ const progress=state=>researchDay(state,log.totals).research[f.id].progress['food-preservation'];
+ assert.equal(progress(f.state),undefined);
+ const trained={...f.state,nations:f.state.nations.map(n=>({...n,knowledge:[...n.knowledge,'granaries']}))};
+ assert.equal(progress(trained).xp,experience(24,24));
+});
