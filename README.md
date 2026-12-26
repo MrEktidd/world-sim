@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.21 — Economic Balance & Performance
+# World Sim — Alpha 0.4.22 — Simulation & Responsiveness
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -7,6 +7,10 @@
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Simulation & Responsiveness
+
+Adjust the base day length in **Settings → Gameplay** (1, 2 or 5 real seconds at 1×). The existing 1×, 2×, 5× and 10× speed controls multiply the selected cadence without changing simulation rules. An optional experimental background simulation mode tests separating day calculations from globe rendering; gameplay orders are applied at confirmed day boundaries. [Architecture and validation](docs/simulation-responsiveness.md)
 
 ## Economic Foundations
 

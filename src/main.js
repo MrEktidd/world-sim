@@ -17,7 +17,7 @@ import {removalLabel} from './simulation/geographic.js';
 import {defaultMapView,foundingBoundaries,mapLayers} from './game-ui/map-preferences.js';
 import {restore as restoreSimulation} from './simulation/engine.js';
 import {GeographicEdit} from './game-ui/geographic-edit.js';
-import {GeographicOverlay,sameFacilityPresentation} from './game-ui/geographic-overlay.js';
+import {GeographicOverlay,sameFacilityPresentation,sameMapPoint} from './game-ui/geographic-overlay.js';
 import {setPlacementSurface} from './simulation/foundation.js';
 import {placementTerrain} from './world/geographic-terrain.js';
 import {resourceSummary} from './resources/query.js';
@@ -58,10 +58,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.21'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.22'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.21'){
-  current.searchParams.set('release','0.4.21');
+ if(current.searchParams.get('release')!=='0.4.22'){
+  current.searchParams.set('release','0.4.22');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -120,8 +120,8 @@ const entityInspector = new WorldInspector({
    if(entity.region){
     const production=worksiteProduction(entity,()=>game.state,game.record.world,
      ()=>game.economic({type:'haul-worksite-goods',id:entity.id}),
-     ()=>game.economic({type:'abandon-worksite',id:entity.id}),
-     input=>game.economic(input),{
+     options=>game.economic({type:'abandon-worksite',id:entity.id},options),
+     (input,options)=>game.economic(input,options),{
       openStorage:town=>{if(town)game.api.selectSettlement(town,'storage');},
       openSupply:town=>{if(town)game.api.selectSettlement(town,'supply');}
      });
@@ -134,7 +134,7 @@ const entityInspector = new WorldInspector({
    }
    if(entity.construction){
     const panel=document.createDocumentFragment();
-    panel.append(facilityProduction(game.state,entity,game.record.world.radius,input=>game.economic(input)));
+    panel.append(facilityProduction(game.state,entity,game.record.world.radius,(input,options)=>game.economic(input,options)));
     if(staffing)panel.append(staffing);
     panel.append(content);
     const inventory=facilityInventory(game.state,entity,game.record.world.radius);
@@ -149,7 +149,7 @@ const entityInspector = new WorldInspector({
  },
  settlementDetails:(record,tab)=>tab==='supply'?supplyPanel(game.state,
   game.state.settlements.find(town=>town.id===record.id),{
-   world:game.record.world,act:input=>game.economic(input),
+   world:game.record.world,act:(input,options)=>game.economic(input,options),
    previewTrail(originId,destinationId,waypoint){
     const origin=game.state.settlements.find(town=>town.id===originId);
     const destination=game.state.settlements.find(town=>town.id===destinationId);
@@ -157,10 +157,10 @@ const entityInspector = new WorldInspector({
    },
    showTrail:showSupplyTrail
   }):tab==='housing'?housingPanel(game.state,game.state.settlements.find(town=>town.id===record.id),
-   game.record.world.radius,input=>game.economic(input)):settlementPanel(game.state,record,tab,{
-  assign:(holderId,workers)=>game.economic({type:'assign-workers',holderId,workers}),
-  retain:(holderId,retention)=>game.economic({type:'set-retention',holderId,retention}),
-  reassign:(fromHolderId,holderId,workers)=>game.economic({type:'reassign-workers',fromHolderId,holderId,workers}),
+   game.record.world.radius,(input,options)=>game.economic(input,options)):settlementPanel(game.state,record,tab,{
+  assign:(holderId,workers,options)=>game.economic({type:'assign-workers',holderId,workers},options),
+  retain:(holderId,retention,options)=>game.economic({type:'set-retention',holderId,retention},options),
+  reassign:(fromHolderId,holderId,workers,options)=>game.economic({type:'reassign-workers',fromHolderId,holderId,workers},options),
   radius:game.record.world.radius,
   forecastFor:(site,workers,onUpdate)=>worksiteFoodForecast(game.state,game.record.world,
    game.state.facilities.find(row=>row.id===site.id)??site,workers,{onUpdate}),
@@ -310,7 +310,7 @@ function supplyTrailAccent(){
 const settlementGeometryKeys=['id','name','position','stateId','ownerId','cell','jurisdictionId','capital',
  'placementWarning','extraterritorial','definitionId','establishedDay','lifecycle'];
 const sameSettlementGeography=(before,after)=>before===after||Boolean(before&&before.length===after.length&&
- before.every((town,i)=>town===after[i]||settlementGeometryKeys.every(key=>town[key]===after[i][key])));
+ before.every((town,i)=>town===after[i]||settlementGeometryKeys.every(key=>key==='position'?sameMapPoint(town[key],after[i][key]):town[key]===after[i][key])));
 
 function projectCampaign(record){
  const state=visibleCampaign(record.edits.simulation),previous=projectedSimulation;
@@ -371,9 +371,9 @@ function projectCampaign(record){
   return;
  }
  directory.update(surface,projection(state,record.project.keepCultures),renderer.resourceView.byId,record.mapLayers,record.edits.generation);
- const layers=state.mapView.layers;
+ const mapView=game.mapView??state.mapView,layers=mapView.layers;
  imported.bind(directory,{...Object.fromEntries(['routes','markers','zones'].map(id=>[id,layers['layer-'+id]])),
-  group:state.mapView.routeGroup});
+  group:mapView.routeGroup});
  if(previous?.settlements!==state.settlements||previous?.owners!==state.owners)refreshResolvedPolitics();
  else refreshPoliticalUI();
  entityInspector.refreshSelection();
@@ -474,8 +474,8 @@ const geography=new GeographicEdit({
  mapFocus:()=>canvas.focus({preventScroll:true}),
  scale:()=>metresPerPixel(view,canvas.clientHeight,planet.radius),
  focus:(position,close)=>focusLocation(position,close?Math.min(view.distance,1+1.4/planet.radius):view.distance),
- commit:input=>game.geographic(input),
- economic:input=>game.economic(input),
+ commit:(input,options)=>game.geographic(input,options),
+ economic:(input,options)=>game.economic(input,options),
  openResearchWorkforce:town=>{if(layout.openPage('workforce'))game.api.selectSettlement(town,'workforce');},
  openPage:id=>layout.openPage(id),
  resource:id=>showResourceOnMap(id,'generated',false)
@@ -1009,7 +1009,7 @@ for(const [id,key] of [['sun-longitude','sunLongitude'],['sun-latitude','sunLati
 const layerDefaults=Object.fromEntries(mapLayers.map(id=>[id,$(id).checked]));
 function rememberMapLayer(id){
  if(!atlasActive||openingAtlas||!game.state)return;
- const current=game.state.mapView;
+ const current=game.mapView;
  game.preferences({...current,layers:{...current.layers,[id]:$(id).checked}});
 }
 for(const id of mapLayers.filter(id=>id!=='cell-boundaries')){
@@ -1017,7 +1017,7 @@ for(const id of mapLayers.filter(id=>id!=='cell-boundaries')){
 }
 $('layer-group').addEventListener('change',()=>{
  if(atlasActive&&!openingAtlas&&game.state)
-  game.preferences({...game.state.mapView,routeGroup:$('layer-group').value});
+  game.preferences({...game.mapView,routeGroup:$('layer-group').value});
 });
 const overlayOpacity=$('map-overlay-opacity');
 function applyOverlayOpacity(value){
@@ -1027,7 +1027,7 @@ function applyOverlayOpacity(value){
  dirty=true;
 }
 overlayOpacity.oninput=()=>applyOverlayOpacity(+overlayOpacity.value);
-overlayOpacity.onchange=()=>game.preferences({...game.state.mapView,overlayOpacity:+overlayOpacity.value});
+overlayOpacity.onchange=()=>game.preferences({...game.mapView,overlayOpacity:+overlayOpacity.value});
 function applyCampaignMap(state){
  const view=state.mapView??defaultMapView();
  for(const id of mapLayers){
@@ -1051,8 +1051,8 @@ function showResourceOnMap(id,source,openFilters=true){
 
 function setMapMode(mode,openFilters=false,persist=true){
  if(!Number.isInteger(mode)||mode<0||mode>8)return;
- if(persist&&atlasActive&&!openingAtlas&&game.state&&game.state.mapView.mode!==mode)
-  game.preferences({...game.state.mapView,mode});
+ if(persist&&atlasActive&&!openingAtlas&&game.state&&game.mapView.mode!==mode)
+  game.preferences({...game.mapView,mode});
  options.mode=mode;
  refreshRivalHint(game.state);
  for(const control of document.querySelectorAll('[data-mode]')){
@@ -1227,7 +1227,7 @@ function initializeRenderer(){
   entityInspector.refreshResources();
  },resources=>{
   if(atlasActive&&!openingAtlas&&game.state)
-   game.preferences({...game.state.mapView,resources});
+   game.preferences({...game.mapView,resources});
  });
  try{$('orbit-background-toggle').checked=localStorage.getItem('worldbuilder.orbitBackground.enabled')!=='false';}catch{}
  renderer.background.enabled=$('orbit-background-toggle').checked;
@@ -1337,9 +1337,8 @@ function captureThumbnail(){
 }
 $('projects-back').onclick=async()=>{
  if(openingAtlas)return;
- game.pause();
  $('projects-back').disabled=true;
- try{
+ try{await game.persist(async()=>{
   try{await projects.close();}
   catch(error){
    toast(error.message);
@@ -1372,15 +1371,19 @@ $('projects-back').onclick=async()=>{
   }
   surface=null;
   await launcher.show();
- }catch(error){toast(error.message);}
+ },{close:true});}
+ catch(error){toast(error.message);}
  finally{$('projects-back').disabled=false;}
 };
-$('project-save').onclick=()=>projects.flush().catch(error=>toast(error.message));
+$('project-save').onclick=async()=>{
+ try{await game.persist(()=>projects.flush());}
+ catch(error){toast(error.message);}
+};
 $('project-backup').onclick=async()=>{
  const active=projects.active;
  if(!active)return;
  $('project-backup').disabled=true;
- try{await workspace.export(active.project.id,()=>{},active);}
+ try{await game.persist(()=>workspace.export(active.project.id,()=>{},active));}
  catch(error){toast(error.message);}
  finally{$('project-backup').disabled=false;}
 };
@@ -1391,10 +1394,10 @@ document.addEventListener('keydown',event=>{
  }
 });
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){projects.flush().catch(()=>{});}
+ if(document.hidden&&!game.persistenceTask){game.persist(()=>projects.flush(),{pause:true}).catch(()=>{});}
 });
 window.addEventListener('beforeunload',event=>{
- if(Object.keys(projects.pending).length||projects.inFlight){event.preventDefault();event.returnValue='';}
+ if(game.workerBusy||game.persistenceTask||game.pendingMapView||Object.keys(projects.pending).length||projects.inFlight){event.preventDefault();event.returnValue='';}
 });
 launcher.setBusy(true);
 launcher.message('Checking campaigns…');

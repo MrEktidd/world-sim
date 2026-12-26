@@ -23,3 +23,17 @@ test('job progress updates live records without rebuilding facility geometry',()
  overlay.bind([{...completed[0],position:[1,1]}],1180,nations);
  assert.notEqual(overlay.index,index);
 });
+
+
+test('cloned worker coordinates preserve geometry, but actual region and location changes invalidate it',()=>{
+ const site={id:'harvest',position:[0,0],region:{type:'polygon',vertices:[[0,0],[1,0],[1,1]]},
+  lifecycle:'established',definitionId:'hunting-ground'};
+ const before=[site],after=structuredClone(before);
+ assert.equal(sameFacilityPresentation(before,after),true);
+ after[0].region.vertices[0]=[0,1];
+ assert.equal(sameFacilityPresentation(before,after),false);
+ const circle=[{...site,region:{type:'circle',radiusM:500}}],clone=structuredClone(circle);
+ assert.equal(sameFacilityPresentation(circle,clone),true);
+ clone[0].region.radiusM=501;
+ assert.equal(sameFacilityPresentation(circle,clone),false);
+});

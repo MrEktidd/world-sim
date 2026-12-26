@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-world-sim-release="0.4.21"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.21 — Economic Balance & Performance</title><link rel="stylesheet" href="./src/theme.css?v=0.4.21"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/commerce.css?v=0.4.21"><link rel="stylesheet" href="./src/game-ui/gamebar-commerce.css?v=0.4.21"></head>
+<html lang="en" data-world-sim-release="0.4.22"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.22 — Simulation & Responsiveness</title><link rel="stylesheet" href="./src/theme.css?v=0.4.22"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/commerce.css?v=0.4.22"><link rel="stylesheet" href="./src/game-ui/gamebar-commerce.css?v=0.4.22"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.4.21</p>
+  <p>Local library <span>·</span> Alpha 0.4.22</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -344,6 +344,15 @@
  </section>
  <section id="gameplay-page" class="management-page" hidden>
   <div class="section">
+   <h2 class="section-title">Simulation pace</h2>
+   <div id="simulation-pacing-help" class="help-field"><label class="quality-control"><span>Base day length</span><select id="simulation-day-duration" aria-label="Base day duration"><option value="">Campaign default</option><option value="1000">1 second</option><option value="2000">2 seconds</option><option value="5000">5 seconds</option></select></label></div>
+   <p id="simulation-pacing-current" class="quality-note" role="status"></p>
+   <p class="quality-note">Slower days reduce the number of simulation days processed per real second. The speed multipliers and in-game rules are unchanged.</p>
+   <label class="toggle"><span>Experimental worker clock</span><input id="simulation-worker-enabled" type="checkbox"><span class="switch"></span></label>
+   <p id="simulation-worker-status" class="quality-note" role="status"></p>
+   <p class="quality-note">Optional, off by default for each campaign. Gameplay orders are confirmed between simulated days; on a busy world, an order may take a moment to apply. Globe controls remain available.</p>
+  </div>
+  <div class="section">
    <h2 class="section-title">Simulation alerts</h2>
    <label class="toggle"><span>Pause on food crises</span><input id="pause-food-crisis" type="checkbox" checked><span class="switch"></span></label>
    <p class="quality-note">Pause the first time a settlement is likely to run out of food or suffers a serious shortage. The same crisis won’t keep pausing play.</p>
@@ -512,4 +521,4 @@
  </section>
 </aside>
 <div id="toast" role="status" hidden></div>
-<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.21</span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>
+<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.22</span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>

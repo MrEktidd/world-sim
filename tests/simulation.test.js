@@ -5,7 +5,7 @@ import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {buildCellData} from '../src/world/cell-data.js';
 import {WorldEntities} from '../src/world-entities.js';
 import {command,restore,SIMULATION_VERSION,totals} from '../src/simulation/engine.js';
-import {advance,Clock,calendar} from '../src/simulation/clock.js';
+import {advance,Clock,calendar,preferredDayDuration} from '../src/simulation/clock.js';
 import {destination} from '../src/world/operating-region.js';
 import {foundation,claim,settlementPosition} from '../src/simulation/foundation.js';
 import {prepareCampaign,projection} from '../src/projects/campaign.js';
@@ -116,6 +116,27 @@ test('clock preserves fractional progress on pause, drops stalls and bounds work
  fast.resume(0);
  assert.equal(fast.poll(2000),30);
  assert.equal(fast.poll(2001),0);
+});
+
+test('pacing preferences preserve saved rules by default and retain fractional days across pace changes',()=>{
+ assert.equal(preferredDayDuration(null,500),500);
+ assert.equal(preferredDayDuration(9000,1000),1000);
+ assert.equal(preferredDayDuration(2000,1000),2000);
+ const clock=new Clock(1000);
+ clock.resume(0);
+ assert.equal(clock.poll(250),0);
+ clock.setDuration(2000);
+ assert.equal(clock.partial,500);
+ clock.setSpeed(2);
+ assert.equal(clock.poll(1000),1);
+ clock.pause();
+ clock.setDuration(5000);
+ clock.resume(3000);
+ assert.equal(clock.poll(4000),0);
+ clock.setDuration(1000);
+ assert.equal(clock.poll(4300),1);
+ assert.throws(()=>clock.setDuration(0));
+ assert.equal(clock.speed,2);
 });
 
 test('new map campaigns use larger stock cohorts; old physical reserves keep their original resolution',()=>{

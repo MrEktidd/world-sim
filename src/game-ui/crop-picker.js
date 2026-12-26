@@ -44,7 +44,7 @@ export function farmCropPicker(getState,getFarm,world,choose){
  const entries=element('div',undefined,'crop-picker-scroll');
  const note=element('p','Stored nationwide. Sowing uses only the supporting settlement’s stock.','crop-picker-note muted');
  menu.append(note,entries);root.append(trigger,menu);
- let context;
+ let context,pending=false;
  const read=(def)=>{
   const state=getState(),farm=getFarm(),stock=farm&&seedStocks(state,farm.ownerId).get(def.seedGood);
   return {state,farm,stock};
@@ -75,9 +75,14 @@ export function farmCropPicker(getState,getFarm,world,choose){
  }
  const choices=ordered.map(def=>{
   const row=element('div',undefined,'crop-picker-row');
-  const pick=button(undefined,()=>{
-   if(pick.getAttribute('aria-disabled')==='true')return;
-   dismissHelpTip();root.open=false;trigger.focus();choose(def.id);
+  const pick=button(undefined,async()=>{
+   if(pending||pick.getAttribute('aria-disabled')==='true')return;
+   pending=true;pick.setAttribute('aria-busy','true');repaint();
+   try{
+    if(await choose(def.id,context.state)!==false&&root.isConnected&&root.open){
+     dismissHelpTip();root.open=false;trigger.focus();
+    }
+   }finally{pending=false;pick.removeAttribute('aria-busy');repaint();}
   },'crop-picker-choice');
   const name=tag(def.name,'crop-picker-name'),count=tag('0','crop-picker-badge');
   const info=button(null,null,'help-tip-trigger crop-picker-info');
@@ -97,7 +102,7 @@ export function farmCropPicker(getState,getFarm,world,choose){
   for(const {def,pick,count} of choices){
    const row=stocks.get(def.seedGood),stored=row?.stored??0;
    count.textContent=compactSeedCount(stored);
-   const disabled=!cropUnlocked(def,nation)||active||!(row?.available>0);
+   const disabled=pending||!cropUnlocked(def,nation)||active||!(row?.available>0);
    pick.setAttribute('aria-disabled',String(disabled));
    pick.setAttribute('aria-current',def.id===crop.id?'true':'false');
    pick.setAttribute('aria-label',def.name+', '+formatQuantity(def.seedGood,stored)+' stored'+
@@ -115,7 +120,7 @@ export function farmCropPicker(getState,getFarm,world,choose){
  });
  function update(state,farm,crop,nation,active){
   const stocks=seedStocks(state,farm.ownerId);
-  context={crop,nation,active,stocks};
+  context={state,crop,nation,active,stocks};
   selected.textContent=crop.name;
   const color=colour(crop);if(color)trigger.style.setProperty('--crop-color',color);
   badge.textContent=compactSeedCount(stocks.get(crop.seedGood)?.stored??0);

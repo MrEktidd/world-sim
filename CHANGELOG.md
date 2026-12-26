@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.22 · Simulation & Responsiveness
+
+- Add a shared base-day pacing preference in Settings (1, 2 or 5 seconds, or the campaign default), preserving existing simulation rules and speed multipliers.
+- Prototype an opt-in authoritative simulation worker with revisioned committed state, bounded work in flight and a conventional main-thread fallback. Allow gameplay orders during the experimental background clock, acknowledged in a serial command queue between days.
+- Transfer economic history by changed period buckets, retaining identical data and existing history compaction instead of resending the full history ledger.
+- Add worker parity and game lifecycle/regression checks. [Architecture and validation](docs/simulation-responsiveness.md).
+
 ## 0.4.21 · Economic Balance & Performance
 
 - Add a compact actionable Next decisions review within National Economy, with precise links to supply, blocked routes, workforce and unlocked production recipes.

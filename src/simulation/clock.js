@@ -28,6 +28,11 @@ export function advance(state,days,systems={},stopAfterDay){
  return next;
 }
 
+// Presentation pacing is a local preference, independent of simulation rules.
+export const dayPacingChoices=Object.freeze([1000,2000,5000]);
+export function preferredDayDuration(preference,campaignDuration){
+ return dayPacingChoices.includes(preference)?preference:campaignDuration;
+}
 // Monotonic elapsed time only. Drop stalls instead of simulating offline time.
 export class Clock {
  constructor(millisecondsPerDay){
@@ -42,6 +47,11 @@ export class Clock {
  setSpeed(speed){
   if(![1,2,5,10].includes(speed))throw Error('Invalid speed.');
   this.speed=speed;
+ }
+ setDuration(millisecondsPerDay){
+  if(!Number.isFinite(millisecondsPerDay)||millisecondsPerDay<10)throw Error('Invalid day duration.');
+  this.partial=this.partial*(millisecondsPerDay/this.duration);
+  this.duration=millisecondsPerDay;
  }
  poll(now){
   if(this.last===null)return 0;

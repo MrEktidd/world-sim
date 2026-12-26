@@ -11,6 +11,7 @@ export async function checkCouncil(browser,url){
   await page.goto(url+'/tests/council-fixture');
   await page.evaluate(async()=>{
    const {command,advanceCampaign,restore}=await import('/src/simulation/engine.js');
+   const {executeSimulationCommand}=await import('/src/simulation/worker-command.js');
    const {inventoryId}=await import('/src/simulation/inventory.js');
    const {immigrationOutlook}=await import('/src/simulation/immigration.js');
    const {immigrationRules}=await import('/src/definitions/immigration.js');
@@ -32,17 +33,36 @@ export async function checkCouncil(browser,url){
    const layout={expanded:()=>expanded,openPage(id){panels.forEach((panel,i)=>panel.hidden=pages[i]!==id);}};
    window.toggleCivic=()=>{expanded=!expanded;refresh();};
    const start=command(null,{type:'initialize',id:'smoke',seed:6},world);
-   const app={record:{world},api:{layout,focusSite:()=>{}},state:command(start,{type:'found',nation:'Vale',capital:'Cove',cell:0,color:'#663322',rivals:1},world),
-    economic(input){
+   let holdNext=false,pending;
+   const submit=(input,options,receipt)=>{
+    const run=()=>{
      try{
-      app.state=command(app.state,input,world);
-      refresh();
-      return true;
+      const result=executeSimulationCommand(app.state,input,world,options?.expectedTarget);
+      app.state=result.state;refresh();return receipt?result.receipt:true;
      }catch(error){
-      window.commandError=error.message;
-      return false;
+      window.commandError=error.message;return receipt?null:false;
      }
-    }};
+    };
+    if(holdNext){
+     holdNext=false;
+     return new Promise(resolve=>{pending=()=>{pending=null;resolve(run());};});
+    }
+    return run();
+   };
+   const app={record:{world},api:{layout,focusSite:()=>{}},state:command(start,{type:'found',nation:'Vale',capital:'Cove',cell:0,color:'#663322',rivals:1},world),
+    economic:(input,options)=>submit(input,options,false),
+    dispatchEconomic:(input,options)=>submit(input,options,true)};
+   window.holdNextCouncilAck=()=>{holdNext=true;};
+   window.hasPendingCouncilAck=()=>Boolean(pending);
+   window.releaseCouncilAck=()=>pending?.();
+   window.staleCaravanIndex=()=>{
+    const prior=app.state;
+    const c=prior.council,mission=c.missions.find(row=>row.cargo);
+    // Reproduce reordered rows without a new UI paint. The next real
+    // guarded command must not touch the replacement array position.
+    app.state={...prior,council:{...c,missions:[{action:'scout',crew:2,cell:0,due:prior.day+2},...c.missions]}};
+    return ()=>{app.state=prior;refresh();};
+   };
    const capitalInventory=()=>app.state.inventories[inventoryId(app.state.settlements[0].id)];
    const editInventory=changes=>{
     const inv=capitalInventory();
@@ -125,7 +145,12 @@ export async function checkCouncil(browser,url){
   assert.equal((await page.evaluate(()=>window.immigrationOutlook())).policy.percentage,0);
   await minimum.fill('18');
   await immigration.getByLabel('Receiving settlement').selectOption({label:'Cove'});
+  await page.evaluate(()=>window.holdNextCouncilAck());
   await savePolicy.click();
+  assert.equal(await page.evaluate(()=>window.hasPendingCouncilAck()),true);
+  assert.equal(await immigration.getByText('Immigration policy saved.').count(),0);
+  assert.equal((await page.evaluate(()=>window.immigrationOutlook())).policy.percentage,0);
+  await page.evaluate(()=>window.releaseCouncilAck());
   await immigration.getByText('Immigration policy saved.').waitFor();
   const report=await page.evaluate(()=>window.immigrationOutlook());
   assert.equal(report.policy.percentage,25);
@@ -138,7 +163,11 @@ export async function checkCouncil(browser,url){
   await page.locator('#civic-settlements-page .civic-rank-promotion').getByRole('heading',{name:/Next rank:/}).waitFor();
   await page.evaluate(()=>window.openPanel('council'));
   await press('Survey the frontier');
+  await page.evaluate(()=>window.holdNextCouncilAck());
   await press('Scout · 2 workers');
+  assert.equal(await page.evaluate(()=>window.hasPendingCouncilAck()),true);
+  assert.equal(await page.locator('#frontier-page .dispatch-receipt').count(),0,'no receipt before a command acknowledgement');
+  await page.evaluate(()=>window.releaseCouncilAck());
   await page.locator('#frontier-page .dispatch-receipt').getByRole('heading',{name:'Scout dispatched'}).waitFor();
   await press('Track scout');
   await page.getByText('Away',{exact:true}).waitFor();
@@ -170,8 +199,12 @@ export async function checkCouncil(browser,url){
   assert.equal(await receipt.count(),0);
   assert.equal((await page.evaluate(()=>window.peekTrade())).mission,undefined);
   assert.equal(await barter.isVisible(),true);
-  await page.evaluate(()=>window.restoreExportTools());
+  await page.evaluate(()=>{window.restoreExportTools();window.holdNextCouncilAck();});
   await press(send);
+  assert.equal(await page.evaluate(()=>window.hasPendingCouncilAck()),true);
+  assert.equal(await receipt.count(),0,'pending dispatch is not a receipt');
+  assert.equal((await page.evaluate(()=>window.peekTrade())).mission,undefined);
+  await page.evaluate(()=>window.releaseCouncilAck());
   await receipt.getByRole('heading',{name:'Caravan dispatched',exact:true}).waitFor();
   assert.equal(await barter.isVisible(),true,'dispatch does not force a submenu change');
   const dispatched=await page.evaluate(()=>window.peekTrade());
@@ -194,6 +227,12 @@ export async function checkCouncil(browser,url){
   assert.equal(blocked.stone,dispatched.stone);
   assert.equal(blocked.trades,0);
   await page.evaluate(()=>window.cacheBranch());
+  await page.evaluate(()=>{window.restoreStaleIndex=window.staleCaravanIndex();});
+  await press('Recall caravan');
+  assert.match(await page.evaluate(()=>window.commandError),/target changed/i);
+  assert.equal((await page.evaluate(()=>window.peekTrade())).mission.blocked,true);
+  assert.ok(!(await page.evaluate(()=>window.peekTrade())).mission.returning,'stale row cannot recall another caravan');
+  await page.evaluate(()=>window.restoreStaleIndex());
   await press('Recall caravan');
   await page.getByText('Returning cargo',{exact:true}).waitFor();
   const recall=await page.evaluate(()=>window.peekTrade());

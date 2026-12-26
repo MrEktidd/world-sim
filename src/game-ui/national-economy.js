@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {responsibilities} from '../simulation/administration.js';
 import {foodDays as displayFoodDays} from './food-alert.js';
 import {button,dataTable,element,metricTiles,stats,status} from './ui.js';
@@ -153,11 +154,11 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
  const resourceNext=button('Next',()=>{resourcePage++;paintResource();});
  const resourcePageLabel=status('');
  let state,world,report,lastPaint,selectedId,goodId='',page=0,goodsPage=0,resourcePage=0,snapshot=null;
- let activePlan,goalTown,resourceKey='',settlementKey='';
+ let activePlan,goalTown,resourceKey='',settlementKey='',objectivePending=false,objectiveSnapshot;
  const selected=()=>report?.byId.get(selectedId);
 
  const runPlans=button('Find supply options',()=>{
-  snapshot={day:state.day,plans:distributionPlans(state,world,{townId:selectedId})};
+  snapshot={state,day:state.day,plans:distributionPlans(state,world,{townId:selectedId})};
   paintAdvice();
  });
  const save=element('button','Save objectives','primary');save.type='submit';
@@ -193,14 +194,18 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
  filter.onchange=()=>{page=0;paintComparison();};
  resourceSelect.onchange=()=>selectGood(resourceSelect.value);
  objectiveSelect.onchange=()=>loadGoal();
- controls.onsubmit=event=>{
+ controls.onsubmit=async event=>{
   event.preventDefault();
-  if(submit({type:'set-economic-plan',townId:selectedId,specialization:specialization.value,
-   foodDays:Number(foodDays.value),resourceId:objectiveSelect.value,amount:Number(goal.value)})){
-   feedback.textContent='Objectives saved.';
-   snapshot=null;
-   paintAdvice();
-  }
+  if(objectivePending)return;
+  const townId=selectedId,input={type:'set-economic-plan',townId,specialization:specialization.value,
+   foodDays:Number(foodDays.value),resourceId:objectiveSelect.value,amount:Number(goal.value)};
+  objectivePending=true;save.disabled=true;save.setAttribute('aria-busy','true');
+  try{
+   if(await submit(input,{expectedTarget:captureCommandTarget(objectiveSnapshot,input)})&&selectedId===townId){
+    feedback.textContent='Objectives saved.';snapshot=null;paintAdvice();
+    objectivePending=false;activePlan=null;syncControls(selected().town);
+   }
+  }finally{objectivePending=false;save.disabled=false;save.removeAttribute('aria-busy');}
  };
  function loadGoal(){
   const id=objectiveSelect.value,unit=measurement(id);
@@ -209,13 +214,13 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   goal.parentElement.firstChild.textContent='Target quantity in '+unit.unit;
  }
  function syncControls(town){
-  if(goalTown===town.id&&activePlan===town.economicPlan)return;
+  if(goalTown===town.id&&(objectivePending||activePlan===town.economicPlan))return;
   if(goalTown!==town.id){
    goalTown=town.id;
    objectiveSelect.value=stockObjectives[1].id;
    feedback.textContent='';
   }
-  activePlan=town.economicPlan;
+  activePlan=town.economicPlan;objectiveSnapshot=state;
   specialization.value=town.economicPlan?.specialization??'generalist';
   foodDays.value=town.economicPlan?.foodDays??0;
   loadGoal();
@@ -296,12 +301,19 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
      element('p','At most '+daily(plan.id,plan.rate)+' round-trip average. Target '+qty(plan.id,plan.cargo.stockTarget)+
       ' at destination. First delivery in about '+plan.firstDeliveryDay+' days if dispatched on schedule.'+
       (plan.missedMeals?' This is after the first projected meal shortage.':''),'logistics-note'),
-     actions(button(label,()=>{
-      if(submit({type:'approve-distribution-plan',townId:plan.destination.id,resourceId:plan.id,
-       originId:plan.origin.id,routeId:plan.cargo.id,expected:plan.cargo})){
-       snapshot=null;paintAdvice();recommendationList.append(status('Supply route saved.'));
-      }
-     },'primary')));
+     actions((()=>{
+      const assessed=snapshot,control=button(label,async()=>{
+       if(control.disabled)return;
+       const input={type:'approve-distribution-plan',townId:plan.destination.id,resourceId:plan.id,
+        originId:plan.origin.id,routeId:plan.cargo.id,expected:plan.cargo};
+       control.disabled=true;control.setAttribute('aria-busy','true');
+       try{
+        if(await submit(input,{expectedTarget:captureCommandTarget(assessed.state,input)})&&snapshot===assessed){
+         snapshot=null;paintAdvice();recommendationList.append(status('Supply route saved.'));
+        }
+       }finally{control.disabled=false;control.removeAttribute('aria-busy');}
+      },'primary');return control;
+     })()));
    }else if(plan.route){
     card.append(element('h4',name(plan.route.resourceId)+' · '+plan.reason),actions(button('Inspect route',()=>openRoute(plan.route))));
    }else{

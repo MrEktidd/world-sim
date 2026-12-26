@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {capabilities,categories,graph,order,children,requiredCount,effectText,meets,reachableTechnologies,researchProgress} from '../definitions/technologies.js';
 import {researchView,eligible,projectedResearch} from '../simulation/research.js';
 import {maxResearchWorkers,researchId,workforceSummary} from '../simulation/economy.js';
@@ -87,7 +88,7 @@ export function researchPanel(root,api){
   const item=element('span',label);item.dataset.legend=key;legend.append(item);
  }
  viewport.append(canvas);
- let state,selected,zoom=1,list=false,drag,support;
+ let state,selected,zoom=1,list=false,drag,support,pendingCommand=null;
  const draftedCrews=new Map();
  let introKey,treeKey,detailKey,introLive=[],detailLive=[],live,extent,viewKey,manualZoom=false;
  let pathTarget=null,previousSelection=null,pathMembers=new Set(),focusId,ancestors=new Set(),descendants=new Set();
@@ -147,7 +148,39 @@ export function researchPanel(root,api){
  modes.append(modeTree,modeList,pathButton);magnify.append(zoomOut,zoomLabel,zoomIn,fit,jump);
  toolbar.append(search,filter,modes,magnify);
  main.append(toolbar,pathBanner,viewport,legend);workspace.append(main,detail);
- root.append(header,intro,workspace);
+ const commandStatus=element('p','', 'quality-note research-command-status');
+ commandStatus.setAttribute('role','status');commandStatus.hidden=true;
+ root.append(header,intro,commandStatus,workspace);
+ function syncCommandPending(){
+  const pending=Boolean(pendingCommand);
+  detail.setAttribute('aria-busy',String(pending));
+  commandStatus.hidden=!pending;
+  setText(commandStatus,pending?'Research command awaiting confirmation…':'');
+  for(const control of detail.querySelectorAll('[data-research-command]')){
+   if(pending){
+    if(control.dataset.pendingDisabled===undefined)control.dataset.pendingDisabled=String(control.disabled);
+    control.disabled=true;
+   }else if(control.dataset.pendingDisabled!==undefined){
+    control.disabled=control.dataset.pendingDisabled==='true';
+    delete control.dataset.pendingDisabled;
+   }
+  }
+ }
+ async function performResearch(input,displayed){
+  if(pendingCommand)return false;
+  const token={},focus=document.activeElement?.dataset?.researchFocus;
+  const expectedTarget=captureCommandTarget(displayed,input);
+  pendingCommand=token;syncCommandPending();
+  try{return await api.economic(input,{expectedTarget});}
+  finally{
+   if(pendingCommand===token){
+    pendingCommand=null;syncCommandPending();render();
+    if(!root.hidden&&focus&&document.activeElement===document.body){
+     [...detail.querySelectorAll('[data-research-focus]')].find(node=>node.dataset.researchFocus===focus&&!node.disabled)?.focus({preventScroll:true});
+    }
+   }
+  }
+ }
  const app=root.closest('#atlas-app');
  app?.addEventListener('contextmenu',event=>{
   if(!app.classList.contains('research-workspace'))return;
@@ -486,6 +519,7 @@ export function researchPanel(root,api){
    if(reset)detail.scrollTop=0;
   }
   for(const update of detailLive)update(live);
+  syncCommandPending();
   function relation(id,category){
    const target=graph.get(id),node=reference(id);
    if(target.category!==category){
@@ -576,10 +610,15 @@ export function researchPanel(root,api){
      card.append(line('Practice does not count until the material and infrastructure requirements are met.'));
     }
    }
-   const send=input=>api.economic(input);
+   // Detail cards may stay mounted while sampled updates change staffing.
+   // Keep the state/view that actually painted the current control.
+   let displayed=state,displayedView=live;
+   detailLive.push(view=>{displayed=state;displayedView=view;});
+   const send=input=>performResearch(input,displayed);
    const control=(key,label,fn)=>{
     const node=action(label,fn);
     node.dataset.researchFocus=d.id+':'+key;
+    if(['start','carry','pause','cancel','claim','switch-empty','staff-1','staff1'].includes(key))node.dataset.researchCommand='';
     if(['start','carry','pause','claim','build'].includes(key))node.classList.add('tech-primary');
     return node;
    };
@@ -590,7 +629,7 @@ export function researchPanel(root,api){
      detailLive.push(view=>caption.textContent=statusCaption(view)+' · '+workforceSummary(state,view.town).unassigned+' free');
      for(const delta of [-1,1]){
       const staff=control('staff'+delta,delta===1?'Add researcher':'Release researcher',()=>{
-       const current=state.assignments[holderId]?.workers??0;
+       const current=displayed.assignments[holderId]?.workers??0;
        send({type:'assign-workers',holderId,workers:current+delta});
       });
       detailLive.push(({town,workers})=>staff.disabled=delta===1?workers>=maxResearchWorkers||!workforceSummary(state,town).unassigned:!workers);
@@ -639,7 +678,7 @@ export function researchPanel(root,api){
     const note=line(),explain=line('Knowledge is shared by the nation. This settlement supplies the workers.');
     const submit=(count,carryCrew)=>send({type:'start-research',id:d.id,settlementId:selectTown.value,workers:count,carryCrew});
     const start=control('start','Research '+d.name,()=>{
-     const plan=researchCrewPlan(state,live,d,live.towns.find(t=>t.id===selectTown.value),crew.valueAsNumber);
+     const plan=researchCrewPlan(displayed,displayedView,d,displayedView.towns.find(t=>t.id===selectTown.value),crew.valueAsNumber);
      if(plan?.canStart)submit(crew.valueAsNumber,plan.reusable>0);
     });
     const workforce=control('workforce','Review settlement workforce',()=>{

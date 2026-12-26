@@ -5,10 +5,17 @@ import {metresPerPixel} from '../scale-ruler.js';
 import {buildCellIndex,cellsInView} from '../world/cell-index.js';
 import {capBounds,distanceM,regionOutline,splitRegionArea} from '../world/operating-region.js';
 
+// Worker messages preserve objects on the unchanged top-level fields, but a
+// changed facility collection carries cloned coordinates. Compare those by
+// value to preserve the existing static geometry index.
+export const sameMapPoint=(a,b)=>a===b||Boolean(a&&b&&a.length===b.length&&a.every((value,i)=>value===b[i]));
+const sameRegion=(a,b)=>a===b||Boolean(a&&b&&a.type===b.type&&
+ (a.type==='circle'?a.radiusM===b.radiusM:a.type==='polygon'&&a.vertices.length===b.vertices.length&&
+  a.vertices.every((point,i)=>sameMapPoint(point,b.vertices[i]))));
 export const sameFacilityGeometry=(before,after)=>before===after||
  Boolean(before&&before.length===after.length&&before.every((entity,i)=>{
   const next=after[i];
-  return entity.id===next.id&&entity.position===next.position&&entity.region===next.region;
+  return entity.id===next.id&&sameMapPoint(entity.position,next.position)&&sameRegion(entity.region,next.region);
  }));
 export const sameFacilityPresentation=(before,after)=>sameFacilityGeometry(before,after)&&before.every((entity,i)=>{
  const next=after[i];
