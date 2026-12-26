@@ -3,7 +3,7 @@ export const studies=[
  ['pathfinding','Pathfinding','exploration','gathering','Double scouting and frontier supply range.'],
  ['pack-trains','Pack trains','transport','pathfinding','Double caravan speed.'],
  ['envoys','Envoys','society','record-keeping','Negotiate non-aggression agreements.'],
- ['charters','Town charters','society','record-keeping','Administer four more frontier districts.'],
+ ['charters','Town charters','society','record-keeping','Administer four more frontier districts and delegate local work. Settled communities can plan Public Works.'],
  ['drill','Formation drill','military','hunting','Double militia strength in border clashes.'],
  ['palisades','Palisades','engineering','woodworking','Build a defensive enclosure to protect frontier claims.'],
  ['granaries','Granaries','food','gathering','Build dedicated grain and seed storage and enable measured rations during shortages.'],

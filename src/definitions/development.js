@@ -33,4 +33,4 @@ export const settlementCharters=Object.freeze({
   factors:{research:1.15,manufacturing:.85}}
 });
 
-export const charterProductivity=(town,target)=>settlementCharters[town?.charter]?.factors?.[target]??1;
+export const charterProductivity=(town,target)=>town?.charter?(settlementCharters[town.charter]?.factors[target]??1):1;

@@ -65,7 +65,7 @@ const definitions=[
  improvement('apprentices','Apprenticeship','science','Pass on techniques in organized lessons.',
   ['signals','axes','field-notes'],10000,'research',.18,{condition:'atLeast',minimum:2}),
  {id:'record-keeping',name:'Record Keeping',category:'society',rp:3000,
-  description:'Keep accounts of settlement growth and unlock the Knowledge settlement priority: research +25%, at a cost to wild food and material extraction.',
+  description:'Keep accounts of settlement growth and unlock the Knowledge settlement priority: research +25%, at a cost to wild food and material extraction. Settled communities can plan a Records Office.',
   unlocks:[grant('settlement-records'),place('records-office')]},
  {id:'permanent-storage',plans:['warehouse'],category:'engineering',name:'Permanent storage',prerequisites:['primitive-shelter'],rp:3200,description:'Fire clay jars and build cool storage for fresh food.',recipes:['pottery-kiln'],unlocks:[place('pottery-kiln'),place('cellar')]},
  {id:'stone-extraction',plans:['quarry'],category:'materials',name:'Stone extraction',prerequisites:['stone-tools'],rp:3400,description:'Staff mapped quarries to extract accessible stone and clay.',recipes:['quarry']},

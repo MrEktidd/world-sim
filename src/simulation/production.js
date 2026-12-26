@@ -468,7 +468,7 @@ export function workshopOutlook(state,town,network,radius,horizon){
   if(!site.batch){ready.push({site,town});continue;}
   const recipe=processingRecipes.get(site.recipeId),lots=site.batch.lots??1;
   addPending(recipe,lots);
-  const timing=productionTiming(state,site,recipe);
+  const timing=productionTiming(state,site,recipe,town);
   const remainingHours=timing.requiredHours-site.batch.hours;
   const workDays=remainingHours<=1e-9?0:timing.crewHours?
    Math.ceil(remainingHours/timing.crewHours-1e-9):Infinity;
@@ -482,7 +482,7 @@ export function workshopOutlook(state,town,network,radius,horizon){
  const seeded=afterSeedReserve(state,town.id,network,afterClaims(availableQuantity,reportedClaims(state,radius)));
  const chosen=new Set(),fallback=new Map();
  const take=(site,recipe,order,inputs,limit)=>{
-  const days=staffedProductionDays(state,site,recipe);
+  const days=productionTiming(state,site,recipe,town).expectedDays;
   if(!days||limit<=0)return;
   const time=Math.max(0,horizon-(delays.get(site.id)??0));
   const lots=Math.min(limit,time/days);
@@ -613,7 +613,7 @@ export function facilityReport(state,site,radius,order){
   status??=seedFirst?'Inputs held back for seed':constructionFirst?'Inputs held back for queued construction':missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs,site.batch?.lots)?'Output storage is full':
    site.batch?'Batch in progress':'Ready for the next day';
  }
- return {status,workers,recipe,missing,...productionTiming(state,site,recipe)};
+ return {status,workers,recipe,missing,...productionTiming(state,site,recipe,town)};
 }
 
 export function housingReport(state,town,radius){

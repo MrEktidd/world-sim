@@ -20,7 +20,7 @@ for(const count of counts){
  if(loadFixtures)state=restore(JSON.parse(await readFile(join(loadFixtures,fixtureName),'utf8')),world);
  else state=command(r.edits.simulation,{type:'found',cell:130,nation:'Spring',capital:'Ash',color:'#203040',rivals:count},world);
  const foundingMs=loadFixtures?null:round(performance.now()-start);
- if(warmup&&!loadFixtures)state=advanceCampaign(state,warmup,world);
+ if(warmup)state=advanceCampaign(state,warmup,world);
  if(saveFixtures)await writeFile(join(saveFixtures,fixtureName),JSON.stringify(state));
  const initialDay=state.day,startSize=bytes(state),timings=[],cpu=process.cpuUsage();
  for(let i=0;i<days;i++){

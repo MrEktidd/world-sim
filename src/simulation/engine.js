@@ -298,7 +298,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
    next=stampPerishables(spoilStores(next));mark('spoil-and-stamp');
    const slot=1+(next.day-1)%interval;
    for(let i=slot;i<next.nations.length;i+=interval)
-    if(next.nations[i].personality)next=develop(next,world,next.nations[i],command,settings,slot);
+    if(next.nations[i].personality)next=develop(next,world,next.nations[i],command,settings,slot,i);
    mark('rival-development');
    next=militaryDay(administrationDay(civicDay(next,world,command),world,command),world,command);
    next=commercialProductionDay(next,world,command);

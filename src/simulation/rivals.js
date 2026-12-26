@@ -1,5 +1,4 @@
 import {charterBlocker} from './settlement-charters.js';
-import {developmentStage} from '../definitions/development.js';
 import {logGoods} from '../resources/timber.js';
 import {facilityReport} from './production.js';
 import {reviewDevelopment,staffedInstitution} from './development.js';
@@ -263,7 +262,6 @@ function settleDistrict(s,world,nation,capital,command,phase,settings){
 const preferredCharter={Agrarian:'agriculture',Artisan:'industry',Pioneer:'territory',Merchant:'industry',Guardian:'learning'};
 
 function developCivilInstitutions(state,world,nation,town,phase,command){
- if(developmentStage(nation)==='tribe'||!nation.knowledge.includes('charters'))return state;
  const {holders,bySettlement}=economicIndex(state);
  const charter=preferredCharter[nation.personality];
  if(!town.charter&&!charterBlocker(state,nation,town,charter))
@@ -292,7 +290,7 @@ function developCivilInstitutions(state,world,nation,town,phase,command){
  }catch{return state;}
 }
 
-export function develop(state,world,nation,command,settings=rivalPlanning,slot=1){
+export function develop(state,world,nation,command,settings=rivalPlanning,slot=1,ordinal=slot){
  const playerId=state.playerId;
  let s={...state,playerId:nation.id};
  const towns=economicIndex(s).settlementsByOwner.get(nation.id);
@@ -339,10 +337,16 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
  const window=Math.max(1,Math.ceil(settings.outpostInterval/settings.interval));
  if(towns.length<expansionLimit&&Math.floor((s.day-slot)/settings.interval)%window===0)
   s=settleDistrict(s,world,nation,capital,command,phase,settings);
- if(Math.floor((s.day-slot)/settings.interval)%Math.ceil(30/settings.interval)===0){
+ // Spread reviews across successive turns as well as the day's existing
+ // rival slots, including when several nations share the same slot.
+ const reviewTurns=Math.ceil(30/settings.interval);
+ const reviewOffset=(ordinal-1+Math.floor((ordinal-1)/settings.interval))%reviewTurns;
+ if(Math.floor((s.day-slot)/settings.interval)%reviewTurns===reviewOffset){
   const current=s.nations.find(row=>row.id===nation.id);
   s=reviewDevelopment(s,current);
-  s=developCivilInstitutions(s,world,s.nations.find(row=>row.id===nation.id),economicIndex(s).holders.get(town.id),phase,command);
+  const reviewed=s.nations.find(row=>row.id===nation.id);
+  if(reviewed.development&&reviewed.knowledge.includes('charters'))
+   s=developCivilInstitutions(s,world,reviewed,economicIndex(s).holders.get(town.id),phase,command);
  }
  return {...s,playerId};
 }

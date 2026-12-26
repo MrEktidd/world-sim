@@ -11,14 +11,12 @@ World Sim 0.4.3 starts from National Direction (0.4.24).
 
 Each checkpoint should remain playable and independently verifiable.
 
-
 ## Foundation checkpoint
 
 - Monthly recognition uses earned Village rank, population and evidence from existing farm deliveries, completed workshop batches or inhabited owned outposts. Rival reviews run on staggered planning turns.
 - Build a Public Works Office after Settled communities recognition and Town charters research. It spends three logs, eight stone (or the normal raw-stone alternative) and 36 labour-hours. The building keeps one worker assigned.
 - Authorize shelter construction in National economy with a specific target and existing unassigned-worker limit. Jobs use the existing 12-place shelter plan at two logs and 24 labour-hours each. Commonwealth recognition extends staffed Public Works authority outside the office's own town.
 - Older saves start with their existing controls and qualify on the next review after loading. Council halls retain their existing district bonus.
-
 
 ## Settlement charters checkpoint
 
@@ -40,8 +38,15 @@ Run `npm run playtest:rise-of-civilization`. Each approach starts from the same 
 
 | Approach | First path / Commonwealth | Charter | Investment and outcome after ten years |
 | --- | --- | --- | --- |
-| Agriculture | Day 510 / 570 | Day 518 | Three fields produced 3,016 kg of barley and the grain kitchen cooked 64 kg of grain. Civic buildings used 17 logs and 38 stone. Housing delegation used 42 logs for 21 shelters. Haven finished with 372 residents. |
-| Industry | Day 120 / 540 | Day 210 | A woodworking chain produced 216 household sets. Delegation maintained charcoal at the hearth and produced 12 kg. Civic buildings and workshops used 13 logs and 37 stone. Housing delegation used 42 logs for 21 shelters. Haven finished with 372 residents. |
+| Agriculture | Day 510 / 570 | Day 518 | Three fields produced 3,016 kg of barley and the grain kitchen cooked 64 kg of grain. Buildings used 17 logs and 38 stone. Housing delegation used 42 logs for 21 shelters. Haven finished with 372 residents. |
+| Industry | Day 120 / 540 | Day 210 | A woodworking chain produced 216 household sets. Delegation maintained charcoal at the hearth and produced 12 kg. Buildings used 13 logs and 37 stone. Housing delegation used 42 logs for 21 shelters. Haven finished with 372 residents. |
 | Territory | Day 150 / 360 | Day 280 | Scouts secured one additional district and founders established March 106. Carriers delivered spruce logs. Buildings used 10 logs and 25 stone. Housing delegation used 52 logs for 26 shelters. Haven and March 106 finished with 408 and 17 residents. |
 
-None of these runs recorded a capital meal shortage. Unrestricted raw-material hauling filled the stores in earlier trials. Holding material crews to stock goals and reassigning weak food crews left storage and labour for the selected approach. The existing population, immigration, settlement recognition and spoilage rules handle the resulting growth. The three runs share a fishing and wild-food base. They represent different investments on one map, and Commerce is covered by the shared exchange tests.
+None of these runs recorded a capital meal shortage. Unrestricted raw-material hauling filled the stores in earlier trials. Holding material crews to stock goals and reassigning weak food crews left storage and labour for the selected approach. The three campaigns used the existing Welcoming Customs policy with a 12% annual intake ceiling after they could support it. Population, immigration, settlement recognition and spoilage use the existing rules. The three runs share a fishing and wild-food base. They represent different investments on one map, and Commerce is covered by the shared exchange tests.
+
+## Government screenshots
+
+- [Development and civic institutions](rise-of-civilization/institutions.jpg)
+- [Public housing investment preview](rise-of-civilization/investment.jpg)
+- [Settlement charter and local tradeoffs](rise-of-civilization/settlement-charter.jpg)
+- [Settlement charter at 360 px](rise-of-civilization/mobile-charter.jpg)
