@@ -1,6 +1,6 @@
-# World Sim — Alpha 0.4.1 — The Age of Industry
+# World Sim — Alpha 0.4.11 — A Working Economy
 
-[Production orders and household demand](docs/industry.md)
+[A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
 [First-year playtest](docs/first-year-playtest.md) · [Four-year population benchmark](docs/population-growth-benchmark.md)
 

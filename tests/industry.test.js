@@ -14,7 +14,7 @@ import {conditionMax} from '../src/definitions/tool-condition.js';
 import {validInventoryQuantity} from '../src/simulation/quantity.js';
 import {destination} from '../src/world/operating-region.js';
 
-function fixture(){
+function fixture(knowledge=[]){
  const world=foundation(buildCellData({features:[0,1].map(id=>({
   properties:{id,type:'land',neighbors:[1-id]},
   geometry:{type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]}
@@ -22,6 +22,7 @@ function fixture(){
  let state=command(null,{type:'initialize',id:'industry',seed:12},world);
  const run=(type,args={})=>state=command(state,{type,...args},world);
  run('found',{cell:0,nation:'North',capital:'Vale',color:'#79ac91'});
+ if(knowledge.length)state={...state,nations:state.nations.map(n=>({...n,knowledge:[...new Set([...n.knowledge,...knowledge])]}))};
  const town=()=>state.settlements[0],store=inventoryId(town().id);
  return {run,world,store,town,get state(){return state;},
   deposit:(resourceId,amount)=>run('deposit-goods',{inventoryId:store,resourceId,amount}),
@@ -113,4 +114,42 @@ test('every tradeable good has a finite positive barter value and finishing leat
   const value=rows=>Object.entries(rows).reduce((sum,[good,n])=>sum+worth(good)*n,0);
   assert.ok(value(recipe.outputs)>value(recipe.inputs),id);
  }
+});
+
+test('locally tanned hides become working clothes and footwear, then issue to households',()=>{
+ const f=fixture(['granaries','food-preservation']);
+ // Pre-industrial raw materials only; known research is this fixture's premise.
+ f.deposit('pine-logs',6);
+ f.deposit('stone',10);
+ f.deposit('pine-billets',4);
+ f.deposit('bison-hide',1);
+ const build=(definitionId,bearing)=>{
+  f.run('place-entity',{definitionId,position:destination(f.town().position,150,bearing,f.world.radius)});
+  const id=f.state.facilities.at(-1).id;
+  f.run('queue-construction',{id});f.run('assign-workers',{holderId:id,workers:2});
+  return id;
+ };
+ const shed=build('drying-shed',0),shop=build('woodworking-shelter',Math.PI/2);
+ f.tick(5);
+ for(const [id,recipeId,target] of [[shed,'tan-heavy-hides',16],[shop,'cut-footwear',6],[shop,'sew-tunics',6]]){
+  f.run('production-order',{id,action:'add',mode:'quantity',recipeId,target,priority:1});
+ }
+ f.tick(24);
+ const stock=f.state.inventories[f.store].goods;
+ assert.equal(stock['bison-hide']??0,0);
+ assert.equal(stock.leather,6);
+ assert.equal(stock.footwear,6);
+ assert.equal(stock.tunics,6);
+ assert.equal(f.town().domestic,undefined);
+ f.tick(1);
+ const rows=domesticNeeds(f.state,f.town());
+ for(const id of ['footwear','clothing']){
+  const row=rows.find(rule=>rule.id===id);
+  assert.equal(row.equipped,6);
+  assert.ok(f.state.transactions.some(event=>event.reason==='consumption'&&event.resourceId===row.good&&event.amount===6));
+ }
+ assert.ok(domesticProductivity(f.town(),'hunting')>1);
+ assert.ok(domesticProductivity(f.town(),'food-gathering')>1);
+ const saved=f.state;
+ assert.deepEqual(f.load(),saved);
 });

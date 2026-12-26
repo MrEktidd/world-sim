@@ -20,3 +20,10 @@ export function visibleCampaign(state){
   events:select(state.events,rows=>rows.filter(e=>visible(e.nationId??e.ownerId)&&
    (e.type!=='military'||visible(e.actorId)&&visible(e.otherId))))};
 }
+
+// The player chose whether to populate their campaign with rivals. Do not
+// reveal their identities or positions until the existing projection does.
+export function firstContactHint(state,mode,visible){
+ return Boolean(mode===4&&state?.playerId&&state.nations.length>1&&
+  (visible??visibleCampaign(state)).nations.length===1);
+}

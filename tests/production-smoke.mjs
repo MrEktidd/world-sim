@@ -687,6 +687,9 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await activate(orderButton('Pause'));
   await orderButton('Resume').waitFor();
   assert.match(await mill.locator('.mill-orders').textContent(),/Paused/);
+  assert.equal(await mill.locator('.mill-orders .mill-status[data-tone=paused]').count(),1);
+  assert.equal(await mill.locator('.mill-replacement').count(),4);
+  assert.match(await mill.locator('.mill-replacement').first().textContent(),/Next expiry:|No issued cohort awaiting replacement/);
   await activate(orderButton('Resume'));
   await activate(orderButton('Cancel'));
   await activate(orderButton('Trace').first());

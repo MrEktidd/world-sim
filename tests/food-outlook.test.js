@@ -35,6 +35,9 @@ test('outlook reports baseline food runway and a bounded end-of-day net trend',(
  f.step(13);
  assert.equal(f.report().food.days,13);
  assert.equal(f.report().issues[0].key,'falling-food');
+ const advice=f.report().issues.find(issue=>issue.key==='available-food-labour');
+ assert.equal(advice.action.type,'build-worksites');
+ assert.match(advice.detail,/separate reserve/);
  assert.equal(f.state.foodOutlook[f.town.id].samples.length,7);
  assert.deepEqual(restore(structuredClone(f.state),f.world),f.state);
  const broken=structuredClone(f.state);

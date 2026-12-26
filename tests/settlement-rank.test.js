@@ -71,3 +71,18 @@ test('advanceCampaign awards Town after two monthly reviews, including a reload 
  s=act(s,'assign-workers',{holderId:s.facilities.at(-1).id,workers:0});
  assert.equal(reload(advanceCampaign(s,30,world)).settlements[0].rank,'Town');
 });
+
+test('Village describes scale; Town review requires sustained food reliability in addition to reserves',()=>{
+ const s=advanceCampaign(mixed({population:140,foodDays:100}),30,world),town=s.settlements[0];
+ assert.equal(town.rank,'Village');
+ const entry=s.populationDynamics[town.id];
+ const hungry={...s,populationDynamics:{...s.populationDynamics,[town.id]:{...entry,nutrition:{...entry.nutrition,shortageShare:.12}}}};
+ const p=report(hungry).promotion;
+ assert.equal(p.checks.find(c=>c.label.includes('rations met')).value,88);
+ assert.equal(p.met,false);
+ assert.equal(report(hungry).rank,'Village');
+ const next=month(hungry,60);
+ assert.equal(next.settlements[0].rank,'Village');
+ assert.equal(next.settlements[0].rankReview,undefined);
+ assert.equal(report(s).mealCoverage,100);
+});

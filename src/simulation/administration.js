@@ -11,7 +11,7 @@ export const responsibilities=Object.freeze([
  ['staff','Staff established workplaces'],['reserves','Fill missing food reserve objectives'],
  ['supply','Create domestic supply routes'],
  ['construction','Fund placed construction plans'],
- ['industry','Start idle workshops for local stock targets']
+ ['industry','Maintain local workshop stock targets']
 ]);
 // Legacy saves may include the former equipment permission. Existing targets refill
 // through the normal equipment system, not settlement administration.
@@ -63,7 +63,7 @@ export function localDecision(state,world,town,policy,{rivalEquipment=false}={})
      const id=primaryGood(recipe),target=targets[id];
      if(!target||!knowledge.includes(recipe.knowledge)||stockOf(network,id)>=target)continue;
      const reserves=Object.fromEntries(recipeInputGoods(recipe).filter(g=>targets[g]).map(g=>[g,targets[g]]));
-     const action={type:'production-order',action:'add',id:site.id,recipeId:recipe.id,mode:'maintain',target,reserves};
+     const action={type:'production-order',action:'add',id:site.id,recipeId:recipe.id,mode:'maintain',target,reserves,linkedStockTarget:true};
      if(!facilityReport(state,{...site,recipeId:recipe.id},world.radius,action).missing.length&&state.assignments[site.id]?.workers)
       return action;
     }

@@ -86,3 +86,10 @@
 #industry-page .mill-row>.mill-actions{flex:0 0 auto;max-width:100%;gap:5px;padding:0;margin-inline-start:auto}
 #industry-page .mill-orders>.mill-row>span:last-of-type{flex:1 1 45%;color:var(--muted)}
 #industry-page .mill-row>small+button{margin-left:auto}
+
+#industry-page .mill-status{font-size:12px;font-weight:600}
+#industry-page .mill-row>span.mill-status[data-tone=covered]{color:var(--success,#abbe96)}
+#industry-page .mill-row>span.mill-status[data-tone=blocked]{color:var(--warning,#e3c18b)}
+#industry-page .mill-row>span.mill-status[data-tone=paused]{color:var(--muted)}
+#industry-page .mill-row>span.mill-status[data-tone=working]{color:var(--accent)}
+#industry-page .mill-replacement{flex-basis:100%}

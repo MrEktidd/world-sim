@@ -246,6 +246,7 @@ export async function checkGeographic(browser,url){
   await relationship('used-in-recipes').getByRole('button',{name:'Split birch logs',exact:true}).waitFor();
   await action('Back to results').click();
   await openGood('flour');
+  assert.match(await catalogue.locator('.catalogue-facts').innerText(),/Production availability[\s\S]*no playable production method/i);
   await relationship('made-by').getByRole('button',{name:'mill',exact:true}).waitFor();
   await relationship('used-in-recipes').getByRole('button',{name:'bake',exact:true}).waitFor();
   assert.equal(await catalogue.locator('.catalogue-relationships').getByText('Planned',{exact:true}).count(),2);

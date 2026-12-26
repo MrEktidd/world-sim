@@ -21,7 +21,7 @@ import {landArea} from '../world/hydrology.js';
 import {worksiteFoodDecline} from './extraction.js';
 import {synchronizePopulationDynamics} from './population.js';
 import {establishOutpost,foundingPartyPlan} from './founders.js';
-import {settlementRankFacts,settlementRecognition} from './settlement-rank.js';
+import {recentFoodCoverage,settlementRankFacts,settlementRecognition} from './settlement-rank.js';
 
 export const council=s=>s.council??{policies:{},relations:{},surveyed:[],claims:{},missions:[],duty:{},force:0,trades:0};
 const capital=(s,n=s.nations[0])=>economicIndex(s).holders.get(n.capitalId);
@@ -50,7 +50,7 @@ export function townReport(s,t,w){
  if(days<7)alerts.push(situations.hunger);
  if(t.housing<people)alerts.push(situations.housing);
  if(worksiteFoodDecline(s,t).declining.length)alerts.push(situations.decline);
- return {rank,promotion,people,days,focus,wellbeing,alerts};
+ return {rank,promotion,people,days,focus,wellbeing,alerts,mealCoverage:recentFoodCoverage(s,t),shortfall:s.meals[t.id]?.shortfall??0};
 }
 function pay(s,t,goods,command,w){
  for(const [resourceId,amount] of Object.entries(goods)){

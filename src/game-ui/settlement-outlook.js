@@ -78,6 +78,10 @@ export function settlementOutlook(state,world,town,provisioning=null){
  if(low&&!food.meal?.shortfall)add(1,'low-food','Food reserves are low',
   'You have '+days(food.days)+' of food at current demand, without new deliveries.',  {type:'build-worksites',label:'Find food worksites'});
  const drawdown=food.net<0?food.rations/-food.net:Infinity;
+ if(workforce.unassigned>0&&(low||food.meal?.shortfall||drawdown<=30))add(3,'available-food-labour',
+  fmt(workforce.unassigned)+' available workers can help secure food',
+  'Compare nearby food grounds with a separate reserve and a short delivery trail. Use the first-haul and ration forecasts before assigning more workers; expanding the same depleted ground may not improve output. Provisions focus can also improve food delivery at the expense of materials.',
+  {type:'build-worksites',label:'Compare food worksites'});
  if(!low&&drawdown<=14)add(1,'falling-food','Food stores are trending down',
   'At the recent rate, your stores would last about '+days(Math.ceil(drawdown))+'. A delivery or demand change can move that estimate.',
   {type:'inventory',label:'Open food stores'});

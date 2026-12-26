@@ -24,7 +24,7 @@ export const policies={
 export const ranks=Object.freeze([
  {name:'Encampment',residents:0},
  {name:'Village',residents:60,established:2,industries:1},
- {name:'Town',residents:125,foodDays:21,reviews:2,roles:[
+ {name:'Town',residents:125,foodDays:21,mealCoverage:95,reviews:2,roles:[
   {name:'Mixed livelihood',sites:4,kinds:['food','materials']},
   {name:'Workshop hub',sites:3,recentProcessing:true}
  ]},
