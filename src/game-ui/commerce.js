@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {button,element as el} from './ui.js';
 import {catalogueLink} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
@@ -71,6 +72,12 @@ export function commerceWorkspace({host,open,negotiate,submit}){
  function render(page){
   const root=host(page);
   if(!root||root.hidden||!state?.playerId)return;
+  const displayedState=state,displayedCampaign=campaign;
+  const send=async input=>{
+   const ok=await submit(input,{expectedTarget:captureCommandTarget(displayedState,input)});
+   if(campaign===displayedCampaign&&!root.hidden)paint(page);
+   return ok;
+  };
   const local=getLocal(),town=local.find(t=>t.id===localId)??local[0];
   if(!town)return;
   localId=town.id;
@@ -163,10 +170,10 @@ export function commerceWorkspace({host,open,negotiate,submit}){
    headline.append('Workshop delegation',el('span',policy.enabled?'Enabled':'Off','civic-badge'));
    delegation.append(headline);
    delegation.append(note('Optional: plan workshop orders for actual contracts and household replacement due within 30 days. Manually owned orders stay yours.'));
-   const save=(enabled,releaseIdle,keepFree)=>submit({type:'commerce-production-policy',townId:town.id,enabled,releaseIdle,keepFree});
+   const save=(enabled,releaseIdle,keepFree)=>send({type:'commerce-production-policy',townId:town.id,enabled,releaseIdle,keepFree});
    const toggle=(title,checked,change,disabled=false)=>{
     const label=el('label',title,'toggle'),control=el('input');control.type='checkbox';control.checked=checked;control.disabled=disabled;
-    control.setAttribute('aria-label',title);control.onchange=()=>change(control.checked);label.append(control,el('span',null,'switch'));return label;
+    control.setAttribute('aria-label',title);control.onchange=()=>{const requested=control.checked;control.checked=checked;change(requested);};label.append(control,el('span',null,'switch'));return label;
    };
    delegation.append(toggle('Automatically plan commercial orders',policy.enabled,enabled=>save(enabled,enabled&&policy.releaseIdle,policy.keepFree)),
     toggle('Release idle managed workshop crews',policy.releaseIdle,releaseIdle=>save(policy.enabled,releaseIdle,policy.keepFree),!policy.enabled));
@@ -190,9 +197,9 @@ export function commerceWorkspace({host,open,negotiate,submit}){
     const field=el('label',null,'civic-picker'),unit=el('span');field.append(unit,amount);
     const update=()=>{const id=choose.value;unit.textContent='Target ('+measurement(id).unit+')';amount.step=String(10**-measurement(id).precision);amount.value=exports[id]??0;};
     choose.onchange=update;update();
-    exportTargets.append(choose,field,button('Set target',()=>{if(amount.reportValidity())submit({type:'commerce-export-target',townId:town.id,resourceId:choose.value,amount:amount.valueAsNumber});}));
+    exportTargets.append(choose,field,button('Set target',()=>{if(amount.reportValidity())send({type:'commerce-export-target',townId:town.id,resourceId:choose.value,amount:amount.valueAsNumber});}));
     for(const [id,quantity] of Object.entries(exports)){
-     const line=el('div',null,'commerce-export-row');line.append(catalogueLink(id,null,'good'),el('strong',qty(id,quantity)),button('Remove',()=>submit({type:'commerce-export-target',townId:town.id,resourceId:id,amount:0})));
+     const line=el('div',null,'commerce-export-row');line.append(catalogueLink(id,null,'good'),el('strong',qty(id,quantity)),button('Remove',()=>send({type:'commerce-export-target',townId:town.id,resourceId:id,amount:0})));
      exportTargets.append(line);
     }
    }else exportTargets.append(note('Research a manufacturing recipe to establish an export target.'));
@@ -218,7 +225,7 @@ export function commerceWorkspace({host,open,negotiate,submit}){
    const preference=el('label','Preferred commercial partner','toggle'),preferred=el('input');
    preferred.type='checkbox';preferred.checked=Boolean(relation?.preferred);
    preferred.setAttribute('aria-label','Preferred commercial partner');
-   preferred.onchange=()=>submit({type:'council',action:'prefer-partner',key,preferred:preferred.checked});
+   preferred.onchange=()=>{const requested=preferred.checked;preferred.checked=Boolean(relation?.preferred);send({type:'council',action:'prefer-partner',key,preferred:requested});};
    preference.append(preferred,el('span',null,'switch'));
    policy.append(preference,note('Preferred contacts appear first. You can still negotiate with other eligible partners.'));
    const restrictions=el('details');
@@ -231,10 +238,10 @@ export function commerceWorkspace({host,open,negotiate,submit}){
    if(goods.length){
     const select=el('select');select.setAttribute('aria-label','Good to restrict');
     select.append(...goods.map(id=>new Option(good(id),id)));
-    restrictions.append(select,button('Restrict export',()=>submit({type:'council',action:'restrict-export',key,resourceId:select.value,restricted:true})));
+    restrictions.append(select,button('Restrict export',()=>send({type:'council',action:'restrict-export',key,resourceId:select.value,restricted:true})));
    }else restrictions.append(note('No additional goods appear in the selected local market.'));
    for(const id of blocked){
-    const line=el('div',null,'commerce-export-row');line.append(catalogueLink(id,null,'good'),button('Allow export',()=>submit({type:'council',action:'restrict-export',key,resourceId:id,restricted:false})));restrictions.append(line);
+    const line=el('div',null,'commerce-export-row');line.append(catalogueLink(id,null,'good'),button('Allow export',()=>send({type:'council',action:'restrict-export',key,resourceId:id,restricted:false})));restrictions.append(line);
    }
    policy.append(restrictions);root.append(policy);
   }else if(page==='trade-contracts'){
@@ -250,9 +257,9 @@ export function commerceWorkspace({host,open,negotiate,submit}){
     if(row.lastSkip)tile.append(note('Last review skipped: '+row.lastSkip));
     if(yours){
      const cancel=button('End agreement',()=>{
-      const current=currentContractIndex(state.council?.contracts,row);
-      if(current<0){paint(page);return;}
-      submit({type:'council',action:'cancel-exchange',key:row.key,index:current});
+      // The index belongs to the shown row; the worker checks its exact
+      // immutable terms before changing the authoritative agreement.
+      send({type:'council',action:'cancel-exchange',key:row.key,index});
      });
      cancel.dataset.focusKey=JSON.stringify(['end',row.key,row.from,row.to,row.give,row.get,row.q,row.k,row.interval]);
      tile.append(cancel,button('View caravans',()=>open('caravans')));

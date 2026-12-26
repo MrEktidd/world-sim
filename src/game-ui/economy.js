@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {incomingFood} from '../simulation/food-security.js';
@@ -210,7 +211,7 @@ function labourMeter(workers,report){
  return meter;
 }
 
-export function workforcePanel(report,assign,reassign,forecastFor,retain){
+export function workforcePanel(report,assign,reassign,forecastFor,retain,commandSnapshot){
  const root=element('section',undefined,'economic-panel'),summary=element('dl');
  stats(summary,[['Population',report.population],['Eligible workers',report.eligible],
   ['Assigned',report.assigned],['Free · unassigned',report.unassigned],
@@ -282,7 +283,8 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
  from.onchange=updateLimits;sourceSearch.oninput=updateSources;amount.oninput=previewMove;
  move.onsubmit=event=>{
   event.preventDefault();
-  reassign(from.value,target.site.id,amount.valueAsNumber);
+  const input={type:'reassign-workers',fromHolderId:from.value,holderId:target.site.id,workers:amount.valueAsNumber};
+  reassign(input.fromHolderId,input.holderId,input.workers,{expectedTarget:captureCommandTarget(commandSnapshot,input)});
  };
  move.hidden=true;
  move.append(heading,sourceSearch,from,amount,moveSubmit,button('Cancel',()=>{move.hidden=true;}),moveForecast.root);
@@ -327,15 +329,22 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
    priority.value=site.retention??'normal';
    priority.disabled=Boolean(job.planningOnly&&!workers);
    let savedRetention=priority.value;
-   priority.onchange=()=>{
-    if(retain(site.id,priority.value))savedRetention=priority.value;
-    else priority.value=savedRetention;
+   priority.onchange=async()=>{
+    const desired=priority.value;
+    priority.disabled=true;priority.setAttribute('aria-busy','true');
+    try{
+     if(await retain(site.id,desired,{expectedTarget:captureCommandTarget(commandSnapshot,{type:'set-retention',holderId:site.id,retention:desired})}))savedRetention=desired;
+     else priority.value=savedRetention;
+    }finally{priority.disabled=Boolean(job.planningOnly&&!workers);priority.removeAttribute('aria-busy');}
    };
    const retention=element('label','Retention ');
    retention.append(priority);
    form.append(label,save,element('small',job.planningOnly?status:status+' · '+required+' needed · '+maximum+' maximum',
     !job.planningOnly&&workers<required?'geographic-warning':undefined));
-   if(workers&&!job.committed)form.append(button('Release all',()=>assign(site.id,0)));
+   const assignWorkers=amount=>{const input={type:'assign-workers',holderId:site.id,workers:amount};
+    return assign(site.id,amount,{expectedTarget:captureCommandTarget(commandSnapshot,input)});
+   };
+   if(workers&&!job.committed)form.append(button('Release all',()=>assignWorkers(0)));
    if(retain&&!job.duty)form.append(retention);
    if(job.embedded)form.append(element('small','Includes worksite hauling'));
    if(site.lifecycle==='planned'&&site.construction)form.append(element('small',site.construction.phase==='plan'?
@@ -354,7 +363,7 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
      timer=setTimeout(()=>{if(form.isConnected)refresh();},100);
     });
    }
-   form.onsubmit=event=>{event.preventDefault();assign(site.id,number.valueAsNumber);};
+   form.onsubmit=event=>{event.preventDefault();assignWorkers(number.valueAsNumber);};
    if(reassign&&workers<maximum&&candidates.length>Number(workers>0))
     form.append(button('Move workers here',()=>chooseTarget(job)));
    return form;
@@ -371,7 +380,7 @@ export function workforcePanel(report,assign,reassign,forecastFor,retain){
 
 export function settlementPanel(state,town,tab,{assign,reassign,select,radius,forecastFor,retain}){
  if(tab==='population')return populationPanel(state,town,demographicChart);
- if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign,forecastFor,retain);
+ if(tab==='workforce')return workforcePanel(workforceReport(state,town),assign,reassign,forecastFor,retain,state);
  if(tab==='storage'){
   const panel=inventoryPanel(localInventories(state,town.id,radius),{capacity:true,name:id=>economicIndex(state).holders.get(id)?.name});
   panel.dataset.settlementInventory=town.id;

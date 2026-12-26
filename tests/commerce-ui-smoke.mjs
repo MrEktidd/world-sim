@@ -25,9 +25,19 @@ export async function checkCommerceUI(browser,url){
     const el=document.createElement('section');el.id=id+'-page';el.hidden=true;document.body.append(el);return [id,el];
    }));
    const open=id=>{for(const [key,el] of hosts)el.hidden=key!==id;workspace.update(state,world,'fixture');};
-   const workspace=commerceWorkspace({host:id=>hosts.get(id),open,negotiate:()=>{},submit:input=>{
-    state=command(state,input,world);workspace.update(state,world,'fixture');
+   const {executeSimulationCommand}=await import('/src/simulation/worker-command.js');
+   let nextReject=false,pending;
+   const workspace=commerceWorkspace({host:id=>hosts.get(id),open,negotiate:()=>{},submit:(input,options)=>{
+    const run=()=>{
+     if(nextReject){nextReject=false;return false;}
+     state=executeSimulationCommand(state,input,world,options?.expectedTarget).state;
+     workspace.update(state,world,'fixture');return true;
+    };
+    if(nextReject)return new Promise(resolve=>{pending=()=>{pending=null;resolve(run());};});
+    return run();
    }});
+   window.rejectNextCommercialCommand=()=>{nextReject=true;};
+   window.releaseCommercialCommand=()=>pending?.();
    window.openCommerce=open;
    window.policy=()=>state.settlements[0].commerceProduction;
    open('trade-markets');
@@ -49,6 +59,12 @@ export async function checkCommerceUI(browser,url){
   assert.equal(await markets.locator('th[aria-sort]').getAttribute('aria-sort'),'ascending');
   await markets.locator('.commerce-delegation>summary').evaluate(el=>el.click());
   const toggle=label=>markets.locator('input[aria-label="'+label+'"]').evaluate(el=>{if(el.disabled)throw Error('Control disabled');el.click();});
+  await page.evaluate(()=>window.rejectNextCommercialCommand());
+  await toggle('Automatically plan commercial orders');
+  assert.equal(await markets.locator('input[aria-label="Automatically plan commercial orders"]').evaluate(el=>el.checked),false,'pending checkbox does not present a saved policy');
+  assert.ok(!(await page.evaluate(()=>window.policy()))?.enabled);
+  await page.evaluate(()=>window.releaseCommercialCommand());
+  assert.equal(await markets.locator('input[aria-label="Automatically plan commercial orders"]').evaluate(el=>el.checked),false,'rejection preserves acknowledged policy');
   await toggle('Automatically plan commercial orders');
   assert.equal((await page.evaluate(()=>window.policy())).enabled,true);
   await toggle('Release idle managed workshop crews');
@@ -62,5 +78,75 @@ export async function checkCommerceUI(browser,url){
   assert.match(await page.locator('#trade-history-page').textContent(),/No known caravan has completed a barter yet/);
   assert.deepEqual(errors,[]);
   console.log('PASS Commerce navigation, search, delegated production opt-in and empty state.');
+ }finally{await page.close();}
+ await checkResearchLiveUI(browser,url);
+}
+
+// Real research panel with a deferred authoritative command receipt. The
+// fixture keeps the actual simulation rule engine and guarded command path,
+// while isolating controls from atlas rendering and worker scheduling.
+export async function checkResearchLiveUI(browser,url){
+ const page=await browser.newPage({viewport:{width:1250,height:850},serviceWorkers:'block'});
+ const errors=[];page.on('pageerror',error=>errors.push(error.message));
+ try{
+  await page.route('**/tests/research-live-ui-fixture',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body><main id="research-page"></main></body></html>'}));
+  await page.goto(url+'/tests/research-live-ui-fixture');
+  await page.evaluate(async()=>{
+   const [{researchPanel},{command},{executeSimulationCommand},{captureCommandTarget},{foundation},{buildCellData}]=await Promise.all([
+    import('/src/game-ui/research.js'),import('/src/simulation/engine.js'),import('/src/simulation/worker-command.js'),
+    import('/src/simulation/worker-command-guard.js'),import('/src/simulation/foundation.js'),import('/src/world/cell-data.js')
+   ]);
+   const world=foundation(buildCellData({features:[0,1].map(id=>({
+    properties:{id,type:'land',neighbors:[1-id]},
+    geometry:{type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]}
+   }))}),1180);
+   let state=command(null,{type:'initialize',id:'research-live-ui',seed:6},world);
+   state=command(state,{type:'found',nation:'Vale',capital:'Cove',cell:0,color:'#663322'},world);
+   let pending,requests=0;
+   const root=document.getElementById('research-page');
+   const panel=researchPanel(root,{openPage:()=>true,openResearchWorkforce:()=>{},economic(input,options){
+    requests++;
+    return new Promise(resolve=>{pending=()=>{
+     pending=null;
+     try{
+      state=executeSimulationCommand(state,input,world,options?.expectedTarget).state;
+      panel.update(state);resolve(true);
+     }catch(error){window.researchError=error.message;panel.update(state);resolve(false);}
+    };});
+   }});
+   window.researchRequestCount=()=>requests;
+   window.releaseResearchAck=()=>pending?.();
+   window.researchProject=()=>state.research?.[state.playerId]?.project??null;
+   window.cancelResearchBeforeAck=()=>{
+    const input={type:'cancel-research'};
+    state=executeSimulationCommand(state,input,world,captureCommandTarget(state,input)).state;
+    panel.update(state);
+   };
+   panel.update(state);panel.open('fishing');
+  });
+  const root=page.locator('#research-page'),busy=root.locator('.tech-detail');
+  const start=root.getByRole('button',{name:'Research Fishing Methods',exact:true});
+  await start.evaluate(el=>el.click());
+  assert.equal(await busy.getAttribute('aria-busy'),'true');
+  assert.equal(await start.evaluate(el=>el.disabled),true);
+  assert.match(await root.locator('.research-command-status').textContent(),/awaiting confirmation/i);
+  assert.equal(await page.evaluate(()=>window.researchProject()),null,'pending research not shown as committed');
+  await start.evaluate(el=>el.click());assert.equal(await page.evaluate(()=>window.researchRequestCount()),1,'duplicate click while pending is ignored');
+  await page.evaluate(()=>window.releaseResearchAck());
+  await page.waitForFunction(()=>document.querySelector('#research-page .tech-detail').getAttribute('aria-busy')==='false');
+  assert.equal((await page.evaluate(()=>window.researchProject())).id,'fishing');
+  const staff=root.getByRole('button',{name:'Add researcher',exact:true});
+  await staff.evaluate(el=>el.click());
+  assert.equal(await busy.getAttribute('aria-busy'),'true');
+  // A completed/cancelled/replaced project may invalidate a relative
+  // staffing request while it is in flight. Never assign the new slot.
+  await page.evaluate(()=>window.cancelResearchBeforeAck());
+  await page.evaluate(()=>window.releaseResearchAck());
+  await page.waitForFunction(()=>document.querySelector('#research-page .tech-detail').getAttribute('aria-busy')==='false');
+  assert.match(await page.evaluate(()=>window.researchError),/target changed/i);
+  assert.equal(await page.evaluate(()=>window.researchProject()),null);
+  assert.equal(await root.getByRole('button',{name:'Research Fishing Methods',exact:true}).evaluate(el=>el.disabled),false);
+  assert.deepEqual(errors,[]);
+  console.log('PASS Research live controls: pending state, duplicate prevention, committed start, stale staffing rejection.');
  }finally{await page.close();}
 }

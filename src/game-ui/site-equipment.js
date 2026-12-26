@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {addHelpPreview,helpTrigger} from './help-tooltip.js';
 import {catalogueLink} from './catalogue.js';
 import {resolveItemIcon} from './content-icons.js';
@@ -168,11 +169,11 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   const summary=element('strong',undefined,'equipment-coverage');
   const supply=element('span',undefined,'equipment-supply');
   const allocation=element('div',undefined,'equipment-allocation');
+  let displayedState,displayedReport;
+  const send=input=>economic?.(input,{expectedTarget:captureCommandTarget(displayedState,input)});
   const adjust=delta=>{
-   const state=getState(),live=economicIndex(state).holders.get(site.id);
-   if(!live)return;
-   const {units}=equipmentReport(state,live,rule,world.radius);
-   economic?.({type:'set-equipment',id:site.id,good:rule.good,units:units+delta});
+   if(!displayedReport)return;
+   send({type:'set-equipment',id:site.id,good:rule.good,units:displayedReport.units+delta});
   };
   const add=button('Equip',()=>adjust(1),'entity-action'),remove=button('Return',()=>adjust(-1),'entity-action');
   const controls=element('div',undefined,'equipment-actions');
@@ -189,19 +190,17 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
   stepper.setAttribute('role','group');
   stepper.setAttribute('aria-label','Equipment target');
   const targetCount=element('output');
-  const commandTarget=units=>economic?.({type:'set-equipment-target',id:site.id,good:rule.good,units});
-  const current=()=>{
-   const state=getState(),live=economicIndex(state).holders.get(site.id);
-   return live?equipmentReport(state,live,rule,world.radius):null;
-  };
+  const commandTarget=units=>send({type:'set-equipment-target',id:site.id,good:rule.good,units});
   auto.addEventListener('change',()=>{
-   const live=current();
+   const live=displayedReport;
    if(!live)return;
-   if(!auto.checked)commandTarget(null);
+   const requested=auto.checked;
+   auto.checked=live.target!=null;
+   if(!requested)commandTarget(null);
    else if(live.maximum)commandTarget(Math.min(live.maximum,Math.max(1,live.units)));
   });
   const adjustTarget=delta=>{
-   const live=current();
+   const live=displayedReport;
    if(live?.target==null)return;
    const units=delta<0?Math.max(1,live.target-1):Math.min(live.maximum,live.target+1);
    if(delta>0&&units<=live.target)return;
@@ -240,6 +239,7 @@ export function siteEquipment(site,definition,getState,world,economic,{openStora
    if(last===state)return;
    last=state;
    const report=equipmentReport(state,live,rule,world.radius,{replacement:true});
+   displayedState=state;displayedReport=report;
    const {workers,units,available,equipped,maximum,unlocked,target}=report;
    panel.hidden=!unlocked;
    if(!unlocked)return;

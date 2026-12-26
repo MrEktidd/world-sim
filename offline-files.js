@@ -4,6 +4,8 @@ import {researchImageFiles} from './src/definitions/research-images.js';
 export const OFFLINE_FILES = [
  "./src/projects/worker-world.js",
  "./src/simulation/worker-host.js",
+ "./src/simulation/worker-command-guard.js",
+ "./src/simulation/worker-command.js",
  "./src/simulation/worker-runtime.js",
  "./src/simulation/worker-history.js",
  "./src/simulation/simulation-worker.js",

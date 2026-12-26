@@ -10,7 +10,7 @@ World Sim is a local-first ancient civilization strategy game built on the World
 
 ## Simulation & Responsiveness
 
-Adjust the base day length in **Settings → Gameplay** (1, 2 or 5 real seconds at 1×). The existing 1×, 2×, 5× and 10× speed controls multiply the selected cadence without changing simulation rules. An optional experimental background simulation mode tests separating day calculations from globe rendering; use pause before editing while this mode is active. [Architecture and validation](docs/simulation-responsiveness.md)
+Adjust the base day length in **Settings → Gameplay** (1, 2 or 5 real seconds at 1×). The existing 1×, 2×, 5× and 10× speed controls multiply the selected cadence without changing simulation rules. An optional experimental background simulation mode tests separating day calculations from globe rendering; gameplay orders are applied at confirmed day boundaries. [Architecture and validation](docs/simulation-responsiveness.md)
 
 ## Economic Foundations
 

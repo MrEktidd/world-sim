@@ -120,8 +120,8 @@ const entityInspector = new WorldInspector({
    if(entity.region){
     const production=worksiteProduction(entity,()=>game.state,game.record.world,
      ()=>game.economic({type:'haul-worksite-goods',id:entity.id}),
-     ()=>game.economic({type:'abandon-worksite',id:entity.id}),
-     input=>game.economic(input),{
+     options=>game.economic({type:'abandon-worksite',id:entity.id},options),
+     (input,options)=>game.economic(input,options),{
       openStorage:town=>{if(town)game.api.selectSettlement(town,'storage');},
       openSupply:town=>{if(town)game.api.selectSettlement(town,'supply');}
      });
@@ -134,7 +134,7 @@ const entityInspector = new WorldInspector({
    }
    if(entity.construction){
     const panel=document.createDocumentFragment();
-    panel.append(facilityProduction(game.state,entity,game.record.world.radius,input=>game.economic(input)));
+    panel.append(facilityProduction(game.state,entity,game.record.world.radius,(input,options)=>game.economic(input,options)));
     if(staffing)panel.append(staffing);
     panel.append(content);
     const inventory=facilityInventory(game.state,entity,game.record.world.radius);
@@ -149,7 +149,7 @@ const entityInspector = new WorldInspector({
  },
  settlementDetails:(record,tab)=>tab==='supply'?supplyPanel(game.state,
   game.state.settlements.find(town=>town.id===record.id),{
-   world:game.record.world,act:input=>game.economic(input),
+   world:game.record.world,act:(input,options)=>game.economic(input,options),
    previewTrail(originId,destinationId,waypoint){
     const origin=game.state.settlements.find(town=>town.id===originId);
     const destination=game.state.settlements.find(town=>town.id===destinationId);
@@ -157,10 +157,10 @@ const entityInspector = new WorldInspector({
    },
    showTrail:showSupplyTrail
   }):tab==='housing'?housingPanel(game.state,game.state.settlements.find(town=>town.id===record.id),
-   game.record.world.radius,input=>game.economic(input)):settlementPanel(game.state,record,tab,{
-  assign:(holderId,workers)=>game.economic({type:'assign-workers',holderId,workers}),
-  retain:(holderId,retention)=>game.economic({type:'set-retention',holderId,retention}),
-  reassign:(fromHolderId,holderId,workers)=>game.economic({type:'reassign-workers',fromHolderId,holderId,workers}),
+   game.record.world.radius,(input,options)=>game.economic(input,options)):settlementPanel(game.state,record,tab,{
+  assign:(holderId,workers,options)=>game.economic({type:'assign-workers',holderId,workers},options),
+  retain:(holderId,retention,options)=>game.economic({type:'set-retention',holderId,retention},options),
+  reassign:(fromHolderId,holderId,workers,options)=>game.economic({type:'reassign-workers',fromHolderId,holderId,workers},options),
   radius:game.record.world.radius,
   forecastFor:(site,workers,onUpdate)=>worksiteFoodForecast(game.state,game.record.world,
    game.state.facilities.find(row=>row.id===site.id)??site,workers,{onUpdate}),
@@ -474,8 +474,8 @@ const geography=new GeographicEdit({
  mapFocus:()=>canvas.focus({preventScroll:true}),
  scale:()=>metresPerPixel(view,canvas.clientHeight,planet.radius),
  focus:(position,close)=>focusLocation(position,close?Math.min(view.distance,1+1.4/planet.radius):view.distance),
- commit:input=>game.geographic(input),
- economic:input=>game.economic(input),
+ commit:(input,options)=>game.geographic(input,options),
+ economic:(input,options)=>game.economic(input,options),
  openResearchWorkforce:town=>{if(layout.openPage('workforce'))game.api.selectSettlement(town,'workforce');},
  openPage:id=>layout.openPage(id),
  resource:id=>showResourceOnMap(id,'generated',false)

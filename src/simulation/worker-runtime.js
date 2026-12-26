@@ -1,4 +1,5 @@
-import {advanceCampaign,command,restore} from './engine.js';
+import {advanceCampaign,restore} from './engine.js';
+import {executeSimulationCommand} from './worker-command.js';
 import {foodCrisisMonitor} from './food-security.js';
 import {historyDelta} from './worker-history.js';
 import {createWorkerWorld} from '../projects/worker-world.js';
@@ -28,8 +29,8 @@ export function createWorkerRuntime(){
     if(message.revision!==revision)throw Error('Stale simulation revision.');
     if(type==='snapshot')return response(id,{state,alerts:[]});
     const before=state;
-    let alerts=[],next;
-    if(type==='command')next=command(state,message.input,world);
+    let alerts=[],next,receipt;
+    if(type==='command')({state:next,receipt}=executeSimulationCommand(state,message.input,world,message.expectedTarget));
     else if(type==='advance'){
      const {days,foodCrisis=false}=message;
      if(!Number.isSafeInteger(days)||days<1||days>MAX_DAYS)throw Error('Invalid simulation day batch.');
@@ -40,7 +41,7 @@ export function createWorkerRuntime(){
     const patch=changed(before,next),remove=removed(before,next),history=historyDelta(before.economicHistory,next.economicHistory);
     if(!Number.isSafeInteger(revision+1))throw Error('Simulation revision exhausted.');
     revision++;state=next;
-    return response(id,{patch,remove,historyDelta:history,alerts});
+    return response(id,{patch,remove,historyDelta:history,alerts,...(receipt?{receipt}:{})});
    }catch(error){
     return {session:incoming,id,revision,error:error?.message??String(error)};
    }

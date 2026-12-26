@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {roadLevels} from '../definitions/exchange.js';
 import {workforceSummary} from '../simulation/economy.js';
 import {corridorFor} from '../simulation/corridors.js';
@@ -109,6 +110,7 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
   pages.hidden=matched.length<=pageSize;
  }
  function makeCard({route,origin,destination,group}){
+  const displayedState=state;
   const card=element('article',null,'logistics-card');
   card.dataset.logisticsRoute=route.id;
   card.dataset.tone=group;
@@ -166,8 +168,10 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
    actions.append(order);
   }
   if((route.frameHold||nation.knowledge.includes('pack-trains'))&&submit){
-   const equip=button(route.frameHold?'Release pack frames':'Fit available pack frames',()=>submit({
-    type:'equip-route-frames',id:route.id,equipped:!route.frameHold}));
+   const equip=button(route.frameHold?'Release pack frames':'Fit available pack frames',()=>{
+    const input={type:'equip-route-frames',id:route.id,equipped:!route.frameHold};
+    return submit(input,{expectedTarget:captureCommandTarget(displayedState,input)});
+   });
    equip.disabled=Boolean(route.trip);
    actions.append(equip);
   }

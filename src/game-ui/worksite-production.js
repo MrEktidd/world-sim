@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {farmWindow} from '../simulation/farm-calendar.js';
 import {siteEquipment} from './site-equipment.js';
 import {productivity} from '../definitions/technologies.js';
@@ -167,21 +168,31 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
  section.append(title,overview,delivery.root,forecast.root,equipment.root,history);
  const farmActions=element('div',undefined,'geographic-actions farm-actions');
  const sowNote=element('p',undefined,'farm-sow-note muted');
- const sow=button('Sow crop',()=>economic?.({type:'sow-farm',id:site.id}),'entity-action');
+ let displayedState=getState(),displayedFarm=site;
+ let farmPending=false;
+ const farmCommand=async(input,snapshot=displayedState)=>{
+  if(farmPending)return false;
+  farmPending=true;section.refresh();
+  try{return await economic?.(input,{expectedTarget:captureCommandTarget(snapshot,input)});}
+  finally{farmPending=false;section.refresh();}
+ };
+ const sow=button('Sow crop',()=>farmCommand({type:'sow-farm',id:site.id}),'entity-action');
  const clear=button('Clear standing crop',()=>{
   if(window.confirm('Clear this crop? Uncollected harvest and seed already sown will be lost. Repeat sowing will turn off. Field storage will not change.'))
-   economic?.({type:'cancel-farm',id:site.id});
+   farmCommand({type:'cancel-farm',id:site.id});
  },'entity-action');
  const liveFarm=()=>economicIndex(getState()).holders.get(site.id);
- const configure=patch=>economic?.({type:'configure-farm',id:site.id,...patch});
+ const configure=(patch,snapshot)=>{const input={type:'configure-farm',id:site.id,...patch};
+  return farmCommand(input,snapshot);
+ };
  const policy=element('div',undefined,'farm-policy');
- const picker=definition.cultivation?farmCropPicker(getState,liveFarm,world,cropId=>configure({cropId})):null;
+ const picker=definition.cultivation?farmCropPicker(getState,liveFarm,world,(cropId,snapshot)=>configure({cropId},snapshot)):null;
  const protect=button('Release seed reserve',()=>{
-  if(liveFarm()?.farming?.protectSeed===false)configure({protectSeed:true});
+  if(displayedFarm?.farming?.protectSeed===false)configure({protectSeed:true},displayedState);
   else if(window.confirm('Release this farm’s seed reserve? The grain stays in storage, but meals, workshops and exports can now use it.'))
-   configure({protectSeed:false});
+   configure({protectSeed:false},displayedState);
  },'entity-action');
- const repeat=button('Repeat sowing: Off',()=>configure({repeat:!liveFarm()?.farming?.repeat}),'entity-action');
+ const repeat=button('Repeat sowing: Off',()=>configure({repeat:!displayedFarm?.farming?.repeat},displayedState),'entity-action');
  const policyNote=element('p',undefined,'muted');
  repeat.title='Start another crop automatically when the field is fallow, staffed, connected and has local seed.';
  if(picker)section.insertBefore(picker.root,overview);
@@ -206,12 +217,18 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
  section.append(manual);
  const recovery=element('div',undefined,'worksite-recovery');
  const recoveryNote=element('p',undefined,'placement-caution');
- const discard=button('Abandon worksite',()=>{
-  const inventory=getState().inventories[inventoryId(site.id)];
+ const discard=button('Abandon worksite',async()=>{
+  const snapshot=displayedState,input={type:'abandon-worksite',id:site.id};
+  const inventory=snapshot.inventories[inventoryId(site.id)];
+  const expectedTarget=captureCommandTarget(snapshot,input);
   const goods=Object.entries(inventory?.goods??{}).map(([id,amount])=>
    formatScaledQuantity(id,amount)+' of '+(registry.definitions.get(id)?.name??id));
   if(goods.length&&window.confirm('Abandon “'+site.name+'”? This permanently discards '+goods.join(', ')+
-    '. Nothing will be moved to the settlement.'))abandon?.();
+    '. Nothing will be moved to the settlement.')){
+   discard.disabled=true;discard.setAttribute('aria-busy','true');
+   try{await abandon?.({expectedTarget});}
+   finally{discard.disabled=false;discard.removeAttribute('aria-busy');}
+  }
  },'entity-action');
  recovery.append(recoveryNote,discard);
  recovery.hidden=true;
@@ -220,6 +237,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
  section.refresh=()=>{
   const state=getState();
   const current=economicIndex(state).holders.get(site.id)??site;
+  displayedState=state;displayedFarm=current;
   const workers=state.assignments[site.id]?.workers??0;
   const town=economicIndex(state).holders.get(current.settlementId),nation=state.nations.find(n=>n.id===site.ownerId);
   const siteActivity=state.worksiteActivity[site.id];
@@ -300,7 +318,8 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
    const repeats=Boolean(live.farming?.repeat),protectedSeed=live.farming?.protectSeed!==false;
    sow.textContent='Sow '+crop.name.toLowerCase();
    sow.hidden=Boolean(cycle)||site.ownerId!==state.playerId;
-   sow.disabled=!learned||!plot?.valid||seed.stock<plot.seed||!sowWindow.open;
+   sow.disabled=farmPending||!learned||!plot?.valid||seed.stock<plot.seed||!sowWindow.open;
+   clear.disabled=protect.disabled=repeat.disabled=farmPending;
    sowNote.hidden=sow.hidden;
    let note=!sowWindow.open?'Wait for the sowing window.':!learned?'Research this crop before sowing.':!plot?.valid?'Choose a suitable plot before sowing.':
     amount(plot.seed)+' needed · '+amount(seed.stock)+' available in '+(town?.name??'local storage')+'.';

@@ -163,24 +163,49 @@ export async function checkSimulationWorker(browser,url,{observe=false}={}){
   await waitState(['advancing']);
   assert.match(await $('simulation-worker-status').textContent(),/worker clock running|advanc|pending|process|calculat/i);
   assert.equal(await date(),before);
+  // While a real day request is held, submit a legitimate research order.
+  // It must queue behind that day without optimistic success, then commit
+  // while the clock remains running (not force the player to pause).
+  await activate(page.locator('#gamebar-stats [data-stat=research]'));
+  await $('research-page').waitFor();
+  await activate(page.locator('#research-page [data-tech=fishing]'));
+  const researchButton=page.getByRole('button',{name:'Research Fishing Methods',exact:true});
+  await activate(researchButton);
+  await page.waitForFunction(()=>document.getElementById('simulation-worker-status').dataset.commandPending==='true');
+  await page.locator('#research-page .tech-detail[aria-busy=true]').waitFor();
+  const messages=()=>page.evaluate(()=>window.workerProbe.workers.at(-1).requests.map(r=>r.type));
+  assert.equal((await messages()).filter(type=>type==='command').length,0,'order waits behind held day');
+  assert.doesNotMatch(await page.locator('#gamebar-stats [data-stat=research]').textContent(),/Fishing Methods/,'no optimistic research result');
+  assert.equal(await date(),before);
+  // Hold the next day too, so we can observe the exact command ACK before
+  // any additional simulated time changes the state.
+  await page.evaluate(()=>{window.workerProbe.holdNext=true;window.workerProbe.release();});
+  await page.waitForFunction(()=>document.querySelector('#gamebar-stats [data-stat=research]').textContent.includes('Fishing Methods'),null,{polling:100});
+  await page.locator('#research-page .tech-detail[aria-busy=false]').waitFor();
+  assert.equal(await $('pause').textContent(),'Pause','order accepted without pausing the clock');
+  assert.deepEqual((await messages()).slice(0,3),['init','advance','command']);
+  assert.equal((await messages()).filter(type=>type==='command').length,1,'no duplicate command');
+  const commanded=await read();assert.equal(commanded.day,before+1);
+  stage('live research command acknowledged');
+  // Queue a second actual research control while the following day is held,
+  // then pause before releasing the day. The accepted command must drain
+  // before persistence, rather than disappear or mutate a later campaign.
+  await page.waitForFunction(()=>Boolean(window.workerProbe.held),null,{polling:100});
+  const pauseResearch=page.getByRole('button',{name:'Pause research',exact:true});
+  await activate(pauseResearch);
+  await page.waitForFunction(()=>document.getElementById('simulation-worker-status').dataset.commandPending==='true');
+  assert.equal((await messages()).filter(type=>type==='command').length,1);
+  assert.match(await page.locator('#gamebar-stats [data-stat=research]').textContent(),/Fishing Methods/);
   await activate($('pause'));
   await waitState(['pausing']);
-  assert.match(await $('simulation-worker-status').textContent(),/waiting|commit|sync/i);
   assert.notEqual(await $('pause').textContent(),'Resume');
   await page.evaluate(()=>window.workerProbe.release());
   await page.waitForFunction(()=>document.querySelector('#pause').textContent==='Resume'&&!document.querySelector('#pause').disabled);
   const paused=await date();
-  assert.ok(paused>before,'actual native worker committed a day before pause barrier');
-  await delay(1350);
-  assert.equal(await date(),paused,'pause is a committed-state barrier');stage('pause barrier passed');
-  // Real economic command, via the same research panel and controller.
-  await activate(page.locator('#gamebar-stats [data-stat=research]'));
-  await $('research-page').waitFor();
-  await activate(page.locator('#research-page [data-tech=fishing]'));
-  await activate(page.getByRole('button',{name:'Research Fishing Methods',exact:true}));
-  assert.match(await page.locator('#gamebar-stats [data-stat=research]').textContent(),/Fishing Methods/);
-  stage('real research command accepted');const commanded=await read();
-  assert.equal(commanded.day,paused);
+  assert.equal(paused,commanded.day+1);
+  assert.equal((await messages()).filter(type=>type==='command').length,2,'accepted queued command drained before pause/save');
+  assert.equal((await read()).research[initial.playerId].project.paused,true,'queued research pause committed');
+  await delay(1350);assert.equal(await date(),paused,'pause is a committed-state barrier');stage('pause barrier passed');
   if(observe)await activate(page.locator('[data-workspace=atlas]'));
   await resume();await page.waitForFunction(n=>{const el=document.getElementById('snapshot');return el.textContent&&JSON.parse(el.textContent).day>n;},paused);
   if(observe){const begin=await date();const worker=await uiSample(page);console.log('OBS worker',JSON.stringify({...worker,days:(await date())-begin}));}
@@ -231,7 +256,7 @@ export async function checkSimulationWorker(browser,url,{observe=false}={}){
   await pause();await save();
   assert.deepEqual(await saved('Worker QA B'),await read());
   stage('explicit main-thread recovery saved');assert.deepEqual(errors,[]);
-  console.log('PASS actual game: experimental worker, committed pending/pause, research mutation, save/reopen, stale reply and explicit main-thread recovery.');
+  console.log('PASS actual game: experimental worker, live acknowledged research, committed pending/pause, save/reopen, stale reply and explicit main-thread recovery.');
  }finally{await page.close();}
 }
 

@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {crops} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
 import {formatQuantity} from '../simulation/quantity.js';
@@ -206,7 +207,7 @@ export class GeographicEdit {
   $('geographic-resource-list').replaceChildren();
   $('geographic-resources').open=false;
   $('geographic-position-details').open=false;
-  this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
+  this.current={commandSnapshot:this.state,input:{type,definitionId,...(existing?{id:existing.id}:{}),
    name:existing?.name??definition.name,position:position??existing?.position,region,
    settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null,resourceTargets:[...(existing?.resourceTargets??[])]},
    original:existing,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null,
@@ -547,7 +548,7 @@ export class GeographicEdit {
    caution?result.warnings.join(' '):this.positionPicking?'Click the map to use this position.':'Placement valid';
   message.dataset.caution=String(Boolean(caution));
   message.dataset.valid=String(!errors.length&&!incomplete&&!this.positionPicking);
-  $('geographic-confirm').disabled=Boolean(result.errors.length||incomplete||this.positionPicking||Boolean(this.dragging));
+  $('geographic-confirm').disabled=Boolean(this.current.pending||result.errors.length||incomplete||this.positionPicking||Boolean(this.dragging));
   this.revision++;this.api.redraw();
  }
 
@@ -646,15 +647,24 @@ export class GeographicEdit {
   summary.append(element('p',found.length+' resource'+(found.length===1?'':'s')+' found · estimated remaining stock','muted'),list);
  }
 
- confirm(){
-  if($('geographic-confirm').disabled)return;
+ async confirm(){
+  if(!this.current||this.current.pending||$('geographic-confirm').disabled)return;
   if(this.result?.deliveryPlan&&!this.result.deliveryPlan.hours&&
     !window.confirm(this.result.warnings.join(' ')+' Continue anyway?'))return;
+  const draft=this.current,input=structuredClone(draft.input),control=$('geographic-confirm');
+  draft.pending=true;control.disabled=true;control.setAttribute('aria-busy','true');
   try{
-   const id=this.api.commit(this.current.input);
+   const id=await this.api.commit(input,{expectedTarget:captureCommandTarget(draft.commandSnapshot,input)});
+   if(this.current!==draft)return;
+   if(JSON.stringify(draft.input)!==JSON.stringify(input)){this.api.notify('Placement saved. Review the newer draft before confirming again.');return;}
    this.cancel();
-   this.api.select(geographicEntities(this.state).find(entity=>entity.id===id));
-  }catch(error){this.api.notify(error.message);this.preview();}
+   const entity=geographicEntities(this.state).find(row=>row.id===id);
+   if(entity)this.api.select(entity);
+  }catch(error){this.api.notify(error.message);}
+  finally{
+   draft.pending=false;control.removeAttribute('aria-busy');
+   if(this.current===draft){draft.commandSnapshot=this.state;this.preview();}
+  }
  }
 
  draft(){
@@ -705,11 +715,14 @@ export class GeographicEdit {
    anchor:this.result.anchor,result:this.result};
  }
 
- remove(entity){
+ async remove(entity,snapshot,control){
   const label=removalLabel(entity);
-  if(!label||!window.confirm(label+' “'+entity.name+'”?'))return;
-  try{this.api.commit({type:'remove-entity',id:entity.id});}
+  if(control.disabled||!label||!window.confirm(label+' “'+entity.name+'”?'))return;
+  const input={type:'remove-entity',id:entity.id};
+  control.disabled=true;
+  try{await this.api.commit(input,{expectedTarget:captureCommandTarget(snapshot,input)});}
   catch(error){this.api.notify(error.message);}
+  finally{control.disabled=false;}
  }
 
  inspect(entity){
@@ -766,7 +779,7 @@ export class GeographicEdit {
    }
    if(definition.resource)actions.append(button('Show resource layer',()=>this.api.resource(definition.resource),'entity-action'));
    const remove=removalLabel(entity);
-   if(remove)actions.append(button(remove,()=>this.remove(entity),'entity-action'));
+   if(remove){const control=button(remove,()=>this.remove(entity,state,control),'entity-action');actions.append(control);}
    section.append(actions);
   }
   if(definition.category==='building'){

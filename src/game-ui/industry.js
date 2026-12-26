@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {element as el,button} from './ui.js';
 import {catalogueLink,catalogueMaterials} from './catalogue.js';
 import {processingRecipes,recipeInputGoods,recipeMaterials,siteRecipes} from '../definitions/production.js';
@@ -140,6 +141,11 @@ export function industryPanel(host,submit,inspect,open){
   showRecipe();
  }
  function paint(){
+  const displayedState=state,displayedSite=site;
+  const sendOrder=(action,index)=>{
+   const input={type:'production-order',id:displayedSite.id,action,index};
+   return submit(input,{expectedTarget:captureCommandTarget(displayedState,input)});
+  };
   const network=localInventories(state,town.id,radius);
   const free=id=>network.reduce((n,i)=>n+availableQuantity(i,id),0);
   const goods=recipeInputGoods(current).filter(id=>free(id)>0);
@@ -177,13 +183,13 @@ export function industryPanel(host,submit,inspect,open){
     const actions=row();
     actions.classList.add('mill-actions');
     for(const [action,text] of [['up','↑'],['down','↓'],order.paused?['resume','Resume']:['pause','Pause'],['cancel','Cancel']]){
-     const control=button(text,()=>submit({type:'production-order',id:site.id,action,index}));
+     const control=button(text,()=>sendOrder(action,index));
      control.disabled=action==='up'&&!index||action==='down'&&index===site.orders.length-1;
      control.title=action+' · '+r.recipe.name;
      actions.append(control);
     }
     if(order.linkedStockTarget===true||order.commercialDemand===true){
-     const unlink=button('Unlink target',()=>submit({type:'production-order',id:site.id,action:'unlink',index}));
+     const unlink=button('Unlink target',()=>sendOrder('unlink',index));
      unlink.title='Keep the current order and target, but stop automatic changes';
      actions.append(unlink);
     }

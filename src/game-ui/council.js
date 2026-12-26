@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {formationTypes,militaryRules} from '../definitions/military.js';
 import {formations,wars,warBetween,atWar} from '../simulation/military-state.js';
 import {recruitmentPlan,deploymentPlan,formationStrength,warDeclarationBlocker} from '../simulation/military.js';
@@ -88,7 +89,7 @@ function reconcileCouncil(parent,next){
 
 export function bindCouncil(app){
  const panels=Object.entries(civicPages).map(([id,title])=>({id,title,node:document.getElementById(id+'-page')}));
- const context={partner:null,world:null,showUnavailable:new Set(),dispatch:null,caravanHistory:null,immigrationDraft:null,immigrationNotice:''};
+ const context={partner:null,world:null,showUnavailable:new Set(),dispatch:null,caravanHistory:null,immigrationDraft:null,immigrationNotice:'',immigrationPending:null};
  const shell=document.getElementById('atlas-app');
  let wasExpanded;
  const refresh=()=>{
@@ -96,7 +97,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
+   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.immigrationPending=null;context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -205,7 +206,7 @@ function immigrationSettings({box,report,context,refresh,save,research}){
  if(policy.foreign)box.note(report.foreignStatus??'Foreign admissions share the annual ceiling. Peaceful partners with passage, a viable land trail and available residents may contribute.');
  const actions=element('div',null,'civic-actions');
  const apply=element('button','Apply immigration policy','primary');
- apply.type='submit';actions.append(apply);form.append(actions);
+ apply.type='submit';apply.disabled=Boolean(context.immigrationPending);actions.append(apply);form.append(actions);
  const feedback=element('p',context.immigrationNotice,'civic-copy');
  feedback.setAttribute('role','status');feedback.hidden=!context.immigrationNotice;form.append(feedback);
  const remember=event=>{
@@ -218,19 +219,31 @@ function immigrationSettings({box,report,context,refresh,save,research}){
   status.hidden=true;status.textContent='';
  };
  form.oninput=remember;form.onchange=remember;
- form.onsubmit=event=>{
+ form.onsubmit=async event=>{
   event.preventDefault();
-  const fields=new FormData(event.currentTarget);
+  const submittedForm=event.currentTarget;
+  if(context.immigrationPending)return;
+  const fields=new FormData(submittedForm);
   const age=name=>fields.get(name)===''?null:Number(fields.get(name));
   const minAge=age('minAge'),maxAge=age('maxAge');
   if(minAge!=null&&maxAge!=null&&minAge>maxAge){
    context.immigrationNotice='Minimum age must be at or below maximum age.';
    refresh();
-   event.currentTarget.elements.namedItem('maxAge').focus({preventScroll:true});
+   submittedForm.elements.namedItem('maxAge').focus({preventScroll:true});
    return;
   }
-  if(!save({type:'immigration',percentage:Number(fields.get('percentage')),minAge,maxAge,townId:fields.get('townId'),foreign:fields.has('foreign')}))return;
-  context.immigrationDraft=null;context.immigrationNotice='Immigration policy saved.';
+  // Capture the form synchronously: currentTarget is null after an await,
+  // and live reconciles may preserve or replace the originally focused node.
+  const token={},draft=context.immigrationDraft,world=context.world;
+  context.immigrationPending=token;
+  submittedForm.querySelector('button[type=submit]').disabled=true;
+  const ok=await save({type:'immigration',percentage:Number(fields.get('percentage')),minAge,maxAge,townId:fields.get('townId'),foreign:fields.has('foreign')});
+  if(context.world!==world||context.immigrationPending!==token)return;
+  context.immigrationPending=null;
+  if(ok===true){
+   if(context.immigrationDraft===draft)context.immigrationDraft=null;
+   context.immigrationNotice=context.immigrationDraft?'Immigration policy saved. Newer draft edits are not applied.':'Immigration policy saved.';
+  }
   refresh();
  };
  box.host.append(form);
@@ -255,18 +268,23 @@ function render(app,{id:page,title,node:panel},context,refresh){
    if(other&&!other.hidden)other.querySelector('h2')?.focus({preventScroll:true});
   }
  };
- const act=(action,args)=>app.economic({type:'council',action,...args});
+ const commandOptions=input=>({expectedTarget:captureCommandTarget(s,input)});
+ const act=(action,args)=>{
+  const input={type:'council',action,...args};
+  return app.economic(input,commandOptions(input));
+ };
  // Only a committed command can issue a receipt. It records the dispatch,
  // not the mission's current state; the tracking pages own that information.
- const dispatch=(action,args)=>{
-  const before=council(app.state).missions.length;
-  if(act(action,args)!==true)return;
-  const after=council(app.state).missions;
-  const mission=after.at(-1);
+ const dispatch=async(action,args)=>{
+  const input={type:'council',action,...args};
+  const committed=await app.dispatchEconomic(input,commandOptions(input));
+  if(app.record?.world!==w||context.world!==w||!committed?.mission)return;
   const missionAction=['exchange','charter-exchange'].includes(action)?'trade':action;
-  if(after.length!==before+1||mission.action!==missionAction)return;
-  context.dispatch={page,day:app.state.day,mission};
+  if(committed.mission.action!==missionAction)return;
+  context.dispatch={page,day:committed.day,mission:committed.mission};
   refresh();
+  // Do not steal focus if the player has navigated elsewhere while waiting.
+  if(panel.hidden)return;
   const receipt=panel.querySelector('.dispatch-receipt');
   receipt?.querySelector('button')?.focus({preventScroll:true});
   if(receipt){
@@ -388,7 +406,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   const intakeOn=migration.unlocked&&migration.policy.percentage>0;
   immigrationSettings({
    box:card('immigration','Immigration',migration.unlocked?(intakeOn?'Intake open':'Intake paused'):'Research required',intakeOn?'active':undefined),
-   report:migration,context,refresh,save:input=>app.economic(input),research
+   report:migration,context,refresh,save:input=>app.economic(input,commandOptions(input)),research
   });
   for(const [key,[name,tech,detail]] of Object.entries(policies)){
    const active=c.policies[key],locked=!known(tech),standDown=key==='recruitment'&&c.force;
@@ -620,7 +638,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   }
  }else if(page==='forces'){
   const units=formations(s).filter(unit=>unit.ownerId===s.playerId);
-  const militaryAct=args=>app.economic({type:'military',...args});
+  const militaryAct=args=>{const input={type:'military',...args};return app.economic(input,commandOptions(input));};
   const overview=card('formations-overview','Military formations',units.length+' formations');
   overview.row([['Serving',units.reduce((sum,row)=>sum+row.members,0)],['Home',units.filter(row=>row.phase==='home').length],['Away',units.filter(row=>row.phase!=='home').length]]);
   overview.note('Formations use local workers and equipment. Field orders pay extra provisions for the march, station and return; residents still count in settlement demand.');

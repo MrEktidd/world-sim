@@ -1,4 +1,5 @@
 import {applyHistoryDelta} from './worker-history.js';
+import {commandReceipt} from './worker-command.js';
 
 // A single authoritative simulation session. The main thread owns only a
 // committed mirror and never replays an uncertain command automatically.
@@ -19,7 +20,7 @@ export class SimulationWorker {
   const id=this.nextId++,revision=this.revision;
   return new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>this.fail(Error('Simulation worker timed out; last confirmed state retained.')),this.timeoutMs);
-   this.pending={id,type,revision,resolve,reject,timer};
+   this.pending={id,type,revision,resolve,reject,timer,commandType:fields.input?.type,commandAction:fields.input?.action};
    try{this.worker.postMessage({session:this.session,id,type,revision,...fields});}
    catch(error){this.fail(error);}
   });
@@ -46,6 +47,11 @@ export class SimulationWorker {
     for(const key of message.remove)delete next[key];
     next.economicHistory=applyHistoryDelta(this.state.economicHistory,message.historyDelta,next.day);
    }
+   if(pending.type==='command'){
+    const receipt=commandReceipt(this.state,next,{type:pending.commandType,action:pending.commandAction});
+    if(JSON.stringify(message.receipt)!==JSON.stringify(receipt))
+     throw Error('Invalid simulation command receipt.');
+   }
   }catch(error){return this.fail(error);}
   clearTimeout(pending.timer);this.pending=null;
   this.revision=message.revision;this.state=next;
@@ -60,7 +66,7 @@ export class SimulationWorker {
  }
  init({state,worldInput}){return this.request('init',{state,worldInput});}
  advance(days,{foodCrisis=false}={}){return this.request('advance',{days,foodCrisis});}
- command(input){return this.request('command',{input});}
+ command(input,{expectedTarget}={}){return this.request('command',{input,expectedTarget});}
  snapshot(){return this.request('snapshot');}
  close(){
   if(this.closed)return;

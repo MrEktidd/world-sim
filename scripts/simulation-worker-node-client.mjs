@@ -21,7 +21,7 @@ export async function createNodeWorkerClient(state,record){
  }catch(error){host.close();await terminated;throw error;}
  return {
   advance:(days,options={foodCrisis:false})=>host.advance(days,options),
-  command:input=>host.command(input),
+  command:(input,options)=>host.command(input,options),
   snapshot:()=>host.snapshot(),
   async close(){host.close();await terminated;}
  };

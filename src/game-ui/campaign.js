@@ -20,6 +20,7 @@ import {lakeAt} from '../world/hydrology.js';
 import {advanceCampaign,command,totals} from '../simulation/engine.js';
 import {Clock,calendar,daysPerMonth,preferredDayDuration} from '../simulation/clock.js';
 import {SimulationWorker} from '../simulation/worker-host.js';
+import {executeSimulationCommand,commandReceipt} from '../simulation/worker-command.js';
 import {workerWorldInput} from '../projects/worker-world.js';
 import {claim,settlementPosition} from '../simulation/foundation.js';
 
@@ -46,7 +47,7 @@ export class Campaign {
    api.selectSettlement(town,tab);
   };
   this.foodAlert=foodAlertPanel(openSettlement);
-  this.industry=industryPanel($('industry-page'),input=>this.economic(input),site=>api.selectFacility(site),id=>api.layout.openPage(id));
+  this.industry=industryPanel($('industry-page'),(input,options)=>this.economic(input,options),site=>api.selectFacility(site),id=>api.layout.openPage(id));
   new MutationObserver(()=>this.refreshNationalPlanning()).observe($('industry-page'),{attributes:true,attributeFilter:['hidden']});
   const economyHost=$('national-economy-page');
   this.nationalPlanning=nationalEconomyPanel({
@@ -55,7 +56,7 @@ export class Campaign {
    openRoute:route=>{api.layout.openPage('logistics');this.refreshLogistics();this.logistics.focusRoute(route.id);},
    openProduction:(town,recipe,site)=>{if(api.layout.openPage('industry')!==false)this.industry.focusRecipe(this.state,this.record.world.radius,town.id,recipe.id,site.id);},
    openPage:id=>api.layout.openPage(id),
-   submit:input=>this.economic(input)
+   submit:(input,options)=>this.economic(input,options)
   });
   economyHost.append(this.nationalPlanning);
   new MutationObserver(()=>this.refreshNationalPlanning()).observe(economyHost,{attributes:true,attributeFilter:['hidden']});
@@ -86,7 +87,7 @@ export class Campaign {
     api.layout.openPage('barter');
     this.refreshCouncil.openPartner(key,from,to);
    },
-   submit:input=>this.economic(input)
+   submit:(input,options)=>this.economic(input,options)
   });
   const commerceObserver=new MutationObserver(()=>this.refreshCommerce());
   for(const id of commercePages)commerceObserver.observe($(id+'-page'),{attributes:true,attributeFilter:['hidden']});
@@ -98,7 +99,7 @@ export class Campaign {
    openOrigin:town=>openSettlement(town,'supply'),
    openFood:town=>openSettlement(town,'storage'),
    openCaravans:()=>api.layout.openPage('caravans'),
-   submit:input=>this.economic(input),
+   submit:(input,options)=>this.economic(input,options),
    showTrail:(trail,routeId)=>{
     if(api.layout.mobile())api.layout.collapse();
     api.showSupplyTrail(trail,routeId);
@@ -182,21 +183,26 @@ export class Campaign {
   this.render();
   if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
- // Worker mode is opt-in per campaign. The worker owns advancement until
- // pause acknowledges its last request; only then may synchronous commands
- // mutate the acknowledged mirror. Never run both authorities concurrently.
+ // Worker mode is opt-in per campaign. The worker owns both advancement and
+ // live commands until pause drains accepted requests. The UI always displays
+ // committed acknowledgments; never run both authorities concurrently.
  get mapView(){return this.pendingMapView??this.state?.mapView;}
- get workerBusy(){return Boolean(this.workerPending||this.workerStopping);}
+ get workerBusy(){return Boolean(this.workerPending||this.workerStopping||this.workerCommand);}
  workerControls(phase){
   this.workerPhase=phase;
   const enabled=$('simulation-worker-enabled'),status=$('simulation-worker-status');
   enabled.disabled=Boolean(this.worker||this.workerStopping||this.persistenceLock||this.clock?.last!=null);
   status.dataset.state=phase;
-  const messages={disabled:'Main-thread clock · default',ready:'Worker clock ready. Pause to edit.',
-   starting:'Starting simulation worker…',running:'Worker clock running · pause to edit',
-   advancing:'Worker clock running · pause to edit',pausing:'Waiting for the last committed day…',
+  status.dataset.commandPending=String(Boolean(this.workerCommand));
+  const pauseButton=$('pause');
+  pauseButton.dataset.commandPending=status.dataset.commandPending;
+  pauseButton.title=this.workerCommand?'An order is awaiting confirmation; pause waits for accepted work.':'Pause or resume the simulation';
+  const messages={disabled:'Main-thread clock · default',ready:'Worker clock ready',
+   starting:'Starting simulation worker…',running:'Worker clock running',
+   advancing:'Worker clock running',command:'Applying your command…',pausing:'Waiting for accepted work to finish…',
    error:'Worker stopped. Last acknowledged day retained; retry or switch off worker mode.'};
-  const text=messages[phase]??'';
+  const text=this.workerCommand&&['starting','advancing','running'].includes(phase)?
+   'Command queued · waiting for the current worker request':messages[phase]??'';
   if(status.textContent!==text)status.textContent=text;
  }
  resumeClock(){
@@ -223,7 +229,7 @@ export class Campaign {
     if(!this.workerStopping&&!document.hidden)this.resumeClock();
     else if(this.worker===host&&!this.workerStopping)this.pause();
    }).catch(error=>this.workerFailed(host,error)).finally(()=>{
-    if(this.workerPending===task)this.workerPending=null;
+    if(this.workerPending===task){this.workerPending=null;this.afterWorkerRequest(host);}
    });
    this.workerPending=task;
   }catch(error){this.workerFailed(host,error);}
@@ -232,6 +238,7 @@ export class Campaign {
   if(host&&host!==this.worker)return;
   clearInterval(this.timer);this.clock?.pause();
   host?.close();this.worker=null;this.workerDebt=0;
+  this.rejectWorkerCommand(error);
   $('pause').textContent='Resume';
   this.workerControls('error');
   this.api.toast('Simulation worker stopped: '+error.message+' Last acknowledged day retained.');
@@ -242,6 +249,7 @@ export class Campaign {
   // A failed mount may dispose its session without an outstanding advance.
   clearInterval(this.timer);this.clock?.pause();
   this.worker?.close();this.worker=null;this.workerDebt=0;
+  this.rejectWorkerCommand(Error('The campaign was closed before this command finished.'));
   this.workerPending=this.workerStopping=this.pendingMapView=null;
   this.gamebar.reset();this.foodAlert.close();this.record=this.state=this.clock=this.economicPaint=null;
  }
@@ -255,7 +263,7 @@ export class Campaign {
    this.refreshNationalPlanning();return Promise.resolve();
   }
   $('pause').textContent='Pausing…';$('pause').disabled=true;this.workerControls('pausing');
-  const task=Promise.resolve(this.workerPending).then(()=>{
+  const task=Promise.resolve().then(()=>this.drainWorker(host)).then(()=>{
    if(this.worker===host){host.close();this.worker=null;}
    this.commitMapPreferences();
   }).finally(()=>{
@@ -287,11 +295,101 @@ export class Campaign {
    }
   }
  }
+ commandBlocker(){
+  if(this.persistenceLock||this.workerStopping)return 'Wait for the current pause, save, export or campaign transition before editing.';
+  if(this.workerCommand)return 'A command is already waiting for the worker. Let it finish before submitting another.';
+  return null;
+ }
  editAllowed(){
-  if(this.persistenceLock){this.api.toast('Wait for the current save, export or campaign transition before editing.');return false;}
-  if(!this.worker&&!this.workerStopping)return true;
-  this.api.toast('Pause the worker clock and wait for synchronization before editing.');
-  return false;
+  const blocker=this.commandBlocker();
+  if(blocker){this.api.toast(blocker);return false;}
+  return true;
+ }
+ rejectWorkerCommand(error){
+  const slot=this.workerCommand;
+  this.workerCommand=null;
+  slot?.reject(error);
+ }
+ async drainWorker(host){
+  // Admission is frozen by pause/persistence. Finish the accepted day and
+  // the one accepted command (if any), never dispatch additional clock days.
+  while(this.worker===host&&(this.workerPending||this.workerCommand)){
+   if(!this.workerPending)this.pumpWorkerCommand();
+   const pending=this.workerPending;
+   if(!pending)break;
+   await pending;
+   if(this.workerPending===pending)this.workerPending=null;
+  }
+ }
+ afterWorkerRequest(host){
+  if(this.worker!==host)return;
+  if(this.workerCommand){this.pumpWorkerCommand();return;}
+  if(this.workerStopping||this.clock?.last===null)return;
+  this.workerControls('running');
+  if(this.workerDebt>0)this.tick();
+ }
+ async executeCommand(input,{expectedTarget}={},kind='economic'){
+  const blocker=this.commandBlocker();
+  if(blocker)throw Error(blocker);
+  if(!this.state)throw Error('No campaign is open.');
+  if(!this.worker){
+   // Preserve the original synchronous command semantics in ordinary mode.
+   // If an updated UI provides a guard, validate it on main as well.
+   const before=this.state;
+   const result=expectedTarget===undefined?(()=>{
+    const state=command(before,input,this.record.world);
+    return {state,receipt:commandReceipt(before,state,input)};
+   })():executeSimulationCommand(before,input,this.record.world,expectedTarget);
+   this.state=result.state;
+   try{this.publishCommand(input,result.receipt,kind);}
+   catch(error){this.api.toast('Command applied, but the view or save could not be refreshed: '+error.message);}
+   return result.receipt;
+  }
+  // Capture immutable intent. The worker will revalidate its displayed-row
+  // guard against the state at the next command boundary.
+  const host=this.worker;
+  const promise=new Promise((resolve,reject)=>{
+   this.workerCommand={host,input:structuredClone(input),expectedTarget:structuredClone(expectedTarget),kind,resolve,reject};
+  });
+  this.workerControls(this.workerPhase);
+  if(!this.workerPending)this.pumpWorkerCommand();
+  return promise;
+ }
+ pumpWorkerCommand(){
+  const slot=this.workerCommand,host=this.worker;
+  if(!slot||slot.host!==host||!host||this.workerPending)return;
+  this.workerControls(this.workerStopping?'pausing':'command');
+  const task=host.command(slot.input,{expectedTarget:slot.expectedTarget}).then(result=>{
+   if(this.worker!==host||this.workerCommand!==slot)return;
+   this.state=result.state;
+   try{this.publishCommand(slot.input,result.receipt,slot.kind);}
+   catch(error){return {receipt:result.receipt,paintError:error};}
+   return {receipt:result.receipt};
+  },error=>({error})).then(outcome=>{
+   if(this.workerPending!==task)return;
+   this.workerPending=null;
+   if(this.workerCommand!==slot)return;
+   this.workerCommand=null;
+   if(outcome?.error){
+    slot.reject(outcome.error);
+    if(host.failed)this.workerFailed(host,outcome.error);
+   }else{
+    slot.resolve(outcome?.receipt);
+    if(outcome?.paintError)this.workerFailed(host,outcome.paintError);
+   }
+   // Let the exact caller observe the ACK before the next day can be sent.
+   queueMicrotask(()=>this.afterWorkerRequest(host));
+  });
+  this.workerPending=task;
+ }
+ publishCommand(input,receipt,kind){
+  this.api.projects.update({simulation:this.state});
+  // Retention changes no counts, cargo or map state. Keep the active form.
+  if(input.type==='set-retention'){this.debug();return;}
+  this.render();
+  if(kind==='geographic'){
+   if(receipt?.event?.text)this.api.toast(receipt.event.text);
+  }else this.api.productionChanged?.();
  }
  commitMapPreferences(){
   if(!this.pendingMapView||!this.state)return;
@@ -307,7 +405,9 @@ export class Campaign {
    // so food warnings and pause cannot skip a committed day. Pausing drops
    // unsubmitted wall-clock debt, never simulation days.
    this.workerDebt=Math.min(2,this.workerDebt+this.clock.poll(performance.now()));
-   if(this.workerPending||this.workerDebt<=0)return;
+   if(this.workerPending)return;
+   if(this.workerCommand){this.pumpWorkerCommand();return;}
+   if(this.workerDebt<=0)return;
    this.workerDebt--;
    const host=this.worker;
    this.workerControls('advancing');
@@ -319,10 +419,7 @@ export class Campaign {
    }).catch(error=>this.workerFailed(host,error)).finally(()=>{
     if(this.workerPending!==task)return;
     this.workerPending=null;
-    if(this.worker===host&&!this.workerStopping){
-     this.workerControls('running');
-     if(this.workerDebt>0)this.tick();
-    }
+    this.afterWorkerRequest(host);
    });
    this.workerPending=task;return;
   }
@@ -420,7 +517,7 @@ export class Campaign {
    'Choose a whole number from 0 to 200.';
  }
  found(){
-  if(!this.editAllowed())return;
+  if(this.worker||!this.editAllowed())return;
   try{
    this.state=command(this.state,{type:'found',rivalArea:Number($('rival-area').value),rivals:Number($('rivals').value),cell:this.cell,nation:$('nation').value,
     capital:$('capital').value,color:$('color').value,position:this.sitePosition??undefined},this.record.world);
@@ -430,17 +527,13 @@ export class Campaign {
   this.api.founded();
   this.api.toast(this.state.events[0].text);
  }
- economic(input){
-  if(!this.editAllowed())return false;
-  try{
-   this.state=command(this.state,input,this.record.world);
-   this.api.projects.update({simulation:this.state});
-   // Retention changes no counts, cargo or map state. Keep the active job form, filters and groups intact.
-   if(input.type==='set-retention'){this.debug();return true;}
-   this.render();
-   this.api.productionChanged?.();
-   return true;
-  }catch(error){this.api.toast(error.message);return false;}
+ async economic(input,options){
+  try{await this.executeCommand(input,options);return true;}
+  catch(error){this.api.toast(error.message);return false;}
+ }
+ async dispatchEconomic(input,options){
+  try{return await this.executeCommand(input,options);}
+  catch(error){this.api.toast(error.message);return null;}
  }
  preferences(view){
   if(!this.state)return;
@@ -448,14 +541,9 @@ export class Campaign {
   this.state=command(this.state,{type:'set-map-view',view},this.record.world);
   this.api.projects.update({simulation:this.state});
  }
- geographic(input){
-  if(this.persistenceLock)throw Error('Wait for the current save, export or campaign transition before editing.');
-  if(this.worker||this.workerStopping)throw Error('Pause and wait for worker synchronization before placing or removing sites.');
-  this.state=command(this.state,input,this.record.world);
-  this.api.projects.update({simulation:this.state});
-  this.render();
-  this.api.toast(this.state.events.at(-1).text);
-  return this.state.events.at(-1).entityId;
+ async geographic(input,options){
+  const receipt=await this.executeCommand(input,options,'geographic');
+  return receipt?.entityId;
  }
  render(){
   const state=this.state,active=Boolean(state.playerId);

@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {cohortTotal} from '../simulation/demographics.js';
 import {settlementFood} from '../simulation/food.js';
 import {localInventories,workforceSummary} from '../simulation/economy.js';
@@ -156,6 +157,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    routeForm.replaceChildren(element('p','Populate another settlement before creating a route.','supply-muted'));
    return;
   }
+  const commandSnapshot=state;let pending=false;
   const form=element('form',null,'supply-form');
   const destination=field(form,'Destination',options(targets.map(other=>[other.id,other.name])));
   const stock=localInventories(state,town.id,world.radius);
@@ -222,6 +224,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   capacityHint();
   const crewNote=element('p','Carriers stay assigned until they return and unload.','supply-muted');
   refreshEditor=()=>{
+   if(pending)return;
    const live=route&&state.transportRoutes.find(other=>other.id===route.id);
    const busy=Boolean(live?.trip);
    if(busy&&!workers.disabled){
@@ -243,25 +246,40 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
     showTrail?.(trail??null);
     hint.textContent=trail?numeric(trail.distanceM/1000)+' km trail · '+dayText(transportTrailDays(trail))+' one way, including terrain costs'+crossingText(trail):'No usable land trail found.';
    }catch(error){hint.textContent=error.message;}
-  }),submit(route?'Save route':'Create route'));
+  }));
+  const save=submit(route?'Save route':'Create route');
+  actions.append(save);
   if(route)actions.append(button('Cancel',()=>editRoute(null)));
   form.append(crewNote,rules,waypoint,capacityNote,hint,actions);
-  form.onsubmit=event=>{
+  form.onsubmit=async event=>{
    event.preventDefault();
+   if(pending)return;
+   pending=true;save.disabled=true;save.setAttribute('aria-busy','true');
    try {
     const waypoint=readWaypoint();
     const minLoad=minimum.valueAsNumber||0,stockTarget=target.valueAsNumber||null;
     if(minLoad>load.valueAsNumber)throw Error('Minimum load can’t exceed the maximum load.');
     if(stockTarget!=null&&minLoad>stockTarget)throw Error('Minimum load can’t exceed the destination stock target.');
-    const result=act({type:'configure-route',...(route?{id:route.id}:{}),originId:town.id,
-     destinationId:destination.value,resourceId:resource.value,targetLoad:load.valueAsNumber,workers:workers.valueAsNumber,minLoad,stockTarget,originReserve:reserve.valueAsNumber||0,priority:priority.value,waypoint});
-    if(result!==false){editRoute(null);routeEditor.open=false;}
+    const input={type:'configure-route',...(route?{id:route.id}:{}),originId:town.id,
+     destinationId:destination.value,resourceId:resource.value,targetLoad:load.valueAsNumber,workers:workers.valueAsNumber,minLoad,stockTarget,originReserve:reserve.valueAsNumber||0,priority:priority.value,waypoint};
+    const result=await act(input,{expectedTarget:captureCommandTarget(commandSnapshot,input)});
+    if(result!==false&&form.isConnected){editRoute(null);routeEditor.open=false;}
    }catch(error){hint.textContent=error.message;}
+   finally{pending=false;save.disabled=false;save.removeAttribute('aria-busy');}
   };
   routeForm.replaceChildren(form);
  }
 
  function card(report){
+  const commandSnapshot=state;
+  const routeAction=(label,input)=>{
+   const control=button(label,async()=>{
+    if(control.disabled)return;
+    control.disabled=true;control.setAttribute('aria-busy','true');
+    try{await act(input,{expectedTarget:captureCommandTarget(commandSnapshot,input)});}
+    finally{control.disabled=false;control.removeAttribute('aria-busy');}
+   });return control;
+  };
   const inbound=report.destinationId===town.id;
   const article=element('article',null,'supply-route');
   const title=element('h4',(inbound?'From ':'To ')+name(state,inbound?report.originId:report.destinationId));
@@ -290,13 +308,13 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   if(!inbound){
    actions.append(button('Edit route',()=>editRoute(report)));
    if(!['recalling','recall-blocked'].includes(report.trip?.phase))
-    actions.append(button(report.paused?'Resume route':'Pause route',()=>act({type:'pause-route',id:report.id,paused:!report.paused})));
+    actions.append(routeAction(report.paused?'Resume route':'Pause route',{type:'pause-route',id:report.id,paused:!report.paused}));
    if(['outbound','blocked'].includes(report.trip?.phase)){
-    const recall=button('Recall cargo',()=>act({type:'recall-route',id:report.id}));
+    const recall=routeAction('Recall cargo',{type:'recall-route',id:report.id});
     recall.title='Turn the carriers back with their cargo and pause new departures.';
     actions.append(recall);
    }
-   if(!report.trip)actions.append(button('Remove route',()=>act({type:'remove-route',id:report.id})));
+   if(!report.trip)actions.append(routeAction('Remove route',{type:'remove-route',id:report.id}));
   }
   const rules=[];
   if(report.minLoad)rules.push('Minimum '+formatScaledQuantity(report.resourceId,report.minLoad));

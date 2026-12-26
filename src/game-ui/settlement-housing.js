@@ -1,3 +1,4 @@
+import {captureCommandTarget} from '../simulation/worker-command-guard.js';
 import {housingId,workforceSummary} from '../simulation/economy.js';
 import {housingPressure} from '../simulation/population.js';
 import {housingReport} from '../simulation/production.js';
@@ -60,15 +61,24 @@ export function housingPanel(state,town,radius,command){
   command({type:'assign-workers',holderId:housingId(town.id),workers:builders.valueAsNumber});
  };
 
- const queue=button('Queue shelter',()=>{
+ let commandPending=false,commandSnapshot=state;
+ const queue=button('Queue shelter',async()=>{
   const wasFocused=document.activeElement===queue;
-  if(command({type:'queue-housing',settlementId:town.id})&&wasFocused&&title.isConnected)
-   title.focus({preventScroll:true});
+  if(commandPending)return;
+  const input={type:'queue-housing',settlementId:town.id};
+  commandPending=true;queue.disabled=true;queue.setAttribute('aria-busy','true');
+  try{if(await command(input,{expectedTarget:captureCommandTarget(commandSnapshot,input)})&&wasFocused&&title.isConnected)
+   title.focus({preventScroll:true});}
+  finally{commandPending=false;queue.removeAttribute('aria-busy');queue.disabled=queue.hidden||!housingReport(commandSnapshot,commandSnapshot.settlements.find(row=>row.id===town.id)??town,radius).canQueue;}
  },'entity-action');
- const cancel=button('Cancel plan',()=>{
+ const cancel=button('Cancel plan',async()=>{
   const wasFocused=document.activeElement===cancel;
-  if(command({type:'cancel-housing',settlementId:town.id})&&wasFocused&&queue.isConnected&&!queue.hidden)
-   queue.focus({preventScroll:true});
+  if(commandPending)return;
+  const input={type:'cancel-housing',settlementId:town.id};
+  commandPending=true;cancel.disabled=true;cancel.setAttribute('aria-busy','true');
+  try{if(await command(input,{expectedTarget:captureCommandTarget(commandSnapshot,input)})&&wasFocused&&queue.isConnected&&!queue.hidden){
+   queue.disabled=false;queue.focus({preventScroll:true});
+  }}finally{commandPending=false;cancel.disabled=false;cancel.removeAttribute('aria-busy');}
  },'entity-action');
  const actions=element('div',undefined,'housing-actions');
  actions.append(queue,cancel);
@@ -78,7 +88,7 @@ export function housingPanel(state,town,radius,command){
  let previous,lastMaterials,lastWorkers;
  root.updateHousing=(current,live=town)=>{
   if(previous===current)return;
-  previous=current;
+  previous=current;commandSnapshot=current;
   const report=housingReport(current,live,radius);
   const {capacity,residents,unhoused,project,plan}=report;
   const pressure=housingPressure(current,live);
@@ -101,7 +111,7 @@ export function housingPanel(state,town,radius,command){
   planDetail.hidden=Boolean(project);
   planDetail.textContent='+'+plural(plan.capacity,'place')+' · '+plural(plan.hours,'builder-hour');
   queue.hidden=Boolean(project);
-  queue.disabled=!report.canQueue;
+  queue.disabled=commandPending||!report.canQueue;
   const waiting=project?.phase==='waiting';
   cancel.hidden=!waiting;
   const showMaterials=!project||waiting;
@@ -128,7 +138,7 @@ export function housingPanel(state,town,radius,command){
   timing.textContent=count(project.hours)+' / '+plural(project.targetHours,'builder-hour')+' completed';
   completion.max=project.targetHours;
   completion.value=project.hours;
-  if(lastWorkers!==project.workers||document.activeElement!==builders)builders.value=String(project.workers);
+  if(!commandPending&&(lastWorkers!==project.workers||document.activeElement!==builders))builders.value=String(project.workers);
   lastWorkers=project.workers;
   builders.max=String(Math.min(project.maxWorkers,project.workers+free));
   apply.disabled=!project.workers&&!free;

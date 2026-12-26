@@ -92,3 +92,16 @@ test('malformed or absent history deltas fail closed without committing revision
   assert.equal(host.state,confirmed);assert.equal(host.revision,0);assert.ok(transport.terminated);
  }
 });
+
+test('corrupted command receipt fails closed; no optimistic or uncertain revision committed',async()=>{
+ const transport=new FakeWorker(),host=new SimulationWorker({worker:transport,session:'test'}),{state,worldInput}=fixture();
+ const init=host.init({state,worldInput});transport.respond();const confirmed=(await init).state;
+ const input={type:'set-economic-plan',townId:state.settlements[0].id,foodDays:21};
+ const pending=host.command(input);
+ const message=transport.queue.shift(),data=structuredClone(transport.runtime.handle(message));
+ assert.ok(data.receipt);
+ data.receipt.day++;
+ transport.events.get('message')({data});
+ await assert.rejects(pending,/command receipt/);
+ assert.equal(host.revision,0);assert.equal(host.state,confirmed);assert.ok(transport.terminated);
+});
