@@ -1,3 +1,4 @@
+import {aboveReserves,candidates,editOrders,finishOrder,lotsNeeded,primaryGood,stockOf,validOrders} from './production-orders.js';
 import {afterSeedReserve} from './seed-reserves.js';
 import {planThroughput,productiveRate,wholeLots} from './throughput.js';
 import {foodWorkLoss} from './food.js';
@@ -13,7 +14,7 @@ import {budgetFor,labourForDay,reconcileLabour,spend} from './extraction.js';
 import {availableQuantity,changeInventory,reserveInventory,settleReservation} from './inventory.js';
 import {addQuantity,quantityFromTicks,quantityTicks} from './quantity.js';
 
-export const facilityActions=new Set(['queue-construction','set-facility-recipe','queue-housing','cancel-housing']);
+export const facilityActions=new Set(['production-order','queue-construction','set-facility-recipe','queue-housing','cancel-housing']);
 const isHousing=site=>site.definitionId===primitiveHousing.id;
 const definition=site=>isHousing(site)?primitiveHousing:geographicDefinitions.get(site.definitionId);
 const requesterFor=site=>({type:'project',id:'construction:'+site.id});
@@ -52,10 +53,12 @@ export function facilityCommand(state,input,radius){
  const site=economicIndex(state).holders.get(input.id);
  if(!site?.construction||isHousing(site)||site.ownerId!==state.playerId)throw Error('Choose an owned facility.');
  let next;
- if(input.type==='queue-construction'){
+ if(input.type==='production-order')next=editOrders(site,state.nations.find(n=>n.id===site.ownerId).knowledge,input);
+ else if(input.type==='queue-construction'){
   if(site.construction.phase!=='plan')throw Error('This plan is already queued.');
   next={...site,construction:{...site.construction,phase:'waiting'}};
  }else{
+  if(site.orders)throw Error('Cancel production orders before selecting a manual recipe.');
   const recipe=processingRecipes.get(input.recipeId);
   if(site.lifecycle!=='established'||!siteRecipes.has(site.definitionId)||site.batch||input.recipeId!==null&&
    (recipe?.site!==site.definitionId||!ownerKnows(state,site,recipe.knowledge)))
@@ -268,7 +271,7 @@ function batchCapacity(recipe){
 }
 const batchHours=(recipe,batch)=>recipe.hours*(batch?.lots??1);
 
-export function quoteProcessingBatch(recipe,network,budget,minimumDays,available=availableQuantity){
+export function quoteProcessingBatch(recipe,network,budget,minimumDays,available=availableQuantity,limit=Infinity){
  if(budget<=0)return {lots:0,bottleneck:'labour'};
  const requirements=recipeMaterials(recipe);
  const capacity=batchCapacity(recipe);
@@ -278,7 +281,7 @@ export function quoteProcessingBatch(recipe,network,budget,minimumDays,available
   ...Object.entries(recipe.outputs).map(([id,amount])=>Math.floor(Number.MAX_SAFE_INTEGER/quantityTicks(id,amount))));
  const staffed=wholeLots(budget*minimumDays/recipe.hours);
  // A small crew can prepay one lot and finish it over more than the minimum days.
- const ceiling=Math.min(safeLots,Math.max(1,staffed));
+ const ceiling=Math.min(limit,safeLots,Math.max(1,staffed));
  const attempt=lots=>{
   const {debits,missing}=planInputs(network,requirements,available,{lots});
   if(missing.length)return {bottleneck:'inputs',missing};
@@ -300,12 +303,12 @@ export function quoteProcessingBatch(recipe,network,budget,minimumDays,available
  return best?{...best,bottleneck:lastFailure.bottleneck}:{lots:0,...lastFailure};
 }
 
-function process(site,ledger,network,budget,state,minimumDays,available){
+function process(site,ledger,network,budget,state,minimumDays,available,limit){
  const recipe=processingRecipes.get(site.recipeId);
  let batch=site.batch,quote;
  if(!recipe||!ownerKnows(state,site,recipe.knowledge))return {site,spent:0};
  if(!batch){
-  quote=quoteProcessingBatch(recipe,network,budget,minimumDays,available);
+  quote=quoteProcessingBatch(recipe,network,budget,minimumDays,available,limit);
   if(!quote.lots)return {site,spent:0};
   ledger.withdraw(quote.debits);
   batch={hours:0,startedDay:state.day,...(quote.lots>1?{lots:quote.lots}:{})};
@@ -321,7 +324,7 @@ function process(site,ledger,network,budget,state,minimumDays,available){
   (quote?.output??planOutputs(network,recipe.outputs,lots)):null;
  if(output){
   ledger.deposit(output);
-  return {site:{...site,batch:null,lastBatchDay:state.day},spent};
+  return {site:{...site,batch:null,lastBatchDay:state.day},spent,lots};
  }
  return {site:hours!==site.batch?.hours?{...site,batch:{...batch,hours}}:site,spent};
 }
@@ -383,13 +386,38 @@ export function facilityDay(state,radius){
  if(workshops.length){
   const {claimed}=constructionClaims(state,radius,{sites:active.filter(site=>awaiting.has(site)),available:ledger.available,network:ledger.network});
   const available=afterClaims(ledger.available,claimed),seedAvailability=new Map();
-  for(const {site,town} of workshops){
+  const busy=new Set(),pending=new Map();
+  const track=(town,site,direction)=>{
+   if(!site.batch)return;
+   for(const [id,value] of Object.entries(processingRecipes.get(site.recipeId).outputs)){
+    const key=town.id+'/'+id;
+    pending.set(key,(pending.get(key)??0)+direction*value*(site.batch.lots??1));
+   }
+  };
+  for(const {site,town} of workshops)track(town,site,1);
+  for(const {site,town,index} of candidates(workshops)){
+   if(busy.has(site))continue;
+   const order=site.orders?.[index];
    const budget=budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0);
-   const recipe=processingRecipes.get(site.recipeId),workLoss=manufacturingWorkLoss(state,site,recipe);
+   const recipe=processingRecipes.get(order?.recipeId??site.recipeId),workLoss=manufacturingWorkLoss(state,site,recipe);
    const multiplier=1-workLoss;
    const network=ledger.network(town);
    if(!seedAvailability.has(town.id))seedAvailability.set(town.id,afterSeedReserve(state,town.id,network,available));
-   const result=process(site,ledger,network,productiveRate(budget,{access:multiplier}),state,processingDays(recipe,workLoss),seedAvailability.get(town.id));
+   const limit=order&&!site.batch?lotsNeeded(recipe,order,network,pending.get(town.id+'/'+primaryGood(recipe))):Infinity;
+   if(limit<=0)continue;
+   const inputs=seedAvailability.get(town.id);
+   const availableStock=order&&!site.batch?aboveReserves(network,inputs,order.reserves):inputs;
+   const current=order&&!site.batch?{...site,recipeId:order.recipeId}:site;
+   const result=process(current,ledger,network,productiveRate(budget,{access:multiplier}),state,processingDays(recipe,workLoss),availableStock,limit);
+   if(result.site===current)continue;
+   busy.add(site);
+   track(town,site,-1);
+   track(town,result.site,1);
+   if(site.orders||site.finishOnly){
+    if(result.site.batch){
+     if(!site.batch)result.site.batch.orderIndex=index;
+    }else result.site=finishOrder(result.site,index,recipe,result.lots);
+   }
    if(result.site!==site)changed.set(site.id,result.site);
    spend(labour,site,town,result.spent);
   }
@@ -442,7 +470,21 @@ export function constructionDemand(state,town,network,radius){
  return rows;
 }
 
-export function facilityReport(state,site,radius){
+export function orderReport(state,site,index,radius){
+ const order=site.orders[index],recipe=processingRecipes.get(order.recipeId);
+ const network=localInventories(state,site.settlementId,radius);
+ const stock=stockOf(network,primaryGood(recipe));
+ const funded=site.batch?.orderIndex===index;
+ const report=facilityReport(state,{...site,recipeId:order.recipeId,batch:funded?site.batch:null},radius,order);
+ if(!funded){
+  if(lotsNeeded(recipe,order,network)<=0)report.status=order.mode==='quantity'?'Complete':'Stock target met';
+  else if(order.paused)report.status='Paused';
+  else if(site.batch)report.status='Waiting for current batch';
+ }
+ return {...report,stock};
+}
+
+export function facilityReport(state,site,radius,order){
  const town=economicIndex(state).holders.get(site.settlementId);
  const workers=state.assignments[site.id]?.workers??0;
  const job=site.construction,recipe=processingRecipes.get(site.recipeId);
@@ -462,13 +504,15 @@ export function facilityReport(state,site,radius){
   if(!site.batch){
    const requirements=recipeMaterials(recipe),claims=reportedClaims(state,radius);
    const beforeSeed=afterClaims(availableQuantity,claims);
-   const {debits,missing:lacking}=planInputs(network,requirements,afterSeedReserve(state,site.settlementId,network,beforeSeed));
+   const seeded=afterSeedReserve(state,site.settlementId,network,beforeSeed);
+   const {debits,missing:lacking}=planInputs(network,requirements,order?aboveReserves(network,seeded,order.reserves):seeded);
+   if(order&&lacking.length&&!planInputs(network,requirements,seeded).missing.length)status='Inputs protected by order reserve';
    missing=lacking;
    seedFirst=Boolean(missing.length&&!planInputs(network,requirements,beforeSeed).missing.length);
    constructionFirst=Boolean(missing.length&&claims.size&&!planInputs(network,requirements,availableQuantity).missing.length);
    if(!missing.length)destination=afterWithdrawals(network,debits);
   }
-  status=seedFirst?'Inputs held back for seed':constructionFirst?'Inputs held back for queued construction':missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs,site.batch?.lots)?'Output storage is full':
+  status??=seedFirst?'Inputs held back for seed':constructionFirst?'Inputs held back for queued construction':missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs,site.batch?.lots)?'Output storage is full':
    site.batch?'Batch in progress':'Ready for the next day';
  }
  return {status,workers,recipe,missing,...productionTiming(state,site,recipe)};
@@ -509,6 +553,7 @@ export function validFacilityJobs(state){
  }
  const day=value=>Number.isSafeInteger(value)&&value>=1&&value<=state.day;
  for(const site of [...state.facilities,...index.housingSites.values()]){
+  if(!validOrders(site,site.orders&&state.nations.find(n=>n.id===site.ownerId)?.knowledge))return false;
   const cost=definition(site).construction,job=site.construction;
   if(!cost){
    if(job!==undefined||site.recipeId!==undefined||site.batch!==undefined||site.lastBatchDay!==undefined)return false;

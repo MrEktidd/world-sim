@@ -8,7 +8,7 @@ import {distributionPlans} from './distribution-plans.js';
 import {establishOutpost,foundingPartyPlan} from './founders.js';
 import {localCropStock} from './seed-reserves.js';
 import {availableQuantity,inventoryUsage} from './inventory.js';
-import {recipeInputGoods,processingRecipes} from '../definitions/production.js';
+import {siteRecipes,recipeInputGoods,processingRecipes} from '../definitions/production.js';
 import {formatQuantity,quantityTicks,quantityFromTicks} from './quantity.js';
 import {landArea} from '../world/hydrology.js';
 import {registry} from '../resources/registry.js';
@@ -139,6 +139,26 @@ function improveTown(s,world,nation,town,command,phase){
  }
  if(hearth?.lifecycle==='established'&&!hearth.recipeId)
   return attempt(()=>command(s,{type:'set-facility-recipe',id:hearth.id,recipeId:'make-barley-porridge'},world));
+ // A small local joinery chain, with a two-log building reserve. Select
+ // the saw recipe from actual deliveries and leave scarce crews on food.
+ if(food.days>=35&&nation.knowledge.includes('woodworking')){
+  const workshop=sites.find(site=>site.definitionId==='woodworking-shelter');
+  if(!workshop||workshop.lifecycle==='established'&&!workshop.recipeId&&!workshop.orders){
+   const saw=siteRecipes.get('woodworking-shelter').find(recipe=>recipe.id.startsWith('saw-')&&
+    availableQuantity(stock,Object.keys(recipe.inputs)[0])>=(workshop?3:5));
+   if(saw){
+    if(!workshop&&free>=4&&availableQuantity(stock,'stone')>=8){
+     const placed=attempt(()=>developSite(s,world,town,'woodworking-shelter',destination(town.position,75,phase*2.4,world.radius),command,{workers:2}));
+     if(placed!==s)return placed;
+    }else if(workshop){
+     const order={type:'production-order',action:'add',id:workshop.id,mode:'maintain'};
+     const next=attempt(()=>command(command(s,{...order,recipeId:saw.id,target:3,
+      reserves:{[Object.keys(saw.inputs)[0]]:2}},world),{...order,recipeId:'carve-housewares',target:4,priority:2},world));
+     if(next!==s)return next;
+    }
+   }
+  }
+ }
  if(nation.personality==='Artisan'&&food.days>=21){
   const industries=[
    {tech:'permanent-storage',id:'pottery-kiln',recipe:'fire-jars'},
