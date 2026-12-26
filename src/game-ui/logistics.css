@@ -66,3 +66,23 @@
 #industry-page progress{height:7px;width:80px;accent-color:var(--accent)}
 #industry-page details{margin:8px 0}
 #industry-page summary{color:var(--accent);cursor:pointer}
+#industry-page .mill-row>button{width:auto;align-self:center}
+#industry-page .mill-row>label+button{align-self:end}
+#industry-page .mill-row>label select,#industry-page>label select{width:100%;min-height:32px;padding-inline:7px}
+#industry-page h3{color:#dbbd8e;font-weight:600;letter-spacing:.03em}
+#industry-page .mill-flow{border-inline-start:2px solid #b89b69;padding-inline:10px;background:#b89b690c}
+#industry-page .mill-orders>.mill-row{border-top:1px solid var(--line)}
+#industry-page .mill-row>progress{accent-color:#abbe96}
+#industry-page .mill-orders>.mill-row>progress{flex:1 1 60px}
+#industry-page .mill-orders>.mill-row>.catalogue-inline{font-weight:600;color:#dbbd8e}
+#industry-page .mill-row>small{margin-top:-3px}
+#industry-page .mill-stock{margin:5px 0 9px;color:#b7c8a9}
+#industry-page .mill-row>div{flex:1;min-width:112px}
+#industry-page .mill-row>div input{width:100%;min-height:32px}
+#industry-page .mill-row>button.mill-add{background:#ceb68b;color:#231e17;align-self:end}
+#industry-page .mill-row>button.mill-add:disabled{background:var(--wash);color:var(--muted)}
+#industry-page .mill-row>label{margin:0}
+#industry-page .mill-row:has(>label){align-items:end}
+#industry-page .mill-row>.mill-actions{flex:0 0 auto;max-width:100%;gap:5px;padding:0;margin-inline-start:auto}
+#industry-page .mill-orders>.mill-row>span:last-of-type{flex:1 1 45%;color:var(--muted)}
+#industry-page .mill-row>small+button{margin-left:auto}

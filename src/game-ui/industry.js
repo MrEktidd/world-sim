@@ -18,6 +18,7 @@ const byGood=fn=>Map.groupBy(recipes.flatMap(recipe=>fn(recipe).map(id=>({id,rec
 const makes=byGood(r=>Object.keys(r.outputs)),uses=byGood(recipeInputGoods);
 const field=(text,input)=>{
  const label=el('label',text);
+ input.setAttribute('aria-label',text);
  label.append(input);
  return label;
 };
@@ -42,15 +43,36 @@ export function industryPanel(host,submit,inspect,open){
  const row=()=>el('div',null,'mill-row');
  const townSelect=el('select'),workshop=el('select'),recipe=el('select'),mode=el('select'),priority=el('select');
  const header=row(),pick=row(),settings=row(),chain=el('div'),queue=el('div'),needs=el('div'),stock=el('div');
- const add=button('Add order',place),inspectSite=button('Staff & inspect',()=>inspect(site));
+ const ledger=el('details'),events=el('div');
+ ledger.append(el('summary','Recent movements for this chain'),events);
+ ledger.ontoggle=()=>{if(ledger.open)showEvents();};
+ function showEvents(){
+  const ids=new Set([...recipeInputGoods(current),...Object.keys(current.outputs)]);
+  const recent=state.transactions.filter(e=>ids.has(e.resourceId)&&
+   [e.source,e.destination].some(scope=>scope?.settlementId===town.id)).slice(-8).reverse();
+  events.replaceChildren(...recent.map(e=>{
+   const line=row();
+   line.append('Day '+(e.day+1),catalogueLink(e.resourceId,null,'good'),qty(e.resourceId,e.amount)+' · '+e.operation+' · '+(e.purpose||e.reason));
+   return line;
+  }));
+  if(!recent.length)events.textContent='No related entries in the recent transaction log.';
+ }
+ const add=button('Add order',place,'mill-add'),inspectSite=button('Staff & inspect',()=>inspect(site));
+ queue.className='mill-orders';chain.className='mill-flow';stock.className='mill-stock';
  const reserves=el('details'),target=el('div'),hint=el('p',null,'quality-note');
  let state,radius,town,site,sites,current,goal,inputs,signature,last=0;
  header.append(field('Settlement',townSelect),button('Supply routes',()=>open('logistics')),button('Workforce',()=>open('workforce')));
  pick.append(field('Workshop',workshop),inspectSite);
  options(mode,Object.entries(modes));options(priority,priorities.map((p,i)=>[i,p]));priority.value='1';
  settings.append(field('Order',mode),target,field('Priority',priority),add);
- host.append(header,el('h3','Workshop orders'),pick,queue,el('h3','Production chain'),field('Recipe',recipe),chain,stock,settings,reserves,hint,el('h3','Household demand'),needs);
+ host.append(header,el('h3','Workshop orders'),pick,queue,el('h3','Production chain'),field('Recipe',recipe),chain,stock,ledger,settings,reserves,hint,el('h3','Household demand'),needs);
  function place(){
+  for(const input of [...(target.hidden?[]:[goal]),...inputs.map(([,control])=>control)]){
+   if(!input.validity.valid){
+    if(input!==goal)reserves.open=true;
+    input.reportValidity();return;
+   }
+  }
   const values=Object.fromEntries(inputs.filter(([,input])=>input.valueAsNumber>0).map(([id,input])=>[id,input.valueAsNumber]));
   submit({type:'production-order',id:site.id,action:'add',recipeId:current.id,mode:mode.value,
    target:goal.valueAsNumber,priority:Number(priority.value),reserves:values});
@@ -77,7 +99,7 @@ export function industryPanel(host,submit,inspect,open){
    jump.onchange=()=>{if(jump.value)navigate(processingRecipes.get(jump.value));};
    links.append(jump);
   }
-  goal=amount(good,current.outputs[good]);
+  goal=amount(good,current.outputs[good]);goal.min=goal.step;goal.required=true;
   target.replaceChildren(field(name(good)+' · '+measurement(good).unit,goal));
   inputs=recipeInputGoods(current).map(id=>[id,amount(id,0)]);
   const fields=row();
@@ -102,6 +124,7 @@ export function industryPanel(host,submit,inspect,open){
   const free=id=>network.reduce((n,i)=>n+availableQuantity(i,id),0);
   const goods=recipeInputGoods(current).filter(id=>free(id)>0);
   stock.textContent='Available inputs · '+(goods.map(id=>name(id)+' '+qty(id,free(id))).join(', ')||'None in local storage')+'  /  '+name(primaryGood(current))+' in stock · '+qty(primaryGood(current),free(primaryGood(current)));
+  if(ledger.open)showEvents();
   queue.replaceChildren();
   if(site){
    const report=facilityReport(state,site,radius);
@@ -112,24 +135,26 @@ export function industryPanel(host,submit,inspect,open){
     const done=order.mode==='maintain'?r.stock:order.produced;
     line.append(catalogueLink(order.recipeId,null,'recipe'),modes[order.mode]+' · '+priorities[order.priority]+' · '+qty(good,done)+(order.target?' / '+qty(good,order.target):''));
     if(order.target)line.append(meter(done,order.target));
-    line.append(r.status+(r.expectedDays?' · ~'+r.expectedDays+' d/batch':''));
+    line.append(el('span',(order.paused&&site.batch?.orderIndex===index?'Pauses after batch':r.status)+(r.expectedDays&&!['Complete','Paused','Stock target met'].includes(r.status)?' · ~'+r.expectedDays+' d/batch':'')));
     if(r.missing.length)line.append(catalogueMaterials(r.missing));
     const held=Object.entries(order.reserves).map(([id,n])=>name(id)+' '+qty(id,n));
     if(held.length)line.append('Keep '+held.join(', '));
+    const actions=row();
+    actions.classList.add('mill-actions');
     for(const [action,text] of [['up','↑'],['down','↓'],order.paused?['resume','Resume']:['pause','Pause'],['cancel','Cancel']]){
      const control=button(text,()=>submit({type:'production-order',id:site.id,action,index}));
      control.disabled=action==='up'&&!index||action==='down'&&index===site.orders.length-1;
      control.title=action+' · '+r.recipe.name;
-     line.append(control);
+     actions.append(control);
     }
-    queue.append(line);
+    line.append(actions);queue.append(line);
    });
   }
   needs.replaceChildren();
   for(const need of domesticNeeds(state,town)){
    const line=row(),source=makes.get(need.good)?.[0]?.recipe;
    line.append(catalogueLink(need.good,null,'good'),meter(need.equipped,need.required),
-    need.active?need.equipped+' / '+need.required+' issued':'Dormant',free(need.good)+' stored · '+need.months+' mo');
+    need.active?need.equipped+' / '+need.required+' issued · ':'Dormant · ',free(need.good)+' stored · '+need.months+' mo');
    if(source)line.append(button('Trace',()=>navigate(source)));
    line.append(el('small',need.benefit));needs.append(line);
   }
@@ -152,7 +177,7 @@ export function industryPanel(host,submit,inspect,open){
    chooseSite();
   }else{
    site=sites.find(s=>s.id===workshop.value);
-   if(!clock||!queue.contains(document.activeElement))paint();
+   if(!clock||!host.contains(document.activeElement)||!document.activeElement.closest('button'))paint();
   }
  }
  return update;
