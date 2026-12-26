@@ -75,3 +75,29 @@ Both sampled timing medians increased. The 30-rival p95 ranged from 65.26 to 99.
 - Government shows actual institutional status, material/worker requirements, earned milestones, and next-stage prerequisites. Housing previews distinguish current beds, authorized targets, future costs and projects already queued. Charter opt-in is reset when strategy/scope changes; stale successful charter drafts are cleared.
 - The ten-year playtest now verifies Commonwealth, provisioned capital, actual institutions, chronology of each selected development path, and real frontier deliveries. Agriculture, industry and territory all passed. The targeted Commerce progression test starts with raw fibre and provisions only, constructs its loom and marketplace, completes a real delivered exchange, restores in-flight and completed saves, earns Commerce-only Settled recognition, and staffs Public Works. It does **not** establish a fully organic decade of Commerce-first play on arbitrary maps.
 - Local full suite: 588 logic tests passed; focused Council/Commerce Chromium smoke passed with the new opt-in reset assertions. Final official CI and matched performance runs will be checked separately. Active civic stress fixture is explicitly synthetic, seeds recognition and prerequisites for setup, then exercises the ordinary construction, staffing, charter, housing and persistence mechanics.
+
+### Corrected active civic stress fixture
+
+Run `node scripts/benchmark-active-civics.mjs --rivals=10,30 --days=60`. This targeted stress setup seeds knowledge and stage recognition, pauses normal rival planning only during setup, restores all original personalities before measuring, and uses genuine construction, material, staffing, production-order, charter and housing commands. All starts and ends restore successfully. This is not an organic progression run and should not be compared directly to the mature-world table.
+
+| Rivals | Start: recognized / chartered settlements / staffed offices / housing projects | Additional shelter places in 60 days | Mean / p95 day (ms) | Final save (KiB) |
+|---:|---:|---:|---:|---:|
+| 10 | 11 / 11 / 22 / 11 | 192 | 37.29 / 81.08 | 885.07 |
+| 30 | 31 / 31 / 62 / 31 | 492 | 61.75 / 114.85 | 2,455.19 |
+
+These timings were measured on a shared Cloud host. All offices and charters remained active at the end, and the engine advanced real housing production. The fixture is useful for proving civic work is actually being exercised at scale, not a guarantee of FPS or equivalent performance on player hardware.
+
+### Matched re-audit after Council fixes
+
+The baseline and corrected branch were run from the same baseline-generated day-3600 snapshots, 30 warm-up days, 360 timed days, three trials per revision and alternating order, pinned to one CPU with Node 24.24.0. Shared-host load varied; the table is the median of the three trial statistics, not a cross-machine comparison.
+
+| Rivals | Mean day, baseline → corrected | p95 day, baseline → corrected | Final save KiB |
+|---:|---:|---:|---:|
+| 10 | 28.68 → 32.90 ms | 64.44 → 66.16 ms | 2,750.33 → 2,751.28 |
+| 30 | 74.81 → 79.27 ms | 147.88 → 146.65 ms | 6,976.01 → 6,978.05 |
+
+The corrected branch's p95 is approximately level with the paired baseline. Mean day duration rose 14.7% and 6.0% in the respective medians, so **no general simulation speedup or strict performance parity is claimed**. Trial p95 ranges overlap (10 rivals 49.49–94.71 vs 64.22–101.81 ms; 30 rivals 135.42–182.02 vs 103.60–183.48 ms). A separate 180-day 30-rival profile comparing original PR #106 to the corrected version observed rival development 7.22 → 6.39 ms/day and civic/admin/military 4.70 → 4.21 ms/day; total 67.58 → 62.68 ms/day. These are observations, not guaranteed improvement; extraction also varied despite unchanged extraction algorithm.
+
+The matched runs had identical town, worksite and ordered-workshop counts in each pair (21/95/15 at 10 rivals, 50/268/39 at 30 rivals); all restored. Nine and 21 nations earned recognition after the fixes, but no office/charter organically completed in these sampled windows. The separate active-civic fixture and ordinary three-town rival regression cover actual civic construction. Broader natural rival progression and Commerce-first decade remain worthwhile future playtest work.
+
+The official validation run on the code-bearing checkpoint `2851c0e` passed all eleven jobs, including the 588 logic tests and nine browser suites. This final checkpoint updates the standalone stress script and documented results only.

@@ -18,6 +18,12 @@ for(const rivals of counts){
   {type:'found',cell:130,nation:'Spring',capital:'Ash',color:'#203040',rivals},world);
  assert.equal(state.nations.length,rivals+1);
  const playerId=state.playerId;
+ // Temporarily suspend autonomous rival planning during controlled setup,
+ // so a rival cannot silently install conflicting production orders or
+ // change staff before the fixture's explicit orders. Restore every original
+ // personality before saving the first measured state.
+ const personalities=new Map(state.nations.map(n=>[n.id,n.personality]));
+ state={...state,nations:state.nations.map(({personality,...nation})=>nation)};
  state=advanceCampaign(state,1,world);
  state={...state,nations:state.nations.map(n=>({...n,
   knowledge:[...new Set([...n.knowledge,'record-keeping','charters','wedges'])],
@@ -54,7 +60,10 @@ for(const rivals of counts){
   for(const id of Object.values(sites.get(owner)))assert.equal(state.facilities.find(site=>site.id===id)?.lifecycle,'established');
   const {workshop,records,works}=sites.get(owner);
   workers(owner,records,1);workers(owner,works,1);workers(owner,workshop,2);
-  act(owner,{type:'set-facility-recipe',id:workshop,recipeId:'saw-pine'});
+  // Autonomous commerce can establish a queue even while ordinary rival
+  // planning is suspended. Add a player-defined high-priority finite order
+  // instead of overwriting paid work or cancelling any existing order.
+  act(owner,{type:'production-order',action:'add',id:workshop,recipeId:'saw-pine',mode:'quantity',target:1,priority:2});
  }
  state=advanceCampaign(state,3,world);
  let startingShelters=0;
@@ -75,6 +84,8 @@ for(const rivals of counts){
   staffedOffices:state.facilities.filter(s=>['records-office','public-works'].includes(s.definitionId)&&
     s.lifecycle==='established'&&state.assignments[s.id]?.workers).length,
   housingProjects:state.settlements.filter(t=>t.housingProject).length});
+ state={...state,nations:state.nations.map(n=>personalities.get(n.id)?
+  {...n,personality:personalities.get(n.id)}:n)};
  const started=countsOf(state);
  assert.equal(started.chartered,ids.length);assert.equal(started.staffedOffices,2*ids.length);
  assert.equal(started.housingProjects,ids.length);
