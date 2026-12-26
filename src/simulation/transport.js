@@ -5,7 +5,7 @@ import {spoilCargo} from './perishables.js';
 import {exportQuote} from './export-reserves.js';
 import {settlementFood} from './food.js';
 import {foodReserveDays} from './economic-policy.js';
-import {regionalAuthorityBlocker} from './regional-programs.js';
+import {regionalAuthorityBlocker} from './development.js';
 import {registry} from '../resources/registry.js';
 import {cohortTotal,eligibleWorkers} from './demographics.js';
 import {assignedWorkplaceWorkers,economicCommand,localDepositPlan,localInventories} from './economy.js';

@@ -4,6 +4,7 @@ import {advanceCampaign,command,restore,SIMULATION_VERSION} from '../src/simulat
 import {assessNation} from '../src/simulation/economic-assessment.js';
 import {distributionPlans} from '../src/simulation/distribution-plans.js';
 import {regionalFoodPlan} from '../src/simulation/regional-programs.js';
+import {regionalIndustryPlan} from '../src/simulation/regional-industry.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {workforceSummary} from '../src/simulation/economy.js';
 import {foundation} from '../src/simulation/foundation.js';
@@ -47,13 +48,13 @@ function fixture({rivals=0,population=60,latitude=0,height=6}={}){
  };
  const assign=(site,workers)=>act('assign-workers',{holderId:site.id,workers});
  const build=(site,workers)=>{act('queue-construction',{id:site.id});assign(site,workers);};
- const civicAuthority=()=>{
+ const civicAuthority=(definition='public-works')=>{
   if(!state.day)tick();
   // Seed recognition and research for this focused logistics fixture.
   state={...state,nations:state.nations.map(nation=>nation.id!==state.playerId?nation:{...nation,
    knowledge:[...new Set([...nation.knowledge,'record-keeping','charters'])],
    development:{stage:'commonwealth',stageDay:state.day,paths:{industry:state.day}}})};
-  const office=place('public-works',home,140,1.5);
+  const office=place(definition,home,140,1.5);
   build(office,3);tick(3);
   assert.equal(state.facilities.find(site=>site.id===office.id).lifecycle,'established');
   return office;
@@ -171,6 +172,44 @@ test('a stale workforce quote cannot authorize and manual route edits take immed
  assert.equal(f.state.transportRoutes.length,1);
  assert.equal(f.state.transportRoutes[0].stockTarget,20);
  f.reload();
+});
+
+test('Industrial Development funds existing workshop batches, follows stock targets and honors pause, authority and manual unlink',()=>{
+ const f=fixture(),office=f.civicAuthority('records-office');
+ const shop=f.place('woodworking-shelter',f.home,130,0);
+ f.build(shop,3);f.tick(2);f.assign(shop,1);
+ const site=()=>f.state.facilities.find(row=>row.id===shop.id);
+ const apply=(action,options={})=>f.act('regional-program',{id:'industry',action,...options});
+ const scope=[{townId:f.home.id,siteId:shop.id,recipeId:'saw-pine',workers:1,carriers:0,keepFree:0}];
+ const preview=()=>regionalIndustryPlan(f.state,f.world,scope);
+ assert.match(preview().rows[0].blocker,/stock target/);
+ f.act('set-economic-plan',{townId:f.home.id,resourceId:'pine-planks',amount:12});
+ const quote=preview();
+ assert.equal(quote.rows[0].quote.materials[0].id,'pine-logs');
+ f.act('set-economic-plan',{townId:f.home.id,resourceId:'pine-planks',amount:16});
+ assert.throws(()=>apply('authorize',{scope,token:quote.token}),/proposal has changed/);
+ apply('authorize',{scope,token:preview().token});
+ assert.equal(site().orders[0].target,16);
+ const wood=f.stock(f.home,'pine-logs');
+ f.assign(office,0);f.tick();
+ assert.equal(f.stock(f.home,'pine-logs'),wood);
+ f.assign(office,1);f.assign(shop,2);f.tick();
+ assert.equal(f.stock(f.home,'pine-logs'),wood);
+ f.assign(shop,1);f.tick();
+ assert.ok(site().batch);
+ assert.ok(f.stock(f.home,'pine-logs')<wood);
+ apply('pause');f.reload();f.tick(3);
+ assert.equal(site().batch,null);
+ assert.ok(f.stock(f.home,'pine-planks')>0);
+ const paid=f.stock(f.home,'pine-logs');
+ f.tick(2);assert.equal(f.stock(f.home,'pine-logs'),paid);
+ f.act('production-order',{action:'unlink',id:shop.id,index:0});
+ apply('revoke');f.reload();
+ assert.equal(site().orders[0].regionalProgram,undefined);
+ assert.equal(site().orders[0].linkedStockTarget,undefined);
+ assert.equal(site().orders[0].target,16);
+ f.tick(3);assert.ok(f.stock(f.home,'pine-logs')<paid);
+ audit(f.state,'pine-logs');audit(f.state,'pine-planks');
 });
 
 test('designation is reversible and leaves real output and eligibility to established sites',()=>{

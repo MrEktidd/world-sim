@@ -2,11 +2,12 @@ import {developmentBuildingBlocker,developmentStage,developmentStages,settlement
 import {primitiveHousing} from '../definitions/housing.js';
 import {housingReport} from '../simulation/production.js';
 import {civicHousingPlan} from '../simulation/administration.js';
-import {regionalAuthorityBlocker,regionalFoodPlan,regionalFoodReport} from '../simulation/regional-programs.js';
+import {regionalFoodPlan,regionalFoodReport} from '../simulation/regional-programs.js';
 import {regionalLimits,regionalPrograms} from '../definitions/regional-programs.js';
 import {transportStatusLabels} from './logistics.js';
+import {renderIndustryProgram} from './regional-programs.js';
 import {charterBlocker} from '../simulation/settlement-charters.js';
-import {developmentReport} from '../simulation/development.js';
+import {developmentReport,regionalAuthorityBlocker} from '../simulation/development.js';
 import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
 import {formationTypes,militaryRules} from '../definitions/military.js';
 import {formations,wars,warBetween,atWar} from '../simulation/military-state.js';
@@ -109,6 +110,7 @@ export function bindCouncil(app){
    context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.mandateId='stability';context.mandateScope='national';context.mandateNotice='';context.mandateCharters=false;context.charterDrafts={};context.housingScope='all';context.housingBuffer='12';context.housingNotice='';context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
    for(const {node} of panels)if(node)delete node.dataset.offset;
    context.regionalFood={target:regionalPrograms.food.defaultDays,scope:new Map(),preview:null};
+   context.regionalIndustry={scope:new Map(),preview:null};
   }
   render(app,current,context,refresh);
  };
@@ -558,6 +560,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
     }
    }
   }
+  if(report.stage==='commonwealth')renderIndustryProgram({app,own,context,refresh,ui,content,keyNode});
   if(report.stage==='commonwealth'){
    const investment=card('invest','Public housing investment');
    if(context.housingScope!=='all'&&!own.some(town=>town.id===context.housingScope))context.housingScope='all';
