@@ -11,7 +11,7 @@ const nutrition=id=>registry.definitions.get(id)?.components.food?.hunger??0;
 
 // Both carrier networks and barter quote from the same stock floor. The
 // caller supplies its own live inventory draft and queued material claims.
-export function exportQuote(state,town,radius,id,stocked,claims,routeFloor=0,travelRations=0){
+export function exportQuote(state,town,radius,id,stocked,claims,routeFloor=0,travelRations=0,reserveDays=0){
  const unreserved=stocked(id),construction=claims?.get(id)??0;
  const seed=seedReserveTargets(state).get(town.id)?.get(id)??0;
  const protectedExports=state.playerId===town.ownerId&&state.council?.policies.reserves?10:0;
@@ -27,7 +27,7 @@ export function exportQuote(state,town,radius,id,stocked,claims,routeFloor=0,tra
   const {demand,rations,meal}=settlementFood(state,town,radius);
   let held=0;
   for(const [good,qty] of claims??[])if(nutrition(good))held+=quantityFromTicks(good,Math.min(qty,stocked(good)))*nutrition(good);
-  const buffer=demand*Math.max(1,foodReserveDays(town))+travelRations;
+  const buffer=demand*Math.max(1,foodReserveDays(town),reserveDays)+travelRations;
   const food=Math.max(0,Math.floor((rations-held-(meal?.credit??0)/1000-buffer)*10**measurement(id).precision/hunger+1e-8));
   if(ticks&&!food)reason='food-reserve';
   ticks=Math.min(ticks,food);

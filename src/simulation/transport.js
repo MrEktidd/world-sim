@@ -3,6 +3,9 @@ import {roadLevels} from '../definitions/exchange.js';
 import {combineAges,splitAges,validAges} from './stock-age.js';
 import {spoilCargo} from './perishables.js';
 import {exportQuote} from './export-reserves.js';
+import {settlementFood} from './food.js';
+import {foodReserveDays} from './economic-policy.js';
+import {regionalAuthorityBlocker} from './regional-programs.js';
 import {registry} from '../resources/registry.js';
 import {cohortTotal,eligibleWorkers} from './demographics.js';
 import {assignedWorkplaceWorkers,economicCommand,localDepositPlan,localInventories} from './economy.js';
@@ -287,6 +290,9 @@ export function dispatchTransport(state,world,protectedStock){
  let next=state;
  const groups=new Map(),changes=new Map(),incoming=new Map(),shelf=new Map(),traffic=[];
  const reserves=new Map();
+ const foodProgram=state.regionalPrograms?.food;
+ const foodIncoming=foodProgram?new Map():null;
+ let programStatus;
  const inboundKey=route=>stockKey(route.destinationId,route.resourceId);
  const stocked=(townId,id,candidates)=>{
   const key=stockKey(townId,id);
@@ -297,6 +303,10 @@ export function dispatchTransport(state,world,protectedStock){
  const addIncoming=(route,ticks)=>{
   const key=inboundKey(route);
   incoming.set(key,(incoming.get(key)??0)+ticks);
+  if(foodIncoming&&route.trip?.phase!=='blocked'&&foodValue(route.resourceId)){
+   const rations=quantityFromTicks(route.resourceId,ticks)*foodValue(route.resourceId);
+   foodIncoming.set(route.destinationId,(foodIncoming.get(route.destinationId)??0)+rations);
+  }
  };
  for(const route of routes(state)){
   // This is a floor for the origin and good, not an amount earmarked for one
@@ -309,6 +319,12 @@ export function dispatchTransport(state,world,protectedStock){
    addIncoming(route,quantityTicks(route.resourceId,route.trip.cargo));
  }
  const room=route=>{
+  if(route.regionalProgram==='food'){
+   const destination=town(next,route.destinationId),id=route.resourceId;
+   const {demand,rations}=settlementFood(next,destination,world.radius);
+   const missing=demand*Math.max(foodProgram.target,foodReserveDays(destination))-rations-(foodIncoming.get(destination.id)??0);
+   return Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.ceil(missing/foodValue(id)*10**measurement(id).precision-1e-8)));
+  }
   if(route.stockTarget==null)return Infinity;
   const id=route.resourceId;
   const actual=stocked(route.destinationId,id);
@@ -325,9 +341,13 @@ export function dispatchTransport(state,world,protectedStock){
   if(route.trip)continue;
   const capacity=cargoLimit(route,corridorLevel(state,route),frames(state,route)),readiness=idleStatus(route,capacity);
   if(readiness!=='ready'){status(route,readiness);continue;}
+  if(route.regionalProgram==='food'){
+   programStatus??=foodProgram.paused?'program-paused':regionalAuthorityBlocker(state,'food',foodProgram.ownerId)?'program-authority':'ready';
+   if(programStatus!=='ready'){status(route,programStatus);continue;}
+  }
   const key=stockKey(route.originId,route.resourceId);
   const priority=priorities.indexOf(route.priority??'normal');
-  const groupKey=priority+':'+key;
+  const groupKey=priority+':'+key+(route.regionalProgram?':'+route.regionalProgram:'');
   if(!groups.has(groupKey))groups.set(groupKey,{key,priority,group:[]});
   groups.get(groupKey).group.push({route,capacity});
  }
@@ -339,7 +359,8 @@ export function dispatchTransport(state,world,protectedStock){
   const {originId,resourceId:resource}=group[0].route;
   const origin=town(next,originId);
   const candidates=localInventories(next,originId,world.radius);
-  const quote=exportQuote(next,origin,world.radius,resource,id=>stocked(originId,id,candidates),protectedStock?.get(originId),reserves.get(key));
+  const quote=exportQuote(next,origin,world.radius,resource,id=>stocked(originId,id,candidates),protectedStock?.get(originId),reserves.get(key),0,
+   group[0].route.regionalProgram==='food'?foodProgram.target:0);
   let stock=quote.ticks;
   const unavailable=quote.reason;
   let index=0;
@@ -349,8 +370,12 @@ export function dispatchTransport(state,world,protectedStock){
   while(pending.length){
    let candidatesForShare=[];
    for(const entry of pending){
-    const {route,min}=entry,need=room(route),capacity=Math.min(need,entry.capacity);
+    const {route,min}=entry,need=room(route);
     if(!need){status(route,'target-met');continue;}
+    const space=route.regionalProgram==='food'?
+     localDepositPlan(localInventories(next,route.destinationId,world.radius),resource,Math.min(need,entry.capacity)).accepted:Infinity;
+    const capacity=Math.min(need,entry.capacity,space===Infinity?Infinity:quantityTicks(resource,space));
+    if(!capacity){status(route,'program-storage');continue;}
     if(need<min){status(route,'target-below-minimum',quantityFromTicks(resource,need));continue;}
     if(!stock){status(route,unavailable);continue;}
     if(Math.min(capacity,stock)<min){status(route,'below-minimum',quantityFromTicks(resource,stock));continue;}
@@ -498,7 +523,7 @@ export function validTransport(state){
   if(r.lastDelivery!==null&&(!r.lastDelivery||!Number.isSafeInteger(r.lastDelivery.day)||r.lastDelivery.day<0||r.lastDelivery.day>state.day||
    !validLoad(r.resourceId,r.lastDelivery.amount)))return false;
   if(r.lastDispatchDay!=null&&(!Number.isSafeInteger(r.lastDispatchDay)||r.lastDispatchDay<0||r.lastDispatchDay>state.day))return false;
-  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','seed-reserve','origin-reserve','food-reserve','target-met','target-below-minimum','below-minimum'].includes(r.status);
+  if(r.trip===null)return ['ready','paused','no-stock','no-crew','no-capacity','minimum-over-capacity','construction-reserve','seed-reserve','origin-reserve','food-reserve','target-met','target-below-minimum','below-minimum','program-paused','program-authority','program-storage'].includes(r.status);
   const t=r.trip;
   if(!t||!r.workers||r.status!==t.phase||!Number.isInteger(t.remainingHours)||t.remainingHours>tripHours(r)||
    (t.roadLevel!==undefined?(!Number.isInteger(t.roadLevel)||!levelEffect(t.roadLevel)||t.travelHours!==improvedHours(r,t.roadLevel)):t.travelHours!==undefined))return false;

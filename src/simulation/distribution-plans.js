@@ -54,7 +54,7 @@ function proposalsFor(report,town,radius){
  return requests;
 }
 
-function planFor(world,destination,origin,row,request,existing,limit=carrierLimit){
+function planFor(world,destination,origin,row,request,existing,limit=carrierLimit,reserveDays=urgentFoodDays){
  const id=row.id;
  if(existing?.trip||existing?.paused)return {kind:'route',route:existing,reason:existing.paused?'Route is paused':'Wait for the current trip'};
  const input={type:'configure-route',originId:origin.town.id,destinationId:destination.town.id,resourceId:id};
@@ -62,7 +62,7 @@ function planFor(world,destination,origin,row,request,existing,limit=carrierLimi
  let surplus=row.exportable;
  const nutrition=request.food?foodRations(id,1):0;
  if(nutrition){
-  const safety=Math.max(origin.food.target,origin.food.demand*urgentFoodDays);
+  const safety=Math.max(origin.food.target,origin.food.demand*reserveDays);
   surplus=Math.min(surplus,Math.max(0,origin.food.rations-safety)/nutrition);
  }
  const free=Math.min(limit,carrierLimit,origin.workforce.unassigned+(existing?.workers??0));
@@ -96,7 +96,7 @@ function planFor(world,destination,origin,row,request,existing,limit=carrierLimi
   rate,firstDeliveryDay,missedMeals,cargo};
 }
 
-export function distributionPlans(state,world,{ownerId=state.playerId,townId,resourceId,limit=6,newRouteWorkerLimit}={}){
+export function distributionPlans(state,world,{ownerId=state.playerId,townId,resourceId,limit=6,newRouteWorkerLimit,foodProgram}={}){
  const report=assessNation(state,world,ownerId);
  const destinations=townId?[report.byId.get(townId)].filter(Boolean):report.towns;
  const advice=[],routes=routeCrews(state);
@@ -107,7 +107,11 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
    const key=route.originId+'|'+route.resourceId;
    if(!loading.has(key)||loading.get(key).paused&&!route.paused)loading.set(key,route);
   }
-  const requests=proposalsFor(report,town,world.radius).filter(row=>!resourceId||resourceId===row.id);
+  const destinationFood=foodProgram?{...town.food,target:Math.max(town.food.target,town.food.demand*foodProgram.days)}:town.food;
+  const requests=(foodProgram?[...report.resources.keys()].flatMap(id=>{
+   const nutrition=foodRations(id,1),wanted=nutrition&&(destinationFood.target-destinationFood.rations-destinationFood.incoming)/nutrition;
+   return wanted>0?[{id,wanted,priority:'high',food:true}]:[];
+  }):proposalsFor(report,town,world.radius)).filter(row=>!resourceId||resourceId===row.id);
   const unique=new Map();
   for(const request of requests){
    const old=unique.get(request.id);
@@ -121,7 +125,7 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
    Number(b.priority==='high')-Number(a.priority==='high'));
   for(const request of ranked){
    if((!request.food&&selected.length+(foodPlan?1:0)>=limit)||attempted>=limit*3)break;
-   if(foodPlan&&!foodPlan.missedMeals&&request.food)continue;
+   if(!foodProgram&&foodPlan&&!foodPlan.missedMeals&&request.food)continue;
    attempted++;
    const candidates=(report.resources.get(request.id)??[]).filter(entry=>entry.town!==town&&entry.row.exportable>0)
     .map(({town:origin,row})=>({origin,row,km:distanceM(origin.town.position,town.town.position,world.radius),
@@ -130,7 +134,8 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
     .sort((a,b)=>a.km-b.km).slice(0,candidateLimit);
    const choices=[];
    for(const {origin,row,existing,cap} of candidates){
-    const plan=planFor(world,town,origin,row,request,existing,cap);
+    const available=foodProgram?foodProgram.limitStock(origin,row):row.exportable;
+    const plan=planFor(world,town,origin,foodProgram?{...row,exportable:available}:row,request,existing,cap,foodProgram?.days);
     if(plan)choices.push(plan);
    }
    const actionable=choices.filter(plan=>plan.cargo).sort(compare)[0];

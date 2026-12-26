@@ -26,6 +26,8 @@ export const OFFLINE_FILES = [
  "./assets/world-creation.webp",
  "./src/definitions/civilization.js",
  "./src/definitions/development.js",
+ "./src/definitions/regional-programs.js",
+ "./src/simulation/regional-programs.js",
  "./src/simulation/development.js",
  "./src/simulation/settlement-charters.js",
  "./src/definitions/immigration.js",
