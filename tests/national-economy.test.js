@@ -540,3 +540,19 @@ test('a town can supply household goods to a neighbour after covering local need
  assert.equal(row(ridge).shortage,0,'a durable issue must not imply daily consumption');
  audit(f.state,id);
 });
+
+test('a completed workshop target does not propose importing its former materials',()=>{
+ const f=fixture({population:120}),ridge=f.settle('Timber Ridge',4000,0,40,7);
+ f.put(ridge,'pine-logs',20);
+ const shop=f.place('woodworking-shelter',f.home,145,0);
+ f.build(shop,2);f.tick(3);
+ f.act('production-order',{id:shop.id,action:'add',recipeId:'saw-pine',mode:'maintain',target:6});
+ f.tick(5);
+ assert.equal(f.stock(f.home,'pine-planks'),6);
+ const available=f.stock(f.home,'pine-logs');
+ if(available)f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'pine-logs',amount:available});
+ const plans=()=>distributionPlans(f.state,f.world,{townId:f.home.id,resourceId:'pine-logs'}).filter(p=>p.cargo);
+ assert.equal(plans().length,0);
+ f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'pine-planks',amount:6});
+ assert.ok(plans().length>0,'a newly unmet order needs actual supplies');
+});

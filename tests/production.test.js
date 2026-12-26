@@ -529,3 +529,62 @@ test('an Artisan with two logs can finish joinery while retaining a building log
  assert.equal(after.inventories[f.store].goods['pine-logs'],1);
  assert.equal(after.inventories[f.store].goods.housewares,4);
 });
+
+test('national forecasts stop when a maintain target is met, without erasing measured consumption',async()=>{
+ const {assessNation}=await import('../src/simulation/economic-assessment.js');
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ const order=(action,options={})=>f.run('production-order',{id,action,...options});
+ const row=good=>assessNation(f.state,f.world).byId.get(f.town.id).goods.get(good);
+ order('add',{recipeId:'saw-pine',mode:'maintain',target:6});
+ f.tick(5);
+ assert.equal(f.goods()['pine-planks'],6);
+ assert.equal(orderReport(f.state,f.site(id),0,f.world.radius).status,'Stock target met');
+ assert.equal(row('pine-logs').processingPerDay,0);
+ assert.equal(row('pine-logs').projectedUse,0);
+ assert.equal(row('pine-logs').shortage,0);
+ assert.ok(row('pine-logs').history.consumption>0);
+ f.withdraw('pine-planks',5);
+ assert.equal(row('pine-logs').processingPerDay,1/30);
+ order('pause',{index:0});
+ assert.equal(row('pine-logs').processingPerDay,0);
+ order('resume',{index:0});
+ assert.equal(row('pine-logs').processingPerDay,1/30);
+ f.tick();
+ assert.ok(f.site(id).batch);
+ assert.equal(row('pine-logs').processingPerDay,0,'funded lot is not charged twice');
+ assert.equal(row('pine-logs').batchInputs,1);
+ f.roundTrip();
+ assert.equal(row('pine-logs').projectedUse,0);
+});
+
+test('forecasts choose a fundable fallback, respect finite orders and do not invent surplus demand',async()=>{
+ const {assessNation}=await import('../src/simulation/economic-assessment.js');
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ const order=(action,options={})=>f.run('production-order',{id,action,...options});
+ const row=good=>assessNation(f.state,f.world).byId.get(f.town.id).goods.get(good);
+ order('add',{recipeId:'saw-oak',mode:'continuous',priority:2});
+ order('add',{recipeId:'saw-pine',mode:'quantity',target:6,priority:1});
+ assert.equal(row('pine-logs').processingPerDay,1/30);
+ assert.equal(row('oak-logs')?.processingPerDay??0,0);
+ order('pause',{index:0});
+ f.tick(3);
+ assert.equal(row('pine-logs').processingPerDay,0);
+ assert.equal(f.site(id).orders[1].produced,6);
+ order('add',{recipeId:'saw-pine',mode:'surplus',reserves:{'pine-logs':f.goods()['pine-logs']}});
+ assert.equal(row('pine-logs').processingPerDay,0);
+ assert.equal(row('pine-logs').shortage,0);
+});
+
+test('shared maintain orders forecast only one funded replacement across workshops',async()=>{
+ const {assessNation}=await import('../src/simulation/economic-assessment.js');
+ const f=fixture(),a=f.queue('woodworking-shelter',145,2),b=f.queue('woodworking-shelter',180,2);
+ f.tick(2);
+ for(const id of [a,b])f.run('production-order',{id,action:'add',recipeId:'saw-pine',mode:'maintain',target:6});
+ const row=()=>assessNation(f.state,f.world).byId.get(f.town.id).goods.get('pine-logs');
+ assert.equal(row().processingPerDay,1/30);
+ f.tick();
+ assert.equal(row().processingPerDay,0);
+ assert.equal(row().batchInputs,1);
+});

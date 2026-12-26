@@ -5,6 +5,7 @@
 - Manage workshop queues, input reserves, priorities and domestic coverage from Nation → Production & Industry. Inspect unassigned labour from the Workforce gamebar.
 - Add sixteen recipes and nine goods across woodworking, tanning, weaving, preservation, charcoal and stoneworking. Households issue and replace durable goods monthly.
 - Protect planned stocks from automatic disposal, add reserve-aware transfers and workshop delegation, and let rivals build local joinery chains.
+- Order-aware forecasts and supply proposals respect completed, paused, surplus and funded work without treating past workshop consumption as recurring demand.
 - See the [industry guide and campaign results](docs/industry.md).
 
 ## 0.4.08 · Shared animal hides

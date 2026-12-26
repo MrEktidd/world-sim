@@ -196,7 +196,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
    ['Inventory holds',qty(id,item.reserved)],['Field stock awaiting delivery',qty(id,item.field)],['Of which committed to a field haul',qty(id,item.fieldCommitted)],
    ['Committed to queued construction',qty(id,item.constructionCommitted)],['Still needed for construction',qty(id,item.constructionMissing)],
    ['Already used by active batches · fixed inputs',qty(id,item.batchInputs)],
-   ['Workshop input at current staffing',daily(id,item.processingPerDay)],['Potential output while operating',daily(id,item.outputCapacity)],['Measured stock losses',daily(id,item.history.loss)],
+   ['Planned workshop input · 30-day average',daily(id,item.processingPerDay)],['Planned output / staffed capacity',daily(id,item.outputCapacity)],['Measured stock losses',daily(id,item.history.loss)],
    ...(item.domestic?[['Unequipped households · optional goods',qty(id,item.domestic)]]:[]),
    ...(item.orderReserve?[['Protected by production orders',qty(id,item.orderReserve)]]:[]),
    ...(item.routeReserve?[['Route reserve',qty(id,item.routeReserve)]]:[]),

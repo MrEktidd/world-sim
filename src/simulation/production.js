@@ -448,6 +448,89 @@ export function staffedProductionDays(state,site,recipe){
  return productionTiming(state,site,recipe).expectedDays;
 }
 
+// Estimate current order-driven demand without running the simulation. A funded
+// batch has already paid for its materials; count its output toward targets.
+// One candidate per workshop shares the same priority and reserve rules as
+// facilityDay. Missing inputs are prospective demand, not physical stock.
+export function workshopOutlook(state,town,network,radius,horizon){
+ const sites=(economicIndex(state).jobs.get(town.id)??[]).filter(site=>
+  site.lifecycle==='established'&&site.recipeId&&connected(state,site,town,radius));
+ if(!sites.length)return [];
+ const pending=new Map(),rows=[],ready=[],delays=new Map();
+ const addPending=(recipe,lots)=>{
+  for(const [id,amount] of Object.entries(recipe.outputs))
+   pending.set(id,(pending.get(id)??0)+amount*lots);
+ };
+ for(const site of sites){
+  if(!site.batch){ready.push({site,town});continue;}
+  const recipe=processingRecipes.get(site.recipeId),lots=site.batch.lots??1;
+  addPending(recipe,lots);
+  const timing=productionTiming(state,site,recipe);
+  const remainingHours=timing.requiredHours-site.batch.hours;
+  const workDays=remainingHours<=1e-9?0:timing.crewHours?
+   Math.ceil(remainingHours/timing.crewHours-1e-9):Infinity;
+  const remaining=Math.max(1,workDays,timing.minimumDays-(state.day-site.batch.startedDay+1));
+  delays.set(site.id,remaining);
+  rows.push({recipe,paid:lots,output:remaining<=horizon?lots/horizon:0,inputs:[]});
+  if(site.finishOnly||remaining>=horizon)continue;
+  const after=site.orders?finishOrder(site,site.batch.orderIndex,recipe,lots):site;
+  ready.push({site:{...after,batch:null},town});
+ }
+ const seeded=afterSeedReserve(state,town.id,network,afterClaims(availableQuantity,reportedClaims(state,radius)));
+ const chosen=new Set(),fallback=new Map();
+ const take=(site,recipe,order,inputs,limit)=>{
+  const days=staffedProductionDays(state,site,recipe);
+  if(!days||limit<=0)return;
+  const time=Math.max(0,horizon-(delays.get(site.id)??0));
+  const lots=Math.min(limit,time/days);
+  if(!(lots>0))return;
+  const rate=lots/horizon;
+  chosen.add(site.id);
+  rows.push({recipe,paid:0,output:rate,inputs:inputs.map(({id,amount})=>({id,amount:amount*rate,next:amount}))});
+  // Whole lots are committed against other maintain-stock requests. This
+  // reflects the same shared target rather than promising duplicate output.
+  if(order)addPending(recipe,lots);
+ };
+ for(const {site,index} of candidates(ready)){
+  if(chosen.has(site.id)||!state.assignments[site.id]?.workers)continue;
+  const order=site.orders?.[index],recipe=processingRecipes.get(order?.recipeId??site.recipeId);
+  if(!recipe||!ownerKnows(state,site,recipe.knowledge))continue;
+  const limit=order?lotsNeeded(recipe,order,network,pending.get(primaryGood(recipe))):Infinity;
+  if(limit<=0)continue;
+  const available=order?aboveReserves(network,seeded,order.reserves):seeded;
+  const requirements=recipeMaterials(recipe);
+  const {debits,missing}=planInputs(network,requirements,available);
+  if(!missing.length&&(!order||planOutputs(afterWithdrawals(network,debits),recipe.outputs))){
+   // Surplus orders consume existing excess only, not hypothetical imports.
+   let max=limit;
+   if(order?.mode==='surplus'){
+    const totals=new Map();
+    for(const {id,amount} of debits)totals.set(id,(totals.get(id)??0)+amount);
+    for(const [id,amount] of totals){
+     const stock=network.reduce((sum,store)=>sum+available(store,id),0);
+     max=Math.min(max,Math.floor(stock/amount+1e-9));
+    }
+   }
+   take(site,recipe,order,debits,max);
+  }else if((missing.length||!order)&&order?.mode!=='surplus'&&!fallback.has(site.id)){
+   // A blocked order may yield to a lower-priority ready order. If none
+   // can start, estimate its missing material using the same alternatives.
+   const inputs=requirements.map(req=>{
+    const options=[req,req.alternative].filter(Boolean);
+    const ranked=options.map(option=>({option,stock:option.goods.reduce((n,id)=>
+     n+network.reduce((total,store)=>total+available(store,id),0),0)/option.amount}));
+    const {option}=ranked.reduce((a,b)=>b.stock>a.stock?b:a);
+    const id=option.goods.find(id=>network.some(store=>available(store,id)>0))??option.goods[0];
+    return {id,amount:option.amount};
+   });
+   fallback.set(site.id,{site,recipe,order,inputs,limit});
+  }
+ }
+ for(const {site,recipe,order,inputs,limit} of fallback.values())
+  if(!chosen.has(site.id))take(site,recipe,order,inputs,order?lotsNeeded(recipe,order,network,pending.get(primaryGood(recipe))):limit);
+ return rows;
+}
+
 export function constructionDemand(state,town,network,radius){
  const sites=(economicIndex(state).jobs.get(town.id)??[]).filter(site=>site.construction?.phase==='waiting')
   .sort((a,b)=>a.id.localeCompare(b.id));
