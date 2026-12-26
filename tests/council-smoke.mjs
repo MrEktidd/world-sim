@@ -115,6 +115,17 @@ export async function checkCouncil(browser,url){
   await strategy.selectOption('learning');
   await scope.selectOption({label:'Cove · Capital'});
   await direction.getByText('Requires Record Keeping',{exact:true}).waitFor();
+  const charter=direction.getByRole('checkbox',{name:/Include eligible/});
+  await charter.check();
+  assert.equal(await charter.isChecked(),true,'the current strategy can explicitly include charters');
+  await strategy.selectOption('industry');
+  assert.equal(await charter.isChecked(),false,'changing strategy resets charter approval');
+  await charter.check();
+  await scope.selectOption('all');
+  assert.equal(await charter.isChecked(),false,'changing settlement scope resets charter approval');
+  await strategy.selectOption('learning');
+  await scope.selectOption({label:'Cove · Capital'});
+
   const before=await page.evaluate(()=>window.peekGovernance());
   assert.equal(before.own[0],'balanced');
   await scope.focus();await scope.evaluate(node=>window.scopeFocusBeforeTick=node);

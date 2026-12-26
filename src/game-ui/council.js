@@ -1,4 +1,6 @@
 import {developmentBuildingBlocker,developmentStage,developmentStages,settlementCharters} from '../definitions/development.js';
+import {primitiveHousing} from '../definitions/housing.js';
+import {housingReport} from '../simulation/production.js';
 import {civicHousingPlan} from '../simulation/administration.js';
 import {charterBlocker} from '../simulation/settlement-charters.js';
 import {developmentReport} from '../simulation/development.js';
@@ -17,7 +19,7 @@ import {policies,agreements,priorities,nationalMandates,militia,parties} from '.
 import {graph} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {inventoryId,availableQuantity} from '../simulation/inventory.js';
-import {economicIndex,workforceSummary} from '../simulation/economy.js';
+import {economicIndex,workforceSummary,localInventories} from '../simulation/economy.js';
 import {settlementFood} from '../simulation/food.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {registry} from '../resources/registry.js';
@@ -415,8 +417,11 @@ function render(app,{id:page,title,node:panel},context,refresh){
   const paths=card('development-paths','Development paths');
   for(const path of report.paths){
    const row=keyNode(element('section',null,'civic-rank-promotion'),'path:'+path.id);
-   const label=path.earnedDay!==undefined?' · Earned on day '+path.earnedDay:path.met?' · Ready for review':'';
-   row.append(element('h4',path.name+label));
+   const earned=path.earnedDay!==undefined;
+   row.dataset.developmentStatus=earned?'earned':path.met?'ready':'progress';
+   const heading=element('div',null,'civic-development-heading');
+   heading.append(element('h4',path.name),element('span',earned?'✓ Day '+path.earnedDay:path.met?'Ready for review':path.checks.filter(check=>check.met).length+' / '+path.checks.length+' ready','civic-development-status'));
+   row.append(heading);
    if(path.earnedDay===undefined)appendChecks(row,path.checks);
    paths.host.append(row);
   }
@@ -433,16 +438,21 @@ function render(app,{id:page,title,node:panel},context,refresh){
   for(const [id,effect] of Object.entries(effects)){
    const definition=geographicDefinitions.get(id),gate=definition.placementKnowledge;
    const row=keyNode(element('section',null,'civic-rank-promotion'),'institution:'+id);
-   row.append(element('h4'));
-   row.firstChild.append(catalogueLink(id,definition.name,'place'));
+   const heading=element('h4',null,'civic-institution-heading');
+   const icon=element('img');icon.alt='';icon.src=new URL('../../assets/icons/map-nodes/'+id+'.svg',import.meta.url).href;
+   heading.append(icon,catalogueLink(id,definition.name,'place'));row.append(heading);
    ui(row).note(effect);
    const cost=element('p',null,'civic-copy');
-   cost.append(catalogueMaterials(definition.construction.materials),' · '+definition.construction.hours+' labour-hours');
+   cost.classList.add('civic-material-list');
+   for(const requirement of definition.construction.materials)cost.append(catalogueMaterials([requirement]));
+   cost.append(element('span',definition.construction.hours+' labour-hours'));
    row.append(cost);
    for(const site of institutionsByType.get(id)??[]){
-    const status=site.lifecycle!=='established'?site.construction?.phase==='plan'?'Planned':'Under construction':
+    const status=site.placementWarning?'Inactive · placement issue':site.lifecycle!=='established'?site.construction?.phase==='plan'?'Planned':'Under construction':
      definition.staffing&&!s.assignments[site.id]?.workers?'Unstaffed':'Operational';
-    ui(row).addControl('site:'+site.id,(names.get(site.settlementId)??site.name)+' · '+status,()=>app.api.selectFacility(site));
+    const control=ui(row).addControl('site:'+site.id,(names.get(site.settlementId)??site.name)+' · '+status,()=>app.api.selectFacility(site));
+    control.classList.add('civic-institution-site');
+    control.dataset.operation=status==='Operational'?'active':site.placementWarning||status==='Unstaffed'?'blocked':'pending';
    }
    const lock=developmentBuildingBlocker(definition,me);
    if(lock)ui(row).note(lock+'.','civic-warning');
@@ -458,7 +468,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
    const proposal=civicHousingPlan(s,context.housingScope,Number(context.housingBuffer));
    if(proposal.blocker)investment.note(proposal.blocker,'civic-warning');
    else{
-    investment.note('Set a shelter target from current residents and spare places. Local crews review each project and use local timber.');
+    investment.note('Set a shelter target from current residents and spare places. Local crews review each project later; approval neither spends/reserves goods immediately nor removes existing shelter.');
     const scopes=element('label','Settlements','civic-picker'),scope=element('select');
     scope.append(new Option('All inhabited settlements','all',false,context.housingScope==='all'));
     for(const town of own)scope.append(new Option(town.name,town.id,false,context.housingScope===town.id));
@@ -470,15 +480,34 @@ function render(app,{id:page,title,node:panel},context,refresh){
     targets.append(buffer);
     const controls=element('div',null,'civic-direction-settings');
     controls.append(scopes,targets);investment.host.append(controls);
-    const list=element('ul',null,'civic-rank-checks');
+    const list=element('div',null,'civic-investment-list');
     for(const row of proposal.rows){
-     const line=element('li');
-     line.append(element('span',row.name+(row.existing?' · project queued':'')),
-      element('strong',row.capacity+' → '+row.target+' places'));
+     const line=keyNode(element('section',null,'civic-rank-promotion'),'housing:'+row.id);
+     const heading=element('div',null,'civic-development-heading');
+     heading.append(element('h4',row.name),element('span',row.shelters?row.shelters+' more shelters':'Covered','civic-development-status'));
+     line.dataset.developmentStatus=row.shelters?'progress':'earned';
+     line.append(heading);
+     const rowUi=ui(line);
+     rowUi.row([['Existing capacity',row.capacity+' places'],['Authorized target',row.previousTarget===undefined?'Not set':row.previousTarget+' places'],['Proposed target',row.target+' places'],['Already queued',row.existing?row.existing+' places':'None']]);
+     const town=own.find(t=>t.id===row.id);
+     if(town&&(row.shelters||row.existing)){
+      const crew=workforceSummary(s,town);
+      const free=Math.max(0,crew.unassigned-row.policy.keepFree);
+      const materials=primitiveHousing.construction.materials[0];
+      const logs=localInventories(s,town.id,w.radius).reduce((sum,inv)=>sum+materials.goods.reduce((total,id)=>total+availableQuantity(inv,id),0),0);
+      if(row.existing){
+       const project=housingReport(s,town,w.radius).project;
+       if(project)rowUi.note('Queued project · '+project.status);
+      }
+      if(row.shelters){
+       rowUi.note('Free workers after reserve: '+free+' · Available local logs: '+logs,free<1||logs<materials.amount?'civic-warning':'civic-copy');
+       if(free<1||logs<materials.amount)rowUi.note('Future construction currently waits for local labour or timber.','civic-warning');
+      }
+     }
      list.append(line);
     }
     investment.host.append(list);
-    investment.row([['Additional shelters',proposal.jobs],['Timber logs',proposal.logs],['Labour-hours',proposal.hours]]);
+    investment.row([['Additional shelters',proposal.jobs],['Deferred timber logs',proposal.logs],['Deferred labour-hours',proposal.hours]]);
     investment.actions().addControl('approve-housing','Authorize housing targets',()=>{
      if(app.economic({type:'apply-civic-housing',scope:context.housingScope,buffer:Number(context.housingBuffer),token:proposal.token})!==true)return;
      context.housingNotice='Housing targets authorized for '+proposal.changed+(proposal.changed===1?' settlement.':' settlements.');
@@ -494,7 +523,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   // A national direction is an explicit proposal, not an automatic AI mode.
   // Preserve the draft selection across live simulation refreshes.
   context.mandateId=Object.hasOwn(nationalMandates,context.mandateId)?context.mandateId:'stability';
-  if(!['national','all'].includes(context.mandateScope)&&!own.some(town=>town.id===context.mandateScope))context.mandateScope='national';
+  if(!['national','all'].includes(context.mandateScope)&&!own.some(town=>town.id===context.mandateScope)){context.mandateScope='national';context.mandateCharters=false;}
   const includeCharters=context.mandateCharters===true&&context.mandateScope!=='national';
   const mandate=governancePlan(s,context.mandateId,context.mandateScope,{includeCharters});
   const direction=card('national-direction','National direction',mandate.changeCount?mandate.changeCount+' available changes':'No available changes');
@@ -505,7 +534,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   const directionSelect=keyNode(element('select'),'mandate-select');
   directionSelect.setAttribute('aria-label','Direction');
   for(const [id,{label}] of Object.entries(nationalMandates))directionSelect.append(new Option(label,id,false,id===context.mandateId));
-  directionSelect.onchange=event=>{context.mandateId=event.currentTarget.value;context.mandateNotice='';refresh();};
+  directionSelect.onchange=event=>{context.mandateId=event.currentTarget.value;context.mandateCharters=false;context.mandateNotice='';refresh();};
   directionLabel.append(directionSelect);
   const scopeLabel=element('label','Settlement scope','civic-picker');
   const scopeSelect=keyNode(element('select'),'mandate-scope');
@@ -513,7 +542,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   scopeSelect.append(new Option('National laws only','national',false,context.mandateScope==='national'));
   if(own.length)scopeSelect.append(new Option('All owned settlements ('+own.length+')','all',false,context.mandateScope==='all'));
   for(const town of own)scopeSelect.append(new Option(town.name+(town.id===me.capitalId?' · Capital':''),town.id,false,context.mandateScope===town.id));
-  scopeSelect.onchange=event=>{context.mandateScope=event.currentTarget.value;context.mandateNotice='';refresh();};
+  scopeSelect.onchange=event=>{context.mandateScope=event.currentTarget.value;context.mandateCharters=false;context.mandateNotice='';refresh();};
   scopeLabel.append(scopeSelect);settings.append(directionLabel,scopeLabel);direction.host.append(settings);
   if(mandate.mandate.charter&&context.mandateScope!=='national'){
    const label=element('label',null,'civic-charter-optin');
@@ -573,6 +602,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
   direction.note('Other laws, immigration settings, workers, construction and trade orders are not changed. Unavailable changes will be skipped.');
   const apply=direction.actions().addControl('mandate-apply','Apply available direction',()=>{
    if(act('mandate',{mandateId:mandate.mandateId,scope:mandate.scope,includeCharters,token:mandate.token})!==true)return;
+   for(const row of mandate.charters)if(row.status!=='blocked')delete context.charterDrafts[row.id];
+   context.mandateCharters=false;
    context.mandateNotice=mandate.mandate.label+' enacted · '+mandate.changeCount+' changes.';
    refresh();
   },!mandate.changeCount,true);
@@ -656,11 +687,21 @@ function render(app,{id:page,title,node:panel},context,refresh){
    const selected=settlementCharters[charterDraft],current=settlementCharters[town.charter];
    const blocker=charterDraft!==(town.charter??'')?charterBlocker(s,me,town,charterDraft||null):null;
    const charterUi=ui(charterForm);
-   charterUi.note('Current charter · '+(current?.name??'Unchartered'));
-   if(selected)charterUi.note(selected.detail);
+   const badge=element('p','Current charter · '+(current?.name??'Unchartered'),'civic-charter-badge');
+   badge.dataset.active=String(Boolean(current));charterForm.append(badge);
+   if(selected){
+    const factors=element('div',null,'civic-charter-factors');
+    const labels={food:'Food processing',manufacturing:'Manufacturing','wood-gathering':'Timber','stone-gathering':'Surface stone',research:'Research'};
+    for(const [id,factor] of Object.entries(selected.factors)){
+     const amount=Math.round((factor-1)*100);
+     const chip=element('span',labels[id]+' '+(amount>0?'+':'')+amount+'%');
+     chip.dataset.effect=amount>0?'benefit':'cost';factors.append(chip);
+    }
+    charterForm.append(factors);charterUi.note(selected.detail);
+   }
    if(blocker)charterUi.note(blocker,'civic-warning');
    if(charterDraft!==(town.charter??''))charterUi.actions().addControl('save-charter:'+town.id,'Apply charter',()=>{
-    if(app.economic({type:'set-charter',townId:town.id,charter:charterDraft||null}))refresh();
+    if(app.economic({type:'set-charter',townId:town.id,charter:charterDraft||null})===true){delete context.charterDrafts[town.id];refresh();}
    },Boolean(blocker));
    box.host.append(charterForm);
    box.actions().addControl('town:'+town.id,'Manage '+town.name,()=>app.api.selectSettlement(town,'overview'));

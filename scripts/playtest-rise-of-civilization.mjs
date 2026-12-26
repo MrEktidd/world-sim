@@ -312,14 +312,18 @@ async function play(path){
  console.log(JSON.stringify(out));
  if(option('save'))await writeFile(option('save')+'/'+path+'.json',JSON.stringify(state));
  if(process.argv.includes('--verify')){
+  assert.equal(out.stage,'commonwealth','Complete Commonwealth recognition');
+  assert.equal(out.hungryDays,0,'Keep the capital provisioned throughout the decade');
   assert.ok(out.unlocks.some(row=>row.path===path),'Earn the planned path');
+  assert.equal(out.unlocks.find(row=>row.path===path)?.day,Math.min(...out.unlocks.map(row=>row.day)),'Earn the selected path no later than any supporting specialization');
+  assert.ok(out.establishments.includes('records-office')&&out.establishments.includes('public-works')&&out.establishments.includes('council-hall'),'Build the physical civic institutions');
   assert.equal(out.charter,path);
   assert.ok(out.completedShelters>0&&out.logsForShelters>=2);
   assert.ok(out.residents.every(row=>row.people>0));
   assert.ok(out.residents.some(row=>row.delegated.includes('housing')));
   if(path==='agriculture')assert.ok(out.production['barley-crop']>0,'The fields need to yield crops');
   if(path==='industry')assert.ok(out.production.housewares>0,'The workshop has to finish household goods');
-  if(path==='territory')assert.ok(out.deliveries.length,'The frontier needs a real timber delivery');
+  if(path==='territory')assert.ok(out.residents.length>1&&out.deliveries.some(row=>logGoods.includes(row.resource)),'The inhabited frontier needs a real timber delivery');
  }
 }
 

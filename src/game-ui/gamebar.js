@@ -32,10 +32,23 @@ function foodDetail({state,world,pantries}){
   note:'Local edible reserves only; excludes seed reserves, cargo and distant field stock. Output is actual gross production over the last '+(d.span||'7')+' campaign days (not net supply). Food types: stock · output/day.'};
 }
 function governmentDetail({state}){
- const {stage,paths}=developmentReport(state);
+ const report=developmentReport(state),{stage,paths}=report;
  const rows=[['National stage',developmentStages[stage].name]];
- for(const path of paths)rows.push([path.name,path.earnedDay!==undefined?'Earned · day '+path.earnedDay:path.met?'Requirements met':'In progress']);
- return {rows,note:developmentStages[stage].detail};
+ if(stage!=='commonwealth'){
+  rows.push(['Next stage',developmentStages[stage==='tribe'?'settled':'commonwealth'].name]);
+  const checks=stage==='tribe'?report.settled:[...report.commonwealth,...report.scale];
+  for(const check of checks)rows.push([check.label,check.value+' / '+check.target]);
+ }
+ for(const path of paths){
+  rows.push([path.name,path.earnedDay!==undefined?'Earned · day '+path.earnedDay:path.met?'Ready for review':path.checks.filter(row=>row.met).length+' / '+path.checks.length+' ready']);
+  if(path.earnedDay===undefined&&!path.met){
+   const research=path.checks.find(check=>check.study&&!check.met);
+   if(research)rows.push([{id:research.study,type:'knowledge'},'Research required']);
+   else for(const check of path.checks.filter(row=>!row.met))rows.push([check.label,check.value+' / '+check.target]);
+  }
+ }
+ const rule=stage==='tribe'?' Earn one development path and satisfy both stage requirements.':stage==='settled'?' Complete a Council hall and meet either the population or path requirement.':'';
+ return {rows,note:developmentStages[stage].detail+rule};
 }
 
 // Add a definition for future stats without changing the clock or the header.
