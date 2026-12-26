@@ -63,7 +63,14 @@ function townPaths(facts){
   return {name,checks,met:checks.every(item=>item.met)};
  });
 }
-function promotionFor(def,town,facts,days,unfed){
+// The population engine already measures total unmet rations each month.
+// Use that aggregate after a real review, rather than simulate or store another history.
+export function recentFoodCoverage(state,town){
+ const entry=state.populationDynamics?.[town.id];
+ if(!entry?.history?.length||!entry.nutrition)return null;
+ return Math.floor((1-entry.nutrition.shortageShare)*1000+1e-9)/10;
+}
+function promotionFor(def,town,facts,days,unfed,coverage){
  if(!def)return null;
  const checks=[check('Residents',facts.people,def.residents)];
  let roleOptions=[];
@@ -71,6 +78,7 @@ function promotionFor(def,town,facts,days,unfed){
   checks.push(check('Completed shelter places',town.housing,facts.people),check('Days of food on hand',days,def.foodDays));
   roleOptions=townPaths(facts);
   checks.push(check('Latest meal met',Number(!unfed),1));
+  if(coverage!==null)checks.push(check('Previous month’s rations met (%)',coverage,def.mealCoverage));
  }else checks.push(check('Established sites',facts.established,def.established),check('Staffed industries',facts.industries,def.industries));
  return {name:def.name,checks,roleOptions,reviewCount:town.rankReview?.streak??0,reviewRequired:def.reviews??0,
   met:checks.every(item=>item.met)&&(!roleOptions.length||roleOptions.some(option=>option.met))};
@@ -81,7 +89,7 @@ export function settlementRecognition(state,town,days,facts=settlementRankFacts(
  // Show immediately attainable Village, as before, while its lasting
  // recognition is awarded at the next monthly review.
  const index=Math.max(order.get(rank)??0,qualifiesScale(facts,village)?order.get(village.name):0);
- return {rank:ranks[index].name,promotion:promotionFor(ranks[index+1],town,facts,days,state.meals[town.id]?.shortfall>0)};
+ return {rank:ranks[index].name,promotion:promotionFor(ranks[index+1],town,facts,days,state.meals[town.id]?.shortfall>0,recentFoodCoverage(state,town))};
 }
 
 export function reviewSettlementRanks(state,radius){
@@ -95,7 +103,7 @@ export function reviewSettlementRanks(state,radius){
   let rank=town.rank??camp.name,rankReview=town.rankReview;
   if(rank===camp.name&&qualifiesScale(facts,village))rank=village.name;
   if(rank===village.name&&rankReview?.month!==month){
-   const testsWithoutPantry=promotionFor(townRank,town,facts,townRank.foodDays,state.meals[town.id]?.shortfall>0);
+   const testsWithoutPantry=promotionFor(townRank,town,facts,townRank.foodDays,state.meals[town.id]?.shortfall>0,recentFoodCoverage(state,town));
    const ready=testsWithoutPantry.met&&
     (settlementFood(state,town,radius).days??0)>=townRank.foodDays;
    if(ready){

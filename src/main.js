@@ -1,5 +1,5 @@
 import {MilitaryOverlay} from './game-ui/military-overlay.js';
-import {visibleCampaign} from './game-ui/contacts.js';
+import {firstContactHint,visibleCampaign} from './game-ui/contacts.js';
 import {LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
 import {routeCrews} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
@@ -57,10 +57,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.1'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.11'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.1'){
-  current.searchParams.set('release','0.4.1');
+ if(current.searchParams.get('release')!=='0.4.11'){
+  current.searchParams.set('release','0.4.11');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -300,6 +300,7 @@ function projectCampaign(record){
  const state=visibleCampaign(record.edits.simulation),previous=projectedSimulation;
  const directory=entityInspector.directory;
  geography.bind(record.edits.simulation,record.world,state);
+ refreshRivalHint(record.edits.simulation,state);
  $('geographic-layers').hidden=!state.playerId;
  projectedSimulation=state;
  if(trackedSupplyRoute&&previous?.transportRoutes!==state.transportRoutes){
@@ -731,6 +732,11 @@ function refreshPoliticalControls() {
  dirty = true;
 }
 
+function refreshRivalHint(state,visible){
+ $('political-rival-hint').hidden=!firstContactHint(state,options.mode,visible);
+}
+$('political-expeditions').onclick=()=>layout.openPage('expeditions');
+
 let politicalFillColors;
 
 function refreshResolvedPolitics(){
@@ -1030,6 +1036,7 @@ function setMapMode(mode,openFilters=false,persist=true){
  if(persist&&atlasActive&&!openingAtlas&&game.state&&game.state.mapView.mode!==mode)
   game.preferences({...game.state.mapView,mode});
  options.mode=mode;
+ refreshRivalHint(game.state);
  for(const control of document.querySelectorAll('[data-mode]')){
   control.setAttribute('aria-pressed',String(Number(control.dataset.mode)===mode));
  }

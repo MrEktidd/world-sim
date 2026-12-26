@@ -588,3 +588,44 @@ test('shared maintain orders forecast only one funded replacement across worksho
  assert.equal(row().processingPerDay,0);
  assert.equal(row().batchInputs,1);
 });
+
+test('delegated stock orders follow target and input floor edits, preserve paid work and allow unlinking',()=>{
+ const f=fixture(),id=f.queue('woodworking-shelter',145,2);
+ f.tick(2);
+ const set=(resourceId,amount)=>f.run('set-economic-plan',{townId:f.town.id,resourceId,amount});
+ const order=(action,extra={})=>f.run('production-order',{id,action,...extra});
+ set('pine-logs',1);set('pine-planks',12);
+ const delegated=localDecision(f.state,f.world,f.state.settlements[0],{roles:['industry'],priority:'building',keepFree:0});
+ assert.equal(delegated.linkedStockTarget,true);
+ f.run(delegated.type,delegated);
+ order('add',{recipeId:'carve-housewares',mode:'maintain',target:4});
+ set('pine-planks',18);set('pine-logs',2);set('housewares',12);
+ assert.equal(f.site(id).orders[0].target,18);
+ assert.deepEqual(f.site(id).orders[0].reserves,{'pine-logs':2});
+ assert.equal(f.site(id).orders[1].target,4,'manual order is unaffected');
+ order('pause',{index:0});set('pine-planks',6);
+ assert.equal(f.site(id).orders[0].paused,true);
+ order('resume',{index:0});
+ f.tick();
+ assert.ok(f.site(id).batch);
+ const paid=structuredClone(f.site(id).batch),logs=f.goods()['pine-logs'];
+ set('pine-planks',0);
+ assert.equal(f.site(id).orders.length,1);
+ assert.equal(f.site(id).orders[0].recipeId,'carve-housewares');
+ delete paid.orderIndex;
+ assert.deepEqual(f.site(id).batch,paid);
+ assert.equal(f.goods()['pine-logs'],logs);
+ f.roundTrip();
+ f.tick(2);
+ assert.ok(f.goods()['pine-planks']>0||f.site(id).batch?.orderIndex===0||f.goods().housewares>0,'paid boards were delivered');
+ // A manually unlinked order keeps its previous target and floor, even on deletion.
+ const b=f.queue('woodworking-shelter',180,2);f.tick(3);
+ set('pine-planks',24);set('pine-logs',1);
+ f.run('production-order',{id:b,action:'add',recipeId:'saw-pine',mode:'maintain',target:24,reserves:{'pine-logs':1},linkedStockTarget:true});
+ f.run('production-order',{id:b,action:'unlink',index:0});
+ set('pine-planks',0);set('pine-logs',0);
+ assert.equal(f.site(b).orders[0].linkedStockTarget,undefined);
+ assert.equal(f.site(b).orders[0].target,24);
+ assert.deepEqual(f.site(b).orders[0].reserves,{'pine-logs':1});
+ f.roundTrip();
+});

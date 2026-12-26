@@ -1,6 +1,6 @@
 import {foodObjective,specializations} from '../definitions/national-economy.js';
 import {registry} from '../resources/registry.js';
-import {orderComplete} from './production-orders.js';
+import {orderComplete,syncLinkedStockOrders} from './production-orders.js';
 import {economicIndex} from './economy.js';
 import {validInventoryQuantity} from './quantity.js';
 
@@ -24,7 +24,17 @@ export function economicPolicyCommand(state,{townId,specialization,foodDays,reso
   else delete goods[resourceId];
  }
  const economicPlan={specialization:specialization??plan.specialization,foodDays:foodDays??plan.foodDays,goods};
- return {...state,settlements:state.settlements.map(row=>row===town?{...row,economicPlan}:row)};
+ let facilities=state.facilities;
+ if(resourceId!==undefined){
+  const knowledge=state.nations.find(n=>n.id===town.ownerId).knowledge;
+  for(let i=0;i<state.facilities.length;i++){
+   const site=state.facilities[i];
+   if(site.settlementId!==town.id||!site.orders?.some(order=>order.linkedStockTarget))continue;
+   const next=syncLinkedStockOrders(site,knowledge,goods);
+   if(next!==site){if(facilities===state.facilities)facilities=facilities.slice();facilities[i]=next;}
+  }
+ }
+ return {...state,facilities,settlements:state.settlements.map(row=>row===town?{...row,economicPlan}:row)};
 }
 
 export function validEconomicPolicies(state){

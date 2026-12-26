@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogueEntries,cataloguePreview} from '../src/game-ui/catalogue.js';
+import {catalogueEntries,cataloguePreview,catalogueProductionStatus} from '../src/game-ui/catalogue.js';
 
 test('every Catalogue entry resolves by type and contains a useful preview',()=>{
  const types=new Set();
@@ -27,4 +27,20 @@ test('ore and its mapped deposit keep distinct destinations and share a colour',
  assert.equal(cataloguePreview('copper','good'),null);
  assert.equal(cataloguePreview('timber'),null);
  assert.equal(cataloguePreview('fish'),null);
+});
+
+test('Catalogue production status distinguishes planned, mapped, acquired and research-locked goods',()=>{
+ assert.equal(catalogueProductionStatus('flour').label,'Planned production');
+ assert.match(cataloguePreview('flour','good').text,/no playable production method/i);
+ assert.equal(catalogueProductionStatus('copper-ore').label,'Mapped source only');
+ assert.equal(catalogueProductionStatus('tools').label,'Starting supplies');
+ assert.equal(catalogueProductionStatus('food').label,'Legacy supplies');
+ assert.equal(catalogueProductionStatus('cattle').label,'Wild ancestor only');
+ assert.equal(catalogueProductionStatus('water').label,'No producer yet');
+ assert.equal(catalogueProductionStatus('oak-logs'),null);
+ const noKnowledge={knowledge:[]};
+ assert.match(catalogueProductionStatus('dried-apples',noKnowledge).text,/Starting supplies/);
+ const recipe=[...catalogueEntries().values()].find(e=>e.type==='recipe'&&e.active&&e.definition.outputs['birch-planks']);
+ assert.equal(catalogueProductionStatus('birch-planks',noKnowledge).label,'Research required');
+ assert.equal(catalogueProductionStatus('birch-planks',{knowledge:[recipe.definition.knowledge]}),null);
 });

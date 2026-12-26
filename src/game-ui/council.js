@@ -398,7 +398,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   for(const town of own){
    const report=townReport(s,town,w),box=card(town.id,town.name,report.rank);
    box.row([['Sheltered',Math.min(report.people,town.housing)+' of '+report.people],['Wellbeing',report.wellbeing+' / 100'],
-    ['Food reserves',report.days.toFixed(1)+' days'],['Main industry',geographicDefinitions.get(report.focus)?.name??pretty(report.focus)]]);
+    ['Food reserves',report.days.toFixed(1)+' days'],['Last month fed',report.mealCoverage===null?'No review yet':report.mealCoverage.toFixed(1)+'%'],['Main industry',geographicDefinitions.get(report.focus)?.name??pretty(report.focus)]]);
    const promotion=report.promotion;
    if(promotion){
     const details=keyNode(element('section',null,'civic-rank-promotion'),'promotion:'+town.id);
@@ -427,6 +427,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
     }
     box.host.append(details);
    }
+   if(report.shortfall>0)box.note('Food insecure · '+report.shortfall.toFixed(1)+' rations short at the latest meal.','civic-warning');
    report.alerts.forEach(text=>box.note(text,'civic-warning'));
    const focus=box.actions();
    for(const [key,{label}] of Object.entries(priorities)){

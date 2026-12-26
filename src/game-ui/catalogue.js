@@ -8,6 +8,8 @@ import {formatQuantity,measurement} from '../simulation/quantity.js';
 import {extractionRecipes} from '../definitions/extraction.js';
 import {futureTechnologies,inheritedKnowledge,learnedKnowledge,scenarios} from '../definitions/scenarios.js';
 import {isPlayerResource,registry} from '../resources/registry.js';
+import {starterFood} from '../resources/goods.js';
+import {logGoods,billetGoods} from '../resources/timber.js';
 import {storageProfiles} from '../simulation/inventory.js';
 import {button,element,stats,revealWorkspace} from './ui.js';
 import {contentIcon,mapIconManifest} from './content-icons.js';
@@ -96,6 +98,34 @@ for(const entry of entries.values()){
 const entryName=entry=>entry.definition.name??pretty(entry.definition.id);
 for(const index of [madeBy,usedIn,builtWith])for(const group of index.values()){
  group.sort((a,b)=>Number(!!b.active)-Number(!!a.active)||compare(entryName(a),entryName(b)));
+}
+const startingGoods=new Set([starterFood,'stone','tools',...logGoods,...billetGoods]);
+const researchGoods=new Set([...learnedKnowledge.values()].flatMap(def=>Object.keys(def.starterGoods??{})));
+// Describe the production pathway, not whether a particular market has stock.
+// Existing or starting goods may still be transported/traded even when no
+// repeatable producer is implemented. Do not conflate technology with supply.
+export function catalogueProductionStatus(id,nation){
+ const def=registry.definitions.get(id);
+ if(!def?.components.storage||!isPlayerResource(id))return null;
+ const methods=madeBy.get(id)??[],active=methods.filter(method=>method.active);
+ if(active.length){
+  if(nation&&active.every(({definition})=>definition.knowledge&&!nation.knowledge.includes(definition.knowledge)))
+   return {label:'Research required',text:'Research is required for all implemented production methods.'+
+    (startingGoods.has(id)?' Starting supplies can already include this good.':researchGoods.has(id)?' Research supplies may include this good.':'')+
+    ' Existing stock may still be traded where available.'};
+  return null;
+ }
+ const trade=' Existing stock may still be traded where available.';
+ if(startingGoods.has(id))return {label:'Starting supplies',text:'Acquired in starting supplies; no repeatable production method is implemented yet.'+trade};
+ if(researchGoods.has(id))return {label:'Research supplies',text:'May be claimed as research supplies; no repeatable production method is implemented yet.'+trade};
+ const deposit=registry.definitions.get(id.replace(/-(ore|raw)$/,''));
+ if(deposit?.kind==='deposit'&&id!==deposit.id)
+  return {label:'Mapped source only',text:'Its deposit can be found on the map, but extraction of this good is not implemented yet.'+trade};
+ if(def.kind==='domestic'&&def.components.ancestor)
+  return {label:'Wild ancestor only',text:'Its wild ancestor can be found, but obtaining domesticated animals is not implemented yet.'+trade};
+ if(id==='food')return {label:'Legacy supplies',text:'Retained provisions from earlier campaigns; no repeatable production method is implemented yet.'+trade};
+ if(methods.length)return {label:'Planned production',text:'Only planned recipes are listed; no playable production method is implemented yet.'+trade};
+ return {label:'No producer yet',text:'No repeatable production method is implemented for this good yet.'+trade};
 }
 const itemRelationships=[
  ['made-by','Made by',madeBy],
@@ -213,6 +243,10 @@ export function cataloguePreview(id,type){
   }else if(entry.type==='knowledge'||entry.type==='specialization')copy=def.description;
   else if(entry.type==='objective')copy='Set this local reserve in Nation → National economy.';
   else copy='A starting scenario for a new campaign.';
+ }
+ if(entry.type==='good'){
+  const production=catalogueProductionStatus(id);
+  if(production)copy+=' '+production.text;
  }
  const preview={ref:entry.key,title,text:copy,color,sourceId:source?.id};
  previewCache.set(entry.key,preview);
@@ -437,6 +471,16 @@ export class Catalogue {
    def.upcoming||def.planningOnly||entry.future?'Planned':entry.type==='recipe'&&!entry.active?'Planned':null;
   control.append(contentIcon(def),name);
   if(meta)control.append(element('small',meta,'catalogue-entry-meta'));
+  else if(entry.type==='good'){
+   const production=catalogueProductionStatus(def.id);
+   if(production){
+    const badge=element('small',production.label,'catalogue-entry-meta');
+    badge.id='catalogue-production-'+def.id;
+    control.setAttribute('aria-label',def.name??pretty(def.id));
+    control.setAttribute('aria-describedby',badge.id);
+    control.append(badge);
+   }
+  }
   item.append(control);
   return item;
  }
@@ -480,6 +524,8 @@ export class Catalogue {
     rows.unshift(['Food value',text(food.hunger)+(food.hunger===1?' ration per ':' rations per ')+(def.unit==='rations'?'ration':def.unit)],
      ['Food groups',food.groups.map(group=>group[0].toUpperCase()+group.slice(1)).join(', ')||'Unclassified']);
    }
+   const production=catalogueProductionStatus(def.id,nation);
+   if(production)rows.push(['Production availability',production.text]);
    const source=cataloguePreview(def.id,type)?.sourceId;
    if(source)add(source,null,'natural');
    for(const entry of [...(madeBy.get(def.id)??[]),...(usedIn.get(def.id)??[])]){

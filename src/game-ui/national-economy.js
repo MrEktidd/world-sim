@@ -275,7 +275,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,submi
     keepFree:Number(free.value),carriers:Number(carriers.value),priority:priority.value
    }});
   };
-  delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply needs permission at both towns, uses the lower carrier limit, and protects the shipping town’s free workers. Existing routes and equipment targets stay in place when authority ends.','logistics-note'),form);
+  delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply needs permission at both towns, uses the lower carrier limit, and protects the shipping town’s free workers. Linked workshop orders follow local stock targets until unlinked; deleting a target stops future batches. Existing routes and equipment targets stay in place when authority ends.','logistics-note'),form);
  }
  function paint(){
   if(!selected())return;

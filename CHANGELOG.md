@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.11 · A Working Economy
+
+- Make workshop status and assigned idle crews explicit, display funded batches, next household replacement cohorts and stock set aside from household use.
+- New delegated maintain orders follow their settlement stock targets and input floors until unlinked. Edits and cancellations preserve paid work. Older manual and snapshot orders are unchanged.
+- Add actionable provisioning advice and use the existing monthly ration coverage for Town recognition; Village remains a scale distinction. Existing ranks are not revoked.
+- Clarify producer availability in the Catalogue, first contact in Political view and shared resource reserves without revealing undiscovered neighbours.
+- Verify adaptive provisioning and multi-settlement manufacturing with recurring international barter in controlled campaigns. [Details](docs/working-economy.md).
+
 ## 0.4.1 · The Age of Industry
 
 - Manage workshop queues, input reserves, priorities and domestic coverage from Nation → Production & Industry. Inspect unassigned labour from the Workforce gamebar.

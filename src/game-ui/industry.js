@@ -4,7 +4,9 @@ import {processingRecipes,recipeInputGoods,recipeMaterials,siteRecipes} from '..
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {registry} from '../resources/registry.js';
 import {domesticNeeds} from '../simulation/domestic.js';
+import {daysPerMonth,calendar} from '../simulation/clock.js';
 import {localInventories} from '../simulation/economy.js';
+import {stockObjective} from '../simulation/economic-policy.js';
 import {availableQuantity} from '../simulation/inventory.js';
 import {formatQuantity as qty,measurement} from '../simulation/quantity.js';
 import {orderReport,facilityReport} from '../simulation/production.js';
@@ -39,6 +41,23 @@ function amount(id,value){
  return input;
 }
 
+// Issued household goods are dated cohorts. This is their next known expiry,
+// not a forecast of consumption or a promise that stock is available then.
+export function nextHouseholdReplacement(state,town,need){
+ const month=Math.floor(state.day/daysPerMonth);
+ const lots=town.domestic?.issued?.[need.id]?.lots??[];
+ const next=lots.filter(lot=>lot.expires>month).reduce((first,lot)=>!first||lot.expires<first.expires?lot:first,null);
+ if(!next)return null;
+ const day=next.expires*daysPerMonth;
+ return {day,amount:next.amount,date:calendar(day)};
+}
+export function workshopCrewStatus(report,site,orders=[]){
+ if(!report.workers||site.batch||report.status==='Ready for the next day')return null;
+ const covered=orders.length>0&&orders.every(({status})=>['Complete','Paused','Stock target met'].includes(status));
+ if(covered&&orders.some(({status})=>status==='Paused'))return 'No active order needs a batch. Paused orders will not run; the crew remains assigned.';
+ return covered?'No batch needed. Crew remains assigned; reassign until more work is needed.':
+  'No batch can start. Crew remains assigned; resolve the blocker or reassign.';
+}
 export function industryPanel(host,submit,inspect,open){
  const row=()=>el('div',null,'mill-row');
  const townSelect=el('select'),workshop=el('select'),recipe=el('select'),mode=el('select'),priority=el('select');
@@ -129,14 +148,28 @@ export function industryPanel(host,submit,inspect,open){
   queue.replaceChildren();
   if(site){
    const report=facilityReport(state,site,radius);
+   const orders=(site.orders??[]).map((_,index)=>orderReport(state,site,index,radius));
    queue.append(el('p',report.workers+' crew · '+report.status+(site.batch?' · '+site.batch.hours+' / '+report.requiredHours+' h':'')));
    if(site.batch)queue.append(meter(site.batch.hours,report.requiredHours));
+   const idle=workshopCrewStatus(report,site,orders);
+   if(idle){
+    const note=row();
+    note.append(el('span',idle,'quality-note'),button('Manage workforce',()=>open('workforce')));
+    queue.append(note);
+   }
    site.orders?.forEach((order,index)=>{
-    const r=orderReport(state,site,index,radius),good=primaryGood(r.recipe),line=row();
+    const r=orders[index],good=primaryGood(r.recipe),line=row();
     const done=order.mode==='maintain'?r.stock:order.produced;
     line.append(catalogueLink(order.recipeId,null,'recipe'),modes[order.mode]+' · '+priorities[order.priority]+' · '+qty(good,done)+(order.target?' / '+qty(good,order.target):''));
     if(order.target)line.append(meter(done,order.target));
-    line.append(el('span',(order.paused&&site.batch?.orderIndex===index?'Pauses after batch':r.status)+(r.expectedDays&&!['Complete','Paused','Stock target met'].includes(r.status)?' · ~'+r.expectedDays+' d/batch':'')));
+    if(site.batch?.orderIndex===index)line.append(el('small',qty(good,r.recipe.outputs[good]*(site.batch.lots??1))+' funded · awaiting delivery'));
+    const status=order.paused?(site.batch?.orderIndex===index?'Pauses after batch':'Paused'):r.status;
+    const tone=order.paused?'paused':status==='Stock target met'||status==='Complete'?'covered':
+     status==='Batch in progress'||status==='Ready for the next day'?'working':'blocked';
+    const statusLabel=el('span',status+(r.expectedDays&&!['Complete','Paused','Stock target met'].includes(status)?' · ~'+r.expectedDays+' d/batch':''),'mill-status');
+    statusLabel.dataset.tone=tone;
+    line.append(statusLabel);
+    if(order.linkedStockTarget===true)line.append(el('small','Follows settlement stock target · delegated'));
     if(r.missing.length)line.append(catalogueMaterials(r.missing));
     const held=Object.entries(order.reserves).map(([id,n])=>name(id)+' '+qty(id,n));
     if(held.length)line.append('Keep '+held.join(', '));
@@ -148,14 +181,28 @@ export function industryPanel(host,submit,inspect,open){
      control.title=action+' · '+r.recipe.name;
      actions.append(control);
     }
+    if(order.linkedStockTarget===true){
+     const unlink=button('Unlink target',()=>submit({type:'production-order',id:site.id,action:'unlink',index}));
+     unlink.title='Keep the current order and target, but stop following settlement stock changes';
+     actions.append(unlink);
+    }
     line.append(actions);queue.append(line);
    });
   }
   needs.replaceChildren();
   for(const need of domesticNeeds(state,town)){
    const line=row(),source=makes.get(need.good)?.[0]?.recipe;
-   line.append(catalogueLink(need.good,null,'good'),meter(need.equipped,need.required),
-    need.active?need.equipped+' / '+need.required+' issued · ':'Dormant · ',free(need.good)+' stored · '+need.months+' mo');
+   const replacement=nextHouseholdReplacement(state,town,need);
+   const covered=need.active&&need.equipped>=need.required;
+   const status=el('span',need.active?(covered?'Covered':'Needs '+Math.max(0,need.required-need.equipped)):'Dormant','mill-status');
+   status.dataset.tone=covered?'covered':need.active?'blocked':'paused';
+   line.append(catalogueLink(need.good,null,'good'),status,meter(need.equipped,need.required),
+    need.active?need.equipped+' / '+need.required+' issued · ':'Seasonal need inactive · ',qty(need.good,free(need.good))+' stored');
+   const next=replacement?'Next expiry: '+qty(need.good,replacement.amount)+' · Year '+replacement.date.year+', month '+replacement.date.month:
+    'No issued cohort awaiting replacement';
+   line.append(el('small',next+' · '+need.months+' mo service life','mill-replacement'));
+   const protectedStock=stockObjective(town,need.good);
+   if(protectedStock>0)line.append(el('small','Stock target protects '+qty(need.good,protectedStock)+' from household issue · '+qty(need.good,Math.max(0,free(need.good)-protectedStock))+' available for issue'));
    if(source)line.append(button('Trace',()=>navigate(source)));
    line.append(el('small',need.benefit));needs.append(line);
   }

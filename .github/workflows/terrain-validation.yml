@@ -16,6 +16,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+      - name: Verify adaptive food and regional industry
+        run: |
+          node scripts/benchmark-lean-adaptive.mjs --verify
+          node scripts/benchmark-industry-trade.mjs
 
   browser:
     name: Browser / ${{ matrix.suite }}

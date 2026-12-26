@@ -266,7 +266,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
      const access=count===null?'access unavailable':count===0?'no accessible pool':count===1?'1 accessible pool':count+' accessible pools';
      summary.append(catalogueLink(id,null,'natural'),' ('+access+')');
     });
-    summary.append(element('p','Nearby worksites, including rivals, can draw from the same pool even when their regions do not touch. Availability can change after a shift.','muted'));
+    summary.append(element('p','Shared reserves are local, not owned by a nation. Nearby crews, including rival crews, can reduce the amount available here even when their regions do not touch. Changes in availability alone do not identify which crew harvested the resource.','muted'));
     metrics.push(['Shared reserves',summary]);
    }
   }

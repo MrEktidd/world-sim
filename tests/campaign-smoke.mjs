@@ -474,7 +474,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#founding-guide'),false);
   // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
   assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
-  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.1/);
+  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.11/);
   assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const identity=await page.evaluate(()=>{
    const planet=document.querySelector('#world-name'),nation=document.querySelector('#nation-summary');
