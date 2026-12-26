@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.24 — National Direction
+# World Sim — Alpha 0.4.3 — The Rise of Civilization
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -37,6 +37,8 @@ A known rival can ask for food it genuinely needs and offer local surplus in ret
 Negotiate settlement-to-settlement trade, improve supply corridors, plan seasonal harvests and delegate local management. [Gameplay and validation notes](docs/age-of-exchange.md)
 
 ## The Connected Nation
+
+Open **Government → Institutions** to see your national stage, earned development paths and the physical cost of civic buildings. Use **Government → Settlements** to preview charters. A staffed Records Office supports charter decisions, and a staffed Public Works Office can delegate shelter construction. Commonwealth governments can authorize several local housing targets in one proposal. [Development, charters and playthrough results](docs/rise-of-civilization.md)
 
 Open **Nation → National economy** to compare settlement roles, workers, activity for individual goods, and the food each town can reach. Give a settlement a role and reserve targets, then use **Find supply options** to review loads, carriers, travel time, and stock targets before approving a route. A loaded or blocked delivery stays outside local stock until the carriers unload.
 

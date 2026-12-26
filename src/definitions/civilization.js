@@ -3,7 +3,7 @@ export const studies=[
  ['pathfinding','Pathfinding','exploration','gathering','Double scouting and frontier supply range.'],
  ['pack-trains','Pack trains','transport','pathfinding','Double caravan speed.'],
  ['envoys','Envoys','society','record-keeping','Negotiate non-aggression agreements.'],
- ['charters','Town charters','society','record-keeping','Administer four more frontier districts.'],
+ ['charters','Town charters','society','record-keeping','Administer four more frontier districts and delegate local work. Settled communities can plan Public Works.'],
  ['drill','Formation drill','military','hunting','Double militia strength in border clashes.'],
  ['palisades','Palisades','engineering','woodworking','Build a defensive enclosure to protect frontier claims.'],
  ['granaries','Granaries','food','gathering','Build dedicated grain and seed storage and enable measured rations during shortages.'],
@@ -81,11 +81,11 @@ export function localProductivity(town,target){
 // Suggested bundles only: players review what laws and towns change, and
 // explicitly enact the available differences. Unlisted laws remain untouched.
 export const nationalMandates=Object.freeze({
- stability:{label:'Provision first',summary:'Protect reserves and keep the civilian food economy running.',laws:{reserves:true,food:true,labour:false,recruitment:false},priority:'provisions'},
+ stability:{label:'Provision first',summary:'Protect reserves and keep the civilian food economy running.',laws:{reserves:true,food:true,labour:false,recruitment:false},priority:'provisions',charter:'agriculture'},
  growth:{label:'Grow the homeland',summary:'Move existing households toward supplied settlements and protect expansion reserves.',laws:{migration:true,reserves:true,expansion:false,recruitment:false},priority:'balanced'},
- industry:{label:'Build and trade',summary:'Favor timber and stone production for construction and manufacturing, while protecting reserves.',laws:{labour:true,reserves:true},priority:'materials'},
- frontier:{label:'Open the frontier',summary:'Extend scouting and claim reach, preserve civilian workers and accept diplomatic costs.',laws:{expansion:true,reserves:true,recruitment:false},priority:'balanced'},
- learning:{label:'Invest in knowledge',summary:'Develop research centers after Record Keeping, accepting reduced local wild extraction.',laws:{reserves:true,labour:false},priority:'knowledge'},
+ industry:{label:'Build and trade',summary:'Favor timber and stone production for construction and manufacturing, while protecting reserves.',laws:{labour:true,reserves:true},priority:'materials',charter:'industry'},
+ frontier:{label:'Open the frontier',summary:'Extend scouting and claim reach, preserve civilian workers and accept diplomatic costs.',laws:{expansion:true,reserves:true,recruitment:false},priority:'balanced',charter:'territory'},
+ learning:{label:'Invest in knowledge',summary:'Develop research centers after Record Keeping, accepting reduced local wild extraction.',laws:{reserves:true,labour:false},priority:'knowledge',charter:'learning'},
  defence:{label:'Guard the nation',summary:'Prepare a larger militia and moderate border claims; upkeep and wellbeing costs still apply.',laws:{recruitment:true,expansion:false,reserves:true},priority:'balanced'}
 });
 export const advisories={

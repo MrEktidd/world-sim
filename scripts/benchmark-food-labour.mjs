@@ -270,7 +270,7 @@ function runCase(plan,workers,spreadOut=false){
   groundFinalPct:mean('groundFinalPct'),groundLowPct:mean('groundLowPct'),sites:rows,forecasts,alerts};
 }
 
-export {landRecord,found,plot,year,source as foodBenchmarkMap};
+export {landRecord,riverRecord,found,plot,year,source as foodBenchmarkMap};
 
 function benchmark(){
 const start=performance.now(),model=[];

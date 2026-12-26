@@ -722,6 +722,7 @@
 .provisioning-source-inspect[data-tone=moving] .provisioning-source-status {color:var(--accent)}
 .provisioning-source-controls {display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
 
+.civic-charter-optin {display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.8rem}
 .civic-rank-promotion {display:grid;gap:4px;border-top:1px solid var(--line);padding-top:8px}
 .civic-rank-promotion :is(h4,h5,p) {margin:0}
 .civic-rank-promotion h4 {font-size:.88rem}
@@ -770,3 +771,20 @@
 .civic-direction-row[data-plan-status=unchanged] .civic-direction-effect strong{color:var(--muted)}
 .civic-direction-row[data-plan-status=blocked] .civic-direction-effect small{color:var(--warning,#edb980)}
 .civic-direction-towns{max-height:260px;overflow:auto;scrollbar-width:thin}
+
+/* Civic progression and investment use the shared Council hierarchy. */
+.civic-development-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.civic-development-status {font-size:.72rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.civic-rank-promotion[data-development-status=earned] .civic-development-status,
+.civic-rank-promotion[data-development-status=ready] .civic-development-status {color:var(--accent)}
+.civic-institution-heading {display:flex;align-items:center;gap:8px}
+.civic-institution-heading img {width:24px;height:24px;object-fit:contain;flex:none}
+.civic-institution-site[data-operation=active] {color:var(--accent)}
+.civic-institution-site[data-operation=blocked] {color:var(--warning)}
+.civic-material-list {display:grid;gap:3px}
+.civic-investment-list {display:grid;gap:8px}
+.civic-investment-list .civic-metrics {margin:3px 0}
+.civic-charter-badge[data-active=true] {color:var(--accent)}
+.civic-charter-factors {display:flex;gap:4px 10px;flex-wrap:wrap;font-size:.76rem;font-variant-numeric:tabular-nums}
+.civic-charter-factors [data-effect=benefit] {color:var(--accent)}
+.civic-charter-factors [data-effect=cost] {color:var(--warning)}

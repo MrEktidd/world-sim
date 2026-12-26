@@ -1,4 +1,4 @@
-import {responsibilities} from '../simulation/administration.js';
+import {publicWorksAuthority,responsibilities} from '../simulation/administration.js';
 import {foodDays as displayFoodDays} from './food-alert.js';
 import {button,dataTable,element,metricTiles,stats,status} from './ui.js';
 import {catalogueLink} from './catalogue.js';
@@ -319,9 +319,9 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
  }
  function paintDelegation(town){
   const canAdmin=state.nations.find(n=>n.id===state.playerId)?.knowledge.includes('charters');
-  const current=town.administration;
-  if(lastDelegation?.town===town.id&&lastDelegation.policy===current&&lastDelegation.canAdmin===canAdmin)return;
-  lastDelegation={town:town.id,policy:current,canAdmin};
+  const current=town.administration,canHouse=canAdmin&&publicWorksAuthority(state,town);
+  if(lastDelegation?.town===town.id&&lastDelegation.policy===current&&lastDelegation.canAdmin===canAdmin&&lastDelegation.canHouse===canHouse)return;
+  lastDelegation={town:town.id,policy:current,canAdmin,canHouse};
   if(!canAdmin){
    delegation.replaceChildren(catalogueLink('charters','Research Town charters to delegate local decisions','knowledge'));
    return;
@@ -329,24 +329,32 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   const form=element('form',null,'logistics-panel'),fields=new Map();
   for(const [id,title] of responsibilities){
    const box=element('input');box.type='checkbox';box.checked=current?.roles.includes(id)??false;
-   const label=element('label',title);label.prepend(box);form.append(label);fields.set(id,box);
+   box.disabled=id==='housing'&&!canHouse&&!box.checked;
+   const label=element('label',id==='housing'&&!canHouse?title+' (requires staffed Public Works)':title);
+   label.prepend(box);form.append(label);fields.set(id,box);
   }
   const capacity=(value,max)=>{
    const input=element('input');input.type='number';input.min=0;input.max=max;input.value=value;
    return input;
   };
   const free=capacity(current?.keepFree??4,100),carriers=capacity(current?.carriers??2,12);
+  const beds=capacity(current?.housingTarget??Math.min(Number.MAX_SAFE_INTEGER,Math.max(1,town.housing+12)),Number.MAX_SAFE_INTEGER);
+  beds.min=1; beds.step=1; beds.required=true;
+  const housingField=field('Target shelter places',beds);
+  housingField.hidden=!fields.get('housing').checked;
+  fields.get('housing').onchange=()=>{housingField.hidden=!fields.get('housing').checked;};
   const priority=element('select');
   for(const [id,label] of [['food','Food security'],['building','Construction'],['workforce','Existing workplaces']])
    priority.add(new Option(label,id,false,(current?.priority??'food')===id));
   const save=element('button','Save authority');save.type='submit';
   form.append(field('Keep workers unassigned',free),field('Carrier limit per approved route',carriers),
-   field('First priority',priority),save,button('End delegation',()=>submit({type:'set-administration',townId:town.id,policy:null})));
+   field('First priority',priority),housingField,save,button('End delegation',()=>submit({type:'set-administration',townId:town.id,policy:null})));
   form.onsubmit=event=>{
    event.preventDefault();
    submit({type:'set-administration',townId:town.id,policy:{
     roles:[...fields].filter(([,box])=>box.checked).map(([id])=>id),
-    keepFree:Number(free.value),carriers:Number(carriers.value),priority:priority.value
+    keepFree:Number(free.value),carriers:Number(carriers.value),priority:priority.value,
+    ...(fields.get('housing').checked?{housingTarget:Number(beds.value)}:{})
    }});
   };
   delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply needs permission at both towns, uses the lower carrier limit, and protects the shipping town’s free workers. Linked workshop orders follow local stock targets until unlinked; deleting a target stops future batches. Existing routes and equipment targets stay in place when authority ends.','logistics-note'),form);

@@ -1,17 +1,20 @@
+import {staffedInstitution} from './development.js';
+import {developmentStage} from '../definitions/development.js';
 import {administrationRules as rules} from '../definitions/exchange.js';
 import {processingRecipes,siteRecipes,recipeInputGoods} from '../definitions/production.js';
 import {primaryGood,stockOf} from './production-orders.js';
-import {economicIndex,localInventories,workforceSummary,workplace} from './economy.js';
-import {facilityReport} from './production.js';
+import {economicIndex,housingId,localInventories,workforceSummary,workplace} from './economy.js';
+import {facilityReport,housingReport} from './production.js';
 import {distributionPlans} from './distribution-plans.js';
 import {cohortTotal} from './demographics.js';
+import {primitiveHousing} from '../definitions/housing.js';
 import {equipmentBySite} from '../definitions/equipment.js';
 
 export const responsibilities=Object.freeze([
  ['staff','Staff established workplaces'],['reserves','Fill missing food reserve objectives'],
  ['supply','Create domestic supply routes'],
  ['construction','Fund placed construction plans'],
- ['industry','Maintain local workshop stock targets']
+ ['industry','Maintain local workshop stock targets'],['housing','Build shelter toward a housing target']
 ]);
 // Legacy saves may include the former equipment permission. Existing targets refill
 // through the normal equipment system, not settlement administration.
@@ -19,13 +22,25 @@ const roles=new Set([...responsibilities.map(([id])=>id),'equipment']);
 const activeRoles=new Set(responsibilities.map(([id])=>id));
 const validPolicy=p=>p&&Array.isArray(p.roles)&&p.roles.length<=roles.size&&new Set(p.roles).size===p.roles.length&&
  p.roles.every(id=>roles.has(id))&&Number.isInteger(p.keepFree)&&p.keepFree>=0&&p.keepFree<=100&&
- Number.isInteger(p.carriers)&&p.carriers>=0&&p.carriers<=12&&['food','building','workforce'].includes(p.priority);
+ Number.isInteger(p.carriers)&&p.carriers>=0&&p.carriers<=12&&['food','building','workforce'].includes(p.priority)&&
+ (p.roles.includes('housing')?Number.isSafeInteger(p.housingTarget)&&p.housingTarget>0:p.housingTarget===undefined);
+
+export function publicWorksAuthority(state,town){
+ const nation=state.nations.find(row=>row.id===town.ownerId);
+ const stage=developmentStage(nation);
+ if(stage==='tribe')return false;
+ const local=stage==='commonwealth'||town.charter==='territory'?undefined:town.id;
+ return staffedInstitution(state,'public-works',town.ownerId,local);
+}
 
 export function administrationCommand(state,{townId,policy}){
  const town=economicIndex(state).holders.get(townId),nation=state.nations.find(n=>n.id===state.playerId);
  if(town?.definitionId!=='settlement'||town.ownerId!==nation?.id)throw Error('Choose one of your settlements.');
  if(policy!==null&&(!nation.knowledge.includes(rules.knowledge)||!validPolicy(policy)||!policy.roles.every(id=>activeRoles.has(id))))
   throw Error('Research Town charters and set valid limits for the administration.');
+ if(policy?.roles.includes('housing')&&
+  (!town.administration?.roles.includes('housing')||policy.housingTarget>town.administration.housingTarget)&&!publicWorksAuthority(state,town))
+  throw Error('Complete and staff a Public Works Office to delegate housing.');
  return {...state,settlements:state.settlements.map(row=>{
   if(row!==town)return row;
   const {administration,...base}=row;
@@ -33,16 +48,58 @@ export function administrationCommand(state,{townId,policy}){
  })};
 }
 
+// A budget is a preview of future physical projects. Enactment changes
+// authority only, and the same local review still queues and staffs each job.
+export function civicHousingPlan(state,scope,buffer){
+ const nation=state.nations.find(row=>row.id===state.playerId);
+ if(developmentStage(nation)!=='commonwealth'||!nation.knowledge.includes(rules.knowledge))
+  return {blocker:'Commonwealth recognition and Town charters are required.',rows:[]};
+ if(!staffedInstitution(state,'public-works',nation.id))
+  return {blocker:'Staff a Public Works Office to authorize shared investment.',rows:[]};
+ if(!Number.isSafeInteger(buffer)||buffer<0||buffer>48)throw Error('Choose zero to 48 extra shelter places.');
+ const towns=economicIndex(state).settlementsByOwner.get(nation.id)??[];
+ if(scope!=='all'&&!towns.some(town=>town.id===scope))throw Error('Choose one of your settlements.');
+ const rows=[];
+ for(const town of towns){
+  if(scope!=='all'&&town.id!==scope||town.placementWarning)continue;
+  const residents=cohortTotal(town.cohorts);
+  if(!residents)continue;
+  const prior=town.administration;
+  const target=Math.min(Number.MAX_SAFE_INTEGER,residents+buffer);
+  const existing=town.housingProject?primitiveHousing.capacity:0;
+  const shelters=Math.max(0,Math.ceil((target-town.housing-existing)/primitiveHousing.capacity));
+  const policy={...prior,roles:[...new Set([...(prior?.roles??[]),'housing'])],keepFree:prior?.keepFree??4,
+   carriers:prior?.carriers??0,priority:prior?.priority??'building',housingTarget:target};
+  rows.push({id:town.id,name:town.name,residents,capacity:town.housing,existing,target,shelters,policy,
+   previousTarget:prior?.housingTarget,changed:target!==prior?.housingTarget});
+ }
+ const jobs=rows.reduce((sum,row)=>sum+row.shelters,0);
+ const token=JSON.stringify([scope,buffer,rows.map(({id,capacity,existing,policy,previousTarget})=>[id,capacity,existing,policy,previousTarget])]);
+ return {rows,jobs,token,logs:jobs*primitiveHousing.construction.materials[0].amount,
+  hours:jobs*primitiveHousing.construction.hours,changed:rows.filter(row=>row.changed).length};
+}
+
+export function enactCivicHousing(state,{scope,buffer,token}){
+ const plan=civicHousingPlan(state,scope,buffer);
+ if(plan.blocker)throw Error(plan.blocker);
+ if(!token||plan.token!==token)throw Error('The housing proposal has changed. Review it again.');
+ if(!plan.changed)throw Error('No new housing targets to authorize.');
+ const byId=new Map(plan.rows.filter(row=>row.changed).map(row=>[row.id,row.policy]));
+ return {...state,settlements:state.settlements.map(town=>byId.has(town.id)?{...town,administration:byId.get(town.id)}:town),
+  events:[...state.events,{type:'council',day:state.day,text:'Public Works authorized housing targets for '+plan.changed+' '+(plan.changed===1?'settlement.':'settlements.')}]};
+}
+
 export function validAdministration(state){
  const owners=new Map(state.nations.map(n=>[n.id,n]));
  return state.settlements.every(town=>town.administration===undefined||
-  validPolicy(town.administration)&&owners.get(town.ownerId)?.knowledge.includes(rules.knowledge));
+  validPolicy(town.administration)&&owners.get(town.ownerId)?.knowledge.includes(rules.knowledge)&&
+  (!town.administration.roles.includes('housing')||developmentStage(owners.get(town.ownerId))!=='tribe'));
 }
 
 const orders={
- food:['reserves','supply','staff','equipment','construction','industry'],
- building:['construction','staff','equipment','industry','reserves','supply'],
- workforce:['staff','equipment','industry','reserves','supply','construction']
+ food:['reserves','supply','staff','equipment','construction','housing','industry'],
+ building:['construction','housing','staff','equipment','industry','reserves','supply'],
+ workforce:['staff','equipment','industry','reserves','supply','construction','housing']
 };
 
 export function localDecision(state,world,town,policy,{rivalEquipment=false}={}){
@@ -83,6 +140,24 @@ export function localDecision(state,world,town,policy,{rivalEquipment=false}={})
    if(waiting)return {type:'assign-workers',holderId:waiting.id,workers:Math.min(2,free)};
    const plan=sites.find(site=>site.construction?.phase==='plan');
    if(plan)return {type:'queue-construction',id:plan.id};
+  }
+  if(role==='housing'&&free){
+   const project=town.housingProject,holderId=housingId(town.id);
+   // Don't evaluate inventories or institutional authority on a fulfilled target
+   // or an active crew. Existing work can resume even if the target was lowered.
+   const resume=project&&['waiting','building'].includes(project.phase)&&!state.assignments[holderId]?.workers;
+   const queue=!project&&town.housing<policy.housingTarget;
+   if((resume||queue)&&publicWorksAuthority(state,town)){
+    if(resume){
+     const site=economicIndex(state).housingSites.get(town.id);
+     if(site){
+      const report=facilityReport(state,site,world.radius);
+      if(report.status==='No builders assigned'&&!report.missing.length)
+       return {type:'assign-workers',holderId,workers:Math.min(2,free)};
+     }
+    }else if(housingReport(state,town,world.radius).canQueue)
+     return {type:'queue-housing',settlementId:town.id};
+   }
   }
   if(role==='supply'&&policy.carriers){
    const capForOrigin=origin=>{

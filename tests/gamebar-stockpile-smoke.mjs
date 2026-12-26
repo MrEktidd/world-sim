@@ -63,7 +63,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await ready();
   await $('quality').evaluate(c=>{c.value='performance';c.dispatchEvent(new Event('change'));});
   await click('found-suggest');await $('nation').fill('Ektonia');await $('capital').fill('Tyr');await click('found');
-  assert.deepEqual(await page.locator('#gamebar-stats .gamebar-tab').evaluateAll(tabs=>tabs.filter(tab=>!tab.hidden).map(tab=>tab.dataset.stat)),['population','workforce','food','research','stockpile']);
+  assert.deepEqual(await page.locator('#gamebar-stats .gamebar-tab').evaluateAll(tabs=>tabs.filter(tab=>!tab.hidden).map(tab=>tab.dataset.stat)),['population','workforce','food','research','stockpile','government']);
   assert.equal(await page.locator('#gamebar-stats [data-stat=commerce]').isHidden(),true);
   assert.match(await research.innerText(),/No active project/);
   // Inspect the starter watchlist while the real campaign uses its ordinary five goods.

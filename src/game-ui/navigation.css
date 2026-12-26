@@ -94,6 +94,7 @@
  margin:0;padding:6px var(--gap);min-height:42px;flex:none;
 }
 .studio-side-header h1 {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sidebar:has(:is(#government-institutions-page,#civic-settlements-page):not([hidden])) #studio-section-title {font-size:clamp(12px,1.2vw,17px)}
 #management-content {
  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
  padding:0 var(--panel-padding) var(--panel-padding);

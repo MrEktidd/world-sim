@@ -1,8 +1,10 @@
+import {charterCommand,validCharters} from './settlement-charters.js';
+import {reviewDevelopment,validDevelopment} from './development.js';
 import {commerceProductionCommand,commercialProductionDay,validCommercialProduction} from './commercial-production.js';
 import {issueDomesticGoods,validDomestic} from './domestic.js';
 import {militaryCommand,militaryDay,validMilitary} from './military.js';
 import {formations} from './military-state.js';
-import {administrationCommand,administrationDay,validAdministration} from './administration.js';
+import {administrationCommand,administrationDay,enactCivicHousing,validAdministration} from './administration.js';
 import {clearCorridorEntity,orderRoad,validCorridors} from './corridors.js';
 import {spoilStores,stampPerishables} from './perishables.js';
 import {rivalPlanning} from '../definitions/national-economy.js';
@@ -88,6 +90,8 @@ function applyCommand(state,input,world){
  if(state&&input?.type==='military')return militaryCommand(state,input,world,command);
  if(input?.type==='council')return civicCommand(state,input,world,command);
  if(state&&input?.type==='approve-distribution-plan')return approveDistributionPlan(state,world,input,command);
+ if(state&&input?.type==='set-charter')return charterCommand(state,input);
+ if(state&&input?.type==='apply-civic-housing')return enactCivicHousing(state,input);
  if(state&&input?.type==='set-administration')return administrationCommand(state,input);
  if(state&&input?.type==='order-road')return orderRoad(state,input,world,command);
  if(state&&['commerce-production-policy','commerce-export-target'].includes(input?.type))return commerceProductionCommand(state,input);
@@ -278,7 +282,7 @@ export function restore(saved,world){
  if(!validTransport(state)||!validEconomy(state)||!validEquipment(state,world)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state)||!validImmigration(state,world))fail();
- if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state))fail();
+ if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state)||!validDevelopment(state)||!validCharters(state))fail();
  state=restoreSettlementRanks(state);
  if(saved.version<8)state=upgradeAquaticRecovery(state);
  return saved.version<14?upgradeFoodRecovery(state):state;
@@ -294,7 +298,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
    next=stampPerishables(spoilStores(next));mark('spoil-and-stamp');
    const slot=1+(next.day-1)%interval;
    for(let i=slot;i<next.nations.length;i+=interval)
-    if(next.nations[i].personality)next=develop(next,world,next.nations[i],command,settings,slot);
+    if(next.nations[i].personality)next=develop(next,world,next.nations[i],command,settings,slot,i);
    mark('rival-development');
    next=militaryDay(administrationDay(civicDay(next,world,command),world,command),world,command);
    next=commercialProductionDay(next,world,command);
@@ -318,6 +322,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
     }else produced=aged;
     produced=compactStockRecovery(advanceImmigration(produced,world),world.radius);
     produced=issueDomesticGoods(reviewSettlementRanks(produced,world.radius),world.radius);
+    produced=reviewDevelopment(produced,produced.nations.find(nation=>nation.id===produced.playerId));
    }
    mark('monthly');
    produced=replenishEquipment(reconcileEquipment(next,produced,world),world);

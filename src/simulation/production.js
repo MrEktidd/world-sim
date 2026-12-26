@@ -1,3 +1,4 @@
+import {charterProductivity} from '../definitions/development.js';
 import {aboveReserves,candidates,editOrders,finishOrder,lotsNeeded,primaryGood,stockOf,validOrders} from './production-orders.js';
 import {afterSeedReserve} from './seed-reserves.js';
 import {planThroughput,productiveRate,wholeLots} from './throughput.js';
@@ -325,7 +326,8 @@ function process(site,ledger,network,budget,state,minimumDays,available,limit){
   (quote?.output??planOutputs(network,recipe.outputs,lots)):null;
  if(output){
   ledger.deposit(output);
-  return {site:{...site,batch:null,lastBatchDay:state.day},spent,lots};
+  return {site:{...site,batch:null,lastBatchDay:state.day,
+   ...(recipe.workClass==='manufacturing'?{lastManufacturingBatchDay:state.day}:{})},spent,lots};
  }
  return {site:hours!==site.batch?.hours?{...site,batch:{...batch,hours}}:site,spent};
 }
@@ -401,7 +403,8 @@ export function facilityDay(state,radius){
    const order=site.orders?.[index];
    const budget=budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0);
    const recipe=processingRecipes.get(order?.recipeId??site.recipeId),workLoss=manufacturingWorkLoss(state,site,recipe);
-   const multiplier=1-workLoss;
+   const charterRate=charterProductivity(town,recipe?.workClass);
+   const multiplier=(1-workLoss)*charterRate;
    const network=ledger.network(town);
    if(!seedAvailability.has(town.id))seedAvailability.set(town.id,afterSeedReserve(state,town.id,network,available));
    const limit=order&&!site.batch?lotsNeeded(recipe,order,network,pending.get(town.id+'/'+primaryGood(recipe))):Infinity;
@@ -420,7 +423,7 @@ export function facilityDay(state,radius){
     }else result.site=finishOrder(result.site,index,recipe,result.lots);
    }
    if(result.site!==site)changed.set(site.id,result.site);
-   spend(labour,site,town,result.spent);
+   spend(labour,site,town,result.spent/charterRate);
   }
  }
  const next=ledger.finish({...state,worksiteLabour:labour,
@@ -433,10 +436,10 @@ export function facilityDay(state,radius){
 }
 
 // A fresh batch needs both elapsed days and enough worker-hours.
-function productionTiming(state,site,recipe){
+function productionTiming(state,site,recipe,town=economicIndex(state).holders.get(site.settlementId)){
  const workLoss=manufacturingWorkLoss(state,site,recipe);
  const minimumDays=processingDays(recipe,workLoss);
- const hoursPerWorker=hauling.hoursPerWorker*(1-workLoss);
+ const hoursPerWorker=hauling.hoursPerWorker*(1-workLoss)*charterProductivity(town,recipe?.workClass);
  const crewHours=(state.assignments[site.id]?.workers??0)*hoursPerWorker;
  const requiredHours=recipe?batchHours(recipe,site.batch):null;
  const expectedDays=recipe&&crewHours>0?Math.max(minimumDays,Math.ceil(requiredHours/crewHours-1e-9)):null;
@@ -466,7 +469,7 @@ export function workshopOutlook(state,town,network,radius,horizon){
   if(!site.batch){ready.push({site,town});continue;}
   const recipe=processingRecipes.get(site.recipeId),lots=site.batch.lots??1;
   addPending(recipe,lots);
-  const timing=productionTiming(state,site,recipe);
+  const timing=productionTiming(state,site,recipe,town);
   const remainingHours=timing.requiredHours-site.batch.hours;
   const workDays=remainingHours<=1e-9?0:timing.crewHours?
    Math.ceil(remainingHours/timing.crewHours-1e-9):Infinity;
@@ -480,7 +483,7 @@ export function workshopOutlook(state,town,network,radius,horizon){
  const seeded=afterSeedReserve(state,town.id,network,afterClaims(availableQuantity,reportedClaims(state,radius)));
  const chosen=new Set(),fallback=new Map();
  const take=(site,recipe,order,inputs,limit)=>{
-  const days=staffedProductionDays(state,site,recipe);
+  const days=productionTiming(state,site,recipe,town).expectedDays;
   if(!days||limit<=0)return;
   const time=Math.max(0,horizon-(delays.get(site.id)??0));
   const lots=Math.min(limit,time/days);
@@ -611,7 +614,7 @@ export function facilityReport(state,site,radius,order){
   status??=seedFirst?'Inputs held back for seed':constructionFirst?'Inputs held back for queued construction':missing.length?'Missing inputs':!planOutputs(destination,recipe.outputs,site.batch?.lots)?'Output storage is full':
    site.batch?'Batch in progress':'Ready for the next day';
  }
- return {status,workers,recipe,missing,...productionTiming(state,site,recipe)};
+ return {status,workers,recipe,missing,...productionTiming(state,site,recipe,town)};
 }
 
 export function housingReport(state,town,radius){
@@ -650,6 +653,10 @@ export function validFacilityJobs(state){
  const day=value=>Number.isSafeInteger(value)&&value>=1&&value<=state.day;
  for(const site of [...state.facilities,...index.housingSites.values()]){
   if(!validOrders(site,site.orders&&state.nations.find(n=>n.id===site.ownerId)?.knowledge))return false;
+  if(site.lastManufacturingBatchDay!==undefined&&(!day(site.lastManufacturingBatchDay)||
+    !day(site.lastBatchDay)||site.lastManufacturingBatchDay>site.lastBatchDay||
+    site.lastManufacturingBatchDay<=site.establishedDay||site.lifecycle!=='established'||
+    !(siteRecipes.get(site.definitionId)??[]).some(recipe=>recipe.workClass==='manufacturing')))return false;
   const cost=definition(site).construction,job=site.construction;
   if(!cost){
    if(job!==undefined||site.recipeId!==undefined||site.batch!==undefined||site.lastBatchDay!==undefined)return false;

@@ -1,3 +1,5 @@
+import {developmentStage,developmentStages} from '../definitions/development.js';
+import {developmentReport} from '../simulation/development.js';
 import {nationPantries,nationWorkforceDetail,nationFoodDetail} from './gamebar-data.js';
 import {foodDays} from './food-alert.js';
 import {researchGamebarCategory} from './gamebar-research.js';
@@ -29,6 +31,26 @@ function foodDetail({state,world,pantries}){
   ...d.types.slice(0,8).map(row=>[{id:row.id,type:'good',label:row.name},fmt(row.stored)+' · '+(d.span?fmt(row.produced)+'/d':'—')])],
   note:'Local edible reserves only; excludes seed reserves, cargo and distant field stock. Output is actual gross production over the last '+(d.span||'7')+' campaign days (not net supply). Food types: stock · output/day.'};
 }
+function governmentDetail({state}){
+ const report=developmentReport(state),{stage,paths}=report;
+ const rows=[['National stage',developmentStages[stage].name]];
+ if(stage!=='commonwealth'){
+  rows.push(['Next stage',developmentStages[stage==='tribe'?'settled':'commonwealth'].name]);
+  const checks=stage==='tribe'?report.settled:[...report.commonwealth,...report.scale];
+  for(const check of checks)rows.push([check.label,check.value+' / '+check.target]);
+ }
+ for(const path of paths){
+  rows.push([path.name,path.earnedDay!==undefined?'Earned · day '+path.earnedDay:path.met?'Ready for review':path.checks.filter(row=>row.met).length+' / '+path.checks.length+' ready']);
+  if(path.earnedDay===undefined&&!path.met){
+   const research=path.checks.find(check=>check.study&&!check.met);
+   if(research)rows.push([{id:research.study,type:'knowledge'},'Research required']);
+   else for(const check of path.checks.filter(row=>!row.met))rows.push([check.label,check.value+' / '+check.target]);
+  }
+ }
+ const rule=stage==='tribe'?' Earn one development path and satisfy both stage requirements.':stage==='settled'?' Complete a Council hall and meet either the population or path requirement.':'';
+ return {rows,note:developmentStages[stage].detail+rule};
+}
+
 // Add a definition for future stats without changing the clock or the header.
 export const gamebarCategories=[
  {id:'population',label:'Population',page:'workforce',icon:'population',
@@ -42,7 +64,10 @@ export const gamebarCategories=[
  researchGamebarCategory,
  {id:'stockpile',label:'Stockpile',icon:'stockpile',value:({stockpileSummary})=>stockpileSummary.value,
   ariaLabel:({stockpileSummary})=>stockpileSummary.ariaLabel},
- commerceGamebarCategory
+ commerceGamebarCategory,
+ {id:'government',label:'Government',page:'government-institutions',icon:'government',detail:governmentDetail,
+  value:({nation})=>developmentStage(nation)==='settled'?'Settled':developmentStages[developmentStage(nation)].name,
+  ariaLabel:({nation})=>'Government · '+developmentStages[developmentStage(nation)].name}
 ];
 
 export function campaignGamebar(root,tooltip,openPage,openTown){
@@ -198,7 +223,8 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   update(state,world,report,sampled=false,projectId=state?.id){
    if(!state?.playerId){context=null;hide();stockpile.reset();commerce.reset();for(const {def,control} of tabs)if(def.available)control.hidden=true;return;}
    const towns=report.towns;
-   context={state,world,towns,report,projectId,population:report.population,pantries:nationPantries(state,world,towns,{sampled})};
+   const nation=state.nations.find(row=>row.id===state.playerId);
+   context={state,world,towns,nation,report,projectId,population:report.population,pantries:nationPantries(state,world,towns,{sampled})};
    stockpile.update(context);context.stockpileSummary=stockpile.summary();
    commerce.update(context);context.commerceSummary=commerce.summary();
    for(const {def,control,value,extra} of tabs){
