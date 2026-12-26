@@ -38,7 +38,7 @@ function proposalsFor(report,town,radius){
   if(wanted>0)requests.push({id,wanted,priority:'normal'});
  }
  for(const row of town.goods.values()){
-  const wanted=Math.max(Math.max(row.objective,row.orderReserve)-row.available-row.inbound,
+  const wanted=Math.max(Math.max(row.objective+row.domestic,row.orderReserve)-row.available-row.inbound,
    row.seed-row.available-row.inbound,
    row.processingPerDay>0?row.projectedUse*urgentFoodDays+row.constructionCommitted-row.available-row.inbound:0);
   if(wanted>0)requests.push({id:row.id,wanted,priority:row.seed>row.available?'high':'normal'});

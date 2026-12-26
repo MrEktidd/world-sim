@@ -514,3 +514,29 @@ test('a shortage invitation makes accepting, declining, and embargoing different
   audit(state,'stone');audit(state,offer.give);workforceNeverDuplicated(state);
  }
 });
+
+test('a town can supply household goods to a neighbour after covering local needs and its stock goal',()=>{
+ const f=fixture(),ridge=f.settle('Stone Ridge',4000,0,12,7);
+ f.put(ridge,'dried-apples',40);
+ const id='housewares',row=town=>f.report().byId.get(town.id).goods.get(id);
+ f.act('set-economic-plan',{townId:f.home.id,resourceId:id,amount:3});
+ const local=row(f.home).domestic,requested=row(ridge).domestic;
+ assert.ok(local>0&&requested>0);
+ f.put(f.home,id,local+3);
+ assert.equal(row(f.home).exportable,0);
+ f.put(f.home,id,requested);
+ assert.equal(row(f.home).exportable,requested);
+ const plan=distributionPlans(f.state,f.world,{townId:ridge.id,resourceId:id}).find(row=>row.cargo);
+ assert.equal(plan.load,requested);
+ approve(f,plan);
+ f.tick();
+ assert.equal(row(f.home).outbound,requested);
+ f.reload();
+ f.tick(29);
+ assert.equal(f.stock(f.home,id),3);
+ assert.equal(f.stock(ridge,id),0);
+ assert.equal(row(f.home).domestic,0);
+ assert.equal(row(ridge).domestic,0);
+ assert.equal(row(ridge).shortage,0,'a durable issue must not imply daily consumption');
+ audit(f.state,id);
+});
