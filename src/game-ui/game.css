@@ -722,6 +722,7 @@
 .provisioning-source-inspect[data-tone=moving] .provisioning-source-status {color:var(--accent)}
 .provisioning-source-controls {display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
 
+.civic-charter-optin {display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.8rem}
 .civic-rank-promotion {display:grid;gap:4px;border-top:1px solid var(--line);padding-top:8px}
 .civic-rank-promotion :is(h4,h5,p) {margin:0}
 .civic-rank-promotion h4 {font-size:.88rem}

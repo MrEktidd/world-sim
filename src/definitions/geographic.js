@@ -43,6 +43,10 @@ export const geographicDefinitions=new Map([
    construction:{materials:[constructionLogs(logs),constructionStone(stone)],hours},
    staffing:id==='spear-workshop'?{required:1,maximum:3}:null
   })),
+ building('records-office','government','Records Office','infrastructure','council',['Issue settlement charters when staffed'],{
+  developmentStage:'settled',construction:{materials:[constructionLogs(2),constructionStone(5)],hours:24},
+  staffing:{required:1,maximum:1}
+ }),
  building('public-works','government','Public Works Office','infrastructure','council',['Delegated housing when staffed'],{
   developmentStage:'settled',construction:{materials:[constructionLogs(3),constructionStone(8)],hours:36},
   staffing:{required:1,maximum:1}

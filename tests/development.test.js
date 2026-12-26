@@ -5,12 +5,13 @@ import {plans} from '../scripts/playtest-first-year.mjs';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {developmentReport} from '../src/simulation/development.js';
 import {publicWorksAuthority} from '../src/simulation/administration.js';
+import {governancePlan} from '../src/simulation/governance-plan.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {destination} from '../src/world/operating-region.js';
 
 test('production earns national recognition and staffed Public Works builds real shelter',()=>{
  const {world,edits}=record,plan=plans[1];
- let state=command({...edits.simulation,scenario:{...edits.simulation.scenario,logs:10}},
+ let state=command({...edits.simulation,scenario:{...edits.simulation.scenario,logs:13}},
   {type:'found',nation:'Vale',capital:'Cove',cell:plan.cell,color:'#663322'},world);
  const act=input=>{state=command(state,input,world);};
  const wait=days=>{state=advanceCampaign(state,days,world);};
@@ -65,6 +66,32 @@ test('production earns national recognition and staffed Public Works builds real
  assert.equal(capital().housing,oldBeds+12);
  assert.equal(store()['pine-logs'],timber-5);
  assert.equal(capital().housingProject,undefined);
+ const charterInput={type:'set-charter',townId,charter:'industry'};
+ assert.throws(()=>act(charterInput),/Staff a Records Office/);
+ const records=structure('records-office',140,2,2);
+ wait(3);
+ const preview=()=>governancePlan(state,'industry',townId,{includeCharters:true});
+ const apply=plan=>act({type:'council',action:'mandate',mandateId:plan.mandateId,scope:plan.scope,token:plan.token,includeCharters:true});
+ const available=preview();
+ assert.equal(available.charters[0].status,'change');
+ workers(records,0);
+ assert.throws(()=>apply(available),/changed/);
+ workers(records,1);
+ apply(preview());
+ assert.equal(capital().charter,'industry');
+ const baseline=command(state,{...charterInput,charter:null},world);
+ const startBatch=s=>{
+  s=command(s,{type:'assign-workers',holderId:workshop,workers:1},world);
+  s=command(s,{type:'set-facility-recipe',id:workshop,recipeId:'saw-pine'},world);
+  return advanceCampaign(s,1,world);
+ };
+ const standard=startBatch(baseline),specialized=startBatch(state);
+ assert.ok(Math.abs(specialized.facilities.find(site=>site.id===workshop).batch.hours/
+  standard.facilities.find(site=>site.id===workshop).batch.hours-1.2)<1e-9);
+ assert.deepEqual(specialized.inventories,standard.inventories);
+ state=restore(JSON.parse(JSON.stringify(specialized)),world);
+ assert.equal(capital().charter,'industry');
+
  const bad=structuredClone(state);
  bad.nations[0].development.paths.industry=state.day+1;
  assert.throws(()=>restore(bad,world),/Invalid campaign/);

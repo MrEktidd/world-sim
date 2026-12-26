@@ -1,3 +1,4 @@
+import {staffedInstitution} from './development.js';
 import {developmentStage} from '../definitions/development.js';
 import {administrationRules as rules} from '../definitions/exchange.js';
 import {processingRecipes,siteRecipes,recipeInputGoods} from '../definitions/production.js';
@@ -27,10 +28,8 @@ export function publicWorksAuthority(state,town){
  const nation=state.nations.find(row=>row.id===town.ownerId);
  const stage=developmentStage(nation);
  if(stage==='tribe')return false;
- const {bySettlement,settlementsByOwner}=economicIndex(state);
- const staffed=local=>(bySettlement.get(local.id)??[]).some(site=>site.definitionId==='public-works'&&
-  site.ownerId===town.ownerId&&site.lifecycle==='established'&&!site.placementWarning&&state.assignments[site.id]?.workers>=1);
- return stage==='commonwealth'?(settlementsByOwner.get(town.ownerId)??[]).some(staffed):staffed(town);
+ const local=stage==='commonwealth'||town.charter==='territory'?undefined:town.id;
+ return staffedInstitution(state,'public-works',town.ownerId,local);
 }
 
 export function administrationCommand(state,{townId,policy}){

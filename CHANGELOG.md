@@ -3,6 +3,7 @@
 ## 0.4.3 · The Rise of Civilization
 
 - Earn national recognition through delivered crops, working industry, or a supplied frontier settlement. Preview requirements and civic building costs in Government.
+- Charter agricultural, industrial, frontier, and learning settlements through a staffed Records Office. Compare local tradeoffs in Government and include eligible charters in a scoped National Direction.
 - Build and staff Public Works to delegate shelter construction using physical timber, labour and a local housing target.
 
 ## 0.4.24 · National Direction

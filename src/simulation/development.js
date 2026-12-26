@@ -6,6 +6,36 @@ const check=(label,value,target)=>({label,value,target,met:value>=target});
 const reports=new WeakMap();
 const pathStudies=Object.values(developmentPaths).map(path=>path.study);
 
+export function townDevelopmentFacts(state,town,sites=economicIndex(state).bySettlement.get(town.id)??[]){
+ const residents=cohortTotal(town.cohorts);
+ const territory=Number(!town.capital&&residents>=needs.frontierResidents&&state.owners[town.cell]===town.ownerId);
+ let agriculture=0,industry=0,halls=0;
+ for(const site of sites){
+  if(site.ownerId!==town.ownerId||site.lifecycle!=='established'||site.placementWarning)continue;
+  if(site.definitionId==='council-hall')halls++;
+  if(site.definitionId==='farm'&&state.worksiteActivity[site.id]?.lastDelivery?.settlementId===town.id)agriculture++;
+  if(Number.isSafeInteger(site.lastBatchDay))industry++;
+ }
+ return {residents,agriculture,industry,territory,halls};
+}
+
+const staffedByState=new WeakMap();
+export function staffedInstitution(state,definitionId,ownerId,townId){
+ let byDefinition=staffedByState.get(state);
+ if(!byDefinition){byDefinition=new Map();staffedByState.set(state,byDefinition);}
+ const key=definitionId+'/'+ownerId;
+ if(!byDefinition.has(key)){
+  const {settlementsByOwner,bySettlement}=economicIndex(state),active=new Set();
+  for(const town of settlementsByOwner.get(ownerId)??[]){
+   if((bySettlement.get(town.id)??[]).some(site=>site.definitionId===definitionId&&site.ownerId===ownerId&&
+     site.lifecycle==='established'&&!site.placementWarning&&state.assignments[site.id]?.workers>=1))active.add(town.id);
+  }
+  byDefinition.set(key,active);
+ }
+ const active=byDefinition.get(key);
+ return townId===undefined?active.size>0:active.has(townId);
+}
+
 export function developmentReport(state,nationId=state.playerId){
  if(!reports.has(state))reports.set(state,new Map());
  const cached=reports.get(state);
@@ -16,16 +46,13 @@ export function developmentReport(state,nationId=state.playerId){
  const towns=settlementsByOwner.get(nationId)??[];
  let population=0,villages=0,agriculture=0,industry=0,territory=0,halls=0;
  for(const town of towns){
-  const residents=cohortTotal(town.cohorts);
-  population+=residents;
-  if(residents&&town.rank&&town.rank!=='Encampment')villages++;
-  if(!town.capital&&residents>=needs.frontierResidents&&state.owners[town.cell]===nationId)territory++;
-  for(const site of bySettlement.get(town.id)??[]){
-   if(site.lifecycle!=='established'||site.placementWarning)continue;
-   if(site.definitionId==='council-hall')halls++;
-   if(site.definitionId==='farm'&&state.worksiteActivity[site.id]?.lastDelivery?.settlementId===town.id)agriculture++;
-   if(Number.isSafeInteger(site.lastBatchDay))industry++;
-  }
+  const facts=townDevelopmentFacts(state,town,bySettlement.get(town.id)??[]);
+  population+=facts.residents;
+  if(facts.residents&&town.rank&&town.rank!=='Encampment')villages++;
+  agriculture+=facts.agriculture;
+  industry+=facts.industry;
+  territory+=facts.territory;
+  halls+=facts.halls;
  }
  const settled=[check('Residents',population,needs.population),check('Recognized villages or larger',villages,1)];
  const counts={agriculture,industry,territory};

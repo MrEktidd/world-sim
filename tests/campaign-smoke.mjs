@@ -928,6 +928,15 @@ export async function checkCampaign(browser,url){
    }
    if(panel==='council'){
     const nav=page.locator('#management-pages'),policies=page.locator('#policies-page');
+    await page.getByRole('button',{name:'Review national development'}).click();
+    const institutions=page.locator('#government-institutions-page');
+    await institutions.getByRole('heading',{name:'Institutions',exact:true}).waitFor();
+    await institutions.getByRole('heading',{name:'Tribe',exact:true}).waitFor();
+    assert.match(await institutions.innerText(),/Public Works Office[\s\S]*36 labour-hours/);
+    assert.equal(await institutions.getByRole('button',{name:'Place Public Works Office',exact:true}).count(),0);
+    if(process.env.WORLDSIM_GOVERNMENT_SCREENSHOT)await page.screenshot({path:process.env.WORLDSIM_GOVERNMENT_SCREENSHOT});
+    await nav.getByRole('button',{name:'Council',exact:true}).click();
+
     await page.evaluate(()=>{
      const animate=Element.prototype.animate;
      window.workspaceReveals=[];

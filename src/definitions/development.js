@@ -19,3 +19,16 @@ export function developmentBuildingBlocker(definition,nation){
  if(required&&developmentStage(nation)==='tribe')return 'Earn '+developmentStages[required].name;
  return null;
 }
+
+export const settlementCharters=Object.freeze({
+ agriculture:{name:'Agricultural charter',requirement:'A local farm has delivered crops.',detail:'Food processing +20% labour rate. Manufacturing −15% labour rate.',
+  factors:{food:1.2,manufacturing:.85}},
+ industry:{name:'Industrial charter',requirement:'A local workshop has finished a batch.',detail:'Manufacturing +20% labour rate. Food processing −15% labour rate.',
+  factors:{manufacturing:1.2,food:.85}},
+ territory:{name:'Frontier charter',requirement:'An owned outpost with at least 12 inhabitants.',detail:'Timber and surface stone +15%. Research −10%. May use a staffed Public Works Office in another settlement.',
+  factors:{'wood-gathering':1.15,'stone-gathering':1.15,research:.9}},
+ learning:{name:'Learning charter',requirement:'A recognized village with its own staffed Records Office.',detail:'Deliberate research +15%. Manufacturing −15% labour rate.',
+  factors:{research:1.15,manufacturing:.85}}
+});
+
+export const charterProductivity=(town,target)=>settlementCharters[town?.charter]?.factors?.[target]??1;

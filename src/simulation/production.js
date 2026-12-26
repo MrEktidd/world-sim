@@ -1,3 +1,4 @@
+import {charterProductivity} from '../definitions/development.js';
 import {aboveReserves,candidates,editOrders,finishOrder,lotsNeeded,primaryGood,stockOf,validOrders} from './production-orders.js';
 import {afterSeedReserve} from './seed-reserves.js';
 import {planThroughput,productiveRate,wholeLots} from './throughput.js';
@@ -401,7 +402,8 @@ export function facilityDay(state,radius){
    const order=site.orders?.[index];
    const budget=budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0);
    const recipe=processingRecipes.get(order?.recipeId??site.recipeId),workLoss=manufacturingWorkLoss(state,site,recipe);
-   const multiplier=1-workLoss;
+   const charterRate=charterProductivity(town,recipe?.workClass);
+   const multiplier=(1-workLoss)*charterRate;
    const network=ledger.network(town);
    if(!seedAvailability.has(town.id))seedAvailability.set(town.id,afterSeedReserve(state,town.id,network,available));
    const limit=order&&!site.batch?lotsNeeded(recipe,order,network,pending.get(town.id+'/'+primaryGood(recipe))):Infinity;
@@ -420,7 +422,7 @@ export function facilityDay(state,radius){
     }else result.site=finishOrder(result.site,index,recipe,result.lots);
    }
    if(result.site!==site)changed.set(site.id,result.site);
-   spend(labour,site,town,result.spent);
+   spend(labour,site,town,result.spent/charterRate);
   }
  }
  const next=ledger.finish({...state,worksiteLabour:labour,
@@ -433,10 +435,10 @@ export function facilityDay(state,radius){
 }
 
 // A fresh batch needs both elapsed days and enough worker-hours.
-function productionTiming(state,site,recipe){
+function productionTiming(state,site,recipe,town=economicIndex(state).holders.get(site.settlementId)){
  const workLoss=manufacturingWorkLoss(state,site,recipe);
  const minimumDays=processingDays(recipe,workLoss);
- const hoursPerWorker=hauling.hoursPerWorker*(1-workLoss);
+ const hoursPerWorker=hauling.hoursPerWorker*(1-workLoss)*charterProductivity(town,recipe?.workClass);
  const crewHours=(state.assignments[site.id]?.workers??0)*hoursPerWorker;
  const requiredHours=recipe?batchHours(recipe,site.batch):null;
  const expectedDays=recipe&&crewHours>0?Math.max(minimumDays,Math.ceil(requiredHours/crewHours-1e-9)):null;

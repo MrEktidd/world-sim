@@ -1,4 +1,5 @@
-import {developmentBuildingBlocker,developmentStage,developmentStages} from '../definitions/development.js';
+import {developmentBuildingBlocker,developmentStage,developmentStages,settlementCharters} from '../definitions/development.js';
+import {charterBlocker} from '../simulation/settlement-charters.js';
 import {developmentReport} from '../simulation/development.js';
 import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
 import {formationTypes,militaryRules} from '../definitions/military.js';
@@ -73,7 +74,7 @@ function reconcileCouncil(parent,next){
    for(const name of node.getAttributeNames())if(!desired.hasAttribute(name))node.removeAttribute(name);
    for(const {name,value} of desired.attributes)if(node.getAttribute(name)!==value)node.setAttribute(name,value);
    if(node.tagName==='BUTTON')node.onclick=desired.onclick;
-   if(node.tagName==='SELECT')node.onchange=desired.onchange;
+   if(node.tagName==='SELECT'||node.tagName==='INPUT')node.onchange=desired.onchange;
    if(node.tagName==='DETAILS')node.ontoggle=desired.ontoggle;
    if(node.tagName==='FORM'){
     node.oninput=desired.oninput;node.onchange=desired.onchange;node.onsubmit=desired.onsubmit;
@@ -99,7 +100,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.mandateId='stability';context.mandateScope='national';context.mandateNotice='';context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
+   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.mandateId='stability';context.mandateScope='national';context.mandateNotice='';context.mandateCharters=false;context.charterDrafts={};context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -420,6 +421,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   }
   const effects={
    'council-hall':'Extends the frontier administration limit by six districts. No permanent workers required.',
+   'records-office':'One permanent worker authorizes settlement charters throughout the nation. A Learning charter needs a local office.',
    'public-works':'One permanent worker enables delegated housing at its settlement. A Commonwealth can use one staffed office for all settlements.'
   };
   const buildings=card('institutions','Civic buildings');
@@ -435,7 +437,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
    const sites=s.facilities.filter(site=>site.ownerId===me.id&&site.definitionId===id);
    for(const site of sites){
     const town=own.find(town=>town.id===site.settlementId);
-    const status=site.lifecycle!=='established'?'Under construction':
+    const status=site.lifecycle!=='established'?site.construction?.phase==='plan'?'Planned':'Under construction':
      definition.staffing&&!s.assignments[site.id]?.workers?'Unstaffed':'Operational';
     ui(row).addControl('site:'+site.id,(town?.name??site.name)+' · '+status,()=>app.api.selectFacility(site));
    }
@@ -453,7 +455,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
   // Preserve the draft selection across live simulation refreshes.
   context.mandateId=Object.hasOwn(nationalMandates,context.mandateId)?context.mandateId:'stability';
   if(!['national','all'].includes(context.mandateScope)&&!own.some(town=>town.id===context.mandateScope))context.mandateScope='national';
-  const mandate=governancePlan(s,context.mandateId,context.mandateScope);
+  const includeCharters=context.mandateCharters===true&&context.mandateScope!=='national';
+  const mandate=governancePlan(s,context.mandateId,context.mandateScope,{includeCharters});
   const direction=card('national-direction','National direction',mandate.changeCount?mandate.changeCount+' available changes':'No available changes');
   direction.host.classList.add('civic-direction');
   direction.note('Choose a strategy, compare its costs and enact the available laws. Nothing changes until you apply.');
@@ -472,6 +475,14 @@ function render(app,{id:page,title,node:panel},context,refresh){
   for(const town of own)scopeSelect.append(new Option(town.name+(town.id===me.capitalId?' · Capital':''),town.id,false,context.mandateScope===town.id));
   scopeSelect.onchange=event=>{context.mandateScope=event.currentTarget.value;context.mandateNotice='';refresh();};
   scopeLabel.append(scopeSelect);settings.append(directionLabel,scopeLabel);direction.host.append(settings);
+  if(mandate.mandate.charter&&context.mandateScope!=='national'){
+   const label=element('label',null,'civic-charter-optin');
+   const include=keyNode(element('input'),'mandate-charters');
+   include.type='checkbox';include.checked=includeCharters;
+   include.onchange=event=>{context.mandateCharters=event.currentTarget.checked;context.mandateNotice='';refresh();};
+   label.append(include,document.createTextNode(' Include eligible '+settlementCharters[mandate.mandate.charter].name.toLowerCase()+' changes'));
+   direction.host.append(label);
+  }
   direction.note(mandate.mandate.summary,'civic-direction-summary');
   const currentSummary=element('div',null,'civic-direction-summarybar');
   const scopeDescription=mandate.focuses.length?mandate.focuses.length+' settlement'+(mandate.focuses.length===1?'':'s'):'National laws only';
@@ -506,10 +517,22 @@ function render(app,{id:page,title,node:panel},context,refresh){
    }
    table.append(local);
   }else direction.note('Suggested local priority: '+priorities[mandate.mandate.priority].label+' · '+priorities[mandate.mandate.priority].detail+' Select a settlement scope to include it.');
+  if(mandate.charters.length){
+   table.append(element('h4','Settlement charters'));
+   for(const row of mandate.charters){
+    const line=keyNode(element('div',null,'civic-direction-row'),'charter:'+row.id);
+    line.dataset.planStatus=row.status;
+    const title=element('span',null,'civic-direction-title'),effect=element('span',null,'civic-direction-effect');
+    title.append(element('strong',row.name),element('small',settlementCharters[row.to].detail));
+    effect.append(element('strong',(settlementCharters[row.from]?.name??'Unchartered')+' → '+settlementCharters[row.to].name),
+     element('small',row.blocker??statusText(row)));
+    line.append(title,effect);table.append(line);
+   }
+  }
   direction.host.append(table);
   direction.note('Other laws, immigration settings, workers, construction and trade orders are not changed. Unavailable changes will be skipped.');
   const apply=direction.actions().addControl('mandate-apply','Apply available direction',()=>{
-   if(act('mandate',{mandateId:mandate.mandateId,scope:mandate.scope,token:mandate.token})!==true)return;
+   if(act('mandate',{mandateId:mandate.mandateId,scope:mandate.scope,includeCharters,token:mandate.token})!==true)return;
    context.mandateNotice=mandate.mandate.label+' enacted · '+mandate.changeCount+' changes.';
    refresh();
   },!mandate.changeCount,true);
@@ -580,6 +603,26 @@ function render(app,{id:page,title,node:panel},context,refresh){
    box.note('Provisions: '+priorities.provisions.detail+' Materials: '+priorities.materials.detail);
    if(priorityBlocker(me,'knowledge'))box.actions().addControl('tech:record-keeping:'+town.id,'Unlock Knowledge priority',()=>research('record-keeping'));
    else box.note(priorities.knowledge.detail);
+   const charterDraft=context.charterDrafts[town.id]??town.charter??'';
+   const charterForm=keyNode(element('section',null,'civic-rank-promotion'),'charter-form:'+town.id);
+   const picker=element('label','Settlement charter','civic-picker'),options=element('select');
+   options.append(new Option('Unchartered','',false,!charterDraft));
+   for(const [id,definition] of Object.entries(settlementCharters)){
+    const locked=(town.charter??'')!==id&&charterBlocker(s,me,town,id);
+    options.append(new Option(definition.name+(locked?' · Locked':''),id,false,charterDraft===id));
+   }
+   options.onchange=event=>{context.charterDrafts[town.id]=event.currentTarget.value;refresh();};
+   picker.append(options);charterForm.append(picker);
+   const selected=settlementCharters[charterDraft],current=settlementCharters[town.charter];
+   const blocker=charterDraft!==(town.charter??'')?charterBlocker(s,me,town,charterDraft||null):null;
+   const charterUi=ui(charterForm);
+   charterUi.note('Current charter · '+(current?.name??'Unchartered'));
+   if(selected)charterUi.note(selected.detail);
+   if(blocker)charterUi.note(blocker,'civic-warning');
+   if(charterDraft!==(town.charter??''))charterUi.actions().addControl('save-charter:'+town.id,'Apply charter',()=>{
+    if(app.economic({type:'set-charter',townId:town.id,charter:charterDraft||null}))refresh();
+   },Boolean(blocker));
+   box.host.append(charterForm);
    box.actions().addControl('town:'+town.id,'Manage '+town.name,()=>app.api.selectSettlement(town,'overview'));
   }
  }else if(page==='frontier'){

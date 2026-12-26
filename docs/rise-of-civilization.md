@@ -18,3 +18,12 @@ Each checkpoint should remain playable and independently verifiable.
 - Build a Public Works Office after Settled communities recognition and Town charters research. It spends three logs, eight stone (or the normal raw-stone alternative) and 36 labour-hours. The building keeps one worker assigned.
 - Authorize shelter construction in National economy with a specific target and existing unassigned-worker limit. Jobs use the existing 12-place shelter plan at two logs and 24 labour-hours each. Commonwealth recognition extends staffed Public Works authority outside the office's own town.
 - Older saves start with their existing controls and qualify on the next review after loading. Council halls retain their existing district bonus.
+
+
+## Settlement charters checkpoint
+
+Town charters research and a staffed Records Office authorize a town to adopt a charter after local evidence. An agricultural settlement must deliver a harvest. An industrial settlement must complete a batch. A frontier settlement must have 12 residents and own its district. A learning settlement must reach Village recognition and staff its own office.
+
+Charters adjust existing production and research work rates while keeping resources, minimum batch times, and local priority controls. Frontier charters can use a staffed Public Works Office outside their town. Charters can be changed or revoked and remain valid if an office goes idle. Issuing a new charter requires staffed authority.
+
+Government → Settlements shows requirements and tradeoffs. National direction previews optional charter changes within the selected scope. Stale proposals are rejected if authorization changes before enactment.
