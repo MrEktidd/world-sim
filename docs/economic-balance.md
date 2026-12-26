@@ -34,6 +34,8 @@ Isolated workshop correction, matched 730-day organic samples (before→after; d
 
 The ordinary 3-rival sample made more footwear and met more local demand, reducing its need for trade; in a full decade it completed 11 genuine exchanges across three different relationships and restored successfully. The isolated storage repair on continental 10-rival built nine legal depots, reduced blocked cargo days from 456 to 0 and returning days from 444 to 0, with no stranded caravan at year two; trade counts 7→4 and hunger severity 2.61→1.26%. This is a changed economic trajectory, not identical simulation for that gameplay fix. Focused return-conservation regression verifies cargo and crew are preserved and released, no barter completion is fabricated, and save restoration succeeds.
 
+Final integrated revision: 566 logic tests, controlled 240-day verification (3 completed exchanges), and 3-rival 3,600-day verification (10 completed exchanges among 3 repeating pairs, exact restore). Six integrated 730-day cases restored successfully with **zero blocked or recalled days and no cargo still stranded at the end**. The ordinary 3/10 samples completed 3/9 exchanges, continental 0/4, islands 0/15. Missed ration percentages were respectively 0.69/0.36, 3.09/1.26 and 0.46/0.50. Some geography-specific hardship persists; the continental 3-rival case increased slightly compared with the baseline. These are useful balance probes, not playtest certification for every world.
+
 ## Next design work
 
 - Play several genuine campaigns by hand. Balance depends on map and player strategy; no single sample certifies healthy play on all geographies.

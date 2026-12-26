@@ -59,7 +59,7 @@ export function nextEconomicDecisions(report,state){
    title:'Food · '+town.name,
    detail:pantry.meal?.shortfall>0?format(pantry.meal.shortfall)+' rations short at last meal.':
     'Projected meal shortage in '+pantry.forecast.firstShortage+' days with confirmed arrivals.',
-   action:'Find supply options'});
+   action:'Find food supply options'});
  }
  const blocked=towns.find(row=>row.blocked.some(route=>route.trip?.phase==='blocked'));
  if(blocked){
