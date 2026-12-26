@@ -98,6 +98,12 @@
       "author": "World Sim original artwork",
       "license": "project-original"
     },
+    "public-works": {
+      "file": "public-works.svg",
+      "title": "Public Works Office",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
     "spear-workshop": {
       "file": "spear-workshop.svg",
       "title": "Spear workshop",

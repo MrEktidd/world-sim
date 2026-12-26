@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {landRecord as record} from '../scripts/benchmark-food-labour.mjs';
+import {plans} from '../scripts/playtest-first-year.mjs';
+import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
+import {developmentReport} from '../src/simulation/development.js';
+import {publicWorksAuthority} from '../src/simulation/administration.js';
+import {inventoryId} from '../src/simulation/inventory.js';
+import {destination} from '../src/world/operating-region.js';
+
+test('production earns national recognition and staffed Public Works builds real shelter',()=>{
+ const {world,edits}=record,plan=plans[1];
+ let state=command({...edits.simulation,scenario:{...edits.simulation.scenario,logs:10}},
+  {type:'found',nation:'Vale',capital:'Cove',cell:plan.cell,color:'#663322'},world);
+ const act=input=>{state=command(state,input,world);};
+ const wait=days=>{state=advanceCampaign(state,days,world);};
+ const capital=()=>state.settlements[0];
+ const position=(distance,bearing)=>destination(capital().position,distance,bearing,world.radius);
+ const workers=(id,amount)=>act({type:'assign-workers',holderId:id,workers:amount});
+ const structure=(definitionId,distance,bearing,crew)=>{
+  act({type:'place-entity',definitionId,position:position(distance,bearing)});
+  const {id}=state.facilities.at(-1);
+  act({type:'queue-construction',id});
+  workers(id,crew);
+  return id;
+ };
+ const research=id=>{
+  act({type:'start-research',id,workers:6});
+  for(let days=0;days<120&&!state.nations[0].knowledge.includes(id);days++)wait(1);
+  assert.ok(state.nations[0].knowledge.includes(id),id);
+ };
+ assert.equal(developmentReport(restore(JSON.parse(JSON.stringify(state)),world)).stage,'tribe');
+ assert.throws(()=>act({type:'place-entity',definitionId:'public-works',position:position(130,0)}),/Settled communities/);
+ for(const site of plan.sites){
+  act({type:'place-entity',definitionId:site.definitionId,position:site.position(capital()),
+   resourceTargets:[site.id],region:{type:'circle',radiusM:site.radiusM}});
+  workers(state.facilities.at(-1).id,site.workers);
+ }
+ const workshop=structure('woodworking-shelter',120,0,3);
+ research('wedges');
+ assert.equal(developmentReport(state).stage,'tribe');
+ act({type:'set-facility-recipe',id:workshop,recipeId:'saw-pine'});
+ wait(2);
+ assert.ok(state.facilities.find(site=>site.id===workshop).lastBatchDay);
+ act({type:'set-facility-recipe',id:workshop,recipeId:null});
+ wait(30-state.day%30);
+ assert.equal(developmentReport(state).stage,'settled');
+ assert.ok(developmentReport(state).paths.find(path=>path.id==='industry').earnedDay);
+ research('record-keeping');
+ research('charters');
+ const townId=capital().id,oldBeds=capital().housing;
+ const policy={roles:['housing'],keepFree:3,carriers:0,priority:'building',housingTarget:oldBeds+12};
+ assert.throws(()=>act({type:'set-administration',townId,policy}),/staff a Public Works/);
+ const works=structure('public-works',140,1,3);
+ const store=()=>state.inventories[inventoryId(townId)].goods;
+ const timber=store()['pine-logs'],stone=store().stone;
+ wait(3);
+ assert.equal(store()['pine-logs'],timber-3);
+ assert.equal(store().stone,stone-8);
+ assert.equal(state.assignments[works].workers,1);
+ assert.ok(publicWorksAuthority(state,capital()));
+ act({type:'set-administration',townId,policy});
+ state=restore(JSON.parse(JSON.stringify(state)),world);
+ wait(30);
+ assert.equal(capital().housing,oldBeds+12);
+ assert.equal(store()['pine-logs'],timber-5);
+ assert.equal(capital().housingProject,undefined);
+ const bad=structuredClone(state);
+ bad.nations[0].development.paths.industry=state.day+1;
+ assert.throws(()=>restore(bad,world),/Invalid campaign/);
+});

@@ -58,10 +58,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.24'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.3'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.24'){
-  current.searchParams.set('release','0.4.24');
+ if(current.searchParams.get('release')!=='0.4.3'){
+  current.searchParams.set('release','0.4.3');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -383,6 +383,7 @@ function projectCampaign(record){
 const game=new Campaign({
  layout,projects,toast,showSupplyTrail,
  openResearch:id=>geography.research.open(id),
+ startBuild:id=>geography.start(id),
  selectFacility:site=>geography.api.select(site,true),
  selectSettlement(town,tab){
   const place=entityInspector.directory.get('burg:'+town.id);

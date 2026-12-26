@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.24 — National Direction
+# World Sim — Alpha 0.4.3 — The Rise of Civilization
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 

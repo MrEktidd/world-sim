@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3 · The Rise of Civilization
+
+- Earn national recognition through delivered crops, working industry, or a supplied frontier settlement. Preview requirements and civic building costs in Government.
+- Build and staff Public Works to delegate shelter construction using physical timber, labour and a local housing target.
+
 ## 0.4.24 · National Direction
 
 - Plan a strategy from six optional national directions, review precise laws and settlement priority changes, and apply available changes atomically without changing unrelated orders.

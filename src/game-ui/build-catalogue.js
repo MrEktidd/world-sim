@@ -1,3 +1,4 @@
+import {developmentBuildingBlocker} from '../definitions/development.js';
 import {buildGroups,geographicDefinitions} from '../definitions/geographic.js';
 import {futureTechnologies,learnedKnowledge} from '../definitions/scenarios.js';
 import {geographicEntities} from '../simulation/geographic.js';
@@ -21,6 +22,8 @@ function buildStatus(definition,nation){
  if(gate&&!nation?.knowledge.includes(gate))return ['locked','Research '+learnedKnowledge.get(gate).name];
  if(definition.construction&&definition.technology.some(id=>!nation?.knowledge.includes(id)))
   return ['locked','Knowledge required'];
+ const developmentLock=developmentBuildingBlocker(definition,nation);
+ if(developmentLock)return ['locked',developmentLock];
  if(definition.category==='settlement')return ['available','Settlement site'];
  if(definition.activation==='immediate')return ['available','Place directly'];
  if(definition.category==='building')return ['available','Save building plan'];
@@ -80,7 +83,7 @@ export function renderBuildCatalogue(root,state,{start,openResearch,select}){
      });
      body.append(requirements);
     }
-    if(status==='locked'&&def.placementKnowledge)body.append(button('Go to Research',()=>openResearch(def.placementKnowledge),'entity-action'));
+    if(status==='locked'&&def.placementKnowledge&&!nation?.knowledge.includes(def.placementKnowledge))body.append(button('Go to Research',()=>openResearch(def.placementKnowledge),'entity-action'));
    }
    row.append(head,body);
    section.append(row);

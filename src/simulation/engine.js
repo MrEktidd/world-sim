@@ -1,3 +1,4 @@
+import {reviewDevelopment,validDevelopment} from './development.js';
 import {commerceProductionCommand,commercialProductionDay,validCommercialProduction} from './commercial-production.js';
 import {issueDomesticGoods,validDomestic} from './domestic.js';
 import {militaryCommand,militaryDay,validMilitary} from './military.js';
@@ -278,7 +279,7 @@ export function restore(saved,world){
  if(!validTransport(state)||!validEconomy(state)||!validEquipment(state,world)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state)||!validImmigration(state,world))fail();
- if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state))fail();
+ if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state)||!validDevelopment(state))fail();
  state=restoreSettlementRanks(state);
  if(saved.version<8)state=upgradeAquaticRecovery(state);
  return saved.version<14?upgradeFoodRecovery(state):state;
@@ -318,6 +319,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
     }else produced=aged;
     produced=compactStockRecovery(advanceImmigration(produced,world),world.radius);
     produced=issueDomesticGoods(reviewSettlementRanks(produced,world.radius),world.radius);
+    produced=reviewDevelopment(produced,produced.nations.find(nation=>nation.id===produced.playerId));
    }
    mark('monthly');
    produced=replenishEquipment(reconcileEquipment(next,produced,world),world);

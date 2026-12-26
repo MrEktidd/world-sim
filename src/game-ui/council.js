@@ -1,3 +1,5 @@
+import {developmentBuildingBlocker,developmentStage,developmentStages} from '../definitions/development.js';
+import {developmentReport} from '../simulation/development.js';
 import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
 import {formationTypes,militaryRules} from '../definitions/military.js';
 import {formations,wars,warBetween,atWar} from '../simulation/military-state.js';
@@ -7,7 +9,7 @@ import {exchangePanel,exchangeTerms,invitationPreview} from './exchange.js';
 import {exchangeRules} from '../definitions/exchange.js';
 import {strategicIssues} from '../simulation/advisories.js';
 import {element,button,stats,progress,revealWorkspace} from './ui.js';
-import {illustratedLabel} from './catalogue.js';
+import {catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
 import {council,completed,capacity,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker,caravanOutcomeText} from '../simulation/council.js';
 import {policies,agreements,priorities,nationalMandates,militia,parties} from '../definitions/civilization.js';
 import {graph} from '../definitions/technologies.js';
@@ -21,7 +23,7 @@ import {immigrationRules} from '../definitions/immigration.js';
 import {annualImmigrationLimit,immigrationOutlook} from '../simulation/immigration.js';
 
 export const civicPages=Object.freeze({
- council:'Council',policies:'Policies','civic-settlements':'Settlements',
+ council:'Council',policies:'Policies','civic-settlements':'Settlements','government-institutions':'Institutions',
  frontier:'Frontier',expeditions:'Expeditions',relations:'Contacts',treaties:'Treaties',
  barter:'Barter',caravans:'Caravans',forces:'Military forces'
 });
@@ -293,7 +295,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
  const top=ui(content);
  const header=element('header',null,'civic-header');
  const h=element('h2',title);h.tabIndex=-1;
- const labels={council:'National overview',policies:'Governance','civic-settlements':'Local development',frontier:'Exploration & borders',
+ const labels={council:'National overview',policies:'Governance','government-institutions':'National development','civic-settlements':'Local development',frontier:'Exploration & borders',
   expeditions:'Scouting parties',relations:'Foreign relations',treaties:'Diplomatic agreements',barter:'Trade proposals',
   caravans:'Goods in transit',forces:'Workforce & defence'};
  header.append(element('p',labels[page],'civic-kicker'),h);
@@ -360,6 +362,10 @@ function render(app,{id:page,title,node:panel},context,refresh){
  };
 
  if(page==='council'){
+  const stage=developmentStages[developmentStage(me)];
+  const development=card('development',stage.name);
+  development.note(stage.detail);
+  development.actions().link('Review national development','government-institutions');
   const priorities=card('briefing','What needs attention');
   const issues=strategicIssues(s,t,crew).slice(0,4);
   if(!issues.length)priorities.note('No urgent civic decisions. Check your settlements or choose a new milestone.');
@@ -383,6 +389,64 @@ function render(app,{id:page,title,node:panel},context,refresh){
   links.link('Review policies','policies');
   links.link('Manage settlements','civic-settlements');
   links.link('Plan public works','build-infrastructure');
+ }else if(page==='government-institutions'){
+  const report=developmentReport(s),stage=developmentStages[report.stage];
+  const stageBox=card('stage',stage.name,'Current stage','active');
+  stageBox.note(stage.detail);
+  const appendChecks=(host,checks)=>{
+   const list=element('ul',null,'civic-rank-checks');
+   for(const {label,value,target,met,study} of checks){
+    const row=element('li');row.dataset.met=String(met);
+    row.append(study?catalogueLink(study,null,'knowledge'):element('span',label),
+     element('strong',study?met?'Complete':'Required':value+' / '+target));
+    list.append(row);
+   }
+   host.append(list);
+  };
+  if(report.stage==='tribe'){
+   stageBox.note('Settled communities requires both conditions below and any one development path. Recognition is reviewed monthly.');
+   appendChecks(stageBox.host,report.settled);
+  }else if(report.stage==='settled'){
+   stageBox.note('For a Commonwealth, complete a Council hall and meet either of the last two requirements.');
+   appendChecks(stageBox.host,[...report.commonwealth,...report.scale]);
+  }
+  const paths=card('development-paths','Development paths');
+  for(const path of report.paths){
+   const row=keyNode(element('section',null,'civic-rank-promotion'),'path:'+path.id);
+   const label=path.earnedDay!==undefined?' · Earned on day '+path.earnedDay:path.met?' · Ready for review':'';
+   row.append(element('h4',path.name+label));
+   if(path.earnedDay===undefined)appendChecks(row,path.checks);
+   paths.host.append(row);
+  }
+  const effects={
+   'council-hall':'Extends the frontier administration limit by six districts. No permanent workers required.',
+   'public-works':'One permanent worker enables delegated housing at its settlement. A Commonwealth can use one staffed office for all settlements.'
+  };
+  const buildings=card('institutions','Civic buildings');
+  for(const [id,effect] of Object.entries(effects)){
+   const definition=geographicDefinitions.get(id),gate=definition.placementKnowledge;
+   const row=keyNode(element('section',null,'civic-rank-promotion'),'institution:'+id);
+   row.append(element('h4'));
+   row.firstChild.append(catalogueLink(id,definition.name,'place'));
+   ui(row).note(effect);
+   const cost=element('p',null,'civic-copy');
+   cost.append(catalogueMaterials(definition.construction.materials),' · '+definition.construction.hours+' labour-hours');
+   row.append(cost);
+   const sites=s.facilities.filter(site=>site.ownerId===me.id&&site.definitionId===id);
+   for(const site of sites){
+    const town=own.find(town=>town.id===site.settlementId);
+    const status=site.lifecycle!=='established'?'Under construction':
+     definition.staffing&&!s.assignments[site.id]?.workers?'Unstaffed':'Operational';
+    ui(row).addControl('site:'+site.id,(town?.name??site.name)+' · '+status,()=>app.api.selectFacility(site));
+   }
+   const lock=developmentBuildingBlocker(definition,me);
+   if(lock)ui(row).note(lock+'.','civic-warning');
+   const actions=ui(row).actions();
+   if(!known(gate))actions.addControl('tech:'+gate,'Research '+techName(gate),()=>research(gate));
+   if(!lock&&known(gate))actions.addControl('plan:'+id,'Place '+definition.name,()=>app.api.startBuild(id));
+   buildings.host.append(row);
+  }
+  buildings.actions().link('Manage local delegation','national-economy');
  }else if(page==='policies'){
   top.note('Policies change how your civilization operates.');
   // A national direction is an explicit proposal, not an automatic AI mode.

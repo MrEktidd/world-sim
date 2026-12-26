@@ -41,7 +41,7 @@ export const departments = [
   {id:'policies',width:475,label:'Policies',component:'policies-page',keywords:'guild labour measured rations migration protect reserves frontier mandate levy',available:founded},
   {id:'civic-settlements',width:475,label:'Settlements',component:'civic-settlements-page',keywords:'ranks wellbeing settlement priorities encampment village town city',available:founded},
   planned('government-laws','Laws','Review and change the rules that govern your nation.'),
-  planned('government-institutions','Institutions','Manage the institutions that carry out those policies.'),
+  {id:'government-institutions',width:475,label:'Institutions',component:'government-institutions-page',keywords:'development stages civilization council hall public works progression authority',available:founded},
   planned('government-revenue','Revenue','Review how public revenue is raised and spent.')
  ]},
  {id:'logistics',label:'Logistics',order:32,pages:[

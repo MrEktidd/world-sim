@@ -1,3 +1,4 @@
+import {reviewDevelopment} from './development.js';
 import {orderComplete} from './production-orders.js';
 import {corridorLevel} from './corridors.js';
 import {routeCrews} from './transport.js';
@@ -298,6 +299,8 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
  const window=Math.max(1,Math.ceil(settings.outpostInterval/settings.interval));
  if(towns.length<expansionLimit&&Math.floor((s.day-slot)/settings.interval)%window===0)
   s=settleDistrict(s,world,nation,capital,command,phase,settings);
+ if(Math.floor((s.day-slot)/settings.interval)%Math.ceil(30/settings.interval)===0)
+  s=reviewDevelopment(s,s.nations.find(row=>row.id===nation.id));
  return {...s,playerId};
 }
 

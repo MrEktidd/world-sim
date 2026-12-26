@@ -1,8 +1,9 @@
+import {developmentStage} from '../definitions/development.js';
 import {administrationRules as rules} from '../definitions/exchange.js';
 import {processingRecipes,siteRecipes,recipeInputGoods} from '../definitions/production.js';
 import {primaryGood,stockOf} from './production-orders.js';
-import {economicIndex,localInventories,workforceSummary,workplace} from './economy.js';
-import {facilityReport} from './production.js';
+import {economicIndex,housingId,localInventories,workforceSummary,workplace} from './economy.js';
+import {facilityReport,housingReport} from './production.js';
 import {distributionPlans} from './distribution-plans.js';
 import {cohortTotal} from './demographics.js';
 import {equipmentBySite} from '../definitions/equipment.js';
@@ -11,7 +12,7 @@ export const responsibilities=Object.freeze([
  ['staff','Staff established workplaces'],['reserves','Fill missing food reserve objectives'],
  ['supply','Create domestic supply routes'],
  ['construction','Fund placed construction plans'],
- ['industry','Maintain local workshop stock targets']
+ ['industry','Maintain local workshop stock targets'],['housing','Build shelter toward a housing target']
 ]);
 // Legacy saves may include the former equipment permission. Existing targets refill
 // through the normal equipment system, not settlement administration.
@@ -19,13 +20,26 @@ const roles=new Set([...responsibilities.map(([id])=>id),'equipment']);
 const activeRoles=new Set(responsibilities.map(([id])=>id));
 const validPolicy=p=>p&&Array.isArray(p.roles)&&p.roles.length<=roles.size&&new Set(p.roles).size===p.roles.length&&
  p.roles.every(id=>roles.has(id))&&Number.isInteger(p.keepFree)&&p.keepFree>=0&&p.keepFree<=100&&
- Number.isInteger(p.carriers)&&p.carriers>=0&&p.carriers<=12&&['food','building','workforce'].includes(p.priority);
+ Number.isInteger(p.carriers)&&p.carriers>=0&&p.carriers<=12&&['food','building','workforce'].includes(p.priority)&&
+ (p.roles.includes('housing')?Number.isSafeInteger(p.housingTarget)&&p.housingTarget>0&&p.housingTarget<=1000000:p.housingTarget===undefined);
+
+export function publicWorksAuthority(state,town){
+ const nation=state.nations.find(row=>row.id===town.ownerId);
+ const stage=developmentStage(nation);
+ if(stage==='tribe')return false;
+ const {bySettlement,settlementsByOwner}=economicIndex(state);
+ const staffed=local=>(bySettlement.get(local.id)??[]).some(site=>site.definitionId==='public-works'&&
+  site.ownerId===town.ownerId&&site.lifecycle==='established'&&!site.placementWarning&&state.assignments[site.id]?.workers>=1);
+ return stage==='commonwealth'?(settlementsByOwner.get(town.ownerId)??[]).some(staffed):staffed(town);
+}
 
 export function administrationCommand(state,{townId,policy}){
  const town=economicIndex(state).holders.get(townId),nation=state.nations.find(n=>n.id===state.playerId);
  if(town?.definitionId!=='settlement'||town.ownerId!==nation?.id)throw Error('Choose one of your settlements.');
  if(policy!==null&&(!nation.knowledge.includes(rules.knowledge)||!validPolicy(policy)||!policy.roles.every(id=>activeRoles.has(id))))
   throw Error('Research Town charters and set valid limits for the administration.');
+ if(policy?.roles.includes('housing')&&!town.administration?.roles.includes('housing')&&!publicWorksAuthority(state,town))
+  throw Error('Complete and staff a Public Works Office to delegate housing.');
  return {...state,settlements:state.settlements.map(row=>{
   if(row!==town)return row;
   const {administration,...base}=row;
@@ -40,9 +54,9 @@ export function validAdministration(state){
 }
 
 const orders={
- food:['reserves','supply','staff','equipment','construction','industry'],
- building:['construction','staff','equipment','industry','reserves','supply'],
- workforce:['staff','equipment','industry','reserves','supply','construction']
+ food:['reserves','supply','staff','equipment','construction','housing','industry'],
+ building:['construction','housing','staff','equipment','industry','reserves','supply'],
+ workforce:['staff','equipment','industry','reserves','supply','construction','housing']
 };
 
 export function localDecision(state,world,town,policy,{rivalEquipment=false}={}){
@@ -83,6 +97,13 @@ export function localDecision(state,world,town,policy,{rivalEquipment=false}={})
    if(waiting)return {type:'assign-workers',holderId:waiting.id,workers:Math.min(2,free)};
    const plan=sites.find(site=>site.construction?.phase==='plan');
    if(plan)return {type:'queue-construction',id:plan.id};
+  }
+  if(role==='housing'&&free&&publicWorksAuthority(state,town)){
+   const report=housingReport(state,town,world.radius);
+   if(report.project?.phase==='waiting'&&!report.project.workers&&!report.project.missing.length)
+    return {type:'assign-workers',holderId:housingId(town.id),workers:Math.min(2,free)};
+   if(report.canQueue&&report.capacity<policy.housingTarget)
+    return {type:'queue-housing',settlementId:town.id};
   }
   if(role==='supply'&&policy.carriers){
    const capForOrigin=origin=>{

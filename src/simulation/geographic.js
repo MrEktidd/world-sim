@@ -1,3 +1,4 @@
+import {developmentBuildingBlocker} from '../definitions/development.js';
 import {cropKnows,cropSeed,cropYield,farmAreaLimit,farmCrop,maxPlotArea} from '../definitions/cultivation.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {cropPlot,overlapFarm} from './crop-plot.js';
@@ -215,6 +216,8 @@ export function inspectPlacement(state,input,world,{geometryOnly=false,farmSurve
  if(input.type==='correct-entity'&&definition?.category==='worksite')errors.push('Use Edit operating region to move a worksite.');
  if(!validPosition(position))errors.push('Select a position on the globe.');
  if(input.name!==undefined&&!isName(input.name))errors.push('Enter a name of 1–60 characters.');
+ const developmentLock=developmentBuildingBlocker(definition,nation);
+ if(developmentLock&&input.type==='place-entity')errors.push(developmentLock+' before placing this building.');
  const gate=definition?.placementKnowledge;
  if(gate&&input.type==='place-entity'&&!nation?.knowledge.includes(gate))
   errors.push('Research '+learnedKnowledge.get(gate).name+' before placing '+(definition.cultivation?'a farm':'a '+definition.name.toLowerCase())+'.');

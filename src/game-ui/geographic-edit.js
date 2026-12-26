@@ -1,3 +1,4 @@
+import {developmentBuildingBlocker} from '../definitions/development.js';
 import {crops} from '../definitions/cultivation.js';
 import {registry} from '../resources/registry.js';
 import {formatQuantity} from '../simulation/quantity.js';
@@ -192,8 +193,11 @@ export class GeographicEdit {
   if(!this.state?.playerId)return;
   const definition=geographicDefinitions.get(definitionId);
   if(!definition||definition.upcoming)return;
+  const nation=this.state.nations.find(n=>n.id===this.state.playerId);
+  const lock=developmentBuildingBlocker(definition,nation);
+  if(lock&&!existing){this.api.notify(lock+' before placing this building.');return;}
   const required=definition.placementKnowledge;
-  if(required&&!existing&&!this.state.nations.find(n=>n.id===this.state.playerId)?.knowledge.includes(required)){
+  if(required&&!existing&&!nation?.knowledge.includes(required)){
    this.api.notify('Research '+learnedKnowledge.get(required).name+' in the Research department first.');return;
   }
   this.api.activate();
