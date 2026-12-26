@@ -472,9 +472,21 @@ export async function checkCampaign(browser,url){
   await page.locator('[data-mode="0"]').click();
   await click('found');
   assert.equal(await page.isVisible('#founding-guide'),false);
+  const economicMap=page.locator('#economic-map-open');
+  await economicMap.click();
+  assert.equal(await economicMap.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#economic-map-enabled').isChecked(),true);
+  await page.locator('#economic-map-layer').selectOption('activity');
+  await page.waitForFunction(()=>document.querySelector('#economic-map-caption').textContent.includes('Recorded foreign exchanges'));
+  assert.equal(await page.locator('#economic-map-good').isVisible(),false);
+  assert.equal(await page.locator('[data-mode="0"]').getAttribute('aria-pressed'),'true');
+  await page.locator('#economic-map-enabled').uncheck();
+  await economicMap.click();
+  assert.equal(await page.isVisible('#economic-map-controls'),false);
+  assert.equal(await page.isVisible('#economic-map-overlay'),false);
   // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
   assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
-  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.11/);
+  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.2/);
   assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const identity=await page.evaluate(()=>{
    const planet=document.querySelector('#world-name'),nation=document.querySelector('#nation-summary');

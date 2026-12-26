@@ -47,12 +47,14 @@ export const departments = [
  {id:'logistics',label:'Logistics',order:32,pages:[
   {id:'logistics',width:470,label:'Supply routes',component:'logistics-page',keywords:'supply routes carriers cargo deliveries stock transport logistics',available:founded}
  ]},
- {id:'trade',label:'Trade',order:34,pages:[
-  {id:'barter',width:505,label:'Barter',component:'barter-page',keywords:'trade proposals exchange offers buy sell',available:founded},
+ {id:'trade',label:'Commerce',order:34,pages:[
+  {id:'trade-markets',width:750,label:'Markets',component:'trade-markets-page',keywords:'local settlement stock demand price scarcity export market production',available:founded},
+  {id:'trade-opportunities',width:520,label:'Opportunities',component:'trade-opportunities-page',keywords:'nearby partners commercial proposals import export',available:founded},
+  {id:'barter',width:505,label:'Barter',component:'barter-page',keywords:'trade proposals exchange offers buy sell negotiation',available:founded},
+  {id:'trade-contracts',width:540,label:'Contracts',component:'trade-contracts-page',keywords:'agreements recurring deliveries supply commitments',available:founded},
   {id:'caravans',width:475,label:'Caravans',component:'caravans-page',keywords:'active shipments cargo arrival recall barter gifts',available:founded},
-  planned('trade-markets','Markets','Compare what is available to buy and where there is demand.'),
-  planned('trade-contracts','Contracts','Manage recurring exchanges and review what is still owed.'),
-  planned('trade-history','Trade history','Review completed exchanges and their value.')
+  {id:'trade-dependencies',width:520,label:'Dependencies',component:'trade-dependencies-page',keywords:'source exposure supply disruption',available:founded},
+  {id:'trade-history',width:540,label:'History',component:'trade-history-page',keywords:'completed deliveries exchange receipts trade history',available:founded}
  ]},
  {id:'research',label:'Research',order:46,pages:[
   {id:'research',width:760,label:'Research overview',component:'research-page',keywords:'technology knowledge fishing cultivation barley unlock research',available:founded},

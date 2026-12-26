@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {checkCommerceGamebarFixture} from './commerce-gamebar-smoke.mjs';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {campaignAction} from './campaign-actions.mjs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 
 export async function checkGamebarStockpile(browser,url,{captureDir}={}){
+ await checkCommerceGamebarFixture(browser,url,{captureDir});
  const page=await browser.newPage({viewport:{width:1907,height:912},reducedMotion:'reduce',serviceWorkers:'block',locale:'en-US'});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  page.setDefaultTimeout(60000);
@@ -59,7 +61,8 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await ready();
   await $('quality').evaluate(c=>{c.value='performance';c.dispatchEvent(new Event('change'));});
   await click('found-suggest');await $('nation').fill('Ektonia');await $('capital').fill('Tyr');await click('found');
-  assert.deepEqual(await page.locator('#gamebar-stats .gamebar-tab').evaluateAll(tabs=>tabs.map(tab=>tab.dataset.stat)),['population','workforce','food','research','stockpile']);
+  assert.deepEqual(await page.locator('#gamebar-stats .gamebar-tab').evaluateAll(tabs=>tabs.filter(tab=>!tab.hidden).map(tab=>tab.dataset.stat)),['population','workforce','food','research','stockpile']);
+  assert.equal(await page.locator('#gamebar-stats [data-stat=commerce]').isHidden(),true);
   assert.match(await research.innerText(),/No active project/);
   // Inspect the starter watchlist while the real campaign uses its ordinary five goods.
   await click('studio-fold');
@@ -213,7 +216,8 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   // entry and dismisses both levels; keyboard navigation does the same.
   await appleRef.click();
   await $('catalogue-page').waitFor();
-  assert.equal(await page.locator('#catalogue-page .catalogue-detail h2 span').last().innerText(),'Dried apples');
+  await page.waitForFunction(()=>{const panel=document.getElementById('catalogue-page'),detail=panel.querySelector('.catalogue-detail');return !panel.hidden&&!detail.hidden&&[...detail.querySelectorAll('h2 span')].some(node=>node.textContent==='Dried apples');});
+  assert.equal(await page.locator('#catalogue-page .catalogue-detail h2').getByText('Dried apples',{exact:true}).textContent(),'Dried apples');
   await tip.waitFor({state:'hidden'});await secondary.waitFor({state:'hidden'});
   await page.mouse.move(1200,400);await stock.focus();await stock.press('ArrowDown');
   assert.equal(await tip.locator('button.stockpile-item-link[data-catalogue-ref]').first().evaluate(el=>el===document.activeElement),true,'keyboard enters the hover ledger');
@@ -221,7 +225,8 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   const keyboardName=await previewTitle();
   await page.keyboard.press('Enter');
   await $('catalogue-page').waitFor();
-  assert.equal(await page.locator('#catalogue-page .catalogue-detail h2 span').last().innerText(),keyboardName);
+  await page.waitForFunction(name=>{const panel=document.getElementById('catalogue-page'),detail=panel.querySelector('.catalogue-detail');return !panel.hidden&&!detail.hidden&&[...detail.querySelectorAll('h2 span')].some(node=>node.textContent===name);},keyboardName);
+  assert.equal(await page.locator('#catalogue-page .catalogue-detail h2').getByText(keyboardName,{exact:true}).textContent(),keyboardName);
   await tip.waitFor({state:'hidden'});await secondary.waitFor({state:'hidden'});
   await page.mouse.move(1200,400);await hover(stock);
   await appleRef.hover();await expectPreview('Dried apples');
@@ -299,7 +304,8 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await search.fill('Dried apples');await catalogueLink.hover();await expectPreview('Dried apples');
   await catalogueLink.click();
   await panel.waitFor({state:'hidden'});await $('catalogue-page').waitFor();await secondary.waitFor({state:'hidden'});
-  assert.equal(await page.locator('#catalogue-page .catalogue-detail h2 span').last().innerText(),'Dried apples');
+  await page.waitForFunction(()=>{const panel=document.getElementById('catalogue-page'),detail=panel.querySelector('.catalogue-detail');return !panel.hidden&&!detail.hidden&&[...detail.querySelectorAll('h2 span')].some(node=>node.textContent==='Dried apples');});
+  assert.equal(await page.locator('#catalogue-page .catalogue-detail h2').getByText('Dried apples',{exact:true}).textContent(),'Dried apples');
   await stock.click();await panel.waitFor();
   await panel.getByRole('button',{name:'Auto-watch active'}).click();
   await closeStock();

@@ -2,6 +2,7 @@ import {nationPantries,nationWorkforceDetail,nationFoodDetail} from './gamebar-d
 import {foodDays} from './food-alert.js';
 import {researchGamebarCategory} from './gamebar-research.js';
 import {createStockpileGamebar} from './gamebar-stockpile.js';
+import {createCommerceGamebar,commerceGamebarCategory} from './gamebar-commerce.js';
 import {element,button,dataTable,stats} from './ui.js';
 import {catalogueLink} from './catalogue.js';
 import {hasHelpTipWithin,dismissHelpTipWithin,helpTipContains} from './help-tooltip.js';
@@ -40,7 +41,8 @@ export const gamebarCategories=[
    (pantries.atRisk?', '+pantries.atRisk+' settlements below 7 days':'')},
  researchGamebarCategory,
  {id:'stockpile',label:'Stockpile',icon:'stockpile',value:({stockpileSummary})=>stockpileSummary.value,
-  ariaLabel:({stockpileSummary})=>stockpileSummary.ariaLabel}
+  ariaLabel:({stockpileSummary})=>stockpileSummary.ariaLabel},
+ commerceGamebarCategory
 ];
 
 export function campaignGamebar(root,tooltip,openPage,openTown){
@@ -89,23 +91,31 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  new MutationObserver(()=>{if(!panel.hidden){lastFull=null;paintFull();}}).observe(panel,{attributes:true,attributeFilter:['hidden']});
  const title=element('h3'),rows=element('dl'),note=element('p',null,'gamebar-note'),hint=element('p','Click to open full breakdown','gamebar-hint');
  const stockpileHover=element('div',null,'gamebar-stockpile-hover');stockpileHover.hidden=true;
- tooltip.append(title,rows,stockpileHover,note,hint);
+ const commerceHover=element('div',null,'gamebar-commerce-hover');commerceHover.hidden=true;
+ tooltip.append(title,rows,stockpileHover,commerceHover,note,hint);
  tooltip.dataset.helpSurface='';tooltip.setAttribute('role','region');tooltip.setAttribute('aria-label','National statistics details');
  const stockpile=createStockpileGamebar({hoverHost:stockpileHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide});
+ const commerce=createCommerceGamebar({hoverHost:commerceHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide,openPage});
+ const overlayFor=id=>id==='stockpile'?stockpile:id==='commerce'?commerce:null;
  const tabs=gamebarCategories.map(def=>{
   const icon=element('span',null,'gamebar-icon');icon.dataset.icon=def.icon;icon.setAttribute('aria-hidden','true');
   const label=element('span',def.label,'gamebar-label'),value=element('strong','—','gamebar-value');
-  const control=button(null,()=>{hide();if(def.id==='stockpile')stockpile.toggle(control);else openPage(def.page);},'gamebar-tab');
-  if(def.id==='stockpile'){control.setAttribute('aria-expanded','false');control.setAttribute('aria-controls','gamebar-stockpile-panel');}
-  control.dataset.stat=def.id;control.append(icon,label,value);
+  const control=button(null,()=>{
+   hide();const overlay=overlayFor(def.id);
+   if(overlay){if(overlay===stockpile)commerce.close();else stockpile.close();overlay.toggle(control);}
+   else openPage(def.page);
+  },'gamebar-tab');
+  if(overlayFor(def.id)){control.setAttribute('aria-expanded','false');control.setAttribute('aria-controls','gamebar-'+def.id+'-panel');}
+  control.hidden=Boolean(def.available);control.dataset.stat=def.id;control.append(icon,label,value);
   const extra=def.mount?.({control,label,value});
   return {def,control,value,extra};
  });
  function cancelClose(){clearTimeout(closeTimer);}
  function hide(){
   cancelClose();const old=active;active=null;dismissHelpTipWithin(tooltip);
-  old?.control.removeAttribute('aria-controls');if(old?.def.id!=='stockpile')old?.control.removeAttribute('aria-expanded');
-  if(old?.def.id==='stockpile'){old.control.setAttribute('aria-controls','gamebar-stockpile-panel');stockpile.hideHover();}
+  const overlay=overlayFor(old?.def.id);
+  old?.control.removeAttribute('aria-controls');if(!overlay)old?.control.removeAttribute('aria-expanded');
+  if(overlay){old.control.setAttribute('aria-controls','gamebar-'+old.def.id+'-panel');overlay.hideHover();}
   tooltip.hidden=true;signature='';
  }
  function retained(){return active&&(active.control.matches(':hover,:focus-visible')||tooltip.matches(':hover')||tooltip.contains(document.activeElement)||hasHelpTipWithin(tooltip));}
@@ -120,15 +130,19 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   const box=active.control.getBoundingClientRect(),width=tooltip.offsetWidth;
   tooltip.style.left=Math.max(8,Math.min(box.left,innerWidth-width-8))+'px';
   tooltip.style.top=box.bottom+6+'px';
-  tooltip.style.maxHeight=active.def.id==='stockpile'?Math.max(80,innerHeight-box.bottom-44)+'px':'';
+  tooltip.style.maxHeight=overlayFor(active.def.id)?Math.max(80,innerHeight-box.bottom-44)+'px':'';
  }
  function paint(){
   if(!active||!context)return;
   if(active.def.id==='stockpile'){
-   title.textContent='Stockpile · Nation';rows.hidden=note.hidden=true;stockpileHover.hidden=false;
+   title.textContent='Stockpile · Nation';rows.hidden=note.hidden=true;stockpileHover.hidden=false;commerceHover.hidden=true;
    hint.textContent='Click to open stockpile and customize your watchlist';stockpile.showHover();position();return;
   }
-  rows.hidden=note.hidden=false;stockpileHover.hidden=true;hint.textContent='Click to open full breakdown';
+  if(active.def.id==='commerce'){
+   title.textContent='Commerce · Nation';rows.hidden=note.hidden=true;stockpileHover.hidden=true;commerceHover.hidden=false;
+   hint.textContent='Click to open national commerce and customize your watchlist';commerce.showHover();position();return;
+  }
+  rows.hidden=note.hidden=false;stockpileHover.hidden=commerceHover.hidden=true;hint.textContent='Click to open full breakdown';
   const data=active.def.detail(context),key=JSON.stringify(data);
   if(signature===key)return;
   signature=key;title.textContent=active.def.label+' · Nation';
@@ -137,14 +151,14 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   note.textContent=data.note;position();
  }
  function show(tab){
-  if(!context)return;
-  if(tab.def.id==='stockpile'&&stockpile.isOpen()){hide();return;}
+  if(!context||tab.control.hidden)return;
+  if(overlayFor(tab.def.id)?.isOpen()){hide();return;}
   cancelClose();
   const changed=active!==tab;
   if(changed){hide();active=tab;signature='';}
   tooltip.dataset.kind=tab.def.id;
   tooltip.hidden=false;
-  if(tab.def.id!=='stockpile'){tab.control.setAttribute('aria-controls',tooltip.id);tab.control.setAttribute('aria-expanded','true');}
+  if(!overlayFor(tab.def.id)){tab.control.setAttribute('aria-controls',tooltip.id);tab.control.setAttribute('aria-expanded','true');}
   paint();position();if(changed)tooltip.scrollTop=0;
  }
  for(const tab of tabs){
@@ -182,11 +196,14 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  });
  return {
   update(state,world,report,sampled=false,projectId=state?.id){
-   if(!state?.playerId){context=null;hide();stockpile.reset();return;}
+   if(!state?.playerId){context=null;hide();stockpile.reset();commerce.reset();for(const {def,control} of tabs)if(def.available)control.hidden=true;return;}
    const towns=report.towns;
    context={state,world,towns,report,projectId,population:report.population,pantries:nationPantries(state,world,towns,{sampled})};
    stockpile.update(context);context.stockpileSummary=stockpile.summary();
+   commerce.update(context);context.commerceSummary=commerce.summary();
    for(const {def,control,value,extra} of tabs){
+    control.hidden=!(def.available?.(context)??true);
+    if(control.hidden){if(active?.control===control)hide();overlayFor(def.id)?.close();continue;}
     const next=def.value(context);
     if(value.textContent!==next)value.textContent=next;
     control.dataset.tone=def.tone?.(context)??def.id;
@@ -199,6 +216,6 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
     if(active)paint();
     paintFull();
    }
-  },hide,reset(){context=null;lastFull=null;detailContext=null;townSignature=foodSignature='';search.value='';page=0;hide();stockpile.reset();}
+  },hide,reset(){context=null;lastFull=null;detailContext=null;townSignature=foodSignature='';search.value='';page=0;hide();stockpile.reset();commerce.reset();for(const {def,control} of tabs)if(def.available)control.hidden=true;}
  };
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 · The Age of Commerce
+
+- Settlement markets derive real supply, protected reserves, demand, local barter values and loadable surplus; complementary trade opportunities use real geography, demand and physical crew/cargo limits.
+- Rival-to-rival recurring commerce uses the shared caravan ledger, actual provisions, atomic delivery and safe interruption/retry. Known partners offer the player real proposals; preferred contacts, per-good export restrictions and embargoes preserve player consent.
+- Commercial production delegation follows foreign contracts, export stock goals and seasonal household demand, with optional idle-workshop labour management. Rival resource diversification and limited commercial investment follow local supply and known regional demand.
+- Commerce sidebar with Markets, Opportunities, Barter, Contracts, Caravans, Dependencies and History; a first-contact gamebar unlock with a reusable customizable national trade readout; selectable independent Economic atlas overlay.
+- City recognition requires sustained provisions, housing and working livelihoods. Fix existing AI equipment owner validation and allocation discovered in decade campaigns.
+- Verify autonomous exchange, ten-year save compatibility, and larger-world stress; see [Commerce guide and measured limits](docs/commerce.md).
+
 ## 0.4.11 · A Working Economy
 
 - Make workshop status and assigned idle crews explicit, display funded batches, next household replacement cohorts and stock set aside from household use.

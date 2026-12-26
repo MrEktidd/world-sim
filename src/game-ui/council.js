@@ -108,6 +108,13 @@ export function bindCouncil(app){
  });
  for(const {node} of panels)if(node)observer.observe(node,{attributes:true,attributeFilter:['hidden']});
  if(shell)observer.observe(shell,{attributes:true,attributeFilter:['class']});
+ refresh.openPartner=(key,from,to)=>{
+  refresh(); // Bind the current campaign before writing its draft.
+  context.partner=key;
+  context.exchanges??={};
+  context.exchanges[key]={...context.exchanges[key],from,to};
+  refresh();
+ };
  return refresh;
 }
 

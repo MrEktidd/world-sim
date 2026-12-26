@@ -1,3 +1,4 @@
+import {EconomicMapOverlay} from './game-ui/economic-map-overlay.js';
 import {MilitaryOverlay} from './game-ui/military-overlay.js';
 import {firstContactHint,visibleCampaign} from './game-ui/contacts.js';
 import {LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
@@ -57,10 +58,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.11'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.2'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.11'){
-  current.searchParams.set('release','0.4.11');
+ if(current.searchParams.get('release')!=='0.4.2'){
+  current.searchParams.set('release','0.4.2');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -264,6 +265,21 @@ const journeyLayer=$('layer-logistics-journeys');
 const clearTrail=$('clear-supply-trail');
 const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
 const militaryOverlay=new MilitaryOverlay($('military-overlay'));
+const economicOverlay=new EconomicMapOverlay({
+ canvas:$('economic-map-overlay'),toggle:$('economic-map-open'),enabled:$('economic-map-enabled'),
+ layer:$('economic-map-layer'),good:$('economic-map-good'),routes:$('economic-map-routes'),
+ summary:$('economic-map-caption'),legend:$('economic-map-legend'),routeList:$('economic-map-active-routes'),
+ focus:position=>{layout.popover();focusLocation(position);}
+});
+$('economic-map-open').onclick=()=>{
+ const opening=$('economic-map-controls').hidden;
+ if(opening&&!economicOverlay.active){
+  economicOverlay.enabled.checked=true;
+  economicOverlay.sync();
+ }
+ layout.popover(opening?'economic-map-open':null);
+};
+
 
 function clearSupplyTrail(){
  activeSupplyTrail=null;
@@ -299,6 +315,7 @@ const sameSettlementGeography=(before,after)=>before===after||Boolean(before&&be
 function projectCampaign(record){
  const state=visibleCampaign(record.edits.simulation),previous=projectedSimulation;
  const directory=entityInspector.directory;
+ economicOverlay.setAvailable(Boolean(state.playerId));
  geography.bind(record.edits.simulation,record.world,state);
  refreshRivalHint(record.edits.simulation,state);
  $('geographic-layers').hidden=!state.playerId;
@@ -891,6 +908,7 @@ canvas.addEventListener('pointermove',e=>{
 
 function updatePointer(e){
  const p=point(e);
+ if(!drag)economicOverlay.hover(e.offsetX,e.offsetY);
  if(geography.current&&!drag)geography.hover(p);
  if(!touchControls&&!geography.current&&!drag&&!measure.active)cells.hoverAt(p);
  if (!touchControls && !drag && !spinning && !focusTarget && zoomTarget===null && !measure.active &&
@@ -912,7 +930,7 @@ canvas.addEventListener('pointercancel',()=>{
  drag=null;
 });
 canvas.addEventListener('lostpointercapture',()=>{geography.endVertex(true);drag=null;});
-canvas.addEventListener('pointerleave',()=>{pendingPointer=null;geography.hover(null);clearPoliticalHover();});
+canvas.addEventListener('pointerleave',()=>{pendingPointer=null;geography.hover(null);clearPoliticalHover();economicOverlay.hover(-100,-100);});
 const planetMenu=new PlanetContextMenu(canvas,planetActions,contextSite);
 
 function contextSite(clientX,clientY){
@@ -1188,6 +1206,7 @@ function frame(ms,opening=false){
   journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
    showAll:journeyLayer.checked,accent:supplyTrailAccent()});
  militaryOverlay.draw(view,projectedSimulation,supplyTrailAccent());
+ if(economicOverlay.active)economicOverlay.draw(view,game.state,game.record?.world,ms);
 }
 
 function drawGeographicOverlay(){
@@ -1244,6 +1263,7 @@ async function mountProject(record,saveSetup){
   thematic.reset(record.surface.cellData,record.surface.politics);
   const capital=record.edits.simulation.settlements[0];
   projectedSimulation=null;
+  economicOverlay.reset();
   if(capital){
    const [lon,lat]=capital.position;
    view.yaw=lon*Math.PI/180;
@@ -1331,7 +1351,7 @@ $('projects-back').onclick=async()=>{
   geography.overlay.bind([],1);
   clearSupplyTrail();
   journeyLayer.checked=false;
-  journeyOverlay.hide();militaryOverlay.hide();
+  journeyOverlay.hide();militaryOverlay.hide();economicOverlay.reset();
   projectedSimulation=null;
   game.close();imported.release();
   atlasActive=false;

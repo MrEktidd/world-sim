@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-world-sim-release="0.4.11"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.11 — A Working Economy</title><link rel="stylesheet" href="./src/theme.css?v=0.4.11"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.11"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.11"></head>
+<html lang="en" data-world-sim-release="0.4.2"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.2 — The Age of Commerce</title><link rel="stylesheet" href="./src/theme.css?v=0.4.2"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/commerce.css?v=0.4.2"><link rel="stylesheet" href="./src/game-ui/gamebar-commerce.css?v=0.4.2"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.4.11</p>
+  <p>Local library <span>·</span> Alpha 0.4.2</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -312,6 +312,11 @@
  <section id="council-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="policies-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="civic-settlements-page" class="management-page campaign-panel civic-page" hidden></section>
+ <section id="trade-markets-page" class="management-page campaign-panel commerce-page" hidden></section>
+ <section id="trade-opportunities-page" class="management-page campaign-panel commerce-page" hidden></section>
+ <section id="trade-contracts-page" class="management-page campaign-panel commerce-page" hidden></section>
+ <section id="trade-dependencies-page" class="management-page campaign-panel commerce-page" hidden></section>
+ <section id="trade-history-page" class="management-page campaign-panel commerce-page" hidden></section>
  <section id="barter-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="caravans-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="forces-page" class="management-page campaign-panel civic-page" hidden></section>
@@ -365,10 +370,23 @@
 <div id="studio-mapbar" aria-label="Map controls"><div class="map-modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="0" aria-pressed="true">Satellite</button><button type="button" data-mode="1" aria-pressed="false">Elevation</button><button type="button" data-mode="2" aria-pressed="false">Biomes</button><button type="button" data-mode="3" aria-pressed="false">Resources</button><select id="atlas-thematic-mode" aria-label="Thematic map view">
  <option value="">Themes</option><option value="4">Political</option><option value="5">Cultures</option><option value="6">Religions</option><option value="7">Population density</option><option value="8">Provinces</option></select></div>
  <div class="map-tool-group">
+  <button type="button" id="economic-map-open" aria-controls="economic-map-controls" aria-expanded="false" aria-pressed="false" hidden>Economic</button>
   <button type="button" id="show-layers" aria-controls="studio-layers" aria-expanded="false">Layers</button>
   <button type="button" class="studio-tool" id="measure-open" title="Measure geography" aria-label="Measure geography" aria-pressed="false">Measure</button>
   <button type="button" id="studio-tools-toggle" aria-controls="studio-tools" aria-expanded="false">Tools</button>
   <button type="button" id="studio-resource-toggle" aria-controls="studio-resource-panel" aria-expanded="false" hidden>Filters</button>
+ </div>
+ <div id="economic-map-controls" class="studio-popover" data-dropdown-reveal hidden>
+  <div class="section-title">ECONOMIC MAP</div>
+  <label class="toggle"><span>Show economic overlay</span><input id="economic-map-enabled" type="checkbox"><span class="switch"></span></label>
+  <div class="economic-map-fields">
+   <label>Layer <select id="economic-map-layer" aria-label="Economic map layer"></select></label>
+   <label>Good <select id="economic-map-good" aria-label="Economic map good"></select></label>
+  </div>
+  <label class="toggle"><span>Active foreign caravans</span><input id="economic-map-routes" type="checkbox" checked><span class="switch"></span></label>
+  <output id="economic-map-caption"></output>
+  <div id="economic-map-active-routes" aria-label="Visible foreign caravans"></div>
+  <p class="quality-note">Marker size compares the selected figure. Known settlements only. Dashed links are schematic, not navigable trails.</p>
  </div>
  <div id="studio-layers" class="studio-popover" data-dropdown-reveal hidden><div class="section"><div class="section-title">OVERLAYS</div><label class="toggle"><span>Cloud cover</span><input id="clouds" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Atmosphere</span><input id="atmosphere" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Sunlight</span><input id="sunlight" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Coordinate grid</span><input id="grid" type="checkbox"><span class="switch"></span></label><label class="toggle"><span>Rivers</span><input id="rivers" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Cell boundaries</span><input id="cell-boundaries" type="checkbox"><span class="switch"></span></label></div>
   <div id="azgaar-layers" class="section" hidden>
@@ -402,7 +420,7 @@
  <div id="studio-tools" class="studio-popover" data-dropdown-reveal hidden><div class="studio-tool-list"><button type="button" id="studio-select-tool">Select</button><button type="button" class="studio-tool" id="show-info" title="World information" aria-label="World information">Surface inspector</button><button type="button" id="cell-inspect-mode" aria-pressed="false">Inspect cells</button></div></div>
  <div id="studio-resource-panel" class="studio-popover" data-dropdown-reveal hidden><div class="section" id="resource-controls" hidden><div class="section-title">RESOURCE VIEW <button id="resource-clear" type="button">Clear</button></div><label class="toggle"><span>Generated potential</span><input id="resource-generated" type="checkbox" checked><span class="switch"></span></label><button id="resource-rules-open" type="button" aria-haspopup="dialog" aria-controls="resource-rules-dialog">Generative Rules</button><p class="quality-note">Gray land shows elevation. Brighter colors show greater procedural abundance or geological potential. Waterway markers reflect local stocks. Overlapping colors blend.</p><div id="resource-legend" class="resource-legend"><span>Low</span><i aria-hidden="true"></i><span>High</span></div><input type="search" id="resource-search" placeholder="Find a resource" aria-label="Find a resource"><div id="resource-filters" class="resource-catalog"></div><p id="resource-progress" class="quality-note" role="status" hidden></p><p class="quality-note" id="resource-source"></p><details id="resource-imported" hidden><summary>Original Azgaar deposits · outlined dots</summary><div class="resource-filters" id="resource-imported-filters"></div></details></div>
 </div></div>
-<main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="geographic-overlay" aria-hidden="true"></canvas><canvas id="logistics-journey-overlay" aria-hidden="true" hidden></canvas><canvas id="military-overlay" aria-hidden="true" hidden></canvas><canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="geographic-editor" hidden aria-labelledby="geographic-title">
+<main id="viewport"><canvas id="globe" tabindex="0" aria-label="Interactive world globe"></canvas><canvas id="resource-overlay" aria-hidden="true" hidden></canvas><canvas id="cell-overlay" aria-hidden="true" hidden></canvas><canvas id="azgaar-overlay" aria-hidden="true" hidden></canvas><canvas id="politics-overlay" aria-hidden="true" hidden></canvas><canvas id="geographic-overlay" aria-hidden="true"></canvas><canvas id="economic-map-overlay" aria-hidden="true" hidden></canvas><canvas id="logistics-journey-overlay" aria-hidden="true" hidden></canvas><canvas id="military-overlay" aria-hidden="true" hidden></canvas><canvas id="measure-overlay" aria-hidden="true" hidden></canvas><aside id="geographic-editor" hidden aria-labelledby="geographic-title">
  <header><h2 id="geographic-title"></h2><button type="button" id="geographic-cancel" aria-label="Cancel placement">×</button></header>
  <div class="geographic-form">
   <section id="geographic-survey" class="geographic-summary" aria-labelledby="geographic-survey-title" hidden>
@@ -448,7 +466,7 @@
   <p id="geographic-validation" role="status"></p>
   <button type="button" class="primary" id="geographic-confirm" disabled>Confirm</button>
  </div>
-</aside><div id="map-chrome"><div id="founding-guide" hidden><div><p class="setup-kicker">Step 5 of 5</p><strong>Found your nation</strong><span id="founding-guide-status">Select land on the globe.</span></div><button id="founding-open" type="button" class="primary">Nation setup</button></div><aside id="thematic-legend" aria-label="Thematic map legend" hidden><button type="button" id="legend-toggle" aria-expanded="true" aria-controls="legend-detail"><strong id="thematic-title"></strong><span aria-hidden="true">⌄</span></button>
+</aside><div id="map-chrome"><output id="economic-map-legend" hidden></output><div id="founding-guide" hidden><div><p class="setup-kicker">Step 5 of 5</p><strong>Found your nation</strong><span id="founding-guide-status">Select land on the globe.</span></div><button id="founding-open" type="button" class="primary">Nation setup</button></div><aside id="thematic-legend" aria-label="Thematic map legend" hidden><button type="button" id="legend-toggle" aria-expanded="true" aria-controls="legend-detail"><strong id="thematic-title"></strong><span aria-hidden="true">⌄</span></button>
  <div id="legend-detail"><p id="thematic-note" class="quality-note"></p>
  <select id="thematic-selection" aria-label="Highlight territory"></select><button id="thematic-open" type="button">Inspect</button>
  <div id="thematic-keys"></div>
@@ -494,4 +512,4 @@
  </section>
 </aside>
 <div id="toast" role="status" hidden></div>
-<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.11</span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>
+<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.2</span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>

@@ -1,4 +1,4 @@
-// Run from the desired checkout: node ../042-benchmark-commerce.mjs --rivals=3,10,30 --days=730
+// Run from the repository root: node scripts/benchmark-commerce.mjs --rivals=3,10,30 --days=730
 // Optional --days=3600 and --warmup=N. --controlled exercises two AI partners.
 // Actual normal campaign ticks; no player orders in the organic arm.
 import assert from 'node:assert/strict';
@@ -113,5 +113,6 @@ if(process.argv.includes('--controlled')){
  if(warmup)state=advanceCampaign(state,warmup,world);
  const result=measure(state,world,days);
  assert.equal(result.state.nations.length,rivals+1);
+ if(process.argv.includes('--verify')&&rivals>=3&&days>=730)assert.ok(result.result.completedForeignExchanges>0,'Organic benchmark should demonstrate autonomous exchanges');
  console.log(JSON.stringify({fixture:'organic geography, no player actions',rivals,foundingMs,...result.result}));
 }

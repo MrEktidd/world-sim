@@ -2,8 +2,19 @@ import {researchImageFiles} from './src/definitions/research-images.js';
 
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
- "./src/simulation/commercial-production.js",
+ "./assets/icons/industry/tunics.svg",
+ "./assets/icons/industry/footwear.svg",
+ "./assets/icons/industry/blankets.svg",
+ "./assets/icons/industry/housewares.svg",
+ "./assets/icons/industry/stone-pick.svg",
+ "./assets/icons/industry/smoked-meat.svg",
+
+ "./src/game-ui/commerce.js",
+ "./src/game-ui/commerce.css",
+ "./src/game-ui/gamebar-commerce.js",
+ "./src/game-ui/gamebar-commerce.css",
  "./src/simulation/market-summary.js",
+ "./src/simulation/commercial-production.js",
  "./src/game-ui/industry.js",
  "./src/definitions/industry.js",
  "./src/definitions/domestic.js",
@@ -95,6 +106,8 @@ export const OFFLINE_FILES = [
  "./assets/icons/transport/CREDITS.md",
  "./src/game-ui/logistics-journeys.js",
  "./src/game-ui/logistics-journey-overlay.js",
+ "./src/game-ui/economic-map-data.js",
+ "./src/game-ui/economic-map-overlay.js",
  "./src/game-ui/logistics.js",
  "./src/game-ui/logistics.css",
  "./src/game-ui/content-icons.js",
