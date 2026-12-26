@@ -326,7 +326,8 @@ function process(site,ledger,network,budget,state,minimumDays,available,limit){
   (quote?.output??planOutputs(network,recipe.outputs,lots)):null;
  if(output){
   ledger.deposit(output);
-  return {site:{...site,batch:null,lastBatchDay:state.day},spent,lots};
+  return {site:{...site,batch:null,lastBatchDay:state.day,
+   ...(recipe.workClass==='manufacturing'?{lastManufacturingBatchDay:state.day}:{})},spent,lots};
  }
  return {site:hours!==site.batch?.hours?{...site,batch:{...batch,hours}}:site,spent};
 }
@@ -652,6 +653,10 @@ export function validFacilityJobs(state){
  const day=value=>Number.isSafeInteger(value)&&value>=1&&value<=state.day;
  for(const site of [...state.facilities,...index.housingSites.values()]){
   if(!validOrders(site,site.orders&&state.nations.find(n=>n.id===site.ownerId)?.knowledge))return false;
+  if(site.lastManufacturingBatchDay!==undefined&&(!day(site.lastManufacturingBatchDay)||
+    !day(site.lastBatchDay)||site.lastManufacturingBatchDay>site.lastBatchDay||
+    site.lastManufacturingBatchDay<=site.establishedDay||site.lifecycle!=='established'||
+    !(siteRecipes.get(site.definitionId)??[]).some(recipe=>recipe.workClass==='manufacturing')))return false;
   const cost=definition(site).construction,job=site.construction;
   if(!cost){
    if(job!==undefined||site.recipeId!==undefined||site.batch!==undefined||site.lastBatchDay!==undefined)return false;

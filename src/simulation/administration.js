@@ -38,7 +38,8 @@ export function administrationCommand(state,{townId,policy}){
  if(town?.definitionId!=='settlement'||town.ownerId!==nation?.id)throw Error('Choose one of your settlements.');
  if(policy!==null&&(!nation.knowledge.includes(rules.knowledge)||!validPolicy(policy)||!policy.roles.every(id=>activeRoles.has(id))))
   throw Error('Research Town charters and set valid limits for the administration.');
- if(policy?.roles.includes('housing')&&!town.administration?.roles.includes('housing')&&!publicWorksAuthority(state,town))
+ if(policy?.roles.includes('housing')&&
+  (!town.administration?.roles.includes('housing')||policy.housingTarget>town.administration.housingTarget)&&!publicWorksAuthority(state,town))
   throw Error('Complete and staff a Public Works Office to delegate housing.');
  return {...state,settlements:state.settlements.map(row=>{
   if(row!==town)return row;
@@ -140,12 +141,23 @@ export function localDecision(state,world,town,policy,{rivalEquipment=false}={})
    const plan=sites.find(site=>site.construction?.phase==='plan');
    if(plan)return {type:'queue-construction',id:plan.id};
   }
-  if(role==='housing'&&free&&publicWorksAuthority(state,town)){
-   const report=housingReport(state,town,world.radius);
-   if(report.project?.phase==='waiting'&&!report.project.workers&&!report.project.missing.length)
-    return {type:'assign-workers',holderId:housingId(town.id),workers:Math.min(2,free)};
-   if(report.canQueue&&report.capacity<policy.housingTarget)
-    return {type:'queue-housing',settlementId:town.id};
+  if(role==='housing'&&free){
+   const project=town.housingProject,holderId=housingId(town.id);
+   // Don't evaluate inventories or institutional authority on a fulfilled target
+   // or an active crew. Existing work can resume even if the target was lowered.
+   const resume=project&&['waiting','building'].includes(project.phase)&&!state.assignments[holderId]?.workers;
+   const queue=!project&&town.housing<policy.housingTarget;
+   if((resume||queue)&&publicWorksAuthority(state,town)){
+    if(resume){
+     const site=economicIndex(state).housingSites.get(town.id);
+     if(site){
+      const report=facilityReport(state,site,world.radius);
+      if(report.status==='No builders assigned'&&!report.missing.length)
+       return {type:'assign-workers',holderId,workers:Math.min(2,free)};
+     }
+    }else if(housingReport(state,town,world.radius).canQueue)
+     return {type:'queue-housing',settlementId:town.id};
+   }
   }
   if(role==='supply'&&policy.carriers){
    const capForOrigin=origin=>{

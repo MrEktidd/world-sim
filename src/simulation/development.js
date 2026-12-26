@@ -1,10 +1,13 @@
 import {developmentPaths,developmentRequirements as needs,developmentStage} from '../definitions/development.js';
+import {siteRecipes} from '../definitions/production.js';
 import {cohortTotal} from './demographics.js';
 import {economicIndex} from './economy.js';
 
 const check=(label,value,target)=>({label,value,target,met:value>=target});
 const reports=new WeakMap();
 const pathStudies=Object.values(developmentPaths).map(path=>path.study);
+const manufacturingSites=new Set([...siteRecipes].filter(([,recipes])=>recipes.length&&
+ recipes.every(recipe=>recipe.workClass==='manufacturing')).map(([id])=>id));
 
 export function townDevelopmentFacts(state,town,sites=economicIndex(state).bySettlement.get(town.id)??[]){
  const residents=cohortTotal(town.cohorts);
@@ -14,7 +17,10 @@ export function townDevelopmentFacts(state,town,sites=economicIndex(state).bySet
   if(site.ownerId!==town.ownerId||site.lifecycle!=='established'||site.placementWarning)continue;
   if(site.definitionId==='council-hall')halls++;
   if(site.definitionId==='farm'&&state.worksiteActivity[site.id]?.lastDelivery?.settlementId===town.id)agriculture++;
-  if(Number.isSafeInteger(site.lastBatchDay))industry++;
+  // Older saves only retain the last completion date. Infer manufacturing
+  // only at exclusively manufacturing sites, never from an editable recipe.
+  if(Number.isSafeInteger(site.lastManufacturingBatchDay)||
+    (Number.isSafeInteger(site.lastBatchDay)&&manufacturingSites.has(site.definitionId)))industry++;
  }
  return {residents,agriculture,industry,territory,halls};
 }

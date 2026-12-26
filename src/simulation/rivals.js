@@ -269,25 +269,40 @@ function developCivilInstitutions(state,world,nation,town,phase,command){
  // Try a single institution on eligible review turns. Routine food and
  // material decisions keep their existing priority and do not fund it.
  const capital=holders.get(nation.capitalId);
- if(town.id!==capital.id||settlementFood(state,capital,world.radius).days<21||
-   workforceSummary(state,capital).unassigned<5)return state;
+ if(!capital)return state;
  const sites=bySettlement.get(capital.id)??[];
  const id=staffedInstitution(state,'records-office',nation.id)?'public-works':'records-office';
  const planned=sites.find(site=>site.definitionId===id);
- if(planned){
-  if(planned.lifecycle==='established'&&!state.assignments[planned.id]?.workers)
-   return command(state,{type:'assign-workers',holderId:planned.id,workers:1},world);
-  return state;
+ if(planned&&(planned.lifecycle!=='established'||state.assignments[planned.id]?.workers))return state;
+ if(!planned){
+  const stock=state.inventories[inventoryId(capital.id)];
+  const cost=geographicDefinitions.get(id).construction.materials;
+  if(availableQuantity(stock,'stone')<cost[1].amount||
+    logGoods.reduce((sum,good)=>sum+availableQuantity(stock,good),0)<cost[0].amount)return state;
  }
- const stock=state.inventories[inventoryId(capital.id)];
- const cost=geographicDefinitions.get(id).construction.materials;
- if(availableQuantity(stock,'stone')<cost[1].amount||
-   logGoods.reduce((sum,good)=>sum+availableQuantity(stock,good),0)<cost[0].amount)return state;
+ if(workforceSummary(state,capital).unassigned<5||settlementFood(state,capital,world.radius).days<21)return state;
+ if(planned)return command(state,{type:'assign-workers',holderId:planned.id,workers:1},world);
  try{
   const position=destination(capital.position,105+(phase%4)*15,phase*2.4,world.radius);
   const next=developSite(state,world,capital,id,position,command,{workers:2});
   return facilityReport(next,next.facilities.at(-1),world.radius).missing.length?state:next;
  }catch{return state;}
+}
+
+// Independent civic rotation: a 36-day review must not lock to one
+// residue of the 12-day town rotation in nations with 3, 6, 9 ... towns.
+export function reviewRivalCivilization(state,world,nation,command,settings,slot,ordinal){
+ const turn=Math.floor((state.day-slot)/settings.interval);
+ const reviewTurns=Math.ceil(30/settings.interval);
+ const reviewOffset=(ordinal-1+Math.floor((ordinal-1)/settings.interval))%reviewTurns;
+ if(turn%reviewTurns!==reviewOffset)return state;
+ let next=reviewDevelopment(state,nation);
+ const reviewed=next.nations.find(row=>row.id===nation.id);
+ if(!reviewed?.development||!reviewed.knowledge.includes('charters'))return next;
+ const towns=economicIndex(next).settlementsByOwner.get(nation.id)??[];
+ if(!towns.length)return next;
+ const town=towns[Math.floor(turn/reviewTurns)%towns.length];
+ return developCivilInstitutions(next,world,reviewed,town,Math.floor(next.day/settings.interval),command);
 }
 
 export function develop(state,world,nation,command,settings=rivalPlanning,slot=1,ordinal=slot){
@@ -339,15 +354,7 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
   s=settleDistrict(s,world,nation,capital,command,phase,settings);
  // Spread reviews across successive turns as well as the day's existing
  // rival slots, including when several nations share the same slot.
- const reviewTurns=Math.ceil(30/settings.interval);
- const reviewOffset=(ordinal-1+Math.floor((ordinal-1)/settings.interval))%reviewTurns;
- if(Math.floor((s.day-slot)/settings.interval)%reviewTurns===reviewOffset){
-  const current=s.nations.find(row=>row.id===nation.id);
-  s=reviewDevelopment(s,current);
-  const reviewed=s.nations.find(row=>row.id===nation.id);
-  if(reviewed.development&&reviewed.knowledge.includes('charters'))
-   s=developCivilInstitutions(s,world,reviewed,economicIndex(s).holders.get(town.id),phase,command);
- }
+ s=reviewRivalCivilization(s,world,s.nations.find(row=>row.id===nation.id),command,settings,slot,ordinal);
  return {...s,playerId};
 }
 

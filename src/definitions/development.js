@@ -9,7 +9,7 @@ export const developmentStages=Object.freeze({
 export const developmentRequirements=Object.freeze({population:100,commonwealthPopulation:140,frontierResidents:12});
 export const developmentPaths=Object.freeze({
  agriculture:{name:'Agriculture',study:'cultivation',evidence:'Farms that delivered a harvest',minimum:1},
- industry:{name:'Industry',study:'wedges',evidence:'Workshops that finished a batch',minimum:1},
+ industry:{name:'Industry',study:'wedges',evidence:'Workshops that finished a manufacturing batch',minimum:1},
  territory:{name:'Territory',study:'colonies',evidence:'Inhabited, owned outposts',minimum:1},
  commerce:{name:'Commerce',study:'pack-trains',evidence:'Marketplaces with a completed foreign exchange',minimum:1}
 });
@@ -25,7 +25,7 @@ export function developmentBuildingBlocker(definition,nation){
 export const settlementCharters=Object.freeze({
  agriculture:{name:'Agricultural charter',requirement:'A local farm has delivered crops.',detail:'Food processing +20% labour rate. Manufacturing −15% labour rate.',
   factors:{food:1.2,manufacturing:.85}},
- industry:{name:'Industrial charter',requirement:'A local workshop has finished a batch.',detail:'Manufacturing +20% labour rate. Food processing −15% labour rate.',
+ industry:{name:'Industrial charter',requirement:'A local workshop has finished a manufacturing batch.',detail:'Manufacturing +20% labour rate. Food processing −15% labour rate.',
   factors:{manufacturing:1.2,food:.85}},
  territory:{name:'Frontier charter',requirement:'An owned outpost with at least 12 inhabitants.',detail:'Timber and surface stone +15%. Research −10%. May use a staffed Public Works Office in another settlement.',
   factors:{'wood-gathering':1.15,'stone-gathering':1.15,research:.9}},

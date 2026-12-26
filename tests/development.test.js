@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {landRecord as record} from '../scripts/benchmark-food-labour.mjs';
 import {plans} from '../scripts/playtest-first-year.mjs';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
-import {developmentReport} from '../src/simulation/development.js';
+import {developmentReport,townDevelopmentFacts} from '../src/simulation/development.js';
 import {civicHousingPlan,publicWorksAuthority} from '../src/simulation/administration.js';
 import {governancePlan} from '../src/simulation/governance-plan.js';
 import {frontier,frontierPlan} from '../src/simulation/council.js';
@@ -44,7 +44,15 @@ test('production earns national recognition and staffed Public Works builds real
  assert.equal(developmentReport(state).stage,'tribe');
  act({type:'set-facility-recipe',id:workshop,recipeId:'saw-pine'});
  wait(2);
- assert.ok(state.facilities.find(site=>site.id===workshop).lastBatchDay);
+ const completed=state.facilities.find(site=>site.id===workshop);
+ assert.ok(completed.lastBatchDay);
+ assert.equal(completed.lastManufacturingBatchDay,completed.lastBatchDay);
+ const older=structuredClone(state);
+ delete older.facilities.find(site=>site.id===workshop).lastManufacturingBatchDay;
+ assert.equal(developmentReport(restore(older,world)).paths.find(path=>path.id==='industry').met,true);
+ const invalidCompletion=structuredClone(state);
+ invalidCompletion.facilities.find(site=>site.id===workshop).lastManufacturingBatchDay=state.day+1;
+ assert.throws(()=>restore(invalidCompletion,world),/Invalid campaign/);
  act({type:'set-facility-recipe',id:workshop,recipeId:null});
  wait(30-state.day%30);
  assert.equal(developmentReport(state).stage,'settled');
@@ -81,6 +89,9 @@ test('production earns national recognition and staffed Public Works builds real
  workers(records,1);
  apply(preview());
  assert.equal(capital().charter,'industry');
+ const malformedCharter=structuredClone(state);
+ malformedCharter.settlements[0].charter=['industry'];
+ assert.throws(()=>restore(malformedCharter,world),/Invalid campaign/);
  const baseline=command(state,{...charterInput,charter:null},world);
  const startBatch=s=>{
   s=command(s,{type:'assign-workers',holderId:workshop,workers:1},world);
@@ -130,4 +141,18 @@ test('production earns national recognition and staffed Public Works builds real
  const bad=structuredClone(state);
  bad.nations[0].development.paths.industry=state.day+1;
  assert.throws(()=>restore(bad,world),/Invalid campaign/);
+});
+
+// Mixed-purpose facilities must not infer industry from their currently
+// selected recipe or an unspecified earlier food-processing batch.
+test('industry evidence distinguishes food, manufacturing and ambiguous legacy batches',()=>{
+ const town={id:'town',ownerId:'nation',cell:1,capital:true,cohorts:{20:120}};
+ const state={day:30,owners:{1:'nation'},worksiteActivity:{}};
+ const site=(definitionId,extra={})=>({definitionId,id:definitionId,ownerId:'nation',
+  lifecycle:'established',establishedDay:2,lastBatchDay:15,...extra});
+ const facts=sites=>townDevelopmentFacts(state,town,sites).industry;
+ assert.equal(facts([site('grain-kitchen'),site('communal-hearth',{recipeId:'make-charcoal'}),site('drying-shed')]),0);
+ assert.equal(facts([site('woodworking-shelter',{recipeId:null})]),1); // unambiguous legacy manufacturing
+ assert.equal(facts([site('communal-hearth',{recipeId:'cook-apples',lastManufacturingBatchDay:10})]),1);
+ assert.equal(facts([site('communal-hearth',{recipeId:'make-charcoal',lastBatchDay:undefined})]),0);
 });

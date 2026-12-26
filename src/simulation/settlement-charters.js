@@ -32,6 +32,11 @@ export function validCharters(state){
  return state.settlements.every(town=>{
   if(town.charter===undefined)return true;
   const nation=nations.get(town.ownerId);
-  return Object.hasOwn(settlementCharters,town.charter)&&developmentStage(nation)!=='tribe'&&nation?.knowledge.includes('charters');
+  // A charter is permanent recognition, not a live eligibility check.
+  // Require a real string key (not an array/object coercible to one) and a
+  // recognized owner with the enabling research. Do not revoke on lost stock
+  // or an idle office.
+  return typeof town.charter==='string'&&Object.hasOwn(settlementCharters,town.charter)&&
+    developmentStage(nation)!=='tribe'&&nation?.knowledge.includes('charters');
  });
 }
