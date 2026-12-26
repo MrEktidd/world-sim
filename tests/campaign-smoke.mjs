@@ -486,7 +486,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#economic-map-overlay'),false);
   // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
   assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
-  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.21/);
+  assert.match(await page.locator('#game-version').textContent(),/ALPHA 0.4.22/);
   assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const identity=await page.evaluate(()=>{
    const planet=document.querySelector('#world-name'),nation=document.querySelector('#nation-summary');
@@ -794,6 +794,18 @@ export async function checkCampaign(browser,url){
   await page.selectOption("#atlas-thematic-mode","7",{force:true});
   await page.waitForFunction(()=>document.querySelector("#thematic-status").textContent==="");
   await page.selectOption("#atlas-thematic-mode","4",{force:true});
+  await page.click('[data-workspace=settings]');
+  await page.getByRole('button',{name:'Gameplay',exact:true}).click();
+  const dayDuration=page.getByRole('combobox',{name:'Base day duration'});
+  assert.equal(await dayDuration.inputValue(),'');
+  await dayDuration.selectOption('2000');
+  assert.match(await page.locator('#simulation-pacing-current').innerText(),/2 s\/day at 1× · 0.2 s\/day at 10×/);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('world-sim-day-pacing')).millisecondsPerDay),2000);
+  await dayDuration.selectOption('5000');
+  assert.match(await page.locator('#simulation-pacing-current').innerText(),/5 s\/day at 1× · 0.5 s\/day at 10×/);
+  await dayDuration.selectOption('');
+  assert.match(await page.locator('#simulation-pacing-current').innerText(),/1 s\/day at 1×/);
+  await page.getByRole('button',{name:'Appearance',exact:true}).click();
   await page.locator('#speed-trigger').click();
   await page.locator('#speed-menu').getByRole('menuitemradio',{name:'10×',exact:true}).click();
   assert.equal(await page.inputValue('#speed'),'10');

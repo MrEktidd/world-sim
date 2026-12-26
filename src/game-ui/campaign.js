@@ -14,15 +14,20 @@ import {createProvisioningOutlook} from './provisioning-outlook.js';
 import {nationalEconomy} from '../simulation/economy.js';
 import {nationalPanels} from './economy.js';
 import {cargoByGood,logisticsPanel} from './logistics.js';
-import {stats as renderStats} from './ui.js';
+import {stats as renderStats,readPreference,savePreference} from './ui.js';
+import {addHelpTip} from './help-tooltip.js';
 import {lakeAt} from '../world/hydrology.js';
 import {advanceCampaign,command,totals} from '../simulation/engine.js';
-import {Clock,calendar,daysPerMonth} from '../simulation/clock.js';
+import {Clock,calendar,daysPerMonth,preferredDayDuration} from '../simulation/clock.js';
+import {SimulationWorker} from '../simulation/worker-host.js';
+import {workerWorldInput} from '../projects/worker-world.js';
 import {claim,settlementPosition} from '../simulation/foundation.js';
 
 const $=id=>document.getElementById(id);
 const format=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
 const populationMonth=day=>Math.floor(day/daysPerMonth);
+const pacingPreferenceKey='world-sim-day-pacing';
+const savedPacing=()=>preferredDayDuration(readPreference(pacingPreferenceKey)?.millisecondsPerDay,null);
 function date(day){
  const d=calendar(day);
  return 'Day '+d.day+' · Month '+d.month+' · Year '+d.year;
@@ -109,21 +114,42 @@ export class Campaign {
   $('found-suggest').onclick=()=>this.suggest();
   $('developer').onchange=()=>this.debug();
   $('pause-food-crisis').addEventListener('change',()=>{this.checkFoodCrisis=foodCrisisMonitor();});
+  const pacing=$('simulation-day-duration');
+  addHelpTip($('simulation-pacing-help'),{
+   title:'Base day length',control:pacing,
+   text:'Choose how many real seconds one simulated day takes at 1×. Longer days give the CPU more time between simulation ticks, but do not change production rates, growth, research or travel measured in game days. Your existing 1×, 2×, 5× and 10× controls still multiply the chosen pace. This setting follows you between campaigns; Campaign default retains the duration recorded in the current save.'
+  });
+  pacing.onchange=()=>{
+   const choice=preferredDayDuration(Number(pacing.value),null);
+   savePreference(pacingPreferenceKey,{millisecondsPerDay:choice});
+   if(!this.clock||!this.state)return;
+   this.tick(); // Account for elapsed time at the old pacing first.
+   this.clock.setDuration(choice??this.state.rules.millisecondsPerDay);
+   this.syncPacingControl(choice);
+  };
   $('speed').onchange=()=>{
    this.tick();
    this.clock.setSpeed(Number($('speed').value));
   };
-  $('pause').onclick=()=>{
-   if(this.clock.last!==null){
-    this.tick();this.pause();
-    this.api.projects.flush().catch(error=>this.api.toast(error.message));
+  $('simulation-worker-enabled').onchange=()=>this.workerControls($('simulation-worker-enabled').checked?'ready':'disabled');
+  $('pause').onclick=async()=>{
+   if(!this.clock||this.workerStopping||this.persistenceLock)return;
+   if(this.clock.last!==null||this.worker){
+    if(!this.worker)this.tick();
+    try{await this.persist(()=>this.api.projects.flush(),{pause:true});}
+    catch(error){this.api.toast(error.message);}
     return;
    }
-   this.clock.resume(performance.now());
-   $('pause').textContent='Pause';
-   this.timer=setInterval(()=>this.tick(),100);
+   if($('simulation-worker-enabled').checked){this.startWorker();return;}
+   this.resumeClock();
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)this.pause();});
+ }
+ syncPacingControl(choice){
+  const control=$('simulation-day-duration');
+  control.options[0].textContent='Default ('+this.state.rules.millisecondsPerDay/1000+' s)';
+  control.value=choice===null?'':String(choice);
+  $('simulation-pacing-current').textContent=this.clock.duration/1000+' s/day at 1× · '+this.clock.duration/10000+' s/day at 10×';
  }
  mount(record){
   this.economicPaint=null;
@@ -136,7 +162,12 @@ export class Campaign {
   $('inventory').replaceChildren();
   this.record=record;
   this.state=record.edits.simulation;
-  this.clock=new Clock(this.state.rules.millisecondsPerDay);
+  const choice=savedPacing();
+  this.clock=new Clock(choice??this.state.rules.millisecondsPerDay);
+  this.syncPacingControl(choice);
+  $('simulation-worker-enabled').checked=false;
+  $('pause').disabled=false;$('pause').textContent='Resume';
+  this.workerControls('disabled');
   $('speed').value='1';
   syncButtonSelect($('speed'));
   $('founding').reset();
@@ -151,21 +182,159 @@ export class Campaign {
   this.render();
   if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
- close(){this.gamebar.reset();this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
- pause(){
-  clearInterval(this.timer);
-  this.clock?.pause();
+ // Worker mode is opt-in per campaign. The worker owns advancement until
+ // pause acknowledges its last request; only then may synchronous commands
+ // mutate the acknowledged mirror. Never run both authorities concurrently.
+ get mapView(){return this.pendingMapView??this.state?.mapView;}
+ get workerBusy(){return Boolean(this.workerPending||this.workerStopping);}
+ workerControls(phase){
+  this.workerPhase=phase;
+  const enabled=$('simulation-worker-enabled'),status=$('simulation-worker-status');
+  enabled.disabled=Boolean(this.worker||this.workerStopping||this.persistenceLock||this.clock?.last!=null);
+  status.dataset.state=phase;
+  const messages={disabled:'Main-thread clock · default',ready:'Worker clock ready. Pause to edit.',
+   starting:'Starting simulation worker…',running:'Worker clock running · pause to edit',
+   advancing:'Worker clock running · pause to edit',pausing:'Waiting for the last committed day…',
+   error:'Worker stopped. Last acknowledged day retained; retry or switch off worker mode.'};
+  const text=messages[phase]??'';
+  if(status.textContent!==text)status.textContent=text;
+ }
+ resumeClock(){
+  this.clock.resume(performance.now());
+  $('pause').textContent='Pause';
+  this.workerControls(this.worker?'running':'disabled');
+  this.timer=setInterval(()=>this.tick(),100);
+ }
+ startWorker(){
+  if(!this.state?.playerId||this.worker||this.workerStopping||this.persistenceLock)return;
+  if(this.persistenceTask){this.api.toast('Wait for the current save or export before starting the worker.');return;}
+  let host;
+  try{
+   host=new SimulationWorker();this.worker=host;this.workerDebt=0;
+   this.workerControls('starting');$('pause').textContent='Pause';
+   const input=workerWorldInput(this.record);
+   const task=host.init({state:this.state,worldInput:input}).then(result=>{
+    if(this.worker!==host)return;
+    // The worker has validated/restored this state. Adopt that acknowledged
+    // snapshot before advancing or allowing the pause barrier to complete.
+    this.state=result.state;
+    this.api.projects.update({simulation:this.state},{background:true});
+    this.render();
+    if(!this.workerStopping&&!document.hidden)this.resumeClock();
+    else if(this.worker===host&&!this.workerStopping)this.pause();
+   }).catch(error=>this.workerFailed(host,error)).finally(()=>{
+    if(this.workerPending===task)this.workerPending=null;
+   });
+   this.workerPending=task;
+  }catch(error){this.workerFailed(host,error);}
+ }
+ workerFailed(host,error){
+  if(host&&host!==this.worker)return;
+  clearInterval(this.timer);this.clock?.pause();
+  host?.close();this.worker=null;this.workerDebt=0;
   $('pause').textContent='Resume';
-  this.refreshNationalPlanning();
+  this.workerControls('error');
+  this.api.toast('Simulation worker stopped: '+error.message+' Last acknowledged day retained.');
+  this.commitMapPreferences();
+ }
+ close(){
+  // All ordinary project switches await pause before reaching here.
+  // A failed mount may dispose its session without an outstanding advance.
+  clearInterval(this.timer);this.clock?.pause();
+  this.worker?.close();this.worker=null;this.workerDebt=0;
+  this.workerPending=this.workerStopping=this.pendingMapView=null;
+  this.gamebar.reset();this.foodAlert.close();this.record=this.state=this.clock=this.economicPaint=null;
+ }
+ pause(){
+  clearInterval(this.timer);this.clock?.pause();this.workerDebt=0;
+  if(this.workerStopping)return this.workerStopping;
+  const host=this.worker;
+  if(!host){
+   $('pause').textContent='Resume';$('pause').disabled=Boolean(this.persistenceLock);
+   if(this.workerPhase!=='error')this.workerControls($('simulation-worker-enabled').checked?'ready':'disabled');
+   this.refreshNationalPlanning();return Promise.resolve();
+  }
+  $('pause').textContent='Pausing…';$('pause').disabled=true;this.workerControls('pausing');
+  const task=Promise.resolve(this.workerPending).then(()=>{
+   if(this.worker===host){host.close();this.worker=null;}
+   this.commitMapPreferences();
+  }).finally(()=>{
+   if(this.workerStopping!==task)return;
+   this.workerStopping=null;
+   $('pause').disabled=Boolean(this.persistenceLock);$('pause').textContent='Resume';
+   this.workerControls(this.workerPhase==='error'?'error':$('simulation-worker-enabled').checked?'ready':'disabled');
+   this.refreshNationalPlanning();
+  });
+  this.workerStopping=task;return task;
+ }
+ async persist(action,{pause=false,close=false}={}){
+  // Serialize explicit persistence/close operations. A worker save or any
+  // campaign close also keeps the clock and gameplay editing locked until
+  // persistence finishes, not merely until its final worker ACK arrives.
+  if(this.persistenceTask)throw Error('A save, export or campaign transition is already in progress.');
+  const token={};
+  this.persistenceTask=token;
+  this.persistenceLock=Boolean(close||this.worker||this.workerStopping);
+  if(this.persistenceLock){$('pause').disabled=true;this.workerControls(this.workerPhase);}
+  try{
+   if(pause||this.persistenceLock)await this.pause();
+   return await action();
+  }finally{
+   if(this.persistenceTask===token){
+    const locked=this.persistenceLock;
+    this.persistenceTask=null;this.persistenceLock=false;
+    if(locked){$('pause').disabled=false;this.workerControls(this.workerPhase);}
+   }
+  }
+ }
+ editAllowed(){
+  if(this.persistenceLock){this.api.toast('Wait for the current save, export or campaign transition before editing.');return false;}
+  if(!this.worker&&!this.workerStopping)return true;
+  this.api.toast('Pause the worker clock and wait for synchronization before editing.');
+  return false;
+ }
+ commitMapPreferences(){
+  if(!this.pendingMapView||!this.state)return;
+  const view=this.pendingMapView;this.pendingMapView=null;
+  this.preferences(view);
  }
  tick(){
+  if(!this.clock)return;
   if(document.hidden)return this.pause();
+  if(this.worker||this.workerStopping){
+   if(!this.worker||this.workerStopping||this.clock.last===null)return;
+   // Bound elapsed clock debt; process one day at a time
+   // so food warnings and pause cannot skip a committed day. Pausing drops
+   // unsubmitted wall-clock debt, never simulation days.
+   this.workerDebt=Math.min(2,this.workerDebt+this.clock.poll(performance.now()));
+   if(this.workerPending||this.workerDebt<=0)return;
+   this.workerDebt--;
+   const host=this.worker;
+   this.workerControls('advancing');
+   const task=host.advance(1).then(result=>{
+    if(this.worker!==host)return;
+    const previous=this.state;this.state=result.state;
+    const alerts=this.foodAlert.enabled()?this.checkFoodCrisis(this.state,this.record.world.radius):[];
+    this.applyAdvance(previous,alerts);
+   }).catch(error=>this.workerFailed(host,error)).finally(()=>{
+    if(this.workerPending!==task)return;
+    this.workerPending=null;
+    if(this.worker===host&&!this.workerStopping){
+     this.workerControls('running');
+     if(this.workerDebt>0)this.tick();
+    }
+   });
+   this.workerPending=task;return;
+  }
   const days=this.clock.poll(performance.now());
   if(!days)return;
   const previous=this.state;
   let alerts;
   const stopAfterDay=this.foodAlert.enabled()?next=>(alerts=this.checkFoodCrisis(next,this.record.world.radius)).length>0:undefined;
   this.state=advanceCampaign(this.state,days,this.record.world,{stopAfterDay});
+  this.applyAdvance(previous,alerts);
+ }
+ applyAdvance(previous,alerts){
   if(alerts?.length){
    this.pause();
    this.foodAlert.show(alerts);
@@ -251,6 +420,7 @@ export class Campaign {
    'Choose a whole number from 0 to 200.';
  }
  found(){
+  if(!this.editAllowed())return;
   try{
    this.state=command(this.state,{type:'found',rivalArea:Number($('rival-area').value),rivals:Number($('rivals').value),cell:this.cell,nation:$('nation').value,
     capital:$('capital').value,color:$('color').value,position:this.sitePosition??undefined},this.record.world);
@@ -261,6 +431,7 @@ export class Campaign {
   this.api.toast(this.state.events[0].text);
  }
  economic(input){
+  if(!this.editAllowed())return false;
   try{
    this.state=command(this.state,input,this.record.world);
    this.api.projects.update({simulation:this.state});
@@ -273,10 +444,13 @@ export class Campaign {
  }
  preferences(view){
   if(!this.state)return;
+  if(this.worker){this.pendingMapView=view;return;}
   this.state=command(this.state,{type:'set-map-view',view},this.record.world);
   this.api.projects.update({simulation:this.state});
  }
  geographic(input){
+  if(this.persistenceLock)throw Error('Wait for the current save, export or campaign transition before editing.');
+  if(this.worker||this.workerStopping)throw Error('Pause and wait for worker synchronization before placing or removing sites.');
   this.state=command(this.state,input,this.record.world);
   this.api.projects.update({simulation:this.state});
   this.render();

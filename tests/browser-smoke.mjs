@@ -1,3 +1,5 @@
+import {checkSimulationWorker as checkWorkerEngine} from './simulation-worker-browser.mjs';
+import {checkSimulationWorker as checkWorkerGame} from './simulation-worker-browser-smoke.mjs';
 import {checkCommerceUI} from './commerce-ui-smoke.mjs';
 import {checkCouncil} from './council-smoke.mjs';
 import {createRequire} from 'node:module';
@@ -38,6 +40,7 @@ async function checkRendering(browser,baseUrl){
 const suites=new Map([
  ['rendering',checkRendering],
  ['campaign',checkCampaign],
+ ['simulation-worker',async(browser,url)=>{await checkWorkerEngine(browser,url);await checkWorkerGame(browser,url);}],
  ['gamebar',async(browser,url)=>{
   const captureDir=process.env.WORLDSIM_GAMEBAR_SCREENSHOTS;
   if(captureDir)await mkdir(captureDir,{recursive:true});
