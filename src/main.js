@@ -300,6 +300,7 @@ function projectCampaign(record){
  const state=visibleCampaign(record.edits.simulation),previous=projectedSimulation;
  const directory=entityInspector.directory;
  geography.bind(record.edits.simulation,record.world,state);
+ refreshRivalHint(record.edits.simulation,state);
  $('geographic-layers').hidden=!state.playerId;
  projectedSimulation=state;
  if(trackedSupplyRoute&&previous?.transportRoutes!==state.transportRoutes){
@@ -731,6 +732,12 @@ function refreshPoliticalControls() {
  dirty = true;
 }
 
+function refreshRivalHint(state,visible){
+ $('political-rival-hint').hidden=options.mode!==4||!state?.playerId||
+  state.nations.length<2||(visible??visibleCampaign(state)).nations.length>1;
+}
+$('political-expeditions').onclick=()=>layout.openPage('expeditions');
+
 let politicalFillColors;
 
 function refreshResolvedPolitics(){
@@ -1030,6 +1037,7 @@ function setMapMode(mode,openFilters=false,persist=true){
  if(persist&&atlasActive&&!openingAtlas&&game.state&&game.state.mapView.mode!==mode)
   game.preferences({...game.state.mapView,mode});
  options.mode=mode;
+ refreshRivalHint(game.state);
  for(const control of document.querySelectorAll('[data-mode]')){
   control.setAttribute('aria-pressed',String(Number(control.dataset.mode)===mode));
  }
