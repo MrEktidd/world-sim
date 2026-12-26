@@ -63,6 +63,10 @@ function summarize(state){
  const skips={};
  for(const deal of c.foreignContracts??[])if(deal.lastSkip)skips[deal.lastSkip]=(skips[deal.lastSkip]??0)+1;
  return {ranks,workforce,unassignedPercent:round(workforce.unassigned/Math.max(1,workforce.eligible)*100),
+  recognizedRivals:state.nations.filter(nation=>nation.personality&&nation.development).length,
+  rivalCharters:state.settlements.filter(town=>town.ownerId!==state.playerId&&town.charter).length,
+  staffedRivalOffices:state.facilities.filter(site=>site.ownerId!==state.playerId&&site.lifecycle==='established'&&
+   ['records-office','public-works'].includes(site.definitionId)&&state.assignments[site.id]?.workers).length,
   productionTowns:towns.size,productionTownsWindowDays:30,productionByCommodity:Object.fromEntries(Object.entries(production).map(([id,amount])=>[id,round(amount)])),
   manufacturingByRecipe:industry,orderedWorkshops:state.facilities.filter(s=>s.orders?.length).length,
   equippedTowns:state.settlements.filter(t=>t.domestic).length,activeRelationships:Object.keys(c.foreignRelations??{}).length,

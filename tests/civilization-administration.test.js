@@ -5,16 +5,16 @@ import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {localDecision,publicWorksAuthority} from '../src/simulation/administration.js';
 import {reviewRivalCivilization} from '../src/simulation/rivals.js';
 import {rivalPlanning} from '../src/definitions/national-economy.js';
-import {housingId} from '../src/simulation/economy.js';
+import {housingId,workforceSummary} from '../src/simulation/economy.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {destination} from '../src/world/operating-region.js';
 
 // Focused controlled fixtures start at the newly unlocked administration
 // stage; actual civic construction, charter commands and material accounting
 // thereafter use the production engine.
-function fixture(){
+function fixture(scenario={}){
  const {world,edits}=record;
- let state=command({...edits.simulation,scenario:{...edits.simulation.scenario,logs:21,stone:90}},
+ let state=command({...edits.simulation,scenario:{...edits.simulation.scenario,logs:21,stone:90,...scenario}},
   {type:'found',nation:'Vale',capital:'Cove',cell:130,color:'#663322'},world);
  state=advanceCampaign(state,1,world);
  state={...state,nations:state.nations.map(n=>({...n,
@@ -57,6 +57,32 @@ test('all three stagger offsets allow a three-town rival to build an office at i
   assert.equal(next.assignments[site.id].workers,2);
   assert.equal(state.facilities.length,0,'Independent reviews do not mutate their input state');
  }
+});
+
+test('a provisioned rival can fund a one-builder office and still keep a free worker',()=>{
+ const f=fixture({population:16,foodDays:10});
+ const capital=f.capital(),free=workforceSummary(f.state,capital).unassigned;
+ f.act({type:'start-research',id:'pack-trains',workers:Math.min(free-2,8)});
+ assert.equal(workforceSummary(f.state,capital).unassigned,2);
+ const nation={...f.state.nations[0],personality:'Guardian'},state={...f.state,nations:[nation]};
+ const observed=[];
+ const review=input=>reviewRivalCivilization(input,f.world,nation,command,
+  {...rivalPlanning,observeCivic:row=>observed.push(row)},1,1);
+ const store=state.inventories[inventoryId(capital.id)],hungry=command(state,{type:'withdraw-goods',inventoryId:store.id,
+  resourceId:'dried-apples',amount:store.goods['dried-apples'],reason:'loss'},f.world);
+ assert.equal(review(hungry),hungry);
+ assert.equal(observed.at(-1).reason,'pantry');
+ let built=review(state);
+ const site=built.facilities.at(-1);
+ assert.equal(site.definitionId,'records-office');
+ assert.equal(built.assignments[site.id].workers,1);
+ assert.equal(workforceSummary(built,capital).unassigned,1);
+ assert.equal(observed.at(-1).reason,'office started');
+ built=advanceCampaign({...built,nations:f.state.nations},4,f.world);
+ assert.equal(built.facilities.at(-1).lifecycle,'established');
+ const ledger=built.inventories[store.id].goods;
+ assert.equal(ledger['pine-logs'],store.goods['pine-logs']-2);
+ assert.equal(ledger.stone,store.goods.stone-5);
 });
 
 test('independent civic review rotation reaches every eligible settlement in a three-town rival',()=>{

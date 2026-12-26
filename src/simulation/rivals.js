@@ -1,6 +1,6 @@
 import {charterBlocker} from './settlement-charters.js';
 import {logGoods} from '../resources/timber.js';
-import {facilityReport} from './production.js';
+import {constructionQuote,facilityReport} from './production.js';
 import {reviewDevelopment,staffedInstitution} from './development.js';
 import {orderComplete} from './production-orders.js';
 import {corridorLevel} from './corridors.js';
@@ -261,53 +261,88 @@ function settleDistrict(s,world,nation,capital,command,phase,settings){
 
 const preferredCharter={Agrarian:'agriculture',Artisan:'industry',Pioneer:'territory',Merchant:'industry',Guardian:'learning'};
 
-function developCivilInstitutions(state,world,nation,town,phase,command){
- const {holders,bySettlement}=economicIndex(state);
- const charter=preferredCharter[nation.personality];
- if(!town.charter&&!charterBlocker(state,nation,town,charter))
-  return command(state,{type:'set-charter',townId:town.id,charter},world);
- // Try a single institution on eligible review turns. Routine food and
- // material decisions keep their existing priority and do not fund it.
- const capital=holders.get(nation.capitalId);
- if(!capital)return state;
- const sites=bySettlement.get(capital.id)??[];
- const id=staffedInstitution(state,'records-office',nation.id)?'public-works':'records-office';
- const planned=sites.find(site=>site.definitionId===id);
- if(planned&&(planned.lifecycle!=='established'||state.assignments[planned.id]?.workers))return state;
- if(!planned){
-  const stock=state.inventories[inventoryId(capital.id)];
-  const cost=geographicDefinitions.get(id).construction.materials;
-  if(availableQuantity(stock,'stone')<cost[1].amount||
-    logGoods.reduce((sum,good)=>sum+availableQuantity(stock,good),0)<cost[0].amount)return state;
- }
- if(workforceSummary(state,capital).unassigned<5||settlementFood(state,capital,world.radius).days<21)return state;
- if(planned)return command(state,{type:'assign-workers',holderId:planned.id,workers:1},world);
- try{
-  const position=destination(capital.position,105+(phase%4)*15,phase*2.4,world.radius);
-  const next=developSite(state,world,capital,id,position,command,{workers:2});
-  return facilityReport(next,next.facilities.at(-1),world.radius).missing.length?state:next;
- }catch{return state;}
+const civicOffices=['records-office','public-works'];
+const civicFoodDays=7;
+const civicReserveWorkers=1;
+
+function civicReviewTurn(day,settings,slot,ordinal){
+ const turn=Math.floor((day-slot)/settings.interval),reviewTurns=Math.ceil(30/settings.interval);
+ const offset=(ordinal-1+Math.floor((ordinal-1)/settings.interval))%reviewTurns;
+ return turn%reviewTurns===offset?Math.floor(turn/reviewTurns):null;
 }
 
-// Independent civic rotation: a 36-day review must not lock to one
-// residue of the 12-day town rotation in nations with 3, 6, 9 ... towns.
+function civicOpportunity(state,world,nation,review){
+ if(!nation.development)return {reason:'recognition'};
+ if(!nation.knowledge.includes('charters'))return {reason:'charters'};
+ const {holders,bySettlement,settlementsByOwner}=economicIndex(state),towns=settlementsByOwner.get(nation.id)??[];
+ const town=towns[review%towns.length];
+ if(!town)return {reason:'no settlement'};
+ const charter=preferredCharter[nation.personality];
+ if(!town.charter&&!charterBlocker(state,nation,town,charter))
+  return {reason:'charter available',action:{type:'set-charter',townId:town.id,charter}};
+
+ const capital=holders.get(nation.capitalId);
+ const office=civicOffices.find(id=>!staffedInstitution(state,id,nation.id));
+ if(!office)return {reason:'office staffed'};
+ const site=(bySettlement.get(capital.id)??[]).find(site=>site.definitionId===office);
+ if(site&&site.lifecycle!=='established')return {reason:'already planned'};
+ const workers=Math.min(2,workforceSummary(state,capital).unassigned-civicReserveWorkers);
+ if(workers<1)return {reason:'labour'};
+ const food=settlementFood(state,capital,world.radius);
+ if(food.days<civicFoodDays||food.meal?.shortfall>0)return {reason:'pantry'};
+ if(site)return {reason:'office unstaffed',action:{type:'assign-workers',holderId:site.id,workers:1}};
+
+ // An office is a short local job. It can use the common storage network
+ // and normal construction alternatives without taking from older holds.
+ const quote=constructionQuote(state,{definitionId:office,ownerId:nation.id,position:capital.position},capital,world.radius);
+ if(quote.missing.length)return {reason:quote.missing[0].goods.some(id=>logGoods.includes(id))?'logs':'stone'};
+ return {reason:'office ready',capital,office,workers};
+}
+
+function civicSample(state,world,nation,settings,point,reason){
+ const observe=settings.observeCivic;
+ if(!observe)return;
+ const capital=economicIndex(state).holders.get(nation.capitalId);
+ const {days,meal}=settlementFood(state,capital,world.radius);
+ observe({point,reason,nationId:nation.id,day:state.day,pantryDays:days,
+  unassigned:workforceSummary(state,capital).unassigned,shortfall:meal?.shortfall??0});
+}
+
+// The civic review rotates independently from the settlement development turn.
 export function reviewRivalCivilization(state,world,nation,command,settings,slot,ordinal){
- const turn=Math.floor((state.day-slot)/settings.interval);
- const reviewTurns=Math.ceil(30/settings.interval);
- const reviewOffset=(ordinal-1+Math.floor((ordinal-1)/settings.interval))%reviewTurns;
- if(turn%reviewTurns!==reviewOffset)return state;
- let next=reviewDevelopment(state,nation);
- const reviewed=next.nations.find(row=>row.id===nation.id);
- if(!reviewed?.development||!reviewed.knowledge.includes('charters'))return next;
- const towns=economicIndex(next).settlementsByOwner.get(nation.id)??[];
- if(!towns.length)return next;
- const town=towns[Math.floor(turn/reviewTurns)%towns.length];
- return developCivilInstitutions(next,world,reviewed,town,Math.floor(next.day/settings.interval),command);
+ const review=civicReviewTurn(state.day,settings,slot,ordinal);
+ if(review===null)return state;
+ const next=reviewDevelopment(state,nation),reviewed=next.nations.find(row=>row.id===nation.id);
+ const opportunity=civicOpportunity(next,world,reviewed,review);
+ let reason=opportunity.reason,result=next;
+ if(opportunity.action){
+  result=command(next,opportunity.action,world);
+  reason=opportunity.action.type==='set-charter'?'charter issued':'office staffed';
+ }else if(opportunity.office){
+  const {capital,office,workers}=opportunity,phase=Math.floor(next.day/settings.interval);
+  const position=destination(capital.position,105+(phase%4)*15,phase*2.4,world.radius);
+  try{
+   result=developSite(next,world,capital,office,position,command,{workers});
+   reason='office started';
+  }catch{
+   reason='placement or validation';
+  }
+ }
+ civicSample(next,world,reviewed,settings,'gate',reason);
+ return result;
 }
 
 export function develop(state,world,nation,command,settings=rivalPlanning,slot=1,ordinal=slot){
  const playerId=state.playerId;
  let s={...state,playerId:nation.id};
+ if(settings.observeCivic){
+  const review=civicReviewTurn(s.day,settings,slot,ordinal);
+  if(review!==null){
+   const assessed=reviewDevelopment(s,nation),reviewed=assessed.nations.find(row=>row.id===nation.id);
+   const {reason}=civicOpportunity(assessed,world,reviewed,review);
+   civicSample(s,world,reviewed,settings,'before',reason);
+  }
+ }
  const towns=economicIndex(s).settlementsByOwner.get(nation.id);
  const capital=economicIndex(s).holders.get(nation.capitalId);
  const phase=Math.floor(s.day/settings.interval);

@@ -293,10 +293,10 @@ export function restore(saved,world){
  return saved.version<14?upgradeFoodRecovery(state):state;
 }
 
-export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,profileStage,rivalPlanningInterval=rivalPlanning.interval}={}){
+export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,profileStage,observeCivic,rivalPlanningInterval=rivalPlanning.interval}={}){
  const configured=Number.isSafeInteger(rivalPlanningInterval)&&rivalPlanningInterval>0?rivalPlanningInterval:rivalPlanning.interval;
  const interval=Math.max(configured,Math.ceil((state.nations.length-1)/rivalPlanning.maxTurnsPerDay));
- const settings={...rivalPlanning,interval};
+ const settings={...rivalPlanning,interval,observeCivic};
  return advance(state,days,{
   daily(next){
    const mark=profileStage?(()=>{let start=performance.now();return name=>{const now=performance.now();profileStage(name,now-start);start=now;};})():()=>{};
