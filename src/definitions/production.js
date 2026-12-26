@@ -1,3 +1,4 @@
+import {industryRecipes} from './industry.js';
 import {recipeKnowledge} from './technologies.js';
 import {recipes} from '../resources/goods.js';
 import {billetGood,billetGoods,logGood,timberSpecies} from '../resources/timber.js';
@@ -65,16 +66,16 @@ const preserved=[
 const grain=['barley','wheat','maize','rice'].map(id=>({
  id:'cook-bulk-'+id,name:'Cook '+id+' in bulk',site:'grain-kitchen',workClass:'food',
  knowledge:recipeKnowledge('grain-kitchen'),hours:16,days:1,inputs:{[id+'-crop']:16},
- ingredients:[timberBillets(2)],outputs:{'cooked-grain':16}
+ ingredients:[{...timberBillets(2),alternative:{goods:['charcoal'],amount:1}}],outputs:{'cooked-grain':16}
 }));
 const pottery={id:'fire-jars',name:'Fire clay jars',site:'pottery-kiln',workClass:'manufacturing',
- knowledge:recipeKnowledge('pottery-kiln'),hours:16,days:2,inputs:{'clay-raw':.012},ingredients:[timberBillets(3)],outputs:{'ceramic-jar':4}};
+ knowledge:recipeKnowledge('pottery-kiln'),hours:16,days:2,inputs:{'clay-raw':.012},ingredients:[{...timberBillets(3),alternative:{goods:['charcoal'],amount:1}}],outputs:{'ceramic-jar':4}};
 const weave={id:'weave-cloth',name:'Weave cloth',site:'loom-house',workClass:'manufacturing',
  knowledge:recipeKnowledge('loom-house'),hours:12,days:2,ingredients:[{goods:['flax-crop','cotton-crop'],amount:3,label:'Plant fibre'}],
  outputs:{'woven-cloth':2}};
 const packs={id:'make-pack-frame',name:'Make pack frame',site:'woodworking-shelter',workClass:'manufacturing',
  knowledge:'pack-trains',hours:8,days:1,ingredients:[{goods:saw.flatMap(recipe=>Object.keys(recipe.outputs).filter(id=>id.endsWith('-planks'))),amount:1},
- {goods:['woven-cloth'],amount:1}],outputs:{'pack-frame':1}};
-export const processingRecipes=new Map([spears,...saw,...split,...cook,porridge,...toolRecipes,...preserved,...grain,pottery,weave,packs].map(recipe=>[recipe.id,recipe]));
+ {goods:['woven-cloth'],amount:1,alternative:{goods:['cordage'],amount:3}}],outputs:{'pack-frame':1}};
+export const processingRecipes=new Map([spears,...saw,...split,...cook,porridge,...toolRecipes,...preserved,...grain,pottery,weave,packs,...industryRecipes.map(recipe=>({...recipe,knowledge:recipeKnowledge(recipe.site)}))].map(recipe=>[recipe.id,recipe]));
 export const siteRecipes=Map.groupBy(processingRecipes.values(),recipe=>recipe.site);
 export const plankGoods=saw.map(recipe=>Object.keys(recipe.outputs)[0]);
