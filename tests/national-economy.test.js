@@ -861,3 +861,13 @@ test('Food Security discounts spoiled inbound lots while honoring viable in-flig
  const recalled=command(state,{type:'recall-route',id:manual.id},f.world);
  assert.ok(supplies(dispatchTransport(recalled,f.world)).trip?.cargo>0);
 });
+
+test('format 25 loads without creating regional authorizations or altering manual orders',()=>{
+ const f=fixture(),ridge=f.settle('Ridge',4000,0,12);
+ f.act('configure-route',{originId:f.home.id,destinationId:ridge.id,resourceId:'dried-apples',targetLoad:6,stockTarget:12,workers:1});
+ f.tick();
+ const saved=JSON.parse(JSON.stringify(f.state));
+ const older=restore({...saved,version:25},f.world);
+ assert.deepEqual(older,saved);
+ assert.equal(older.regionalPrograms,undefined);
+});

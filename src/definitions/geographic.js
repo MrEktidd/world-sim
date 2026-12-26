@@ -23,7 +23,7 @@ const building=(id,labourCategory,name,buildGroup,department,capabilities,extra)
 const constructionLogs=amount=>({goods:logGoods,amount,label:'Any timber logs'});
 const constructionStone=blocks=>({
  goods:['stone'],amount:blocks,
- alternative:{goods:['limestone-raw','obsidian-raw','gypsum-raw'],amount:blocks/100}
+ alternative:{goods:['limestone-raw','obsidian-raw','gypsum-raw'],amount:blocks/100,label:'Compatible raw stone'}
 });
 
 export const geographicDefinitions=new Map([
@@ -64,7 +64,7 @@ export const geographicDefinitions=new Map([
  }),
  building('plank-storehouse','logistics','Plank Storehouse','storage','stockpile',['Storage'],{
   storageProfile:'warehouse',staffing:null,
-  construction:{materials:[{goods:plankGoods,amount:6},constructionStone(4)],hours:32}
+  construction:{materials:[{goods:plankGoods,amount:6,label:'Any wooden planks'},constructionStone(4)],hours:32}
  }),
  building('granary','logistics','Granary','storage','stockpile',['Storage','Seed reserves'],{
   storageProfile:'granary',staffing:null,

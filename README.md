@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.3 — The Rise of Civilization
+# World Sim — Alpha 0.4.31 — The Connected Commonwealth
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -7,6 +7,10 @@
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## The Connected Commonwealth
+
+Open **Government → Institutions** to review Food Security, Industrial Development and Public Works. Choose the settlements, facilities or corridors to include, inspect the current costs and bottlenecks, and authorize a proposal. Food Security coordinates domestic shipments. Industrial Development makes goods for local reserves and approved export buffers. Public Works funds placed construction, housing and road upgrades using ordinary builders and materials. [Program rules and campaign results](docs/connected-commonwealth.md)
 
 ## National Direction
 

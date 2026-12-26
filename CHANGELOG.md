@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.31 · The Connected Commonwealth
+
+- Authorize scoped Commonwealth Food Security, Industrial Development and Public Works with staffed civic offices, local workforce limits and physical supply, production and construction.
+- Connect complementary chartered towns through export buffers and supply recommendations for approved plans. Review progress and bottlenecks in Government, National Economy, Logistics and the Government gamebar.
+- Let provisioned rivals build civic offices with smaller crews and ordinary materials. Rival reviews remain staggered and preserve existing settlement food and employment constraints.
+- Add simulation save format 26. Existing format 25 campaigns load with their current controls and balances.
+
 ## 0.4.3 · The Rise of Civilization
 
 - Earn national recognition through delivered crops, working industry, a frontier settlement or a Marketplace with a completed foreign exchange. Preview requirements and civic building costs in Government.

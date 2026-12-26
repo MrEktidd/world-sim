@@ -291,7 +291,7 @@ export function dispatchTransport(state,world,protectedStock){
  const groups=new Map(),changes=new Map(),incoming=new Map(),shelf=new Map(),traffic=[];
  const reserves=new Map();
  const foodProgram=state.regionalPrograms?.food;
- const foodIncoming=foodProgram?new Map():null;
+ const foodIncoming=foodProgram?new Map(foodProgram.scope.map(({townId})=>[townId,0])):null;
  let programStatus;
  const inboundKey=route=>stockKey(route.destinationId,route.resourceId);
  const stocked=(townId,id,candidates)=>{
@@ -303,7 +303,7 @@ export function dispatchTransport(state,world,protectedStock){
  const addIncoming=(route,ticks)=>{
   const key=inboundKey(route);
   incoming.set(key,(incoming.get(key)??0)+ticks);
-  if(foodIncoming&&route.trip?.phase==='outbound'&&foodValue(route.resourceId)){
+  if(foodIncoming?.has(route.destinationId)&&route.trip?.phase==='outbound'&&foodValue(route.resourceId)){
    const {cargo,ages}=route.trip;
    const arrives=arrivingQuantity(route.resourceId,cargo,ages,state.day+outboundEtaDays(route));
    const rations=arrives*foodValue(route.resourceId);

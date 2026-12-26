@@ -194,15 +194,17 @@ function applyCommand(state,input,world){
 
 }
 
-export const SIMULATION_VERSION=25;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,SIMULATION_VERSION];
+export const SIMULATION_VERSION=26;
+export const supportedSimulationVersions=Array.from({length:SIMULATION_VERSION},(_,index)=>index+1);
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=saved;
+ if(legacy)state={...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks};
+ else if(saved?.version!==SIMULATION_VERSION&&supportedSimulationVersions.includes(saved?.version))state={...saved,version:SIMULATION_VERSION};
  if(state?.version===SIMULATION_VERSION){
   state={ageOfExchange:true,foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<22)state={...state,stockModel:legacyStockModel};

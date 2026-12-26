@@ -7,14 +7,35 @@ import {industrialOptions,regionalIndustryPlan,regionalIndustryReport} from '../
 import {regionalRoadOptions,regionalWorksPlan,regionalWorksReport} from '../simulation/regional-works.js';
 import {primaryGood} from '../simulation/production-orders.js';
 import {formatQuantity,measurement} from '../simulation/quantity.js';
-import {catalogueLink,catalogueMaterials} from './catalogue.js';
+import {catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
 import {element} from './ui.js';
+
+export function programSection(id,{app,context,refresh,content,keyNode}){
+ const definition=regionalPrograms[id],program=app.state.regionalPrograms?.[id];
+ const blocker=regionalAuthorityBlocker(app.state,id);
+ const shell=keyNode(element('details',null,'civic-program'),'regional-'+id);
+ shell.open=context.openRegionalProgram===id;
+ const summary=element('summary'),heading=element('span',null,'civic-program-heading');
+ const status=program?.paused?'Paused':blocker?program?'Awaiting authority':'Locked':program?'Active':'Available';
+ const label=element('span',status,'civic-development-status');label.dataset.status=status;
+ heading.append(illustratedLabel(definition.icon,definition.name),label);
+ summary.append(heading);shell.append(summary);content.append(shell);
+ shell.ontoggle=event=>{
+  const open=event.currentTarget.open;
+  if(open===(context.openRegionalProgram===id))return;
+  context.openRegionalProgram=open?id:null;
+  refresh();
+ };
+ if(!shell.open)return null;
+ const panel=element('div',null,'civic-program-body');
+ panel.dataset.program=id;shell.append(panel);
+ return panel;
+}
 
 export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNode}){
  const id='industry',state=app.state,world=app.record.world;
- const host=keyNode(element('section',null,'civic-rank-promotion'),'regional-industry');
- host.append(element('h3',regionalPrograms[id].name));
- content.append(host);
+ const host=programSection(id,{app,context,refresh,content,keyNode});
+ if(!host)return;
  const view=ui(host);
  const active=regionalIndustryReport(state,world);
  const blocker=active?.blocker??regionalAuthorityBlocker(state,id);
@@ -101,8 +122,9 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
   item.note(formatQuantity(good,stock)+' / '+formatQuantity(good,order.target)+' on hand · '+quote.status+
    (quote.expectedDays?' · '+quote.expectedDays+' days per batch':''));
   if(policy.exportBuffer)item.note(formatQuantity(good,reserve)+' protected locally · '+formatQuantity(good,policy.exportBuffer)+' for export');
-  row.append(catalogueMaterials(quote.materials.length?quote.materials.map(({id,amount})=>({goods:[id],amount})):recipeMaterials(recipe)));
-  if(quote.missing.length)row.append(catalogueMaterials(quote.missing));
+  const materials=quote.missing.length?quote.missing:quote.materials.length?
+   quote.materials.map(({id,amount})=>({goods:[id],amount})):recipeMaterials(recipe);
+  row.append(catalogueMaterials(materials));
  }
  if(rows.length&&!rows.some(row=>row.blocker))view.actions().addControl('industrial-authorize','Authorize Industrial Development',
   ()=>dispatch('authorize',{scope,token}),false,true);
@@ -110,9 +132,8 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
 
 export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode}){
  const id='works',state=app.state,world=app.record.world;
- const host=keyNode(element('section',null,'civic-rank-promotion'),'regional-works');
- host.append(element('h3',regionalPrograms[id].name));
- content.append(host);
+ const host=programSection(id,{app,context,refresh,content,keyNode});
+ if(!host)return;
  const view=ui(host),draft=context.regionalWorks,active=regionalWorksReport(state,world);
  const blocker=active?.blocker??regionalAuthorityBlocker(state,id);
  const dispatch=(action,options={})=>{
@@ -127,6 +148,7 @@ export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode})
  const draw=(row,key)=>{
   const {town,site,policy,quote,status,workers,progress,hours,issue}=row;
   const node=line(town,key),item=ui(node),shelter=policy.kind==='housing';
+  node.classList.add('civic-project-summary');
   if(shelter)item.note(town.housing+' / '+policy.target+' shelter places');
   else if(policy.kind==='road'){
    const destination=own.find(town=>town.id===policy.destinationId);
@@ -136,9 +158,9 @@ export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode})
   item.note(issue??status+(progress!==undefined?' · '+progress+' / '+hours+' labour-hours':''),issue||status.startsWith('Waiting')?'civic-warning':'civic-copy');
   if(quote){
    item.note(quote.hours+' labour-hours per project · '+workers+' / '+policy.workers+' builders · '+policy.keepFree+' workers kept free');
-   const materials=quote.commitment?.length?quote.commitment.map(({id,amount})=>({goods:[id],amount})):quote.materials;
-   node.append(catalogueMaterials(materials));
-   if(quote.missing?.length)node.append(catalogueMaterials(quote.missing));
+   const materials=quote.missing?.length?quote.materials:quote.commitment?.length?
+    quote.commitment.map(({id,amount})=>({goods:[id],amount})):quote.materials;
+   const cost=catalogueMaterials(materials);cost.classList.add('civic-project-cost');node.append(cost);
   }
   if(shelter||site)item.actions().addControl('works-site:'+town.id,'Inspect '+(shelter?'housing':'plan'),()=>{
    if(shelter)app.api.selectSettlement(town,'housing');else app.api.selectFacility(site);
@@ -166,6 +188,7 @@ export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode})
  for(const town of own.filter(town=>!town.placementWarning)){
   const row=line(town,'works-scope'),selected=draft.scope.get(town.id);
   const label=element('label','Project','civic-picker'),select=element('select');
+  select.setAttribute('aria-label','Project for '+town.name);
   select.append(new Option('No project',''),new Option('Shelter target','housing'));
   for(const site of bySettlement.get(town.id)??[]){
    if(!site.placementWarning&&site.construction?.phase==='plan')select.append(new Option(site.name,site.id));

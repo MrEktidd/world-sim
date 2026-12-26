@@ -5,7 +5,7 @@ import {civicHousingPlan} from '../simulation/administration.js';
 import {regionalFoodPlan,regionalFoodReport} from '../simulation/regional-programs.js';
 import {regionalLimits,regionalPrograms} from '../definitions/regional-programs.js';
 import {transportStatusLabels} from './logistics.js';
-import {renderIndustryProgram,renderWorksProgram} from './regional-programs.js';
+import {programSection,renderIndustryProgram,renderWorksProgram} from './regional-programs.js';
 import {charterBlocker} from '../simulation/settlement-charters.js';
 import {developmentReport,regionalAuthorityBlocker} from '../simulation/development.js';
 import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
@@ -112,6 +112,7 @@ export function bindCouncil(app){
    context.regionalFood={target:regionalPrograms.food.defaultDays,scope:new Map(),preview:null};
    context.regionalIndustry={scope:new Map(),preview:null};
    context.regionalWorks={scope:new Map(),preview:null};
+   context.openRegionalProgram=null;
   }
   render(app,current,context,refresh);
  };
@@ -469,95 +470,95 @@ function render(app,{id:page,title,node:panel},context,refresh){
    buildings.host.append(row);
   }
   buildings.actions().link('Manage local delegation','national-economy');
-  const foodProgram=regionalFoodReport(s,w);
-  const foodHeading=keyNode(element('section',null,'civic-rank-promotion'),'regional-food');
-  foodHeading.append(element('h3',regionalPrograms.food.name));
-  content.append(foodHeading);
-  const foodUi=ui(foodHeading);
-  const foodAction=(action,options={})=>{
-   if(app.economic({type:'regional-program',id:'food',action,...options})!==true)return;
-   context.regionalFood.preview=null;
-   refresh();
-  };
-  const reserveStatus=({food,reserve})=>(food.days??0).toFixed(1)+' / '+reserve+' days of food';
-  if(foodProgram){
-   const {program,rows,blocker}=foodProgram;
-   foodUi.note(program.paused?'Paused · carriers finish their current trips':blocker??'Active · '+program.target+'-day reserve goal',program.paused||blocker?'civic-warning':'civic-copy');
-   for(const entry of rows){
-    const line=keyNode(element('div',null,'civic-direction-row'),'food-status:'+entry.townId);
-    line.append(element('h4',entry.town.name));
-    ui(line).note(reserveStatus(entry)+' · '+entry.carriersUsed+' / '+entry.carriers+' program carriers · '+entry.keepFree+' workers kept free');
-    for(const route of entry.routes){
-     const source=own.find(town=>town.id===route.originId);
-     const detail=element('p',null,'civic-copy');
-     detail.append(catalogueLink(route.resourceId,null,'good'),' from '+source.name+' · '+transportStatusLabels[route.status]);
-     if(route.trip?.cargo)detail.append(' · '+formatQuantity(route.resourceId,route.trip.cargo)+' aboard');
-     if(route.lastDelivery)detail.append(' · Last delivered '+formatQuantity(route.resourceId,route.lastDelivery.amount));
-     line.append(detail);
-     ui(line).actions().addControl('food-route:'+route.id,'Inspect shipment',()=>{
-      app.api.layout.openPage('logistics');app.refreshLogistics();app.logistics.focusRoute(route.id);
-     });
-    }
-    if(!entry.routes.length&&(entry.food.days??0)<entry.reserve)ui(line).note('No program shipment is assigned.','civic-warning');
-    foodHeading.append(line);
-   }
-   const actions=foodUi.actions();
-   actions.addControl('food-pause',program.paused?'Resume program':'Pause program',()=>foodAction(program.paused?'resume':'pause'),program.paused&&Boolean(blocker));
-   actions.addControl('food-revoke','Revoke program',()=>foodAction('revoke'));
-  }else{
-   const blocker=regionalAuthorityBlocker(s,'food');
-   if(blocker)foodUi.note(blocker,'civic-warning');
-   else{
-    const draft=context.regionalFood;
-    foodUi.note('Choose settlements that can share food and review the carriers, supplies and travel time before authorizing.');
-    const settings=element('div',null,'civic-direction-settings');
-    const targetLabel=element('label','Target days of food','civic-picker'),target=element('select');
-    for(const n of [7,14,21,30,45,60,90])target.append(new Option(String(n),String(n),false,draft.target===n));
-    target.onchange=event=>{draft.target=Number(event.currentTarget.value);draft.preview=null;refresh();};
-    targetLabel.append(target);settings.append(targetLabel);foodHeading.append(settings);
-    for(const town of own.filter(town=>!town.placementWarning&&workforceSummary(s,town).population)){
-     const line=keyNode(element('div',null,'civic-direction-row'),'food-scope:'+town.id);
-     const selection=draft.scope.get(town.id);
-     const scopeLabel=element('label',null,'civic-picker'),include=element('input');include.type='checkbox';include.checked=Boolean(selection);
-     include.onchange=event=>{
-      if(event.currentTarget.checked)draft.scope.set(town.id,{townId:town.id,carriers:2,keepFree:4});
-      else draft.scope.delete(town.id);
-      draft.preview=null;refresh();
-     };
-     include.disabled=!selection&&draft.scope.size>=regionalLimits.towns;
-     scopeLabel.append(include,town.name);line.append(scopeLabel);
-     if(selection){
-      for(const [key,label,max] of [['carriers','Carrier cap',regionalLimits.carriers],['keepFree','Workers kept free',regionalLimits.keepFree]]){
-       const controlLabel=element('label',label,'civic-picker'),control=element('input');control.type='number';control.min=0;control.max=max;
-       control.setAttribute('aria-label',town.name+' '+label.toLowerCase());control.value=selection[key];
-       control.onchange=event=>{
-        selection[key]=Math.min(max,Math.max(0,Math.trunc(Number(event.currentTarget.value))));draft.preview=null;refresh();
-       };
-       controlLabel.append(control);line.append(controlLabel);
-      }
+  const foodHeading=programSection('food',{app,context,refresh,content,keyNode});
+  if(foodHeading){
+   const foodProgram=regionalFoodReport(s,w);
+   const foodUi=ui(foodHeading);
+   const foodAction=(action,options={})=>{
+    if(app.economic({type:'regional-program',id:'food',action,...options})!==true)return;
+    context.regionalFood.preview=null;
+    refresh();
+   };
+   const reserveStatus=({food,reserve})=>(food.days??0).toFixed(1)+' / '+reserve+' days of food';
+   if(foodProgram){
+    const {program,rows,blocker}=foodProgram;
+    foodUi.note(program.paused?'Paused · carriers finish their current trips':blocker??'Active · '+program.target+'-day reserve goal',program.paused||blocker?'civic-warning':'civic-copy');
+    for(const entry of rows){
+     const line=keyNode(element('div',null,'civic-direction-row'),'food-status:'+entry.townId);
+     line.append(element('h4',entry.town.name));
+     ui(line).note(reserveStatus(entry)+' · '+entry.carriersUsed+' / '+entry.carriers+' program carriers · '+entry.keepFree+' workers kept free');
+     for(const route of entry.routes){
+      const source=own.find(town=>town.id===route.originId);
+      const detail=element('p',null,'civic-copy');
+      detail.append(catalogueLink(route.resourceId,null,'good'),' from '+source.name+' · '+transportStatusLabels[route.status]);
+      if(route.trip?.cargo)detail.append(' · '+formatQuantity(route.resourceId,route.trip.cargo)+' aboard');
+      if(route.lastDelivery)detail.append(' · Last delivered '+formatQuantity(route.resourceId,route.lastDelivery.amount));
+      line.append(detail);
+      ui(line).actions().addControl('food-route:'+route.id,'Inspect shipment',()=>{
+       app.api.layout.openPage('logistics');app.refreshLogistics();app.logistics.focusRoute(route.id);
+      });
      }
+     if(!entry.routes.length&&(entry.food.days??0)<entry.reserve)ui(line).note('No program shipment is assigned.','civic-warning');
      foodHeading.append(line);
     }
-    const options={scope:[...draft.scope.values()],target:draft.target};
-    foodUi.actions().addControl('food-preview','Review Food Security plan',()=>{
-     draft.preview=regionalFoodPlan(app.state,app.record.world,options);refresh();
-    },draft.scope.size<2);
-    if(draft.preview){
-     const {rows,token,shipments,blocker}=draft.preview;
-     if(blocker)foodUi.note(blocker,'civic-warning');
-     for(const row of rows){
-      const line=keyNode(element('div',null,'civic-direction-row'),'food-proposal:'+row.town.id);
-      line.append(element('h4',row.town.name));ui(line).note(reserveStatus(row));
-      if(row.blocker)ui(line).note(row.blocker,'civic-warning');
-      if(row.shipment){
-       const {origin,id,load,workers,firstDeliveryDay,missedMeals}=row.shipment;
-       const detail=element('p',null,missedMeals?'civic-warning':'civic-copy');
-       detail.append(formatQuantity(id,load)+' ',catalogueLink(id,null,'good'),' from '+origin.name+' · '+workers+' carriers · first delivery in '+firstDeliveryDay+' days'+(missedMeals?' · projected shortage before arrival':''));
-       line.append(detail);
+    const actions=foodUi.actions();
+    actions.addControl('food-pause',program.paused?'Resume program':'Pause program',()=>foodAction(program.paused?'resume':'pause'),program.paused&&Boolean(blocker));
+    actions.addControl('food-revoke','Revoke program',()=>foodAction('revoke'));
+   }else{
+    const blocker=regionalAuthorityBlocker(s,'food');
+    if(blocker)foodUi.note(blocker,'civic-warning');
+    else{
+     const draft=context.regionalFood;
+     foodUi.note('Choose settlements that can share food and review the carriers, supplies and travel time before authorizing.');
+     const settings=element('div',null,'civic-direction-settings');
+     const targetLabel=element('label','Target days of food','civic-picker'),target=element('select');
+     for(const n of [7,14,21,30,45,60,90])target.append(new Option(String(n),String(n),false,draft.target===n));
+     target.onchange=event=>{draft.target=Number(event.currentTarget.value);draft.preview=null;refresh();};
+     targetLabel.append(target);settings.append(targetLabel);foodHeading.append(settings);
+     for(const town of own.filter(town=>!town.placementWarning&&workforceSummary(s,town).population)){
+      const line=keyNode(element('div',null,'civic-direction-row civic-program-scope'),'food-scope:'+town.id);
+      const selection=draft.scope.get(town.id);
+      const scopeLabel=element('label',null,'civic-program-check'),include=element('input');include.type='checkbox';include.checked=Boolean(selection);
+      include.onchange=event=>{
+       if(event.currentTarget.checked)draft.scope.set(town.id,{townId:town.id,carriers:2,keepFree:4});
+       else draft.scope.delete(town.id);
+       draft.preview=null;refresh();
+      };
+      include.disabled=!selection&&draft.scope.size>=regionalLimits.towns;
+      scopeLabel.append(include,town.name);line.append(scopeLabel);
+      if(selection){
+       for(const [key,label,max] of [['carriers','Carrier cap',regionalLimits.carriers],['keepFree','Workers kept free',regionalLimits.keepFree]]){
+        const controlLabel=element('label',label,'civic-picker'),control=element('input');control.type='number';control.min=0;control.max=max;
+        control.setAttribute('aria-label',town.name+' '+label.toLowerCase());control.value=selection[key];
+        control.onchange=event=>{
+         selection[key]=Math.min(max,Math.max(0,Math.trunc(Number(event.currentTarget.value))));draft.preview=null;refresh();
+        };
+        controlLabel.append(control);line.append(controlLabel);
+       }
       }
       foodHeading.append(line);
      }
-     if(shipments.length)foodUi.actions().addControl('food-authorize','Authorize Food Security',()=>foodAction('authorize',{...options,token}),false,true);
+     const options={scope:[...draft.scope.values()],target:draft.target};
+     foodUi.actions().addControl('food-preview','Review Food Security plan',()=>{
+      draft.preview=regionalFoodPlan(app.state,app.record.world,options);refresh();
+     },draft.scope.size<2);
+     if(draft.preview){
+      const {rows,token,shipments,blocker}=draft.preview;
+      if(blocker)foodUi.note(blocker,'civic-warning');
+      for(const row of rows){
+       const line=keyNode(element('div',null,'civic-direction-row'),'food-proposal:'+row.town.id);
+       line.append(element('h4',row.town.name));ui(line).note(reserveStatus(row));
+       if(row.blocker)ui(line).note(row.blocker,'civic-warning');
+       if(row.shipment){
+        const {origin,id,load,workers,firstDeliveryDay,missedMeals}=row.shipment;
+        const detail=element('p',null,missedMeals?'civic-warning':'civic-copy');
+        detail.append(formatQuantity(id,load)+' ',catalogueLink(id,null,'good'),' from '+origin.name+' · '+workers+' carriers · first delivery in '+firstDeliveryDay+' days'+(missedMeals?' · projected shortage before arrival':''));
+        line.append(detail);
+       }
+       foodHeading.append(line);
+      }
+      if(shipments.length)foodUi.actions().addControl('food-authorize','Authorize Food Security',()=>foodAction('authorize',{...options,token}),false,true);
+     }
     }
    }
   }
