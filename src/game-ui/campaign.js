@@ -1,3 +1,4 @@
+import {industryPanel} from "./industry.js";
 import {campaignGamebar} from './gamebar.js';
 import {nationalEconomyPanel} from './national-economy.js';
 import {syncButtonSelect} from './button-select.js';
@@ -39,6 +40,8 @@ export class Campaign {
    api.selectSettlement(town,tab);
   };
   this.foodAlert=foodAlertPanel(openSettlement);
+  this.industry=industryPanel($('industry-page'),input=>this.economic(input),site=>api.selectFacility(site),id=>api.layout.openPage(id));
+  new MutationObserver(()=>this.refreshNationalPlanning()).observe($('industry-page'),{attributes:true,attributeFilter:['hidden']});
   const economyHost=$('national-economy-page');
   this.nationalPlanning=nationalEconomyPanel({
    openTown:openSettlement,
@@ -377,6 +380,7 @@ export class Campaign {
   return report;
  }
  refreshNationalPlanning(fromClock=false){
+  if(this.state?.playerId&&!$("industry-page").hidden)this.industry(this.state,this.record.world.radius,fromClock);
   if(!this.state?.playerId||$('national-economy-page').hidden)return;
   const now=performance.now();
   if(fromClock&&now-(this.planningPaintAt??0)<350)return;

@@ -32,6 +32,8 @@ function foodDetail({state,world,pantries}){
 export const gamebarCategories=[
  {id:'population',label:'Population',page:'workforce',icon:'population',
   value:({population})=>short(population),detail:populationDetail,ariaLabel:({population})=>'Population '+fmt(population)},
+ {id:'workforce',label:'Workforce',page:'workforce',icon:'workforce',value:({report})=>short(report.unassigned)+' free',
+  detail:populationDetail,ariaLabel:({report})=>'Workforce '+fmt(report.unassigned)+' unassigned of '+fmt(report.eligible)},
  {id:'food',label:'Food',page:'food-overview',icon:'food',
   value:({pantries})=>days(pantries.days),tone:({pantries})=>pantries.atRisk?'warning':pantries.days==null?'neutral':'food',
   detail:foodDetail,ariaLabel:({pantries})=>'Food on hand '+(pantries.days==null?'unavailable':foodDays(pantries.days))+

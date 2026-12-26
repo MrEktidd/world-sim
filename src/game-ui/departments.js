@@ -10,6 +10,7 @@ export const departments = [
   {id:'overview', width:465, label:'Overview', component:'nation-page', keywords:'capital founding settlement'},
   {id:'capital-outlook', width:465, label:'Capital outlook', component:'capital-outlook-page',
    keywords:'capital settlement food plan reserves supply arrivals first settlement guide', available:founded},
+  {id:'industry',width:675,label:'Production & Industry',component:'industry-page',keywords:'manufacturing workshop orders domestic needs chains',available:founded},
   {id:'national-economy',width:675,label:'National economy',component:'national-economy-page',
    keywords:'specialization settlements economic planning supply demand imports exports agriculture reserves',available:founded},
   {id:'places', label:'Find places', component:'places-page', keywords:'focus nation settlement map', available:founded}

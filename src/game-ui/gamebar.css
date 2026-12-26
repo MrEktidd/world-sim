@@ -84,3 +84,5 @@
 #food-overview-page .gamebar-food-summary dd{font-variant-numeric:tabular-nums;color:var(--text)}
 #food-overview-page h3{margin:18px 0 7px;color:var(--secondary)}
 #food-overview-page input[type=search]{margin:6px 0}
+.gamebar-icon[data-icon=workforce]{--stat-icon:url("../../assets/icons/map-nodes/worker-camp.svg")}
+#atlas-app .gamebar-tab[data-stat=workforce]{--stat-color:#dcc69e}
