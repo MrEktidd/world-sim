@@ -1,5 +1,5 @@
 import {assessNation} from './economic-assessment.js';
-import {tradeableStock,worth,priceFor,referenceWorth,survivesJourney} from './exchange.js';
+import {exportableStock,tradeableStock,worth,priceFor,referenceWorth,survivesJourney} from './exchange.js';
 import {registry} from '../resources/registry.js';
 import {measurement,quantityFromTicks} from './quantity.js';
 import {exchangeRules as rules} from '../definitions/exchange.js';
@@ -38,7 +38,7 @@ export function settlementMarket(state,world,town){
   // Existing exportQuote remains authoritative regarding seeds, floors,
   // household issues and reservations. Keep a further planning buffer for
   // imminent consumption, rather than sell inputs for today's workshop.
-  const exportable=shortage>0?0:floor(id,Math.min(tradeableStock(state,world,town,id),
+  const exportable=shortage>0?0:floor(id,Math.min(exportableStock(state,world,town,id),
     Math.max(0,row.exportable-ownUse)));
   const amount=floor(id,shortage);
   const item={id,available:row.available,reserved:row.reserved,exportable,shortage,value,urgency,
@@ -53,10 +53,32 @@ export function settlementMarket(state,world,town){
  cache.reports.set(town.id,result);return result;
 }
 
-function candidates(state,world,from,to,travel,provisions){
+// Durable payment can have genuine utility even if funded future output
+// reduced today's reported shortage. Require observed use or a real queued
+// requirement, and cap the purchase at small coverage; no pure surplus swaps.
+function paymentNeed(market,id){
+ if(hunger(id))return 0;
+ const row=market.report.goods.get(id);
+ if(!row)return 0;
+ const observed=market.report.observedDays>=7?Math.max(0,row.history.consumption??0):0;
+ const goal=Math.max(observed*14,row.projectedUse*14,row.processingNext??0,row.constructionMissing??0);
+ return Math.max(0,goal-row.available-(row.inbound??0));
+}
+// Fixed recurring quantities do not silently reprice. At least one side
+// must still need the agreed good, and the other must need it or have real
+// durable payment use at its present coverage.
+export function usefulTradeTerms(state,world,origin,destination,terms){
+ const from=settlementMarket(state,world,origin),to=settlementMarket(state,world,destination);
+ if(!from||!to)return false;
+ const strict=(market,id)=>hunger(id)?market.foodNeed/hunger(id):market.goods.get(id)?.shortage??0;
+ const a=strict(to,terms.give),b=strict(from,terms.get);
+ return a>0&&(b>0||paymentNeed(from,terms.get)>=terms.k)||b>0&&paymentNeed(to,terms.give)>=terms.q;
+}
+function candidates(state,world,from,to,travel,provisions,allowPayment=false){
  const receiver=to.report;
  return from.offers.map(offer=>{
-  const id=offer.id,need=hunger(id)?to.foodNeed/hunger(id):to.goods.get(id)?.shortage??0;
+  const id=offer.id,strict=hunger(id)?to.foodNeed/hunger(id):to.goods.get(id)?.shortage??0;
+  const need=allowPayment?paymentNeed(to,id):strict;
   if(!need)return null;
   const available=floor(id,Math.min(offer.amount,need,
     tradeableStock(state,world,from.report.town,id,provisions)));
@@ -77,10 +99,11 @@ export function complementaryTrade(state,world,origin,destination,travel,relatio
  const standing=relation.standing??0;
  if(standing<rules.minimumStanding)return null;
  const price=priceFor(state,origin,{...relation,standing});
- const outbound=candidates(state,world,from,to,travel,travel*rules.crew);
+ const allowed=rows=>rows.filter(row=>!relation.exportBlocked?.includes(row.id));
+ const outbound=allowed(candidates(state,world,from,to,travel,travel*rules.crew));
  const inbound=candidates(state,world,to,from,travel,0);
  let best=null;
- for(const a of outbound)for(const b of inbound){
+ const compare=(sales,purchases)=>{for(const a of sales)for(const b of purchases){
   if(a.id===b.id)continue;
   // A shared bilateral reference value avoids reversing a scarcity premium
   // when the buyer becomes a seller. Keep the original minimum price spread.
@@ -91,6 +114,78 @@ export function complementaryTrade(state,world,origin,destination,travel,relatio
   // Favor useful deliveries with modest labour burden, not nominal turnover.
   const score=(q*a.utility*(1+a.urgency)+k*b.utility*(1+b.urgency))/(1+travel/14);
   if(!best||score>best.score)best={give:a.id,q,get:b.id,k,score,exchangeRate:rate};
+ } };
+ compare(outbound,inbound);
+ if(!best){
+  if(outbound.length)compare(outbound,candidates(state,world,to,from,travel,0,true));
+  if(inbound.length)compare(allowed(candidates(state,world,from,to,travel,travel*rules.crew,true)),inbound);
  }
  return best;
+}
+
+// Foreign investment is driven by identifiable demand, not a blanket
+// increase to every production target. Query only a small local market set,
+// and do not treat an undiscovered human capital as public intelligence.
+import {processingRecipes,recipeMaterials} from '../definitions/production.js';
+import {economicIndex} from './economy.js';
+import {distanceM} from '../world/operating-region.js';
+import {journey} from './council.js';
+import {atWar} from './military-state.js';
+
+export function rivalExportOpportunities(state,world,town){
+ const nation=state.nations.find(n=>n.id===town.ownerId);
+ if(!nation||nation.id===state.playerId)return [];
+ const market=settlementMarket(state,world,town);
+ if(!market||market.report.workforce.unassigned<2||market.report.food.days<21)return [];
+ const range=85000*(nation.knowledge.includes('pathfinding')?2:1);
+ const index=economicIndex(state),relations=state.council?.foreignRelations??{};
+ const partners=state.nations.filter(n=>n.id!==nation.id&&n.id!==state.playerId&&
+  !atWar(state,nation.id,n.id)&&!relations[JSON.stringify([nation.id,n.id].sort())]?.embargo)
+  .map(n=>index.holders.get(n.capitalId)).filter(Boolean)
+  .map(t=>({town:t,distance:distanceM(town.position,t.position,world.radius)}))
+  .filter(p=>p.distance<=range).sort((a,b)=>a.distance-b.distance||a.town.id.localeCompare(b.town.id))
+  .slice(0,3).flatMap(p=>{
+   const travel=journey(world,town.position,p.town.position,range);
+   const buyer=travel?settlementMarket(state,world,p.town):null;
+   return buyer?[{...p,buyer,travel}]:[];
+  });
+ if(!partners.length)return [];
+ const sites=(index.bySettlement.get(town.id)??[]).filter(s=>s.lifecycle==='established');
+ const known=recipe=>nation.knowledge.includes(recipe.knowledge);
+ const recipes=[...processingRecipes.values()].filter(known);
+ const have=id=>{
+  const row=market.report.goods.get(id);
+  return Math.max(0,(row?.available??0)-(row?.constructionCommitted??0));
+ };
+ const usable=(id,amount)=>have(id)>=amount||sites.some(site=>recipes.some(recipe=>
+  recipe.site===site.definitionId&&recipe.outputs[id]>0&&(market.report.goods.get(id)?.outputCapacity??0)>0));
+ const fundable=req=>[req,req.alternative].filter(Boolean).some(group=>
+  group.goods.some(id=>usable(id,group.amount)));
+ const opportunities=[];
+ for(const recipe of recipes){
+  const [good,lot]=Object.entries(recipe.outputs)[0];
+  if(!lot||!recipeMaterials(recipe).every(fundable))continue;
+  // Don't propose shipping today's perishables on a lengthy trip as a
+  // speculative export investment. Food matching remains handled live.
+  if(hunger(good))continue;
+  for(const {buyer,travel,town:partner} of partners){
+   const demand=buyer.goods.get(good)?.shortage??0;
+   if(!demand||buyer.goods.get(good)?.exportable>0)continue;
+   const target=Math.min(4*lot,Math.max(lot,Math.ceil(demand/lot)*lot));
+   // Score reciprocity when we can genuinely use something they have.
+   // No requirement to create a fabricated stock objective for payment.
+   const reciprocal=buyer.offers.find(row=>(market.goods.get(row.id)?.shortage??0)>0||hunger(row.id)&&market.foodNeed>0);
+   const material=recipeMaterials(recipe).reduce((sum,req)=>sum+Math.min(...[req,req.alternative].filter(Boolean)
+    .flatMap(group=>group.goods.map(id=>worth(id)*group.amount))),0);
+   const margin=Math.max(.1,(localValue(buyer.report,good)*lot-material)/Math.max(1,recipe.hours));
+   const installed=sites.some(site=>site.definitionId===recipe.site);
+   const score=(1+Math.min(3,demand/lot))*margin*(installed?1.5:1)*(reciprocal?1.5:1)
+    /(1+travel/14);
+   opportunities.push({good,target,recipeId:recipe.id,score,partner:partner.id,...(reciprocal?{payment:reciprocal.id}:{})});
+  }
+ }
+ // One best partner and recipe per produced good, with stable ties.
+ const seen=new Set();
+ return opportunities.sort((a,b)=>b.score-a.score||a.good.localeCompare(b.good)||a.recipeId.localeCompare(b.recipeId)||a.partner.localeCompare(b.partner))
+  .filter(row=>!seen.has(row.good)&&seen.add(row.good)).slice(0,4);
 }

@@ -1,3 +1,4 @@
+import {commerceProductionCommand,commercialProductionDay,validCommercialProduction} from './commercial-production.js';
 import {issueDomesticGoods,validDomestic} from './domestic.js';
 import {militaryCommand,militaryDay,validMilitary} from './military.js';
 import {formations} from './military-state.js';
@@ -89,6 +90,7 @@ function applyCommand(state,input,world){
  if(state&&input?.type==='approve-distribution-plan')return approveDistributionPlan(state,world,input,command);
  if(state&&input?.type==='set-administration')return administrationCommand(state,input);
  if(state&&input?.type==='order-road')return orderRoad(state,input,world,command);
+ if(state&&['commerce-production-policy','commerce-export-target'].includes(input?.type))return commerceProductionCommand(state,input);
  if(state&&input?.type==='set-economic-plan')return economicPolicyCommand(state,input);
  if(input?.type==='immigration')return immigrationCommand(state,input,world);
  if(input?.type==='initialize'){
@@ -272,7 +274,7 @@ export function restore(saved,world){
  if(!validTransport(state)||!validEconomy(state)||!validEquipment(state,world)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state)||!validImmigration(state,world))fail();
- if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCorridors(state)||!validAdministration(state))fail();
+ if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state))fail();
  state=restoreSettlementRanks(state);
  if(saved.version<8)state=upgradeAquaticRecovery(state);
  return saved.version<14?upgradeFoodRecovery(state):state;
@@ -291,6 +293,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
     if(next.nations[i].personality)next=develop(next,world,next.nations[i],command,settings,slot);
    mark('rival-development');
    next=militaryDay(administrationDay(civicDay(next,world,command),world,command),world,command);
+   next=commercialProductionDay(next,world,command);
    mark('civic-admin-military');
    const activity=practicalDiscovery?activityLog():null;
    const extracted=extractDay(next,world,activity?.record);mark('extraction');

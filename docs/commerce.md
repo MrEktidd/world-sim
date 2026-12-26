@@ -12,3 +12,8 @@ Draft plan based on 0.4.11
 ## Checkpoint 1 · market and exchange
 
 Live settlement price and surplus/shortage projections, bounded complementary matching, actor-neutral autonomous recurring barter with real inventory, crew and travel, using existing Council caravan material movement. Preserve explicit player consent and legacy trade paths. Validate before layering commercial production and UI.
+
+
+## Checkpoint 2 · demand and specialization
+
+Controlled commerce fixtures now cover repeat trade, protected stock, player consent, interruption and physical crew commitments. Opt-in commercial order automation follows actual contracts, export targets and household preparation; rivals diversify only when local resources, knowledge and observed partner demand justify it. Higher city rank requires sustained provisions, housing and active livelihoods. Long-campaign testing identified and corrected a pre-existing foreign equipment ownership validation and replenishment bug. UI integration follows.

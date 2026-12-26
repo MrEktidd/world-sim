@@ -8,7 +8,7 @@ import {routeCrews,transportCapacity} from './transport.js';
 import {settlementFood} from './food.js';
 import {assessNation} from './economic-assessment.js';
 import {arrivingQuantity,splitAges} from './stock-age.js';
-import {registry} from '../resources/registry.js';
+import {registry,isPlayerResource} from '../resources/registry.js';
 import {atWar} from './military-state.js';
 
 const amount=(id,value,round=Math.floor)=>quantityFromTicks(id,round(Math.max(0,value)*10**measurement(id).precision+1e-8));
@@ -36,11 +36,15 @@ function exportContext(state,world,town){
  info.towns.set(town.id,data);
  return data;
 }
-export function tradeableStock(state,world,town,id,travel=0){
+export function exportableStock(state,world,town,id,travel=0){
  const ctx=exportContext(state,world,town);
  const {ticks}=exportQuote(state,town,world.radius,id,ctx.stocked,ctx.claims,quantityTicks(id,ctx.floors.get(id)??0),travel);
  return Math.min(quantityFromTicks(id,ticks),
-  availableQuantity(state.inventories[inventoryId(town.id)],id),transportCapacity(id,rules.crew));
+  availableQuantity(state.inventories[inventoryId(town.id)],id));
+}
+// Quotes use at most one real caravan; market stock is the total loadable surplus.
+export function tradeableStock(state,world,town,id,travel=0){
+ return Math.min(exportableStock(state,world,town,id,travel),transportCapacity(id,rules.crew));
 }
 
 export function worth(id){
@@ -98,7 +102,7 @@ export function dynamicMarket(state,world,key,origin,destination,travel,{reliefR
    const signal=row?.history.consumption??0;
    return {id,stock,rate,score:need+Math.min(1,signal/Math.max(stock,.01))+.1*Math.log1p(rate*stock)};
   }).filter(item=>item.stock>0).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id)).slice(0,4);
- const sales=exports(origin,abroad,travel,id=>!reliefRations||rationValue(id)>0);
+ const sales=exports(origin,abroad,travel,id=>!relation.exportBlocked?.includes(id)&&(!reliefRations||rationValue(id)>0));
  const purchases=exports(destination,home,0,id=>!reliefRations||!rationValue(id));
  const price=priceFor(state,origin,relation);
  const rows=[];
@@ -131,6 +135,7 @@ export function invitationBlocker(state,world,terms,travel){
  const invite=(state.council?.invitations??[]).find(row=>row.day===terms.invitationDay&&
   ['key','from','to','give','get','q','k'].every(key=>row[key]===terms[key]));
  if(!invite||state.day>=invite.day+rules.invitationLifetime)return 'This invitation is no longer available. Ask for a new exchange quote.';
+ if(state.council?.relations[invite.key]?.exportBlocked?.includes(invite.give))return 'This good is restricted for exports to this partner.';
  if(!invite.need&&!travel)return null;
  const {origin,destination}=tradeTowns(state,invite.key,invite.from,invite.to);
  if(invite.need&&(!destination||!foodNeed(state,world,destination)))
@@ -149,6 +154,7 @@ export function validateDeal(state,world,terms,travel,{actorId=state.playerId,re
   !origin.cohorts||!Object.keys(origin.cohorts).length||!Object.keys(destination.cohorts).length||!travel)
   throw Error('Choose inhabited settlements with a reachable land trail.');
  if(!validTradeTerms(terms))throw Error('Enter two distinct goods and quantities the crew can carry.');
+ if(relation.exportBlocked?.includes(give))throw Error('This good is restricted for exports to this partner.');
  if(workforceSummary(state,origin).unassigned<rules.crew)throw Error('Free two eligible workers at the sending settlement.');
  if(tradeableStock(state,world,origin,give,travel*rules.crew)<q||tradeableStock(state,world,destination,get)<k)
   throw Error('The exchange would draw on protected stock or exceed available inventory.');
@@ -180,6 +186,7 @@ export function validExchange(state){
    rules.intervals.includes(deal.interval)&&typeof deal.paused==='boolean'&&(deal.lastSkip===undefined||typeof deal.lastSkip==='string'&&deal.lastSkip.length<=160)&&Number.isSafeInteger(deal.due)&&deal.due>=0)&&
   Array.isArray(history)&&history.length<=rules.historyLimit&&history.every(entry=>validTradeTerms(entry,entry.consolidated===true)&&
    state.nations.some(n=>n.id===entry.key)&&Number.isSafeInteger(entry.day)&&entry.day>=0&&entry.day<=state.day)&&
-  Object.values(c.relations).every(rel=>['embargo','tradePact'].every(id=>rel[id]===undefined||typeof rel[id]==='boolean')&&
+  Object.values(c.relations).every(rel=>['embargo','tradePact','preferred'].every(id=>rel[id]===undefined||typeof rel[id]==='boolean')&&
+   (rel.exportBlocked===undefined||Array.isArray(rel.exportBlocked)&&rel.exportBlocked.length<=registry.definitions.size&&new Set(rel.exportBlocked).size===rel.exportBlocked.length&&rel.exportBlocked.every(id=>isPlayerResource(id)&&registry.definitions.get(id)?.components.storage))&&
    (rel.grievances===undefined||Number.isSafeInteger(rel.grievances)&&rel.grievances>=0));
 }

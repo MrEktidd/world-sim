@@ -2,6 +2,7 @@ import {researchImageFiles} from './src/definitions/research-images.js';
 
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
+ "./src/simulation/commercial-production.js",
  "./src/simulation/market-summary.js",
  "./src/game-ui/industry.js",
  "./src/definitions/industry.js",

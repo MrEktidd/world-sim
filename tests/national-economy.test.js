@@ -300,8 +300,11 @@ test('negotiated exchange uses the selected depot, honors reserves and can recur
  assert.throws(()=>f.act('council',{action:'exchange',...terms}),/protected stock/);
  f.act('set-economic-plan',{townId:depot.id,resourceId:offer.give,amount:0});
  const before=f.stock(depot,offer.give),capitalWorkers=workforceSummary(f.state,f.home).assigned;
+ const consumed=()=>f.state.economicHistory.daily[f.state.day]?.[JSON.stringify([depot.ownerId,depot.id,offer.give,'consumption'])]??0;
+ const priorConsumed=consumed();
  f.act('council',{action:'charter-exchange',...terms});
- assert.equal(f.stock(depot,offer.give),before-offer.q);
+ const provisions=quantityTicks(offer.give,consumed())-quantityTicks(offer.give,priorConsumed);
+ assert.equal(quantityTicks(offer.give,f.stock(depot,offer.give)),quantityTicks(offer.give,before)-quantityTicks(offer.give,offer.q)-provisions,'Outgoing lot and any rations taken from the same food are debited exactly once');
  assert.equal(f.state.council.duty[depot.id],2);
  assert.equal(workforceSummary(f.state,f.home).assigned,capitalWorkers);
  f.reload();f.tick(travel);

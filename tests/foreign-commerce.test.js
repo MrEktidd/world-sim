@@ -135,3 +135,28 @@ test('known partner suggests ordinary complementary goods but only explicit acce
  assert.equal(state.inventories[inventoryId(home.id)].goods[invite.give],stock-invite.q);
  assert.doesNotThrow(()=>restore(JSON.parse(JSON.stringify(state)),world));
 });
+
+test('preferred partners and good-specific export restrictions respect player consent and in-flight cargo',()=>{
+ const f=start(),{world}=f,home=f.state.settlements[0],other=f.towns[1],key=other.ownerId;
+ let state={...f.state,day:28,settlements:f.state.settlements.map(t=>t.id===home.id?{...t,economicPlan:{specialization:'generalist',foodDays:0,goods:{tools:200}}}:t),
+  council:{...council(f.state),relations:{[key]:{standing:0,access:false,pact:false}}}};
+ state=civicDay(state,world,command);
+ const invite=state.council.invitations.find(row=>row.key===key);
+ assert.ok(invite);
+ const act=input=>state=command(state,{type:'council',key,...input},world);
+ act({action:'prefer-partner',preferred:true});
+ assert.equal(state.council.relations[key].preferred,true);
+ act({action:'restrict-export',resourceId:invite.give,restricted:true});
+ const before=state;
+ assert.throws(()=>act({action:'exchange',...invite,invitationDay:invite.day}),/restricted/);
+ assert.equal(state,before);
+ assert.equal(state.council.missions.length,0);
+ act({action:'restrict-export',resourceId:invite.give,restricted:false});
+ act({action:'exchange',...invite,invitationDay:invite.day});
+ const cargo=structuredClone(state.council.missions[0].cargo);
+ act({action:'restrict-export',resourceId:invite.give,restricted:true});
+ assert.deepEqual(state.council.missions[0].cargo,cargo);
+ state=restore(JSON.parse(JSON.stringify(state)),world);
+ state=civicDay({...state,day:state.council.missions[0].due},world,command);
+ assert.equal(state.council.trades,1,'existing in-flight delivery settles normally');
+});

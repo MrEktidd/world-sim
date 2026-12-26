@@ -28,7 +28,7 @@ export const ranks=Object.freeze([
   {name:'Mixed livelihood',sites:4,kinds:['food','materials']},
   {name:'Workshop hub',sites:3,recentProcessing:true}
  ]},
- {name:'City',residents:500,established:8,industries:4}
+ {name:'City',residents:500,established:8,industries:4,foodDays:30,mealCoverage:95,reviews:3,activeLivelihoods:2}
 ]);
 export const projects={
  palisades:{id:'palisade',name:'Palisade',logs:4,stone:8,hours:32,category:'military',effect:'Adds four strength in border defence.'},

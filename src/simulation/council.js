@@ -2,10 +2,10 @@ import {atWar,militaryRoom,warBetween,stationedStrength,retreatForeignGarrisons}
 import {spoilCargo} from './perishables.js';
 import {splitAges,validAges} from './stock-age.js';
 import {exchangeRules} from '../definitions/exchange.js';
-import {complementaryTrade,settlementMarket} from './market-summary.js';
+import {complementaryTrade,usefulTradeTerms} from './market-summary.js';
 import {foodReserveDays} from './economic-policy.js';
 import {rivalFoodInvitation,invitationBlocker,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange,survivesJourney} from './exchange.js';
-import {registry} from '../resources/registry.js';
+import {registry,isPlayerResource} from '../resources/registry.js';
 import {worksiteSpatial} from './geographic.js';
 import {manageSurplus} from './rivals.js';
 import {transportCapacity,transportTrailDays} from './transport.js';
@@ -154,7 +154,9 @@ function sendExchange(state,w,terms,command,{actorId=state.playerId,relation=sta
  const days=travel??exchangeTravel(state,w,terms.key,terms.from,terms.to);
  const {origin,destination}=validateDeal(state,w,terms,days,{actorId,relation});
  if(actorId!==state.playerId){
-  const food=settlementFood(state,origin,w.radius);
+  const food=settlementFood(state,origin,w.radius),partnerFood=settlementFood(state,destination,w.radius);
+  const edible=id=>Boolean(registry.definitions.get(id)?.components.food);
+  check((food.days>=7||edible(terms.get))&&(partnerFood.days>=7||edible(terms.give)),'Food-insecure settlements suspend ordinary exports until supplies recover.');
   check(food.rations>=food.demand*Math.max(1,foodReserveDays(origin))+days*exchangeRules.crew+(registry.definitions.get(terms.give)?.components.food?.hunger??0)*terms.q,'Travel provisions would draw on protected food.');
   check(survivesJourney(state,origin,terms.give,terms.q,days)&&survivesJourney(state,destination,terms.get,terms.k,days),'Cargo would spoil before arrival.');
  }
@@ -184,7 +186,7 @@ export function market(s,n,w){
   const wanted=availableQuantity(inv,give);
   if(offer>=5&&(!available||!surplus))continue;
   const need=hungry&&edible(give);
-  const accepted=rel?.standing>=-10&&surplus>=k+(get==='tools'?4:2)&&
+  const accepted=!rel?.exportBlocked?.includes(give)&&rel?.standing>=-10&&surplus>=k+(get==='tools'?4:2)&&
    !(hungry&&edible(get))&&(need||n.personality==='Merchant'||wanted<q*6||surplus>k*4);
   const enough=available>=q+floor;
   const score=accepted&&enough?(need?10:1)*surplus/k/(1+wanted/q):0;
@@ -193,6 +195,7 @@ export function market(s,n,w){
  return rows.sort((a,b)=>b.score-a.score);
 }
 export function caravanBlocker(s,w,n,days,[id,amount,get,count]){
+ if(council(s).relations[n.id]?.exportBlocked?.includes(id))return 'This good is restricted for exports to this partner.';
  if(!days)return 'No reachable caravan trail.';
  const t=capital(s),crew=parties.trade;
  if(workforceSummary(s,t).unassigned<crew)return 'Free '+crew+' capital workers.';
@@ -327,8 +330,16 @@ export function civicCommand(state,input,w,command){
  }else{
   const n=s.nations.find(n=>n.id===key),rel=c.relations[key];
   check(n&&rel,'Discover this civilization first.');
-  if(atWar(s,s.playerId,key))check(['recall','cancel-exchange'].includes(action),'End the war before opening diplomatic or trade agreements.');
-  if(action==='exchange'||action==='charter-exchange'){
+  if(atWar(s,s.playerId,key))check(['recall','cancel-exchange','prefer-partner','restrict-export'].includes(action),'End the war before opening diplomatic or trade agreements.');
+  if(action==='prefer-partner'){
+   check(typeof input.preferred==='boolean','Choose whether to prefer this trading partner.');
+   rel.preferred=input.preferred;
+  }else if(action==='restrict-export'){
+   const {resourceId,restricted}=input;
+   check(typeof restricted==='boolean'&&isPlayerResource(resourceId)&&registry.definitions.get(resourceId)?.components.storage,'Choose a storable good and export policy.');
+   const ids=new Set(rel.exportBlocked??[]);if(restricted)ids.add(resourceId);else ids.delete(resourceId);
+   rel.exportBlocked=[...ids].sort();
+  }else if(action==='exchange'||action==='charter-exchange'){
    const {from,to,give,get,q,k,interval}=input,terms={key,from,to,give,get,q,k};
    if(action==='charter-exchange'){
     check(rel.tradePact&&exchangeRules.intervals.includes(interval),'Agree a trade pact and choose a valid interval.');
@@ -488,11 +499,7 @@ function foreignCommerce(s,w,command,c){
    const {origin,destination}=tradeTowns(s,agreement.key,agreement.from,agreement.to,agreement.actorId);
    check(origin&&destination,'Settlement unavailable.');
    const travel=foreignTravel(s,w,origin,destination);
-   const needed=(town,id)=>{
-    const market=settlementMarket(s,w,town);
-    return registry.definitions.get(id)?.components.food?market?.foodNeed>0:market?.goods.get(id)?.shortage>0;
-   };
-   check(needed(origin,agreement.get)&&needed(destination,agreement.give),'The agreed goods no longer meet both settlements’ current demand.');
+   check(usefulTradeTerms(s,w,origin,destination,agreement),'The agreed goods no longer meet both settlements’ current demand or useful payment needs.');
    s=sendExchange(s,w,agreement,command,{actorId:agreement.actorId,relation:foreignRelation(c,agreement.actorId,agreement.key),contractId:agreement.id,travel});
    agreement.due=s.day+agreement.interval;delete agreement.lastSkip;delete agreement.failedReviews;
   }catch(error){
@@ -625,7 +632,7 @@ export function civicDay(state,w,command){
  for(const n of rivals)s=expand(s,c,n,w,command);
  if(foreignReview)s=foreignCommerce(s,w,command,c);
  if(outreach){
-  const ids=Object.keys(c.relations),key=ids[Math.floor(s.day/exchangeRules.invitationReviewDays)%ids.length];
+  const ids=Object.keys(c.relations).flatMap(id=>c.relations[id].preferred?[id,id]:[id]),key=ids[Math.floor(s.day/exchangeRules.invitationReviewDays)%ids.length];
   const partner=s.nations.find(n=>n.id===key);
   const a=capital(s),b=capital(s,partner),days=caravanDays(s,w,partner,a,b);
   let proposal;
