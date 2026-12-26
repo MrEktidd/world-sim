@@ -6,13 +6,17 @@ import assert from 'node:assert/strict';
 import {foodBenchmarkMap as map,landRecord as fixture} from '../scripts/benchmark-food-labour.mjs';
 import {advanceCampaign,command} from '../src/simulation/engine.js';
 const option=(key,value)=>Number(process.argv.find(x=>x.startsWith('--'+key+'='))?.split('=')[1]??value);
-const rivals=option('rivals',30),seconds=option('seconds',12),speed=option('speed',5),warmup=option('warmup',360);
+const rivals=option('rivals',30),seconds=option('seconds',12),speed=option('speed',5),warmup=option('warmup',360),base=option('base',1);
+const modes=(process.argv.find(x=>x.startsWith('--order='))?.split('=')[1]??'main,worker').split(',');
+assert.ok(modes.length===2&&new Set(modes).size===2&&modes.every(x=>['main','worker'].includes(x)));
+assert.ok([1,2,5].includes(base));
 assert.ok(Number.isInteger(rivals)&&rivals>=1&&rivals<=200&&seconds>=5&&[1,2,5,10].includes(speed)&&Number.isInteger(warmup)&&warmup>=0);
 console.error('Building matched mature campaign', {rivals,warmup});
 const start=advanceCampaign(command(fixture.edits.simulation,{type:'found',cell:130,nation:'Spring',capital:'Ash',color:'#203040',rivals},fixture.world),warmup,fixture.world);
 const {chromium}=createRequire(import.meta.url)('playwright');
+const hardware=process.argv.includes('--gpu=hardware');
 const executablePath=process.env.WORLDBUILDER_CHROMIUM,url=process.env.WORLDBUILDER_TEST_URL??'http://localhost:8080';
-const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({...(executablePath?{executablePath}:{channel:'chrome'}),headless:true,args:['--no-sandbox','--disable-dev-shm-usage',...(hardware?['--enable-gpu']:['--use-angle=swiftshader','--enable-unsafe-swiftshader'])]});
 const request=async(mode)=>{
  const page=await browser.newPage({viewport:{width:1140,height:760},locale:'en-US',reducedMotion:'reduce',serviceWorkers:'block'});
  page.setDefaultTimeout(120000);
@@ -38,7 +42,7 @@ const request=async(mode)=>{
   await page.locator('#quality').evaluate(el=>{el.value='performance';el.dispatchEvent(new Event('change'));});
   await click('[data-workspace=settings]');await click('[data-management-page=gameplay]');
   await page.locator('#pause-food-crisis').evaluate(el=>{if(el.checked)el.click();});
-  await page.locator('#simulation-day-duration').selectOption('1000');
+  await page.locator('#simulation-day-duration').selectOption(String(base*1000));
   if(mode==='worker')await page.locator('#simulation-worker-enabled').evaluate(el=>el.click());
   await page.locator('#speed').evaluate((el,speed)=>{el.value=String(speed);el.dispatchEvent(new Event('change'));},speed);
   await click('[data-workspace=atlas]');await click('#spin');
@@ -64,7 +68,7 @@ const request=async(mode)=>{
   }),seconds);
   if(await page.locator('#pause').textContent()==='Pause')await click('#pause');
   await page.waitForFunction(()=>document.getElementById('pause').textContent==='Resume'&&!document.getElementById('pause').disabled);
-  assert.deepEqual(errors,[]);return {...metrics,mode,rivals,warmup,speed,renderer:'performance / software WebGL in this runner'};
+  assert.deepEqual(errors,[]);return {...metrics,mode,rivals,warmup,speed,base,renderer:hardware?'performance / hardware requested (verify driver)':'performance / software WebGL'};
  }finally{await page.close();}
 };
-try{for(const mode of ['main','worker'])console.log(JSON.stringify(await request(mode)));}finally{await browser.close();}
+try{for(const mode of modes)console.log(JSON.stringify(await request(mode)));}finally{await browser.close();}

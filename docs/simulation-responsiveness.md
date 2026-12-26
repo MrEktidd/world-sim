@@ -42,3 +42,16 @@ Players using the experimental worker can now submit gameplay orders while the c
 Commands targeting indexed or implicitly selected state carry a detached snapshot of what the player actually saw. Guard comparisons permit normal progress where a stable identity exists (e.g. unique workshop order terms, a crop cycle, a domestic shipment's dispatch day), but reject replacement targets, ambiguous duplicates, changed destructive contents or changed selected research/toggles. Ordinary stable-ID inputs retain the existing engine's legality checks. A refused command leaves the worker running and the confirmed revision unchanged; an uncertain protocol or failed worker stops without replay or silent competing simulation. Pause, save, export, and campaign switch drain accepted work, then lock through persistence. Main-thread play remains an available mode. No simulation rules or save formats change.
 
 New tests cover a genuine held native worker day and a live research order, acknowledgment before the next day, and a second accepted order drained by pause/save; real worker receipts and stale rejection; guarded inventory, index, research, crop and route identities; deferred research/commerce/council UI controls; stale response and explicit recovery. The optional `tests/worker-responsiveness-benchmark.mjs` compares identical mature campaigns, rotating the real globe and exercising zoom controls at an explicit requested pace; engine throughput, frame pacing and event-loop latency are reported separately, not treated as brittle CI timing gates. Use a representative desktop and repeat with the order of modes reversed before drawing hardware conclusions.
+
+#### Matched real-globe observation (10 rivals, day 360, 5×, 1 s base)
+
+Two short paired runs used the same starting state, viewport (1140×760), performance graphics preset, continuously rotating real globe and periodic real zoom-control calls. Order was reversed in the second pair. Cloud Chromium used CPU/software WebGL; frames were extremely slow in both modes, so these are not hardware-GPU performance estimates. Event-loop lag measures a recurring 100 ms timer, not actual human click-to-paint latency.
+
+| Pair / mode | Observed days/s (5 requested) | Frames over approximately 8s | p95 frame interval | p95 timer lag | Long tasks >50 ms |
+|---|---:|---:|---:|---:|---:|
+| 1 / Main | 3.65 | 19 | 2050 ms | 1941 ms | 13 |
+| 1 / Worker | 2.25 | 4 | 3250 ms | 113 ms | 16 |
+| 2 / Worker | 2.62 | 6 | 2467 ms | 50 ms | 8 |
+| 2 / Main | 3.24 | 13 | 2800 ms | 1605 ms | 18 |
+
+The worker substantially reduced observed event-loop timer lag in both runs but processed fewer days and rendered fewer frames. The globe is software-rendered on this host and competes for CPU with the worker; no reliable improvement in graphical smoothness or engine throughput has been demonstrated. Keep background mode opt-in, and use the benchmark on an actual GPU-backed desktop (and a representative lower-end machine), with `--gpu=hardware` (verify the actual driver), larger maps, longer runs, command latency, and 1/2/5-second pacing comparisons, before selecting a new default. To repeat, use the script with `--rivals=10 --warmup=360 --seconds=8 --speed=5 --base=1` and `--order=worker,main` for reversed order.
