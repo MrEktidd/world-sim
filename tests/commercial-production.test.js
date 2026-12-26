@@ -67,3 +67,52 @@ test('commercial delegation never rewrites manually selected workshop orders',()
  assert.equal(f.site(siteId).orders[0].commercialDemand,undefined);
  f.setPolicy(false,false);assert.equal(f.site(siteId).orders.length,1);
 });
+
+test('blocked managed work returns idle crews until actual inputs arrive, without dropping the order',()=>{
+ const f=fixture(),siteId=f.build(0);f.tick(4);
+ const logs=f.state.inventories[f.store].goods['pine-logs'];
+ f.run('withdraw-goods',{inventoryId:f.store,resourceId:'pine-logs',amount:logs,reason:'consumption'});
+ f.setPolicy(true,true);
+ const deal=[{originId:f.town().id,good:'pine-planks',amount:6,interval:30,due:f.state.day+1}];
+ f.review(deal);
+ assert.ok(f.site(siteId).orders.some(o=>o.recipeId==='saw-pine'&&o.commercialDemand));
+ f.review(deal);
+ assert.equal(f.state.assignments[siteId]?.workers??0,0,'No ready or paid work: blocked managed crew must be released');
+ assert.equal(f.site(siteId).orders.find(o=>o.recipeId==='saw-pine').target,6);
+ const previous=f.state;
+ for(let i=0;i<3;i++)f.review(deal);
+ assert.equal(f.state.assignments[siteId]?.workers??0,0,'Repeated blocked reviews do not commit any staffing');
+ assert.deepEqual(f.state.assignments,previous.assignments,'No committed staffing changes');
+ assert.deepEqual(f.state.worksiteLabour,previous.worksiteLabour,'No labour consumed by readiness previews');
+ assert.deepEqual(f.state.transactions,previous.transactions,'No input or output moves during readiness previews');
+ f.run('deposit-goods',{inventoryId:f.store,resourceId:'pine-logs',amount:2});
+ f.review(deal);assert.ok(f.state.assignments[siteId]?.workers>0);
+ f.tick(1);assert.ok(f.site(siteId).batch);
+ f.review(deal);assert.ok(f.state.assignments[siteId]?.workers>0,'Paid batch keeps its crew');
+ f.roundTrip();
+});
+
+test('a ready alternative prevents release and manual blocked orders keep their crew',()=>{
+ const f=fixture(),siteId=f.build(0);f.tick(4);
+ f.setPolicy(true,true);
+ const deal=[{originId:f.town().id,good:'pine-planks',amount:6,interval:30,due:f.state.day+1}];
+ f.review(deal);
+ // Remove saw inputs, then let the first automatic housewares order be
+ // proposed while neither recipe can operate.
+ f.run('withdraw-goods',{inventoryId:f.store,resourceId:'pine-logs',amount:f.state.inventories[f.store].goods['pine-logs'],reason:'consumption'});
+ f.review(deal);f.review(deal);
+ assert.ok(f.site(siteId).orders.some(o=>o.recipeId==='weave-baskets'));
+ f.run('deposit-goods',{inventoryId:f.store,resourceId:'birch-planks',amount:1});
+ f.review(deal);f.review(deal);
+ assert.ok(f.site(siteId).orders.some(o=>o.recipeId==='carve-housewares'));
+ // Once the ready alternative exists, even a blocked priority order must not
+ // release the worker. An initially released crew may be reclaimed on review.
+ f.review(deal);
+ assert.ok(f.state.assignments[siteId]?.workers>0);
+ f.tick(1);assert.ok(f.site(siteId).batch);
+ const g=fixture(),manual=g.build(0);g.tick(4);
+ g.run('withdraw-goods',{inventoryId:g.store,resourceId:'pine-logs',amount:g.state.inventories[g.store].goods['pine-logs'],reason:'consumption'});
+ g.run('production-order',{id:manual,action:'add',recipeId:'saw-pine',mode:'maintain',target:6});
+ g.setPolicy(true,true);g.review([]);g.review([]);
+ assert.ok(g.state.assignments[manual]?.workers>0,'Manual blocked work is not controlled by commercial delegation');
+});

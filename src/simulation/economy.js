@@ -356,15 +356,34 @@ function depositIntoNetwork(state,town,input,radius){
 // A simulation day stages all production and deliveries in one inventory draft.
 export function worksiteLedger(state,radius){
  const {holders,bySettlement}=economicIndex(state),networks=new Map(),collection=new Map(),events=[],food=new Map();
+ const capacityByTown=new Map(),reachable=new Map();
  let inventories=state.inventories;
  const network=townId=>{
   if(!networks.has(townId))networks.set(townId,localInventories(state,townId,radius).map(inv=>inv.id));
   return networks.get(townId);
  };
- const destinationPlan=(site,resourceId,ticks)=>{
-  const town=holders.get(site.settlementId);
-  if(!deliveryRoute(state,site,town,radius))return null;
-  return localDepositPlan(network(town.id).map(id=>inventories[id]),resourceId,ticks);
+ const canDeliver=site=>{
+  if(!reachable.has(site.id))reachable.set(site.id,deliveryRoute(state,site,holders.get(site.settlementId),radius));
+  return reachable.get(site.id);
+ };
+ const destinationPlan=(site,resourceId,ticks)=>canDeliver(site)?
+  localDepositPlan(network(site.settlementId).map(id=>inventories[id]),resourceId,ticks):null;
+ // Capacity-only previews do not need a sorted placement plan. The total
+ // available integer ticks are identical regardless of compatible-dedicated
+ // inventory priority. Cache that total for this day's immutable geometry
+ // and current staged destination balances, invalidate on actual delivery.
+ const deliveryRoom=(townId,resourceId)=>{
+  if(!capacityByTown.has(townId))capacityByTown.set(townId,new Map());
+  const goods=capacityByTown.get(townId);
+  if(!goods.has(resourceId)){
+   let room=0;
+   for(const id of network(townId)){
+    room+=depositCapacityTicks(inventories[id],resourceId,Number.MAX_SAFE_INTEGER-room);
+    if(room===Number.MAX_SAFE_INTEGER)break;
+   }
+   goods.set(resourceId,room);
+  }
+  return goods.get(resourceId);
  };
  const write=inventory=>{
   if(inventories===state.inventories)inventories={...inventories};
@@ -398,15 +417,14 @@ export function worksiteLedger(state,radius){
    goods.set(resourceId,goods.get(resourceId)+ticks);
   },
   deliveryCapacity(site,resourceId,ticks){
-   if(!ticks)return 0;
-   const plan=destinationPlan(site,resourceId,ticks);
-   return plan?ticks-plan.outstanding:0;
+   return ticks&&canDeliver(site)?Math.min(ticks,deliveryRoom(site.settlementId,resourceId)):0;
   },
   deliver(site,resourceId,ticks){
    const from=this.inventory(site);
    if(!from)return 0;
    const plan=destinationPlan(site,resourceId,Math.min(ticks,quantityTicks(resourceId,availableQuantity(from,resourceId))));
    if(!plan?.accepted)return 0;
+   capacityByTown.delete(site.settlementId);
    const parcel=withdrawParcel(from,resourceId,plan.accepted);
    write(parcel.inventory);
    let condition=parcel.condition,ages=parcel.ages,left=plan.accepted;

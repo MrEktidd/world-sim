@@ -454,3 +454,32 @@ test('v23 hides merge exactly with stock, holds and ledger history preserved',()
  assert.ok(restored.transactions.every(tx=>tx.resourceId!==alias));
  assert.deepEqual(restore(JSON.parse(JSON.stringify(restored)),world).inventories,restored.inventories);
 });
+
+test('same-day capacity-only previews invalidate across crews and mixed deliveries',()=>{
+ let state=place(place(place(start(),'stockpile',200),'wood-gathering',400,100),'wood-gathering',650,100);
+ const [depot,a,b]=state.facilities,townId=store(state),depotId=inventoryId(depot.id);
+ const inventories={...state.inventories};
+ // Exactly five kilograms of space in each destination.
+ for(const id of [townId,depotId]){
+  const inv=inventories[id];
+  inventories[id]={...inv,capacity:{massKg:inventoryUsage(inv).massKg+5,volumeM3:null}};
+ }
+ inventories[inventoryId(a.id)]=changeInventory(inventories[inventoryId(a.id)],'deposit','dried-apples',4);
+ inventories[inventoryId(b.id)]=changeInventory(inventories[inventoryId(b.id)],'deposit','stone',2);
+ state={...state,inventories};
+ const ledger=worksiteLedger(state,world.radius);
+ // Prime both capacities before an actual deposit into the shared stores.
+ assert.equal(ledger.deliveryCapacity(a,'dried-apples',10000),10000);
+ assert.equal(ledger.deliveryCapacity(b,'stone',2),2);
+ assert.equal(ledger.deliver(a,'dried-apples',4000),4);
+ assert.equal(ledger.deliveryCapacity(b,'stone',2),1);
+ assert.equal(ledger.deliver(b,'stone',2),1);
+ assert.equal(ledger.deliveryCapacity(a,'dried-apples',10000),3000);
+ const next=ledger.finish(state);
+ for(const id of ['dried-apples','stone']){
+  const total=s=>Object.values(s.inventories).reduce((sum,inv)=>sum+(inv.goods[id]??0),0);
+  assert.equal(total(next),total(state),'Physical inventory conserved for '+id);
+ }
+ assert.equal(next.inventories[inventoryId(b.id)].goods.stone,1);
+ assert.doesNotThrow(()=>restore(JSON.parse(JSON.stringify(next)),world));
+});

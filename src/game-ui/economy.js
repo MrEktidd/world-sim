@@ -93,12 +93,17 @@ function capacitySummary(inventories,name,expanded){
  return section;
 }
 
-function ledgerQuantity(id,value,field){
+function updateLedgerQuantity(cell,id,value){
  const text=formatScaledQuantity(id,value),space=text.lastIndexOf(' ');
+ cell.classList.toggle('ledger-zero',value===0);
+ cell.firstElementChild.textContent=text.slice(0,space);
+ cell.lastElementChild.textContent=text.slice(space+1);
+}
+function ledgerQuantity(id,value,field){
  const cell=element('span',undefined,'ledger-quantity');
  cell.dataset.field=field;
- if(value===0)cell.classList.add('ledger-zero');
- cell.append(element('strong',text.slice(0,space)),' ',element('small',text.slice(space+1)));
+ cell.append(element('strong'),' ',element('small'));
+ updateLedgerQuantity(cell,id,value);
  return cell;
 }
 
@@ -132,7 +137,7 @@ export function inventoryPanel(inventories,{capacity=false,name,transit}={}){
  const pagination=element('div',undefined,'geographic-actions ledger-pagination');
  const previous=button('Previous',()=>{page--;render();}),next=button('Next',()=>{page++;render();});
  pagination.append(previous,next);
- let page=0;
+ let page=0,painted=[];
  function render(){
   const query=search.value.trim().toLowerCase();
   const matched=rows.filter(({resource,id})=>(!category.value||resource.group===category.value)&&
@@ -143,17 +148,33 @@ export function inventoryPanel(inventories,{capacity=false,name,transit}={}){
    a.resource.name.localeCompare(b.resource.name));
   page=Math.min(page,Math.max(0,Math.ceil(matched.length/40)-1));
   const start=page*40;
-  dataTable(table,['Goods','Stored','Available','Reserved',...(national?['In transit']:[])],matched.slice(start,start+40).map(row=>{
-   const link=button(null,null,'ledger-item-link');
-   bindCatalogueReference(link,row.id,'good');
-   link.setAttribute('aria-label',row.resource.name);
-   const text=element('span',undefined,'ledger-item-text');
-   text.append(element('small',row.resource.group,'inventory-category'),
-    element('span',row.resource.name,'ledger-item-name catalogue-term'));
-   link.append(contentIcon(row.resource),text);
-   return [link,...fields.map(key=>ledgerQuantity(row.id,row[key],key))];
-  }));
-  table.prepend(columns);
+  const shown=matched.slice(start,start+40);
+  // Preserve row identity (including catalogue links, focus and tooltips)
+  // on clock updates. Only rebuild when filters, sort or stock membership
+  // change the visible row order; quantities update in place.
+  if(painted.length===shown.length&&shown.every((row,i)=>row.id===painted[i].row.id)&&table.tBodies.length){
+   for(const [i,row] of shown.entries()){
+    const prior=painted[i];
+    for(const [j,key] of fields.entries())if(row[key]!==prior.row[key])
+     updateLedgerQuantity(prior.cells[j],row.id,row[key]);
+    prior.row=row;
+   }
+  }else{
+   painted=[];
+   dataTable(table,['Goods','Stored','Available','Reserved',...(national?['In transit']:[])],shown.map(row=>{
+    const link=button(null,null,'ledger-item-link');
+    bindCatalogueReference(link,row.id,'good');
+    link.setAttribute('aria-label',row.resource.name);
+    const text=element('span',undefined,'ledger-item-text');
+    text.append(element('small',row.resource.group,'inventory-category'),
+     element('span',row.resource.name,'ledger-item-name catalogue-term'));
+    link.append(contentIcon(row.resource),text);
+    const cells=fields.map(key=>ledgerQuantity(row.id,row[key],key));
+    painted.push({row,cells});
+    return [link,...cells];
+   }));
+   table.prepend(columns);
+  }
   table.hidden=!matched.length;
   empty.hidden=Boolean(matched.length);
   empty.textContent=rows.length?'No goods match these filters.':national?'Nothing stored or in transit yet.':'Nothing in storage yet.';

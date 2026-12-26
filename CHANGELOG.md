@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.21 · Economic Balance & Performance
+
+- Add a compact actionable Next decisions review within National Economy, with precise links to supply, blocked routes, workforce and unlocked production recipes.
+- Release idle blocked managed workshop crews and choose genuinely fundable same-output alternatives; preserve manual work and funded batches.
+- Repair invalid rival stockpile spacing and allow legal local storage expansion to resolve blocked recalled cargo.
+- Reduce repeated capacity-only destination planning without changing physical deliveries; reuse inventory ledger rows and update changed quantities in place.
+- Extend the existing commerce benchmark across three geographies, report food shortfalls and CPU timings; document measured improvements and remaining scale limits in [Economic Balance](docs/economic-balance.md).
+
 ## 0.4.2 · The Age of Commerce
 
 - Settlement markets derive real supply, protected reserves, demand, local barter values and loadable surplus; complementary trade opportunities use real geography, demand and physical crew/cargo limits.

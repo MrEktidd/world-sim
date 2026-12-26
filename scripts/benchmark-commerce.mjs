@@ -1,4 +1,5 @@
-// Run from the repository root: node scripts/benchmark-commerce.mjs --rivals=3,10,30 --days=730
+// Run from repository root: node scripts/benchmark-commerce.mjs --rivals=3,10,30 --days=730
+// --geographies=ordinary,continental,islands runs matched shape/biome fixtures.
 // Optional --days=3600 and --warmup=N. --controlled exercises two AI partners.
 // Actual normal campaign ticks; no player orders in the organic arm.
 import assert from 'node:assert/strict';
@@ -6,7 +7,9 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const root=resolve(process.cwd());
 const load=path=>import(pathToFileURL(resolve(root,path)));
-const {landRecord:r}=await load('scripts/benchmark-food-labour.mjs');
+const {landRecord:r,foodBenchmarkMap}=await load('scripts/benchmark-food-labour.mjs');
+const {prepareCampaign}=await load('src/projects/campaign.js');
+const {splitResourceRules}=await load('src/resource-rules.js');
 const {command,advanceCampaign,restore}=await load('src/simulation/engine.js');
 const {workforceSummary}=await load('src/simulation/economy.js');
 const {foundation}=await load('src/simulation/foundation.js');
@@ -17,6 +20,33 @@ const counts=String(arg('rivals','3,10,30')).split(',').map(Number);
 const days=Number(arg('days',730)),warmup=Number(arg('warmup',0));
 assert.ok(counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=200)&&Number.isSafeInteger(days)&&days>0&&Number.isSafeInteger(warmup)&&warmup>=0);
 const round=n=>Math.round(n*100)/100;
+const geographies=String(arg('geographies','ordinary')).split(',');
+async function geography(name){
+ if(name==='ordinary')return r;
+ const map=structuredClone(foodBenchmarkMap),side=24;
+ map.info.mapName='Commerce '+name;map.info.seed=name==='continental'?'876':'495';
+ if(!['continental','islands'].includes(name))throw Error('Unknown geography '+name);
+ for(const cell of map.pack.cells){
+  const x=cell.i%side,y=Math.floor(cell.i/side),edge=Math.min(x,side-1-x,y,side-1-y);
+  if(name==='continental'){
+   cell.h=edge<1?12:Math.round(26+10*Math.sin(x*.21)*Math.cos(y*.34)+.8*edge);
+   cell.biome=cell.h<20?0:x<8?6:x<16?4:5;
+  }else{
+   // Two nearby archipelagos separated by a genuine sea corridor and
+   // distinct humid/dry biome zones. No pre-seeded resource inventories.
+   const island=Math.min(Math.hypot((x-5)/1.2,y-5),Math.hypot((x-17)/1.2,y-5),Math.hypot((x-7)/1.1,y-17),Math.hypot((x-18)/1.2,y-17));
+   cell.h=island<5?Math.round(34-island*2):12;
+   cell.biome=cell.h<20?0:y<12?6:7;
+  }
+  cell.f=cell.h<20?0:1;
+ }
+ let imported;
+ globalThis.postMessage=message=>{if(message.error)throw Error(message.error);if(message.result)imported=message.result;};
+ await self.onmessage({data:{files:[{name:map.info.mapName+'.json',text:async()=>JSON.stringify(map)}]}});
+ return prepareCampaign({project:{id:'commerce-'+name,seed:map.info.seed},surface:imported.surface,
+  edits:{planet:{radius:1180},generation:{resources:3,rules:splitResourceRules()}}});
+}
+
 function summarize(state){
  const c=state.council??{},ranks={},production={},industry={},workforce={eligible:0,assigned:0,unassigned:0};
  const towns=new Set();
@@ -42,11 +72,16 @@ function summarize(state){
 }
 function measure(state,world,days,{controlled=false}={}){
  const seen=new Set(),pairs=new Map(),commodities={},timings=[];
- let blockedDays=0,recalledDays=0,contractRepeat=0,peakActive=0;
+ let blockedDays=0,recalledDays=0,contractRepeat=0,peakActive=0,hungryRivalTownDays=0,rivalTownDays=0,shortfall=0,required=0;
  const {day:fromDay}=state;
  const startSize=Buffer.byteLength(JSON.stringify(state)),cpu=process.cpuUsage();
  for(let i=0;i<days;i++){
   const start=performance.now();state=advanceCampaign(state,1,world);timings.push(performance.now()-start);
+  for(const town of state.settlements){
+   if(town.ownerId===state.playerId||!state.meals[town.id])continue;
+   const meal=state.meals[town.id];rivalTownDays++;if(meal.shortfall>0)hungryRivalTownDays++;
+   shortfall+=meal.shortfall;required+=meal.demand;
+  }
   const c=state.council??{},missions=c.missions?.filter(m=>m.actorId)??[];
   peakActive=Math.max(peakActive,missions.length);
   if(missions.some(m=>m.blocked))blockedDays++;
@@ -74,7 +109,7 @@ function measure(state,world,days,{controlled=false}={}){
  return {state,result:{fromDay:fromDay+1,toDay:state.day,meanDayMs:round(timings.reduce((a,b)=>a+b,0)/days),
   p50DayMs:round(timings[Math.ceil(days*.5)-1]),p95DayMs:round(timings[Math.ceil(days*.95)-1]),maxDayMs:round(timings.at(-1)),
   cpuMsPerDay:round((elapsed.user+elapsed.system)/1000/days),saveKiB:round(endSize/1024),saveGrowthKiB:round((endSize-startSize)/1024),restoreMs:round(restoreMs),
-  completedForeignExchanges:seen.size,tradingPairs:pairs.size,repeatTradingPairs:contractRepeat,blockedDays,recalledDays,peakActive,
+  hungryRivalTownDays,rivalTownDays,missedRationPercent:round(shortfall/Math.max(1,required)*100),completedForeignExchanges:seen.size,tradingPairs:pairs.size,repeatTradingPairs:contractRepeat,blockedDays,recalledDays,peakActive,
   tradedByCommodity:Object.fromEntries(Object.entries(commodities).map(([id,amount])=>[id,round(amount)])),
   towns:state.settlements.length,worksites:state.facilities.filter(s=>s.region).length,...summarize(state)}};
 }
@@ -106,13 +141,16 @@ if(process.argv.includes('--controlled')){
   assert.ok(result.result.repeatTradingPairs>=1);
   assert.equal(result.result.playerCompletedTrades,0);
  }
-}else for(const rivals of counts){
- const world=r.world,start=performance.now();
- let state=command(r.edits.simulation,{type:'found',cell:130,nation:'Spring',capital:'Ash',color:'#203040',rivals},world);
+}else for(const name of geographies)for(const rivals of counts){
+ const record=await geography(name),world=record.world,start=performance.now();
+ const cell=name==='islands'?5*24+5:130;
+ let state=command(record.edits.simulation,{type:'found',cell,nation:'Spring',capital:'Ash',color:'#203040',rivals},world);
  const foundingMs=round(performance.now()-start);
  if(warmup)state=advanceCampaign(state,warmup,world);
  const result=measure(state,world,days);
  assert.equal(result.state.nations.length,rivals+1);
- if(process.argv.includes('--verify')&&rivals>=3&&days>=730)assert.ok(result.result.completedForeignExchanges>0,'Organic benchmark should demonstrate autonomous exchanges');
- console.log(JSON.stringify({fixture:'organic geography, no player actions',rivals,foundingMs,...result.result}));
+ // Isolation can legitimately produce zero trade; enforce the existing
+ // organic release fixture only on its original ordinary geography.
+ if(process.argv.includes('--verify')&&name==='ordinary'&&rivals>=3&&days>=730)assert.ok(result.result.completedForeignExchanges>0,'Organic benchmark should demonstrate autonomous exchanges');
+ console.log(JSON.stringify({fixture:'organic geography, no player actions',geography:name,rivals,foundingMs,...result.result}));
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {checkInventoryLedger} from './inventory-ledger-smoke.mjs';
 import {checkCommerceGamebarFixture} from './commerce-gamebar-smoke.mjs';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {campaignAction} from './campaign-actions.mjs';
@@ -6,6 +7,7 @@ import {createRequire} from 'node:module';
 import {join} from 'node:path';
 
 export async function checkGamebarStockpile(browser,url,{captureDir}={}){
+ await checkInventoryLedger(browser,url);
  await checkCommerceGamebarFixture(browser,url,{captureDir});
  const page=await browser.newPage({viewport:{width:1907,height:912},reducedMotion:'reduce',serviceWorkers:'block',locale:'en-US'});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));

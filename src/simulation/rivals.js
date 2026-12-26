@@ -18,7 +18,7 @@ import {geographicDefinitions,eligibleResources} from '../definitions/geographic
 import {strategies} from '../definitions/civilization.js';
 import {destination,distanceM} from '../world/operating-region.js';
 import {settlementPosition,claim} from './foundation.js';
-import {economicIndex,workforceSummary,housingId,localInventories,localDepositPlan} from './economy.js';
+import {economicIndex,workforceSummary,housingId,localInventories,localDepositPlan,storageReach} from './economy.js';
 import {settlementFood} from './food.js';
 import {learnedKnowledge} from '../definitions/technologies.js';
 import {eligible} from './research.js';
@@ -116,6 +116,33 @@ function improveTown(s,world,nation,town,command,phase){
  const free=workforceSummary(s,town).unassigned;
  const stock=s.inventories[inventoryId(town.id)];
  const attempt=action=>{try{return action();}catch{return s;}};
+ const hasStockpile=sites.some(site=>site.definitionId==='stockpile');
+ const expandStorage=()=>{
+  // A settlement's minimum separation (75m) applies to the stockpile
+  // as well: the old 55m offset could never be valid. Try only four
+  // local positions using the same placement/ownership rules as players.
+  const offset=Math.max(geographicDefinitions.get('settlement').spacingM,geographicDefinitions.get('stockpile').spacingM)+25;
+  for(let i=0;i<4;i++){
+   const position=destination(town.position,offset,phase*2.4+i*Math.PI/2,world.radius);
+   if(storageReach(town,position,world.radius)>s.logistics.localStorageM)continue;
+   const expanded=attempt(()=>developSite(s,world,town,'stockpile',position,command));
+   if(expanded!==s)return expanded;
+  }
+  return s;
+ };
+ // Returning foreign lots are still owned by this town. Unload pressure
+ // can take priority over routine development, within the existing cap.
+ if(!hasStockpile){
+  const returns=(s.council?.missions??[]).filter(m=>m.actorId&&m.returning&&m.blocked)
+   .flatMap(m=>m.cargo??[]).filter(parcel=>parcel.from===town.id);
+  if(returns.length){
+   const network=localInventories(s,town.id,world.radius);
+   if(returns.some(p=>localDepositPlan(network,p.id,quantityTicks(p.id,p.amount)).outstanding)){
+    const expanded=expandStorage();
+    if(expanded!==s)return expanded;
+   }
+  }
+ }
  if(!town.housingProject&&workforceSummary(s,town).population>=town.housing-3&&free>=2&&nation.knowledge.includes('primitive-shelter')){
   const housed=attempt(()=>command(command(s,{type:'queue-housing',settlementId:town.id},world),
    {type:'assign-workers',holderId:housingId(town.id),workers:2},world));
@@ -178,8 +205,8 @@ function improveTown(s,world,nation,town,command,phase){
   }
  }
  const usage=inventoryUsage(stock);
- if(usage.volumeM3>usage.capacity.volumeM3*.8&&!sites.some(site=>site.definitionId==='stockpile')){
-  const expanded=attempt(()=>developSite(s,world,town,'stockpile',destination(town.position,55,phase*2.4,world.radius),command));
+ if(usage.volumeM3>usage.capacity.volumeM3*.8&&!hasStockpile){
+  const expanded=expandStorage();
   if(expanded!==s)return expanded;
  }
  if(free<3)return s;

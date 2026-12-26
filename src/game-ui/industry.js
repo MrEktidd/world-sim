@@ -229,5 +229,16 @@ export function industryPanel(host,submit,inspect,open){
    if(!clock||!host.contains(document.activeElement)||!document.activeElement.closest('button'))paint();
   }
  }
+ update.focusRecipe=(next,size,townId,recipeId,siteId)=>{
+  const targetRecipe=processingRecipes.get(recipeId);
+  if(!targetRecipe)return;
+  update(next,size);
+  townSelect.value=townId;signature=null;update(next,size);
+  const target=sites.find(s=>s.id===siteId&&s.definitionId===targetRecipe.site);
+  if(target){
+   workshop.value=target.id;chooseSite(targetRecipe.id);
+   recipe.focus({preventScroll:true});recipe.scrollIntoView({block:'nearest'});
+  }else navigate(targetRecipe);
+ };
  return update;
 }
