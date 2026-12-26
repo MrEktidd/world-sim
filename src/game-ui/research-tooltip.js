@@ -61,9 +61,9 @@ export function researchTooltip(d,getLive,getState){
   const progress=points[d.id]??{};
   if(d.rp){
    const remaining=Math.max(0,d.rp-(progress.rp??0));
-   const rate=active?projectedResearch(state,nation):projectedResearchForCrew(nation,3);
+   const rate=active?projectedResearch(state,nation):projectedResearchForCrew(nation,3,state.settlements.find(town=>town.id===nation.capitalId));
    const timing=locked?'':active?(project.paused?' · paused':rate?' · ~'+format(Math.ceil(remaining/rate))+' days at current staffing':' · no researchers assigned'):
-    rate?' · ~'+format(Math.ceil(remaining/rate))+' days with 3 researchers':'';
+    rate?' · ~'+format(Math.ceil(remaining/rate))+' days with 3 researchers at the capital':'';
    row(d.xp?'Research path':'Research',format(progress.rp??0)+' / '+format(d.rp)+' RP'+timing);
   }
   if(d.xp){

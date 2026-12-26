@@ -29,6 +29,7 @@ export const OFFLINE_FILES = [
  "./src/simulation/immigration.js",
  "./src/simulation/settlement-rank.js",
  "./src/simulation/council.js",
+ "./src/simulation/governance-plan.js",
  "./src/simulation/animal-product-migration.js",
  "./src/resources/animal-products.js",
  "./src/simulation/advisories.js",

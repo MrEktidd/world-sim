@@ -1,3 +1,4 @@
+import {policyBlocker,priorityBlocker,applyGovernancePlan} from './governance-plan.js';
 import {atWar,militaryRoom,warBetween,stationedStrength,retreatForeignGarrisons} from './military-state.js';
 import {spoilCargo} from './perishables.js';
 import {splitAges,validAges} from './stock-age.js';
@@ -257,14 +258,19 @@ export function civicCommand(state,input,w,command){
   check(mission?.blocked&&mission.cargo&&!mission.returning,'Choose a caravan waiting to unload.');
   c.missions[key]={...mission,returning:true,blocked:false,due:s.day+(mission.returnDays??1)};
   s=log(s,'Exchange cancelled. The caravan is returning each lot to its original owner.');
+ }else if(action==='mandate'){
+  const enacted=applyGovernancePlan(s,input);
+  return mobilize(enacted,enacted.council);
  }else if(action==='priority'){
   const town=economicIndex(s).holders.get(input.townId);
   check(town?.definitionId==='settlement'&&town.ownerId===s.playerId&&Object.hasOwn(priorities,key),'Choose your settlement and a priority.');
+  requireStudy(priorities[key].knowledge);
   s={...s,settlements:s.settlements.map(row=>row===town?{...town,priority:key}:row)};
  }else if(action==='policy'){
   check(Object.hasOwn(policies,key),'Unknown policy.');
-  requireStudy(policies[key][1]);
-  check(key!=='recruitment'||!c.force,'Stand down the militia before changing recruitment.');
+  const blocked=policyBlocker(s,s.nations.find(n=>n.id===s.playerId),key,!c.policies[key]);
+  if(blocked?.type==='research')requireStudy(blocked.id);
+  check(blocked?.type!=='militia','Stand down the militia before changing recruitment.');
   c.policies[key]=!c.policies[key];
   if(key==='labour')s={...s,nations:s.nations.map(n=>n.id===s.playerId?{...n,guildLabour:c.policies[key]}:n)};
  }else if(action==='recruit'){
@@ -653,7 +659,8 @@ export function civicDay(state,w,command){
 }
 export function validCouncil(s,world){
  const c=s.council;
- if(s.settlements.some(t=>t.priority!==undefined&&!Object.hasOwn(priorities,t.priority)))return false;
+ if(s.settlements.some(t=>t.priority!==undefined&&(!Object.hasOwn(priorities,t.priority)||
+  (priorities[t.priority].knowledge&&!s.nations.find(n=>n.id===t.ownerId)?.knowledge.includes(priorities[t.priority].knowledge)))))return false;
  if(s.nations.some(n=>n.personality!==undefined&&!Object.hasOwn(strategies,n.personality)))return false;
  if(c===undefined)return true;
  const count=x=>Number.isSafeInteger(x)&&x>=0;

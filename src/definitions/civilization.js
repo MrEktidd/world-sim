@@ -14,12 +14,12 @@ export const studies=[
  [immigrationRules.technologyId,'Welcoming Customs','society','primitive-shelter','Set how many regional households your nation can welcome each year.',1200]
 ];
 export const policies={
- labour:['Guild labour','guilds','Faster timber and stone gathering, slower food gathering'],
- food:['Measured rations','granaries','Save 20% of food below 10 days of reserves, reduce wellbeing'],
- migration:['Open migration',null,'Move two people monthly to better supplied, housed settlements'],
- reserves:['Protect reserves',null,'Keep ten units of each export. Monthly, clear surplus capital seeds or hides only for blocked food deliveries. Set stock targets to keep more'],
- expansion:['Frontier mandate',null,'Double frontier reach, lose standing on each new claim'],
- recruitment:['Levy',null,'Raise eight instead of four, double upkeep and lower wellbeing']
+ labour:['Guild labour','guilds','Faster timber and stone gathering, slower food gathering','Timber/stone +30%; plant gathering −20%.'],
+ food:['Measured rations','granaries','Save 20% of food below 10 days of reserves, reduce wellbeing','20% less food below 10 reserve days; wellbeing −10.'],
+ migration:['Open migration',null,'Move two people monthly to better supplied, housed settlements','Move two residents/month to better supplied towns.'],
+ reserves:['Protect reserves',null,'Keep ten units of each export. Monthly, clear surplus capital seeds or hides only for blocked food deliveries. Set stock targets to keep more','Protect 10 units per export; clear surplus hides/seeds for blocked capital food.'],
+ expansion:['Frontier mandate',null,'Double frontier reach, lose standing on each new claim','2× frontier reach; −3 standing with each contact per claim.'],
+ recruitment:['Levy',null,'Raise eight instead of four, double upkeep and lower wellbeing','8 instead of 4 militia; double upkeep; wellbeing −10.']
 };
 export const ranks=Object.freeze([
  {name:'Encampment',residents:0},
@@ -63,17 +63,31 @@ export const strategies={
  Agrarian:{study:'cultivation',interval:180,defence:3},
  Artisan:{study:'guilds',interval:180,defence:4}
 };
-export const priorities={
- balanced:{label:'Balanced',food:1,materials:1},
- provisions:{label:'Provisions',food:1.15,materials:.8},
- materials:{label:'Materials',food:.85,materials:1.2}
-};
+// Settlement priorities use the existing productivity pipeline. These are
+// deliberate local tradeoffs, not another worksite or daily processing pass.
+export const priorities=Object.freeze({
+ balanced:{label:'Balanced',food:1,materials:1,research:1,detail:'Normal wild food, timber, stone and research output.'},
+ provisions:{label:'Provisions',food:1.15,materials:.8,research:1,detail:'Wild food +15%; timber and stone −20%.'},
+ materials:{label:'Materials',food:.85,materials:1.2,research:1,detail:'Timber and stone +20%; wild food −15%.'},
+ knowledge:{label:'Knowledge',food:.9,materials:.85,research:1.25,knowledge:'record-keeping',detail:'Research +25%; wild food −10%; timber and stone −15%.'}
+});
 export function localProductivity(town,target){
- const focus=priorities[town?.priority??'balanced'];
+ const focus=priorities[town?.priority??'balanced']??priorities.balanced;
  if(['food-gathering','hunting','fishing'].includes(target))return focus.food;
  if(['stone-gathering','wood-gathering'].includes(target))return focus.materials;
+ if(target==='research')return focus.research;
  return 1;
 }
+// Suggested bundles only: players review what laws and towns change, and
+// explicitly enact the available differences. Unlisted laws remain untouched.
+export const nationalMandates=Object.freeze({
+ stability:{label:'Provision first',summary:'Protect reserves and keep the civilian food economy running.',laws:{reserves:true,food:true,labour:false,recruitment:false},priority:'provisions'},
+ growth:{label:'Grow the homeland',summary:'Move existing households toward supplied settlements and protect expansion reserves.',laws:{migration:true,reserves:true,expansion:false,recruitment:false},priority:'balanced'},
+ industry:{label:'Build and trade',summary:'Favor timber and stone production for construction and manufacturing, while protecting reserves.',laws:{labour:true,reserves:true},priority:'materials'},
+ frontier:{label:'Open the frontier',summary:'Extend scouting and claim reach, preserve civilian workers and accept diplomatic costs.',laws:{expansion:true,reserves:true,recruitment:false},priority:'balanced'},
+ learning:{label:'Invest in knowledge',summary:'Develop research centers after Record Keeping, accepting reduced local wild extraction.',laws:{reserves:true,labour:false},priority:'knowledge'},
+ defence:{label:'Guard the nation',summary:'Prepare a larger militia and moderate border claims; upkeep and wellbeing costs still apply.',laws:{recruitment:true,expansion:false,reserves:true},priority:'balanced'}
+});
 export const advisories={
  blocked:{rank:1,title:'A caravan cannot unload',detail:'Clear storage for both loads. If you recall the caravan, the crew returns the goods to their original owners.',type:'caravans',label:'Inspect caravans'},
  dispute:{rank:1,title:'A neighbour disputes the border',detail:situations.dispute,type:'relations',label:'Review relations'},
