@@ -299,10 +299,12 @@ function creditsPanel(root){
   if(details.childElementCount>1)return;
   const list=element('ul');
   for(const {title,author,source} of Object.values(manifest?.icons??{})){
-   const item=element('li'),link=element('a',title);
-   link.href=source;item.append(link,' by '+author);list.append(item);
+   const item=element('li');
+   if(source){const link=element('a',title);link.href=source;item.append(link,' by '+author);}
+   else item.append(title,' — ',author);
+   list.append(item);
   }
-  const notes=element('a','Full Game-icons attribution and license');
+  const notes=element('a','Map icon credits and third-party license');
   notes.href='./assets/icons/map-nodes/CREDITS.md';
   const sidebarCredits=element('a','Sidebar icon attribution');
   sidebarCredits.href='./assets/icons/sidebar/CREDITS.md';

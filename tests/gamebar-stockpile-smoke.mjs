@@ -249,6 +249,18 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
    await page.waitForFunction(previous=>document.querySelectorAll('#gamebar-tooltip [data-resource-id]').length>previous,before);
   }
   assert.equal(await tip.locator('[data-resource-id]').count(),filled.count);
+  // At the fully populated ledger every storable good now has an actual
+  // independently decodable native pixel image, not a glyph or shared alias.
+  await page.waitForFunction(count=>{
+   const rows=[...document.querySelectorAll('#gamebar-tooltip [data-resource-id]')];
+   return rows.length===count&&rows.every(row=>{
+    const img=row.querySelector('.content-icon img');
+    return img?.complete&&img.naturalWidth===32&&img.naturalHeight===32;
+   });
+  },filled.count);
+  const iconUrls=await tip.locator('[data-resource-id] .content-icon img').evaluateAll(imgs=>imgs.map(img=>img.src));
+  assert.equal(new Set(iconUrls).size,filled.count,'all displayed inventory goods have distinct decoded artwork');
+
   // Full catalogue names and IDs remain available even when the row label is shorter.
   async function assertReadableLabels(surface){
    for(const [id,short,canonical] of [['wheat-crop','wheat','wheat crop'],['trout-catch','trout','trout catch'],['wild-horses-meat','Horse meat','Horse meat'],['wild-sheep-hide','Sheep hide','Sheep hide'],['wild-cattle-hide','Cattle hide','Cattle hide']]){
