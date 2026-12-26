@@ -481,10 +481,22 @@ export function orderReport(state,site,index,radius){
   else if(order.paused)report.status='Paused';
   else if(site.batch)report.status='Waiting for current batch';
  }
+ if(!funded&&(order.paused||report.status==='Complete'||report.status==='Stock target met'))report.missing=[];
  return {...report,stock};
 }
 
 export function facilityReport(state,site,radius,order){
+ // The inspector and order desk must agree about protected inputs and
+ // target completion. A blocked head order can yield to the next one.
+ if(!order&&site.orders&&!site.batch){
+  let first;
+  for(const {index} of candidates([{site}])){
+   const row=orderReport(state,site,index,radius);
+   if(row.status==='Ready for the next day')return row;
+   first??=row;
+  }
+  if(first)return first;
+ }
  const town=economicIndex(state).holders.get(site.settlementId);
  const workers=state.assignments[site.id]?.workers??0;
  const job=site.construction,recipe=processingRecipes.get(site.recipeId);
@@ -496,7 +508,7 @@ export function facilityReport(state,site,radius,order){
   if(job.phase==='waiting'&&!job.holds.length)({missing}=planInputs(network,definition(site).construction.materials,availableQuantity));
   status=missing.length?'Waiting for materials':!workers?'No builders assigned':job.phase==='waiting'?'Ready to build':'Building';
  }else if(!siteRecipes.has(site.definitionId))status='Operational';
- else if(!recipe)status='Choose a recipe';
+ else if(!recipe)status=site.orders?'All orders paused or complete':'Choose a recipe';
  else if(!ownerKnows(state,site,recipe.knowledge))status='Missing recipe knowledge';
  else if(!workers&&site.batch?.hours!==batchHours(recipe,site.batch))status='No crew assigned';
  else{

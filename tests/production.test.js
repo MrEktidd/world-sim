@@ -434,6 +434,9 @@ test('queued work survives saves, honours priority and reserves, and preserves p
  add('quantity',{priority:2,target:6});
  f.tick();
  assert.equal(f.site(id).batch.orderIndex,1);
+ const invalid=structuredClone(f.state);
+ invalid.facilities.find(s=>s.id===id).batch.orderIndex=7;
+ assert.throws(()=>restore(invalid,f.world));
  order('up',{index:1});
  assert.equal(f.site(id).batch.orderIndex,0);
  f.roundTrip();
@@ -441,6 +444,7 @@ test('queued work survives saves, honours priority and reserves, and preserves p
  assert.equal(f.site(id).orders[0].produced,6);
  assert.equal(f.goods()['pine-logs'],3);
  assert.match(orderReport(f.state,f.site(id),1,f.world.radius).status,/reserve/);
+ assert.match(facilityReport(f.state,f.site(id),f.world.radius).status,/reserve/);
  f.deposit('pine-logs',1);
  order('pause',{index:1});
  f.tick();
