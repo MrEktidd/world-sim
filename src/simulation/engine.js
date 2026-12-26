@@ -138,7 +138,7 @@ function applyCommand(state,input,world){
    throw Error('Harvest or clear the active crop before removing this farm.');
   if(['remove-entity','correct-entity'].includes(input.type)&&formations(state).some(unit=>unit.homeId===input.id))throw Error('Stand down all formations based here first.');
   if(input.type==='remove-entity'&&(state.council?.missions?.some(m=>m.cargo?.some(p=>p.from===input.id||p.to===input.id))||
-   state.council?.contracts?.some(c=>c.from===input.id||c.to===input.id)))
+   state.council?.contracts?.some(c=>c.from===input.id||c.to===input.id)||state.council?.foreignContracts?.some(c=>c.from===input.id||c.to===input.id)||state.council?.foreignHistory?.some(c=>c.from===input.id||c.to===input.id)))
    throw Error('Close active exchanges and trade agreements before removing this settlement.');
   if(input.type==='correct-entity'&&Object.values(state.corridors??{}).some(row=>row.project&&(row.from===input.id||row.to===input.id)))
    throw Error('A permanent road anchors this settlement to its current site.');

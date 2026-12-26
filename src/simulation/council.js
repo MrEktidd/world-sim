@@ -2,7 +2,9 @@ import {atWar,militaryRoom,warBetween,stationedStrength,retreatForeignGarrisons}
 import {spoilCargo} from './perishables.js';
 import {splitAges,validAges} from './stock-age.js';
 import {exchangeRules} from '../definitions/exchange.js';
-import {rivalFoodInvitation,invitationBlocker,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange} from './exchange.js';
+import {complementaryTrade,settlementMarket} from './market-summary.js';
+import {foodReserveDays} from './economic-policy.js';
+import {rivalFoodInvitation,invitationBlocker,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange,survivesJourney} from './exchange.js';
 import {registry} from '../resources/registry.js';
 import {worksiteSpatial} from './geographic.js';
 import {manageSurplus} from './rivals.js';
@@ -148,9 +150,14 @@ export function exchangeTravel(state,world,key,from,to){
  const n=state.nations.find(n=>n.id===key),{origin,destination}=tradeTowns(state,key,from,to);
  return n&&origin?.ownerId===state.playerId&&destination?.ownerId===key?caravanDays(state,world,n,origin,destination):null;
 }
-function sendExchange(state,w,terms,command){
- const days=exchangeTravel(state,w,terms.key,terms.from,terms.to);
- const {origin,destination}=validateDeal(state,w,terms,days);
+function sendExchange(state,w,terms,command,{actorId=state.playerId,relation=state.council?.relations[terms.key],contractId,travel}={}){
+ const days=travel??exchangeTravel(state,w,terms.key,terms.from,terms.to);
+ const {origin,destination}=validateDeal(state,w,terms,days,{actorId,relation});
+ if(actorId!==state.playerId){
+  const food=settlementFood(state,origin,w.radius);
+  check(food.rations>=food.demand*Math.max(1,foodReserveDays(origin))+days*exchangeRules.crew+(registry.definitions.get(terms.give)?.components.food?.hunger??0)*terms.q,'Travel provisions would draw on protected food.');
+  check(survivesJourney(state,origin,terms.give,terms.q,days)&&survivesJourney(state,destination,terms.get,terms.k,days),'Cargo would spoil before arrival.');
+ }
  // Quotes include travel rations. Commit the parcels before drawing those
  // rations so the same food cannot pay both purposes.
  let next=state,out,back;
@@ -159,7 +166,8 @@ function sendExchange(state,w,terms,command){
  next=provision(next,origin,days*exchangeRules.crew,command,w);
  const c=next.council;
  c.missions.push({action:'trade',key:terms.key,originId:origin.id,negotiated:true,
-  crew:exchangeRules.crew,due:state.day+days,returnDays:Math.max(1,Math.ceil(days/2)),cargo:[out,back]});
+  crew:exchangeRules.crew,due:state.day+days,departureDay:state.day,returnDays:Math.max(1,Math.ceil(days/2)),cargo:[out,back],
+  ...(actorId!==state.playerId?{actorId,contractId}:{} )});
  return mobilize(next,c);
 }
 // One inventory and food assessment per partner, shared by proposal
@@ -242,6 +250,7 @@ export function civicCommand(state,input,w,command){
  };
  if(action==='recall'){
   const mission=c.missions[key];
+  check(!mission?.actorId,'Choose your own caravan.');
   check(mission?.blocked&&mission.cargo&&!mission.returning,'Choose a caravan waiting to unload.');
   c.missions[key]={...mission,returning:true,blocked:false,due:s.day+(mission.returnDays??1)};
   s=log(s,'Exchange cancelled. The caravan is returning each lot to its original owner.');
@@ -449,6 +458,76 @@ function expand(s,c,n,w,command){
  s=pay(s,t,{stone},command,w);
  return transferCell(s,cell,n.id);
 }
+const foreignKey=(a,b)=>JSON.stringify([a,b].sort());
+const foreignRelation=(c,a,b)=>c.foreignRelations?.[foreignKey(a,b)]??{standing:0,tradePact:false,embargo:false};
+const foreignLegal=(s,c,a,b)=>!atWar(s,a,b)&&!foreignRelation(c,a,b).embargo;
+const foreignTravel=(s,w,origin,destination)=>{
+ const actor=s.nations.find(n=>n.id===origin.ownerId);
+ const distance=85000*(actor.knowledge.includes('pathfinding')?2:1);
+ const days=journey(w,origin.position,destination.position,distance);
+ return days?Math.ceil(days*2/(actor.knowledge.includes('pack-trains')?2:1)):null;
+};
+export function commercialObligations(state){
+ const c=council(state);
+ const local=(c.contracts??[]).filter(d=>!d.paused&&c.relations[d.key]?.tradePact&&!c.relations[d.key].embargo&&!atWar(state,state.playerId,d.key));
+ const foreign=(c.foreignContracts??[]).filter(d=>!d.paused&&foreignLegal(state,c,d.actorId,d.key));
+ return [...local,...foreign].flatMap(d=>[[d.from,d.to,d.give,d.q],[d.to,d.from,d.get,d.k]].map(([originId,destinationId,good,amount])=>({
+  contractId:d.id??JSON.stringify([d.from,d.to,d.give,d.get]),originId,destinationId,good,amount,interval:d.interval,due:d.due
+ })));
+}
+function foreignCommerce(s,w,command,c){
+ const actors=s.nations.slice(1);
+ if(actors.length<2)return s;
+ let contracts=c.foreignContracts??[];const active=c.missions;
+ // One recurring dispatch and one geographically bounded market review per day.
+ const agreement=contracts.find(row=>!row.paused&&row.due<=s.day);
+ if(agreement){
+  try{
+   check(foreignLegal(s,c,agreement.actorId,agreement.key),'Trade suspended.');
+   if(active.some(m=>m.contractId===agreement.id)){agreement.due=s.day+7;throw Error('Previous caravan still underway.');}
+   const {origin,destination}=tradeTowns(s,agreement.key,agreement.from,agreement.to,agreement.actorId);
+   check(origin&&destination,'Settlement unavailable.');
+   const travel=foreignTravel(s,w,origin,destination);
+   const needed=(town,id)=>{
+    const market=settlementMarket(s,w,town);
+    return registry.definitions.get(id)?.components.food?market?.foodNeed>0:market?.goods.get(id)?.shortage>0;
+   };
+   check(needed(origin,agreement.get)&&needed(destination,agreement.give),'The agreed goods no longer meet both settlements’ current demand.');
+   s=sendExchange(s,w,agreement,command,{actorId:agreement.actorId,relation:foreignRelation(c,agreement.actorId,agreement.key),contractId:agreement.id,travel});
+   agreement.due=s.day+agreement.interval;delete agreement.lastSkip;delete agreement.failedReviews;
+  }catch(error){
+   agreement.due=s.day+7;agreement.lastSkip=String(error.message).slice(0,160);
+   if(!active.some(m=>m.contractId===agreement.id)){
+    agreement.failedReviews=(agreement.failedReviews??0)+1;
+    if(agreement.failedReviews>=4){contracts=contracts.filter(d=>d!==agreement);c.foreignContracts=contracts;}
+   }
+  }
+ }
+ if(s.day%3!==0)return s;
+ const actor=actors[(Math.floor(s.day/3)-1)%actors.length],origin=capital(s,actor);
+ if(!origin||s.day<30||contracts.length>=actors.length*2||
+  active.some(m=>m.actorId===actor.id)||workforceSummary(s,origin).unassigned<exchangeRules.crew)return s;
+ const nearest=actors.filter(n=>n.id!==actor.id&&foreignLegal(s,c,actor.id,n.id)&&!contracts.some(d=>d.actorId===actor.id&&d.key===n.id||d.actorId===n.id&&d.key===actor.id))
+  .map(n=>({n,t:capital(s,n)})).filter(row=>row.t)
+  .map(row=>({...row,distance:distanceM(origin.position,row.t.position,w.radius)}))
+  .filter(row=>row.distance<=85000*(actor.knowledge.includes('pathfinding')?2:1))
+  .sort((a,b)=>a.distance-b.distance||a.n.id.localeCompare(b.n.id)).slice(0,3);
+ for(const {n,t} of nearest){
+  const travel=foreignTravel(s,w,origin,t);
+  if(!travel)continue;
+  const rel=foreignRelation(c,actor.id,n.id),offer=complementaryTrade(s,w,origin,t,travel,rel);
+  if(!offer)continue;
+  const {give,get,q,k}=offer;
+  const id=JSON.stringify([actor.id,n.id,origin.id,t.id,give,get]);
+  const terms={id,actorId:actor.id,key:n.id,from:origin.id,to:t.id,give,get,q,k,interval:30,due:s.day+30,paused:false};
+  try{s=sendExchange(s,w,terms,command,{actorId:actor.id,relation:rel,contractId:id,travel});}
+  catch{continue;}
+  c.foreignRelations??={};c.foreignRelations[foreignKey(actor.id,n.id)]=rel;
+  c.foreignContracts=[...contracts,terms];
+  break;
+ }
+ return s;
+}
 export function civicDay(state,w,command){
  if(!state.council&&state.nations.length<2)return state;
  const prior=council(state);
@@ -460,7 +539,8 @@ export function civicDay(state,w,command){
  }
  const outreach=state.ageOfExchange&&state.day%exchangeRules.invitationReviewDays===0&&Object.keys(prior.relations).length>0;
  const agreementIndex=prior.contracts?.findIndex(deal=>!deal.paused&&deal.due<=state.day&&prior.relations[deal.key]?.tradePact&&!prior.relations[deal.key].embargo)??-1;
- if(!outreach&&agreementIndex<0&&!rivals.length&&!prior.missions.some(m=>m.due<=state.day||m.cargo?.some(p=>p.ages?.some(a=>a.expiry<=state.day)))&&!(monthly&&(prior.force||prior.policies.migration||prior.policies.reserves)))return state;
+ const foreignReview=state.nations.length>2&&state.day>=30&&(state.day%3===0||(prior.foreignContracts??[]).some(d=>!d.paused&&d.due<=state.day));
+ if(!foreignReview&&!outreach&&agreementIndex<0&&!rivals.length&&!prior.missions.some(m=>m.due<=state.day||m.cargo?.some(p=>p.ages?.some(a=>a.expiry<=state.day)))&&!(monthly&&(prior.force||prior.policies.migration||prior.policies.reserves)))return state;
  const c=structuredClone(prior);
  let s={...state,council:c};
  const pending=[];
@@ -473,17 +553,30 @@ export function civicDay(state,w,command){
     if(amount)cargo.push({...parcel,amount,ages});
     if(lost)losses.push(transaction(s,'withdraw','loss',id,lost,{from:s.inventories[inventoryId(from)]}));
    }
-   s=log(recordEconomicTransactions(s,losses),'Caravan provisions spoiled. The crew is returning with the remaining cargo.');
+   s=recordEconomicTransactions(s,losses);
+   if(!m.actorId)s=log(s,'Caravan provisions spoiled. The crew is returning with the remaining cargo.');
    m={...m,returning:true,spoiled:true,blocked:false,due:s.day+(m.returnDays??1),cargo};
+  }
+  if(m.actorId&&!m.returning&&atWar(s,m.actorId,m.key)){
+   m={...m,returning:true,blocked:false,due:s.day+(m.returnDays??1)};
   }
   if(m.due>s.day){pending.push(m);continue;}
   if(m.cargo){
    const arrived=receiveCaravan(s,w,m);
    if(!arrived){
-    pending.push({...m,blocked:true,due:s.day+1});
+    if(m.actorId&&!m.returning&&m.blockedSince!==undefined&&s.day-m.blockedSince>=7)
+     pending.push({...m,returning:true,blocked:false,due:s.day+(m.returnDays??1)});
+    else pending.push({...m,blocked:true,due:s.day+1,...(m.actorId?{blockedSince:m.blockedSince??s.day}:{})});
     continue;
    }
-   if(m.returning)s=log(arrived,caravanOutcomeText.recall);
+   if(m.actorId){
+    s=arrived;
+    if(!m.returning){
+     const [out,back]=m.cargo,rel=foreignRelation(c,m.actorId,m.key);
+     c.foreignRelations??={};c.foreignRelations[foreignKey(m.actorId,m.key)]={...rel,standing:rel.standing+3};
+     c.foreignHistory=[...(c.foreignHistory??[]),{day:s.day,id:m.contractId,actorId:m.actorId,key:m.key,from:out.from,to:out.to,give:out.id,q:out.amount,get:back.id,k:back.amount}].slice(-240);
+    }
+   }else if(m.returning)s=log(arrived,caravanOutcomeText.recall);
    else{
     s=log(arrived,caravanOutcomeText[m.action]);
     c.relations[m.key].standing+=m.action==='gift'?10:3;
@@ -530,11 +623,22 @@ export function civicDay(state,w,command){
  if(monthly&&c.policies.reserves)s=manageSurplus(s,capital(s),command,w,true);
  if(monthly&&c.policies.migration)s=migrate(s,w);
  for(const n of rivals)s=expand(s,c,n,w,command);
+ if(foreignReview)s=foreignCommerce(s,w,command,c);
  if(outreach){
   const ids=Object.keys(c.relations),key=ids[Math.floor(s.day/exchangeRules.invitationReviewDays)%ids.length];
   const partner=s.nations.find(n=>n.id===key);
   const a=capital(s),b=capital(s,partner),days=caravanDays(s,w,partner,a,b);
-  const proposal=rivalFoodInvitation(s,w,key,a,b,days);
+  let proposal;
+  if(!atWar(s,s.playerId,key)){
+   proposal=rivalFoodInvitation(s,w,key,a,b,days);
+   // A known partner may also suggest ordinary complementary exchanges.
+   // The offer is projected only; the existing player-authorized acceptance
+   // command remains the only dispatch path for these invitations.
+   if(!proposal&&days){
+    const offer=complementaryTrade(s,w,a,b,days,c.relations[key]);
+    if(offer){const {give,get,q,k}=offer;proposal={day:s.day,key,from:a.id,to:b.id,give,get,q,k};}
+   }
+  }
   c.invitations=(c.invitations??[]).filter(offer=>offer.key!==key&&offer.day+exchangeRules.invitationLifetime>s.day);
   if(proposal)c.invitations=[...c.invitations,proposal].slice(-exchangeRules.invitationLimit);
  }
@@ -555,17 +659,19 @@ export function validCouncil(s,world){
    if((m.returning!==undefined&&typeof m.returning!=='boolean')||(m.blocked!==undefined&&typeof m.blocked!=='boolean')||
       (m.returnDays!==undefined&&(!count(m.returnDays)||m.returnDays<1)))return false;
    const foreign=s.nations.find(n=>n.id===m.key);
-   if(!foreign||!c.relations[m.key]||!Array.isArray(m.cargo))return false;
+   if(!foreign||!Array.isArray(m.cargo))return false;
+   const actor=m.actorId??s.playerId;
+   if(m.actorId?(actor===s.playerId||m.key===s.playerId||actor===m.key||!m.negotiated||m.action!=='trade'||typeof m.contractId!=='string'||!s.nations.some(n=>n.id===actor)||!c.foreignRelations?.[foreignKey(actor,m.key)]||economicIndex(s).holders.get(m.originId)?.ownerId!==actor):!c.relations[m.key])return false;
    const [out,back]=m.cargo;
    const holders=economicIndex(s).holders;
    if(m.spoiled===true||m.consolidated===true)return m.returning===true&&m.cargo.length<=2&&m.cargo.every(p=>
     validInventoryQuantity(p.id,p.amount)&&p.amount>0&&validAges(p.id,p.ages,p.amount,s.day)&&
-    [holders.get(p.from)?.ownerId,holders.get(p.to)?.ownerId].sort().join('|')===[m.key,s.playerId].sort().join('|'));
+    [holders.get(p.from)?.ownerId,holders.get(p.to)?.ownerId].sort().join('|')===[m.key,actor].sort().join('|'));
    if(m.cargo.some(p=>!validAges(p.id,p.ages,p.amount,s.day)))return false;
    if(m.negotiated){
     const {holders}=economicIndex(s);
     return m.action==='trade'&&m.cargo.length===2&&m.originId===out.from&&
-     holders.get(out.from)?.ownerId===player.id&&holders.get(out.to)?.ownerId===m.key&&
+     holders.get(out.from)?.ownerId===actor&&holders.get(out.to)?.ownerId===m.key&&
      back.from===out.to&&back.to===out.from&&validTradeTerms({give:out.id,q:out.amount,get:back.id,k:back.amount})&&
      [out,back].every(p=>validCondition(p.id,p.condition??undefined,p.amount));
    }
@@ -574,6 +680,15 @@ export function validCouncil(s,world){
    return m.cargo.length===2&&back.from===foreign.capitalId&&back.to===player.capitalId&&back.condition==null&&
     offers.some(([give,q,get,k])=>give===out.id&&q===out.amount&&get===back.id&&k===back.amount);
   };
+  const validForeignParty=d=>d.actorId!==s.playerId&&d.key!==s.playerId&&d.actorId!==d.key&&
+   s.nations.some(n=>n.id===d.actorId)&&s.nations.some(n=>n.id===d.key)&&
+   economicIndex(s).holders.get(d.from)?.ownerId===d.actorId&&economicIndex(s).holders.get(d.to)?.ownerId===d.key&&
+   typeof d.id==='string'&&d.id.length<512&&validTradeTerms(d)&&!!c.foreignRelations?.[foreignKey(d.actorId,d.key)];
+  const foreignContracts=c.foreignContracts??[],foreignHistory=c.foreignHistory??[];
+  if(!Array.isArray(foreignContracts)||foreignContracts.length>400||new Set(foreignContracts.map(d=>d.id)).size!==foreignContracts.length||
+   !foreignContracts.every(d=>validForeignParty(d)&&exchangeRules.intervals.includes(d.interval)&&typeof d.paused==='boolean'&&count(d.due)&&(d.failedReviews===undefined||count(d.failedReviews)&&d.failedReviews<4))||
+   !Array.isArray(foreignHistory)||foreignHistory.length>240||!foreignHistory.every(d=>validForeignParty(d)&&count(d.day)&&d.day<=s.day)||
+   !Object.entries(c.foreignRelations??{}).every(([k,r])=>{const a=JSON.parse(k);return Array.isArray(a)&&a.length===2&&a[0]!==a[1]&&a.every(id=>id!==s.playerId&&s.nations.some(n=>n.id===id))&&Number.isSafeInteger(r.standing)&&typeof r.embargo==='boolean'&&typeof r.tradePact==='boolean';}))return false;
   return [c.force,c.trades].every(count)&&c.force<=militia.levy&&(!c.patrol||c.force>0)&&
    Boolean(player.guildLabour)===Boolean(c.policies.labour)&&
    Object.entries(c.policies).every(([id,v])=>Object.hasOwn(policies,id)&&typeof v==='boolean'&&

@@ -9,13 +9,14 @@ import {settlementFood} from './food.js';
 import {assessNation} from './economic-assessment.js';
 import {arrivingQuantity,splitAges} from './stock-age.js';
 import {registry} from '../resources/registry.js';
+import {atWar} from './military-state.js';
 
 const amount=(id,value,round=Math.floor)=>quantityFromTicks(id,round(Math.max(0,value)*10**measurement(id).precision+1e-8));
 const limits=new WeakMap();
 
-export function tradeTowns(state,key,from,to){
+export function tradeTowns(state,key,from,to,actorId=state.playerId){
  const {holders,settlementsByOwner}=economicIndex(state);
- const local=settlementsByOwner.get(state.playerId)??[],foreign=settlementsByOwner.get(key)??[];
+ const local=settlementsByOwner.get(actorId)??[],foreign=settlementsByOwner.get(key)??[];
  return {origin:from===undefined?local.find(t=>t.capital):holders.get(from),
   destination:to===undefined?foreign.find(t=>t.capital):holders.get(to),local,foreign};
 }
@@ -47,7 +48,7 @@ export function worth(id){
  const unit=def.components.storage;
  return def.components.food?.hunger??def.components.exchangeValue??Math.max(2,unit.massKg*.55,unit.volumeM3*140);
 }
-const priceFor=(state,origin,relation)=>Math.max(1+rules.minimumSpread,1+rules.baseSpread-relation.standing*.004-(relation.tradePact?.04:0)-
+export const priceFor=(state,origin,relation)=>Math.max(1+rules.minimumSpread,1+rules.baseSpread-relation.standing*.004-(relation.tradePact?.04:0)-
  ((economicIndex(state).bySettlement.get(origin.id)??[]).some(site=>site.definitionId==='marketplace'&&site.lifecycle==='established')?.03:0));
 function demand(report,id){
  const row=report.goods.get(id);
@@ -60,7 +61,7 @@ function demand(report,id){
 // The same unit has one reference value for these two depots, no matter
 // which way it travels. Local demand affects it, but cannot be counted as
 // a full premium on buying without also affecting the cost on selling.
-function referenceWorth(home,abroad,id){
+export function referenceWorth(home,abroad,id){
  const pressure=report=>{
   const row=report.goods.get(id),shortage=row?.shortage??0,stock=row?.available??0;
   const food=registry.definitions.get(id).components.food;
@@ -77,7 +78,7 @@ function foodNeed(state,world,town){
  return Number.isInteger(days)&&days>=1&&days<=rules.invitationReviewDays&&food.demand>0?
   {days,rations:food.demand*(rules.invitationReviewDays-days+1)}:null;
 }
-function survivesJourney(state,town,id,value,travel){
+export function survivesJourney(state,town,id,value,travel){
  const inv=state.inventories[inventoryId(town.id)];
  const {taken}=splitAges(inv.ages?.[id],id,value);
  const ages=movedParcelAges(state,id,value,taken,inv);
@@ -130,9 +131,9 @@ export function invitationBlocker(state,world,terms,travel){
  const invite=(state.council?.invitations??[]).find(row=>row.day===terms.invitationDay&&
   ['key','from','to','give','get','q','k'].every(key=>row[key]===terms[key]));
  if(!invite||state.day>=invite.day+rules.invitationLifetime)return 'This invitation is no longer available. Ask for a new exchange quote.';
- if(!invite.need)return null;
+ if(!invite.need&&!travel)return null;
  const {origin,destination}=tradeTowns(state,invite.key,invite.from,invite.to);
- if(!destination||!foodNeed(state,world,destination))
+ if(invite.need&&(!destination||!foodNeed(state,world,destination)))
   return 'This settlement no longer expects a near-term meal shortage.';
  if(travel&&origin&&
   (!survivesJourney(state,origin,invite.give,invite.q,travel)||
@@ -141,11 +142,10 @@ export function invitationBlocker(state,world,terms,travel){
  return null;
 }
 
-export function validateDeal(state,world,terms,travel){
- const {key,from,to,give,get,q,k}=terms,{origin,destination}=tradeTowns(state,key,from,to);
- const relation=state.council?.relations[key];
- if(!relation||relation.embargo||relation.standing<rules.minimumStanding)throw Error('Trade is suspended with this civilization.');
- if(!origin||!destination||origin.ownerId!==state.playerId||destination.ownerId!==key||
+export function validateDeal(state,world,terms,travel,{actorId=state.playerId,relation=state.council?.relations[terms.key]}={}){
+ const {key,from,to,give,get,q,k}=terms,{origin,destination}=tradeTowns(state,key,from,to,actorId);
+ if(!relation||relation.embargo||relation.standing<rules.minimumStanding||atWar(state,actorId,key))throw Error('Trade is suspended with this civilization.');
+ if(!origin||!destination||origin.ownerId!==actorId||destination.ownerId!==key||actorId===key||
   !origin.cohorts||!Object.keys(origin.cohorts).length||!Object.keys(destination.cohorts).length||!travel)
   throw Error('Choose inhabited settlements with a reachable land trail.');
  if(!validTradeTerms(terms))throw Error('Enter two distinct goods and quantities the crew can carry.');
@@ -153,7 +153,7 @@ export function validateDeal(state,world,terms,travel){
  if(tradeableStock(state,world,origin,give,travel*rules.crew)<q||tradeableStock(state,world,destination,get)<k)
   throw Error('The exchange would draw on protected stock or exceed available inventory.');
  const abroad=assessNation(state,world,key).byId.get(destination.id);
- const home=assessNation(state,world).byId.get(origin.id);
+ const home=assessNation(state,world,actorId).byId.get(origin.id);
  const price=priceFor(state,origin,relation);
  if(q*referenceWorth(home,abroad,give)+1e-9<k*referenceWorth(home,abroad,get)*price)
   throw Error('The offer does not cover the partner’s asking price.');

@@ -98,7 +98,7 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
   // cannot be staffed even after all cuts, recall complete parties.
   if(council?.duty[town.id]&&shortage){
    council=structuredClone(council);
-   const released=town.capital?Math.min(shortage,council.force):0;
+   const released=town.capital&&town.ownerId===state.playerId?Math.min(shortage,council.force):0;
    if(released){
     council.force-=released;
     council.duty[town.id]-=released;
@@ -108,7 +108,7 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
    }
    const room=Math.max(0,eligible-activeCount);
    while(council.duty[town.id]>room&&council.missions.length){
-    const index=council.missions.findLastIndex(m=>m.originId===town.id||!m.originId&&town.capital);
+    const index=council.missions.findLastIndex(m=>m.originId===town.id||!m.originId&&town.capital&&town.ownerId===state.playerId);
     if(index<0)break;
     const [mission]=council.missions.splice(index,1);
     council.duty[town.id]-=mission.crew;
@@ -119,8 +119,8 @@ export function reconcilePopulationStaffing(state,{townIds}={}){
      losses.push({day:state.day,operation:'withdraw',reason:'loss',resourceId:parcel.id,amount:parcel.amount,
       from:'cargo:caravan',source:{nationId:owner.ownerId,settlementId:owner.id}});
     }
-    if(!council.duty[town.id]&&!town.capital)delete council.duty[town.id];
-    chronicle.push({type:'council',day:state.day,text:'Too few workers to maintain the '+mission.action+
+    if(!council.duty[town.id]&&!(town.capital&&town.ownerId===state.playerId))delete council.duty[town.id];
+    if(!mission.actorId)chronicle.push({type:'council',day:state.day,text:'Too few workers to maintain the '+mission.action+
      (mission.cargo?'. Its cargo was lost.':'. The party returned.')});
    }
   }
