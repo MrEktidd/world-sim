@@ -28,20 +28,20 @@ export function townDevelopmentFacts(state,town,sites=economicIndex(state).bySet
 }
 
 const staffedByState=new WeakMap();
+export function operationalInstitution(state,definitionId,ownerId,townId,{staffed=false}={}){
+ return (economicIndex(state).bySettlement.get(townId)??[]).find(site=>site.definitionId===definitionId&&site.ownerId===ownerId&&
+  site.lifecycle==='established'&&!site.placementWarning&&(!staffed||state.assignments[site.id]?.workers>=1));
+}
 export function staffedInstitution(state,definitionId,ownerId,townId){
+ if(townId!==undefined)return Boolean(operationalInstitution(state,definitionId,ownerId,townId,{staffed:true}));
  let byDefinition=staffedByState.get(state);
  if(!byDefinition){byDefinition=new Map();staffedByState.set(state,byDefinition);}
  const key=definitionId+'/'+ownerId;
  if(!byDefinition.has(key)){
-  const {settlementsByOwner,bySettlement}=economicIndex(state),active=new Set();
-  for(const town of settlementsByOwner.get(ownerId)??[]){
-   if((bySettlement.get(town.id)??[]).some(site=>site.definitionId===definitionId&&site.ownerId===ownerId&&
-     site.lifecycle==='established'&&!site.placementWarning&&state.assignments[site.id]?.workers>=1))active.add(town.id);
-  }
-  byDefinition.set(key,active);
+  const towns=economicIndex(state).settlementsByOwner.get(ownerId)??[];
+  byDefinition.set(key,towns.some(town=>operationalInstitution(state,definitionId,ownerId,town.id,{staffed:true})));
  }
- const active=byDefinition.get(key);
- return townId===undefined?active.size>0:active.has(townId);
+ return byDefinition.get(key);
 }
 
 export function regionalAuthorityBlocker(state,id,ownerId=state.playerId){

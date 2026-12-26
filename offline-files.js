@@ -32,6 +32,7 @@ export const OFFLINE_FILES = [
  "./src/simulation/regional-works.js",
  "./src/game-ui/regional-programs.js",
  "./src/simulation/development.js",
+ "./src/simulation/regional-seats.js",
  "./src/simulation/settlement-charters.js",
  "./src/definitions/immigration.js",
  "./src/simulation/immigration.js",

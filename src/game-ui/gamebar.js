@@ -1,5 +1,6 @@
 import {developmentStage,developmentStages} from '../definitions/development.js';
 import {developmentReport,regionalAuthorityBlocker} from '../simulation/development.js';
+import {territorialAdministration} from '../simulation/council.js';
 import {regionalPrograms} from '../definitions/regional-programs.js';
 import {nationPantries,nationWorkforceDetail,nationFoodDetail} from './gamebar-data.js';
 import {foodDays} from './food-alert.js';
@@ -35,6 +36,11 @@ function foodDetail({state,world,pantries}){
 function governmentDetail({state}){
  const report=developmentReport(state),{stage,paths}=report;
  const rows=[['National stage',developmentStages[stage].name]];
+ if(stage==='commonwealth'){
+  const administration=territorialAdministration(state);
+  rows.push(['Districts administered',administration.used+' / '+administration.limit],
+   ['Regional seats',administration.seats.filter(row=>row.active).length+' operational · '+administration.available+' districts available']);
+ }
  if(stage!=='commonwealth'){
   rows.push(['Next stage',developmentStages[stage==='tribe'?'settled':'commonwealth'].name]);
   const checks=stage==='tribe'?report.settled:[...report.commonwealth,...report.scale];

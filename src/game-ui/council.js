@@ -3,6 +3,7 @@ import {primitiveHousing} from '../definitions/housing.js';
 import {housingReport} from '../simulation/production.js';
 import {civicHousingPlan} from '../simulation/administration.js';
 import {regionalFoodPlan,regionalFoodReport} from '../simulation/regional-programs.js';
+import {regionalSeatPlan,regionalSeatRules} from '../simulation/regional-seats.js';
 import {regionalLimits,regionalPrograms} from '../definitions/regional-programs.js';
 import {transportStatusLabels} from './logistics.js';
 import {programSection,renderIndustryProgram,renderWorksProgram} from './regional-programs.js';
@@ -18,7 +19,7 @@ import {exchangeRules} from '../definitions/exchange.js';
 import {strategicIssues} from '../simulation/advisories.js';
 import {element,button,stats,progress,revealWorkspace} from './ui.js';
 import {catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
-import {council,completed,capacity,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker,caravanOutcomeText} from '../simulation/council.js';
+import {council,completed,territorialAdministration,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker,caravanOutcomeText} from '../simulation/council.js';
 import {policies,agreements,priorities,nationalMandates,militia,parties} from '../definitions/civilization.js';
 import {graph} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
@@ -113,6 +114,7 @@ export function bindCouncil(app){
    context.regionalIndustry={scope:new Map(),preview:null};
    context.regionalWorks={scope:new Map(),preview:null};
    context.openRegionalProgram=null;
+   context.regionalSeatQuotes=new Map();
   }
   render(app,current,context,refresh);
  };
@@ -324,6 +326,23 @@ function render(app,{id:page,title,node:panel},context,refresh){
   const box=card(key,title);box.note(copy);
   if(id)box.actions().link(label,id);
  }
+ function administrationRows(view,administration){
+  view.row([['Districts administered',administration.used+' / '+administration.limit],
+   ['Districts available',administration.available],['Regional seat capacity','+'+administration.bonus]]);
+  if(administration.overCapacity)view.note(administration.overCapacity+' over capacity. Existing districts stay yours. Restore capacity before making new claims.','civic-warning');
+ }
+ function seatAction(action,townId,token,routeId){
+  if(app.economic({type:'regional-seat',action,townId,token,routeId})===true){
+   context.regionalSeatQuotes.delete(townId);refresh();
+  }
+ }
+ function routeLink(view,route){
+  if(route)view.actions().addControl('seat-route:'+route.id,'Inspect capital supply route',()=>{
+   if(app.api.layout.openPage('logistics')===false)return;
+   app.refreshLogistics();app.logistics.focusRoute(route.id);
+  });
+  else view.actions().link('Manage supply routes','logistics');
+ }
  function partnerPage(){
   if(!contacts.length){
    empty('no-contacts','No contacts yet','Send a scout to a neighboring civilization to open talks.','Survey the frontier','frontier');
@@ -470,6 +489,16 @@ function render(app,{id:page,title,node:panel},context,refresh){
    buildings.host.append(row);
   }
   buildings.actions().link('Manage local delegation','national-economy');
+  if(report.stage==='commonwealth'){
+   const administration=territorialAdministration(s),seats=card('regional-seats','Regional seats');
+   administrationRows(seats,administration);
+   seats.note('Each operational seat adds '+regionalSeatRules.districts+' districts. Commission up to '+regionalSeatRules.maxSeats+' seats in Government → Settlements.');
+   for(const row of administration.seats){
+    seats.note(row.town.name+' · '+(row.active?'Operational':row.blocker.detail),row.active?'civic-copy':'civic-warning');
+    if(row.town.ownerId!==me.id)seats.actions().addControl('revoke:'+row.town.id,'Revoke '+row.town.name+' seat',()=>seatAction('revoke',row.town.id,JSON.stringify(row.seat)));
+   }
+   seats.actions().link('Review regional settlements','civic-settlements');
+  }
   const foodHeading=programSection('food',{app,context,refresh,content,keyNode});
   if(foodHeading){
    const foodProgram=regionalFoodReport(s,w);
@@ -731,6 +760,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
   }
  }else if(page==='civic-settlements'){
   top.note('Review growth and choose which work each settlement prioritizes.');
+  const administration=territorialAdministration(s),commonwealth=developmentStage(me)==='commonwealth';
+  if(commonwealth)administrationRows(top,administration);
   for(const town of own){
    const report=townReport(s,town,w),box=card(town.id,town.name,report.rank);
    box.row([['Sheltered',Math.min(report.people,town.housing)+' of '+report.people],['Wellbeing',report.wellbeing+' / 100'],
@@ -810,11 +841,49 @@ function render(app,{id:page,title,node:panel},context,refresh){
     if(app.economic({type:'set-charter',townId:town.id,charter:charterDraft||null})===true){delete context.charterDrafts[town.id];refresh();}
    },Boolean(blocker));
    box.host.append(charterForm);
+   if(commonwealth&&!town.capital){
+    const seatBox=keyNode(element('section',null,'civic-rank-promotion'),'regional-seat:'+town.id);
+    seatBox.append(element('h4','Regional seat'));box.host.append(seatBox);
+    const view=ui(seatBox),active=administration.seats.find(row=>row.town.id===town.id);
+    if(active){
+     view.note(active.active?'Operational · +'+regionalSeatRules.districts+' districts':active.blocker.detail,active.active?'civic-copy':'civic-warning');
+     const capacityAfter=administration.limit-(active.active?regionalSeatRules.districts:0);
+     view.note('Revocation leaves '+capacityAfter+' district capacity and keeps '+administration.used+' existing claims.');
+     routeLink(view,active.route);
+     view.actions().addControl('revoke:'+town.id,'Revoke regional seat',()=>seatAction('revoke',town.id,JSON.stringify(active.seat)));
+    }else{
+     const quote=context.regionalSeatQuotes.get(town.id);
+     view.actions().addControl('review:'+town.id,quote?'Refresh seat preview':'Review regional seat',()=>{
+      context.regionalSeatQuotes.set(town.id,regionalSeatPlan(app.state,town.id));refresh();
+     });
+     if(quote){
+      const list=element('ul',null,'civic-rank-checks');
+      for(const {label,met,detail} of quote.checks){
+       const line=element('li');line.dataset.met=String(met);line.append(element('span',label),element('strong',detail));list.append(line);
+      }
+      seatBox.append(list);
+      if(quote.route?.lastDelivery)view.note('Capital route delivered '+formatQuantity(quote.route.resourceId,quote.route.lastDelivery.amount)+' on day '+(quote.route.lastDelivery.day+1)+'.');
+      if(quote.blocker)view.note(quote.blocker,'civic-warning');
+      else view.note('Capacity '+administration.limit+' → '+(administration.limit+regionalSeatRules.districts)+' · '+administration.used+' districts in use. Claims still use the capital for supply.');
+      routeLink(view,quote.route);
+      const civic=view.actions();
+      civic.link('Review civic buildings','government-institutions');
+      if(!quote.office){
+       const office=(economicIndex(s).bySettlement.get(town.id)??[]).find(site=>site.definitionId==='records-office');
+       if(office)civic.addControl('office:'+office.id,'Inspect local Records Office',()=>app.api.selectFacility(office));
+      }
+      civic.addControl('commission:'+town.id,'Commission regional seat',()=>seatAction('commission',town.id,quote.token,quote.route?.id),!quote.ready,true);
+     }
+    }
+   }
    box.actions().addControl('town:'+town.id,'Manage '+town.name,()=>app.api.selectSettlement(town,'overview'));
   }
  }else if(page==='frontier'){
   receipt();
-  top.row([['Districts administered',claims+' / '+capacity(s)],['Supply range',reach(s)/1000+' km']]);
+  const administration=territorialAdministration(s);
+  administrationRows(top,administration);
+  top.row([['Capital supply range',reach(s)/1000+' km']]);
+  if(developmentStage(me)==='commonwealth')top.actions().link('Review regional seats','civic-settlements');
   top.actions().link('View expeditions'+(missions.length?' · '+missions.length:''),'expeditions');
   const cells=[...new Set([...Object.keys(c.claims).map(Number),...explorationFrontier(s,w)])];
   if(!cells.length)top.note('No reachable frontier districts have been identified.');
@@ -853,11 +922,11 @@ function render(app,{id:page,title,node:panel},context,refresh){
     box.note('Claims must touch your current border.');
    }else{
     const foreign=s.nations.find(n=>n.id===ownerId),protectedByPact=c.relations[ownerId]?.pact;
-    const blocked=claims>=capacity(s)||crew.unassigned<3||rations<travel*6||
+    const blocked=!administration.available||crew.unassigned<3||rations<travel*6||
      availableQuantity(s.inventories[inventoryId(t.id)],'stone')<stone||Boolean(foreign&&(!c.force||protectedByPact));
     box.note(stone+' stone · 3 available workers · '+travel*6+' rations'+(foreign?' · Border strength '+borderStrength(s,foreign,w):''));
     actions.action(foreign?'Contest district':'Claim territory',foreign?'contest':'claim',{cell},blocked,true);
-    if(blocked)box.note(protectedByPact?'A non-aggression pact protects this district.':foreign&&!c.force?'Recruit a militia to contest this district.':'Check your administration limit, workers and local supplies.','civic-warning');
+    if(blocked)box.note(!administration.available?'Administration at capacity. Review Council halls and regional seats.':protectedByPact?'A non-aggression pact protects this district.':foreign&&!c.force?'Recruit a militia to contest this district.':'Check capital workers and local supplies.','civic-warning');
    }
   }
   top.actions().link('Review foreign relations','relations');

@@ -7,6 +7,7 @@ import {formations} from './military-state.js';
 import {administrationCommand,administrationDay,enactCivicHousing,validAdministration} from './administration.js';
 import {regionalProgramCommand,validRegionalPrograms} from './regional-programs.js';
 import {regionalWorksDay} from './regional-works.js';
+import {regionalSeatCommand,validRegionalSeats} from './regional-seats.js';
 import {clearCorridorEntity,orderRoad,validCorridors} from './corridors.js';
 import {spoilStores,stampPerishables} from './perishables.js';
 import {rivalPlanning} from '../definitions/national-economy.js';
@@ -95,6 +96,7 @@ function applyCommand(state,input,world){
  if(state&&input?.type==='set-charter')return charterCommand(state,input);
  if(state&&input?.type==='apply-civic-housing')return enactCivicHousing(state,input);
  if(state&&input?.type==='regional-program')return regionalProgramCommand(state,world,input,command);
+ if(state&&input?.type==='regional-seat')return regionalSeatCommand(state,input);
  if(state&&input?.type==='set-administration')return administrationCommand(state,input);
  if(state&&input?.type==='order-road')return orderRoad(state,input,world,command);
  if(state&&['commerce-production-policy','commerce-export-target'].includes(input?.type))return commerceProductionCommand(state,input);
@@ -156,6 +158,8 @@ function applyCommand(state,input,world){
    throw Error('Remove this settlement’s supply routes before moving or removing it.');
   if(input.type==='remove-entity'&&state.regionalPrograms&&Object.values(state.regionalPrograms).some(program=>
    program.scope.some(row=>row.townId===input.id)))throw Error('Revoke this settlement’s regional program before removing it.');
+  if(input.type==='remove-entity'&&state.nations.some(nation=>nation.regionalSeats?.some(seat=>seat.townId===input.id)))
+   throw Error('Revoke the regional seat before removing this settlement.');
   const changed=input.type==='abandon-worksite'?abandonWorksite(state,input,world):input.type==='remove-entity'?removeEntity(releaseBuildingMaterials(state,input,world.radius),input,world):applyGeographicCommand(state,input,world,identity);
   const destinationChecked=input.type==='remove-entity'?clearRemovedImmigrationDestination(clearCorridorEntity(changed,input.id),input.id):changed;
   const next=reconcileLabour(state,reconcileWorksiteActivity(state,reconcileEconomy(state,destinationChecked),input.id),input);
@@ -194,7 +198,7 @@ function applyCommand(state,input,world){
 
 }
 
-export const SIMULATION_VERSION=26;
+export const SIMULATION_VERSION=27;
 export const supportedSimulationVersions=Array.from({length:SIMULATION_VERSION},(_,index)=>index+1);
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
@@ -289,7 +293,7 @@ export function restore(saved,world){
  if(!validTransport(state)||!validEconomy(state)||!validEquipment(state,world)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state)||!validImmigration(state,world))fail();
- if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state)||!validDevelopment(state)||!validCharters(state)||!validRegionalPrograms(state))fail();
+ if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state)||!validDevelopment(state)||!validCharters(state)||!validRegionalPrograms(state)||!validRegionalSeats(state))fail();
  state=restoreSettlementRanks(state);
  if(saved.version<8)state=upgradeAquaticRecovery(state);
  return saved.version<14?upgradeFoodRecovery(state):state;
