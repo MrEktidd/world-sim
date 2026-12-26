@@ -686,11 +686,12 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await activate(orderButton('Add order'));
   await activate(orderButton('Pause'));
   await orderButton('Resume').waitFor();
-  await mill.screenshot({path:'test-results/industry.png',animations:'disabled'});
+  assert.match(await mill.locator('.mill-orders').textContent(),/Paused/);
   await activate(orderButton('Resume'));
   await activate(orderButton('Cancel'));
   await activate(orderButton('Trace').first());
-  await mill.screenshot({path:'test-results/households.png',animations:'disabled'});
+  assert.equal(await orderButton('Cancel').count(),0);
+  assert.equal(await mill.getByLabel('Recipe',{exact:true}).inputValue(),'weave-baskets');
   assert.deepEqual(errors,[]);
   console.log('Fresh production campaign passed: harvest and haul oak, build and reopen, saw boards, spend boards on storage, cook delivered game, feed residents first.');
  }finally{await page.close();}

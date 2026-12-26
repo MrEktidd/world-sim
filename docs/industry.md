@@ -35,11 +35,11 @@ All three became villages. Each sawed 12 boards, made 40 sets and recorded only 
 
 ## Rival benchmark
 
-Run `node scripts/benchmark-rivals.mjs --days=730 --rivals=3,30` on both revisions. These are single sequential runs on the same two-core Cloud instance. The expansion run includes Artisan reserve tuning and hunting practice, before adding the stone dressing recipe.
+Run `node scripts/benchmark-rivals.mjs --days=730 --rivals=3,30` on both revisions. These are separate runs on the same two-core Cloud instance. The table compares the original main code with release code in 45402c6.
 
 | Rivals | Mean ms/day main → expansion | p95 ms/day | Final save KiB | Towns |
 | --- | ---: | ---: | ---: | ---: |
-| 3 | 4.51 → 6.40 | 11.22 → 16.63 | 993 → 994 | 7 → 7 |
-| 30 | 36.45 → 36.41 | 73.14 → 70.65 | 7796 → 7755 | 49 → 49 |
+| 3 | 4.51 → 4.75 | 11.22 → 11.01 | 993 → 994 | 7 → 7 |
+| 30 | 36.45 → 33.54 | 73.14 → 60.91 | 7796 → 7755 | 49 → 49 |
 
-The three-rival slowdown needs repeated sampling. The larger campaign had 194 regional worksites, five queued workshops and four settlements with active household issues. No rival entered joinery with a five-log minimum. Artisans now retain one log instead of two. Other rivals keep two. Neither benchmark recorded completed trades. Trade and distribution tests cover individual exchanges. Future work should measure sustained cross-town deliveries, expand rival planning beyond joinery and test lean starts with adaptive food crews.
+Timings vary with contention. A second release run alongside browser inspection took 5.37 and 49.90 ms/day respectively. These samples cannot establish a speedup. The larger campaign had 194 regional worksites, five queued workshops and four settlements with active household issues. No rival entered joinery with a five-log minimum. Artisans now retain one log instead of two. Other rivals keep two. Neither benchmark recorded completed trades. Trade and distribution tests cover individual exchanges. Future work should measure sustained cross-town deliveries, expand rival planning beyond joinery and test lean starts with adaptive food crews.
