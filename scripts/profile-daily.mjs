@@ -46,12 +46,13 @@ for(const rivals of counts){
   }
  }
 
- const stages=new Map(),timings=[],activeWars=[];
+ const stages=new Map(),timings=[],cpuTimings=[],activeWars=[];
  const startDay=state.day;
  for(let i=0;i<days;i++){
-  const start=performance.now();
+  const start=performance.now(),cpuStart=process.cpuUsage();
   state=advanceCampaign(state,1,world,{profileStage:(name,ms)=>{if(!stages.has(name))stages.set(name,[]);stages.get(name).push(ms);}});
   timings.push(performance.now()-start);
+  const used=process.cpuUsage(cpuStart);cpuTimings.push((used.user+used.system)/1000);
   activeWars.push(state.military?.wars?.filter(w=>w.status==='war').length??0);
  }
  const stats=rows=>{
@@ -66,5 +67,5 @@ for(const rivals of counts){
  const sitePoolLinks=Object.values(state.worksiteActivity).flatMap(row=>Object.values(row.calculation?.targets??{}))
   .reduce((sum,target)=>sum+(target.poolCount??0),0);
  console.log(JSON.stringify({rivals,stockResolutionM:state.stockResolutionM,poolResolutionM:state.stockModel?.poolResolutionM,
-  stockTiles:keys.length-changedPools,changedPools,sitePoolLinks,fromDay:startDay+1,toDay:state.day,towns:state.settlements.length,worksites:state.facilities.length,activeWars:Math.max(...activeWars),formations:state.military?.formations?.length??0,size:Buffer.byteLength(saved),stateSHA256:createHash('sha256').update(saved).digest('hex'),total:stats(timings),stages:Object.fromEntries([...stages].map(([name,rows])=>[name,stats(rows)]))}));
+  stockTiles:keys.length-changedPools,changedPools,sitePoolLinks,fromDay:startDay+1,toDay:state.day,towns:state.settlements.length,worksites:state.facilities.length,activeWars:Math.max(...activeWars),formations:state.military?.formations?.length??0,size:Buffer.byteLength(saved),stateSHA256:createHash('sha256').update(saved).digest('hex'),total:stats(timings),cpuDay:stats(cpuTimings),stages:Object.fromEntries([...stages].map(([name,rows])=>[name,stats(rows)]))}));
 }

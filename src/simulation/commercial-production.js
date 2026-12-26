@@ -3,7 +3,7 @@ import {economicIndex,localInventories,workforceSummary,workplace} from './econo
 import {stockObjective} from './economic-policy.js';
 import {settlementFood} from './food.js';
 import {facilityReport,orderReport} from './production.js';
-import {editOrders,primaryGood,stockOf} from './production-orders.js';
+import {candidates,editOrders,primaryGood,stockOf} from './production-orders.js';
 import {processingRecipes,recipeInputGoods,siteRecipes} from '../definitions/production.js';
 import {registry,isPlayerResource} from '../resources/registry.js';
 import {addQuantity,validInventoryQuantity} from './quantity.js';
@@ -82,6 +82,24 @@ const eligibleWorkshop=site=>site.lifecycle==='established'&&siteRecipes.has(sit
 const inputFloors=(town,recipe,nation,rival)=>Object.fromEntries(recipeInputGoods(recipe).map(id=>[id,Math.max(stockObjective(town,id),rival&&id.endsWith('-logs')?(nation.personality==='Artisan'?1:2):0)]).filter(([,n])=>n>0));
 const replaceSite=(state,site,next)=>site===next?state:{...state,facilities:state.facilities.map(row=>row.id===site.id?next:row)};
 
+const idleStatuses=new Set(['Complete','Stock target met','Paused','Missing inputs','Inputs protected by order reserve',
+ 'Inputs held back for seed','Inputs held back for queued construction','Output storage is full','Outside the settlement storage network']);
+function bestManagedRecipe(state,world,town,nation,rival,site,good,order){
+ const recipes=siteRecipes.get(site.definitionId).filter(r=>primaryGood(r)===good&&nation.knowledge.includes(r.knowledge));
+ const current=recipes.find(r=>r.id===order?.recipeId);
+ if(recipes.length<=1)return current??recipes[0];
+ // A temporary read-only staffing projection uses the same production
+ // report as the real workshop. Do not grant labour or materials to test it.
+ const workers=state.assignments[site.id]?.workers??0;
+ const preview=workers?state:{...state,assignments:{...state.assignments,[site.id]:{
+  workers:Math.max(1,workplace(site).required),settlementId:town.id}}};
+ const ready=recipe=>facilityReport(preview,{...site,recipeId:recipe.id,batch:null},world.radius,{
+  ...order,reserves:inputFloors(town,recipe,nation,rival)}).status==='Ready for the next day';
+ if(current&&ready(current))return current;
+ return recipes.find(ready)??current??recipes[0];
+}
+
+
 // One bounded local decision per review. Manual and paused orders are not
 // silently replaced or resumed. Existing production/stock accounting remains authoritative.
 export function reviewCommercialProduction(state,world,town,policy,obligations,command){
@@ -117,13 +135,19 @@ export function reviewCommercialProduction(state,world,town,policy,obligations,c
   let updated=site;
   for(let i=site.orders.length-1;i>=0;i--){
    const order=updated.orders[i];
-   const recipe=processingRecipes.get(order.recipeId),target=targets.get(primaryGood(recipe))?.target;
+   let recipe=processingRecipes.get(order.recipeId);const good=primaryGood(recipe),target=targets.get(good)?.target;
    const adopt=rival&&order.mode==='maintain'&&!order.paused&&!order.linkedStockTarget&&target>0&&!order.commercialDemand;
    if(!order.commercialDemand&&!adopt)continue;
    if(!target){updated=editOrders(updated,nation.knowledge,{action:'cancel',index:i});continue;}
+   // A managed order can switch between unlocked recipes for the exact
+   // same output only when no lot is funded and the current recipe cannot
+   // run. A ready current recipe stays selected, avoiding oscillation.
+   if(order.commercialDemand&&!order.paused&&!updated.batch&&stockOf(network(),good)<target)
+    recipe=bestManagedRecipe(next,world,town,nation,rival,updated,good,order)??recipe;
    const reserves=inputFloors(town,recipe,nation,rival);
-   if(adopt||order.target!==target||JSON.stringify(order.reserves)!==JSON.stringify(reserves)){
-    const orders=updated.orders.slice();orders[i]={...order,target,reserves,commercialDemand:true};updated={...updated,orders};
+   if(adopt||order.target!==target||order.recipeId!==recipe.id||JSON.stringify(order.reserves)!==JSON.stringify(reserves)){
+    const orders=updated.orders.slice();orders[i]={...order,recipeId:recipe.id,target,reserves,commercialDemand:true};updated={...updated,orders};
+    if(!updated.batch){const selected=candidates([{site:updated}])[0]?.index;updated={...updated,recipeId:orders[selected]?.recipeId??null};}
     if(orders.every(o=>o.commercialDemand))updated.commerceManaged=true;
    }
   }
@@ -133,8 +157,8 @@ export function reviewCommercialProduction(state,world,town,policy,obligations,c
  // Never release a worker from paid or active work or from a manual queue.
  if(policy.releaseIdle)for(const site of sites()){
   if(!ownedBy(site,town)||site.batch||!next.assignments[site.id]?.workers||(!automaticOnly(site)&&!(site.commerceManaged&&!site.orders&&!site.recipeId)))continue;
-  const covered=!site.orders||site.orders.every((order,i)=>order.paused||['Complete','Stock target met'].includes(orderReport(next,site,i,world.radius).status));
-  if(covered){if(run({type:'assign-workers',holderId:site.id,workers:0})&&!site.orders){const {commerceManaged,...idle}=economicIndex(next).holders.get(site.id);next=replaceSite(next,site,idle);}break;}
+  const idle=!site.orders||site.orders.every((order,i)=>order.paused||idleStatuses.has(orderReport(next,site,i,world.radius).status));
+  if(idle){if(run({type:'assign-workers',holderId:site.id,workers:0})&&!site.orders){const {commerceManaged,...idle}=economicIndex(next).holders.get(site.id);next=replaceSite(next,site,idle);}break;}
  }
  // Staff an already managed order if work has returned. A trial command is
  // discarded if it cannot start; no paid input or labour is silently taken.
@@ -143,6 +167,8 @@ export function reviewCommercialProduction(state,world,town,policy,obligations,c
   if(!automaticOnly(site)||site.batch||next.assignments[site.id]?.workers||site.orders.every(o=>o.paused))continue;
   if(!site.orders.some(order=>!order.paused&&stockOf(network(),primaryGood(processingRecipes.get(order.recipeId)))<order.target))continue;
   const before=next,workers=Math.min(readyFree,Math.max(1,workplace(site).required));
+  const preview={...next,assignments:{...next.assignments,[site.id]:{workers,settlementId:town.id}}};
+  if(facilityReport(preview,site,world.radius).status!=='Ready for the next day')continue;
   if(run({type:'assign-workers',holderId:site.id,workers})&&facilityReport(next,economicIndex(next).holders.get(site.id),world.radius).status==='Ready for the next day')return next;
   next=before;
  }
@@ -155,7 +181,7 @@ export function reviewCommercialProduction(state,world,town,policy,obligations,c
   .sort((a,b)=>Number(b.foreign>0)-Number(a.foreign>0)||Number(b.exports>0)-Number(a.exports>0)||Number(b.local>0)-Number(a.local>0)||a.id.localeCompare(b.id));
  for(const row of needed){
   for(const site of jobs){
-   const recipe=siteRecipes.get(site.definitionId).find(r=>primaryGood(r)===row.id&&nation.knowledge.includes(r.knowledge));
+   const recipe=bestManagedRecipe(next,world,town,nation,rival,site,row.id);
    if(!recipe)continue;
    const action={type:'production-order',action:'add',id:site.id,recipeId:recipe.id,mode:'maintain',target:row.target,
     reserves:inputFloors(town,recipe,nation,rival),priority:row.foreign||row.exports?2:1,commercialDemand:true};

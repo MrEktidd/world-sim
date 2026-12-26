@@ -3,7 +3,7 @@ import {OFFLINE_FILES,OPTIONAL_TERRAIN_FILES} from './offline-files.js';
 const scope=self.registration.scope;
 const PREFIX='worldbuilder-shell-'+encodeURIComponent(scope)+'-';
 // Module URLs stay stable. The release-keyed cache is refreshed from the network at install.
-const CACHE=PREFIX+'0.4.2';
+const CACHE=PREFIX+'0.4.21';
 
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{

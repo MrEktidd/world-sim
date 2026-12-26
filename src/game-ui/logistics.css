@@ -93,3 +93,13 @@
 #industry-page .mill-row>span.mill-status[data-tone=paused]{color:var(--muted)}
 #industry-page .mill-row>span.mill-status[data-tone=working]{color:var(--accent)}
 #industry-page .mill-replacement{flex-basis:100%}
+/* Small decision strip, using the existing treasury/workforce layout. */
+.national-decisions {padding:8px 0;border-block:1px solid var(--line)}
+.national-decision-rows {display:grid;margin-top:6px}
+.national-decision {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:8px 4px;border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.national-decision:nth-child(even) {background:var(--wash)}
+.national-decision strong {font-size:12px;font-weight:600}
+.national-decision .logistics-note {margin:3px 0 0}
+.national-decision[data-kind=food] strong,.national-decision[data-kind=blocked] strong {color:var(--warning,#edb281)}
+#national-economy-page .national-decision>button {width:auto;min-width:110px;padding:5px 8px;font-size:11px;white-space:normal}
+@media(max-width:640px){.national-decision{grid-template-columns:minmax(0,1fr)}#national-economy-page .national-decision>button{justify-self:start}}
