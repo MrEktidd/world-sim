@@ -86,3 +86,18 @@ test('Village describes scale; Town review requires sustained food reliability i
  assert.equal(next.settlements[0].rankReview,undefined);
  assert.equal(report(s).mealCoverage,100);
 });
+
+test('City recognition requires shelter, food and sustained productive livelihoods, not size alone',()=>{
+ const s=mixed(),town={...s.settlements[0],rank:'Town',housing:520};
+ const facts={people:520,established:8,industries:4,jobs:{},worksites:[],staffed:8,recentDeliveries:new Set(['food']),recentProcessing:true,recentCommerce:false};
+ const get=(days,t=town,f=facts)=>settlementRecognition(s,t,days,f).promotion;
+ assert.equal(get(30).met,true);
+ assert.equal(get(29).met,false);
+ assert.equal(get(30,{...town,housing:519}).met,false);
+ assert.equal(get(30,town,{...facts,recentProcessing:false}).met,false);
+ assert.equal(get(30,town,{...facts,recentProcessing:false,recentCommerce:true}).met,true);
+ assert.equal(get(30).reviewRequired,3);
+ const valid=reload({...s,day:60,settlements:[{...s.settlements[0],rank:'Town',rankReview:{month:2,streak:2}}]});
+ assert.equal(valid.settlements[0].rankReview.streak,2);
+ assert.throws(()=>reload({...s,day:90,settlements:[{...s.settlements[0],rank:'Town',rankReview:{month:3,streak:3}}]}));
+});

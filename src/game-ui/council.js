@@ -108,6 +108,13 @@ export function bindCouncil(app){
  });
  for(const {node} of panels)if(node)observer.observe(node,{attributes:true,attributeFilter:['hidden']});
  if(shell)observer.observe(shell,{attributes:true,attributeFilter:['class']});
+ refresh.openPartner=(key,from,to)=>{
+  refresh(); // Bind the current campaign before writing its draft.
+  context.partner=key;
+  context.exchanges??={};
+  context.exchanges[key]={...context.exchanges[key],from,to};
+  refresh();
+ };
  return refresh;
 }
 
@@ -236,7 +243,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
  const own=s.settlements.filter(a=>a.ownerId===s.playerId);
  const crew=workforceSummary(s,t),claims=Object.keys(c.claims).length;
  const known=id=>!id||me.knowledge.includes(id);
- const cargo=c.missions.filter(m=>m.cargo);
+ const cargo=c.missions.filter(m=>m.cargo&&!m.actorId);
  const missions=c.missions.filter(m=>!m.cargo);
  const rations=settlementFood(s,t,w.radius).rations;
  const content=document.createDocumentFragment();
@@ -499,7 +506,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
  }else if(page==='caravans'){
   top.row([['Crews away',cargo.length],['Completed barters',c.trades]]);
   if(!cargo.length)empty('no-caravans','No caravans underway','New trades and diplomatic gifts will be tracked here.','Compare barter offers','barter');
-  for(const [index,m] of c.missions.entries())if(m.cargo){
+  for(const [index,m] of c.missions.entries())if(m.cargo&&!m.actorId){
    const partner=contacts.find(n=>n.id===m.key);
    const state=m.blocked?(m.returning?'Return blocked by storage':'Waiting for storage'):m.returning?'Returning cargo':'On the trail';
    const box=card('caravan:'+m.key+':'+index,(m.action==='gift'?'Gift to ':'Barter with ')+(partner?.name??'Neighbor'),state,m.blocked?'warning':'active');

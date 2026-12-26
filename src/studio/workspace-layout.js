@@ -10,7 +10,7 @@ const defaultWidth=425, minWidth=300, maxWidth=850;
 const preferenceKey='world-sim.management.v1';
 const tradeGlidePages=new Set(['barter','caravans']);
 const motionQuery='(prefers-reduced-motion: reduce)';
-const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel'};
+const popovers={'show-layers':'studio-layers','studio-tools-toggle':'studio-tools','studio-resource-toggle':'studio-resource-panel','economic-map-open':'economic-map-controls'};
 
 export class WorkspaceLayout {
  constructor(onChange,inspector) {

@@ -1,5 +1,5 @@
 import {administrationRules as rules} from '../definitions/exchange.js';
-import {siteRecipes,recipeInputGoods} from '../definitions/production.js';
+import {processingRecipes,siteRecipes,recipeInputGoods} from '../definitions/production.js';
 import {primaryGood,stockOf} from './production-orders.js';
 import {economicIndex,localInventories,workforceSummary,workplace} from './economy.js';
 import {facilityReport} from './production.js';
@@ -72,6 +72,7 @@ export function localDecision(state,world,town,policy,{rivalEquipment=false}={})
   if(role==='staff'&&free){
    const site=sites.find(site=>{
     const crew=state.assignments[site.id]?.workers??0;
+    if(site.commerceManaged&&!site.batch&&!site.orders?.some(order=>!order.paused&&stockOf(localInventories(state,town.id,world.radius),primaryGood(processingRecipes.get(order.recipeId)))<order.target))return false;
     return site.lifecycle==='established'&&!crew&&workplace(site)&&(!site.region||site.farming?.repeat||site.resourceTargets?.length);
    });
    if(site)return {type:'assign-workers',holderId:site.id,workers:Math.min(free,workplace(site).required)};

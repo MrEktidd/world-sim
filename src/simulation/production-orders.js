@@ -11,8 +11,9 @@ const eligible=order=>!order.paused&&!orderComplete(order);
 function validOrder(site,knowledge,order){
  const recipe=processingRecipes.get(order?.recipeId);
  if(!recipe||recipe.site!==site.definitionId||!knowledge?.includes(recipe.knowledge))return false;
- const good=primaryGood(recipe),{mode,priority,paused,target,produced,reserves,linkedStockTarget}=order;
+ const good=primaryGood(recipe),{mode,priority,paused,target,produced,reserves,linkedStockTarget,commercialDemand}=order;
  if(linkedStockTarget!==undefined&&(linkedStockTarget!==true||mode!=='maintain'))return false;
+ if(commercialDemand!==undefined&&(commercialDemand!==true||mode!=='maintain'||linkedStockTarget))return false;
  if(!modes.includes(mode)||![0,1,2].includes(priority)||typeof paused!=='boolean'||
   !validInventoryQuantity(good,produced)||!validInventoryQuantity(good,target)||
   (targeted(mode)?target<=0:target!==0)||!reserves||typeof reserves!=='object'||Array.isArray(reserves))return false;
@@ -22,6 +23,7 @@ function validOrder(site,knowledge,order){
 }
 
 export function validOrders(site,knowledge){
+ if(site.commerceManaged!==undefined&&(site.commerceManaged!==true||!siteRecipes.has(site.definitionId)))return false;
  const index=site.batch?.orderIndex;
  if(index!==undefined&&(!Number.isInteger(index)||index<0||site.orders?.[index]?.recipeId!==site.recipeId))return false;
  if(site.finishOnly!==undefined&&(!site.batch||site.finishOnly!==true))return false;
@@ -43,7 +45,8 @@ export function editOrders(site,knowledge,input){
  const orders=site.orders?.slice()??[],funded=orders[site.batch?.orderIndex];
  if(action==='add'){
   const order={recipeId,mode,target:targeted(mode)?input.target:0,priority,reserves,produced:0,paused:false,
-   ...(input.linkedStockTarget===true?{linkedStockTarget:true}:{})};
+   ...(input.linkedStockTarget===true?{linkedStockTarget:true}:{}),
+   ...(input.commercialDemand===true?{commercialDemand:true}:{})};
   if(orders.length>=64)throw Error('Cancel an order before adding another.');
   if(!validOrder(site,knowledge,order))throw Error('Check recipe knowledge, target and input reserves in catalogue units.');
   orders.push({...order,reserves:{...reserves}});
@@ -55,13 +58,15 @@ export function editOrders(site,knowledge,input){
    if(!orders[to])throw Error('Order is already at the boundary.');
    [orders[to],orders[index]]=[orders[index],orders[to]];
   }else if(action==='pause'||action==='resume')orders[index]={...orders[index],paused:action==='pause'};
-  else if(action==='unlink'&&orders[index].linkedStockTarget){
-   const {linkedStockTarget,...manual}=orders[index];
+  else if(action==='unlink'&&(orders[index].linkedStockTarget||orders[index].commercialDemand)){
+   const {linkedStockTarget,commercialDemand,...manual}=orders[index];
    orders[index]=manual;
   }
   else throw Error('Unknown order action.');
  }
  const next={...site,orders};
+ if(action==='add'&&input.commercialDemand===true&&orders.every(order=>order.commercialDemand))next.commerceManaged=true;
+ else if(action==='add'||action==='unlink')delete next.commerceManaged;
  if(!orders.length){
   delete next.orders;
   if(site.batch)next.finishOnly=true;

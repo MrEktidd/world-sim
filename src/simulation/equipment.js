@@ -108,7 +108,7 @@ function resize(state,id,good,delta,world){
    if(!amount)continue;
    const ref={inventoryId:inv.id,reservationId:'reservation:'+state.nextReservationId};
    state=economicCommand(state,{type:'reserve-goods',inventoryId:inv.id,resourceId:good,amount,
-    purpose:'Crew equipment',requester:owner},world);
+    purpose:'Crew equipment',requester:owner,ownerId:inv.ownerId},world);
    refs.push(ref);
    delta-=amount;
    if(!delta)break;
@@ -117,7 +117,7 @@ function resize(state,id,good,delta,world){
   const row=reservation(state,refs[i]);
   if(row.resourceId!==good)continue;
   const amount=Math.min(-delta,row.amount);
-  state=economicCommand(state,{type:'release-reservation',...refs[i],amount,requester:owner},world);
+  state=economicCommand(state,{type:'release-reservation',...refs[i],amount,requester:owner,ownerId:state.inventories[refs[i].inventoryId].ownerId},world);
   if(amount===row.amount)refs.splice(i,1);
   delta+=amount;
  }
@@ -200,7 +200,7 @@ function reconcileTargets(before,state){
  let targets=state.equipmentTargets;
  for(const id of Object.keys(targets)){
   const site=next.get(id);
-  if(site&&site.settlementId===prior.get(id)?.settlementId&&site.ownerId===state.playerId)continue;
+  if(site&&site.settlementId===prior.get(id)?.settlementId&&site.ownerId===prior.get(id)?.ownerId)continue;
   if(targets===state.equipmentTargets)targets={...targets};
   delete targets[id];
  }
@@ -212,7 +212,7 @@ export function reconcileEquipment(before,state,world,checkNetwork=false){
  if(!before?.equipment||before.assignments===state.assignments&&before.facilities===state.facilities&&before.settlements===state.settlements)return state;
  for(const id of Object.keys(before.equipment)){
   const old=economicIndex(before).holders.get(id),site=economicIndex(state).holders.get(id);
-  let workers=site?.settlementId===old.settlementId?state.assignments[id]?.workers??0:0;
+  let workers=site?.settlementId===old.settlementId&&site.ownerId===old.ownerId?state.assignments[id]?.workers??0:0;
   if(workers&&checkNetwork){
    const town=economicIndex(state).holders.get(site.settlementId);
    const local=new Set(localInventories(state,site.settlementId,world.radius).map(inv=>inv.id));
@@ -269,7 +269,7 @@ export function validEquipment(state,world){
   const {holders}=economicIndex(state);
   for(const [id,targets] of Object.entries(state.equipmentTargets)){
    const site=holders.get(id);
-   if(!site?.region||site.ownerId!==state.playerId||!record(targets)||!Object.keys(targets).length)return false;
+   if(!site?.region||!state.nations.some(n=>n.id===site.ownerId)||holders.get(site.settlementId)?.ownerId!==site.ownerId||!record(targets)||!Object.keys(targets).length)return false;
    for(const [good,units] of Object.entries(targets)){
     const rule=equipmentBySite.get(site.definitionId)?.get(good);
     if(!rule||!validTarget(units,rule)||!knows(state,site,rule)||count(state,id,good)>units)return false;
@@ -279,10 +279,10 @@ export function validEquipment(state,world){
  if(state.equipment!==undefined&&(!state.equipment||typeof state.equipment!=='object'||Array.isArray(state.equipment)))return false;
  for(const [id,refs] of Object.entries(state.equipment??{})){
   const site=economicIndex(state).holders.get(id);
-  if(!site||site.ownerId!==state.playerId||!Array.isArray(refs)||!refs.length)return false;
+  if(!site?.region||!state.nations.some(n=>n.id===site.ownerId)||economicIndex(state).holders.get(site.settlementId)?.ownerId!==site.ownerId||!Array.isArray(refs)||!refs.length)return false;
   const local=new Set(localInventories(state,site.settlementId,world?.radius).map(inv=>inv.id));
   for(const ref of refs){
-   if(!ref||!local.has(ref.inventoryId))return false;
+   if(!ref||!local.has(ref.inventoryId)||state.inventories[ref.inventoryId]?.ownerId!==site.ownerId)return false;
    const row=reservation(state,ref);
    if(!row||seen.has(row.id)||row.requester.type!=='project'||row.requester.id!==requester(id).id||
     !equipmentBySite.get(site.definitionId)?.has(row.resourceId))return false;

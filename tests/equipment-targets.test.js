@@ -13,9 +13,10 @@ import {destination} from '../src/world/operating-region.js';
 const good='hafted-stone-axe';
 const rule=equipmentBySite.get('wood-gathering').get(good);
 
-function fixture({productive=false}={}){
- const data=buildCellData({features:[0,1].map(id=>({
-  properties:{id,type:'land',neighbors:[1-id]},
+function fixture({productive=false,rivals=0}={}){
+ const cells=rivals?12:2;
+ const data=buildCellData({features:Array.from({length:cells},(_,id)=>({
+  properties:{id,type:'land',neighbors:[id-1,id+1].filter(n=>n>=0&&n<cells)},
   geometry:{type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]}
  }))});
  const world=foundation(data,1180);
@@ -24,10 +25,9 @@ function fixture({productive=false}={}){
  }})};
  let state=command(null,{type:'initialize',id:'equipment-targets',seed:83,stockResolutionM:100},world);
  const run=(type,extra={})=>state=command(state,{type,...extra},world);
- run('found',{cell:0,nation:'Banks',capital:'Haven',color:'#79ac91'});
+ run('found',{cell:0,nation:'Banks',capital:'Haven',color:'#79ac91',rivals});
  // Keep the test local to equipment and transport instead of replaying research.
- const [nation]=state.nations;
- state={...state,nations:[{...nation,knowledge:[...nation.knowledge,'wedges','axes']}]};
+ state={...state,nations:state.nations.map(nation=>({...nation,knowledge:[...nation.knowledge,'wedges','axes']}))};
  const town=state.settlements[0],point=(from,dist,bearing=90)=>destination(from.position,dist,bearing,world.radius);
  const forest=(support,dist=220)=>{
   run('place-entity',{definitionId:'wood-gathering',settlementId:support.id,
@@ -36,7 +36,10 @@ function fixture({productive=false}={}){
   run('assign-workers',{holderId:site.id,workers:6});
   return site;
  };
- return {run,town,forest,point,world,
+ return {run,town,forest,point,world,actAs(owner,action){
+  const playerId=state.playerId;state={...state,playerId:owner};
+  try{return action();}finally{state={...state,playerId};}
+ },
   advance:(days=1)=>state=advanceCampaign(state,days,world),
   reload:()=>state=restore(JSON.parse(JSON.stringify(state)),world),
   deposit:(town,amount)=>run('deposit-goods',{resourceId:good,inventoryId:inventoryId(town.id),amount}),
@@ -247,4 +250,29 @@ test('an unfilled equipment target can see a still-travelling shipment after the
  f.advance();
  assert.equal(view().units,1);
  assert.equal(view().replacement.inbound,null,'Replacement has physically arrived and been allocated');
+});
+
+test('AI equipment targets and later replenishment preserve owner-local reservations through reload',()=>{
+ const f=fixture({rivals:1}),foreign=f.state.settlements.find(t=>t.ownerId!==f.state.playerId);
+ assert.ok(foreign);
+ const site=f.actAs(foreign.ownerId,()=>f.forest(foreign));
+ assert.throws(()=>f.target(site,3),/compatible worksite/,'Player cannot equip an AI crew directly');
+ f.actAs(foreign.ownerId,()=>f.target(site,3));
+ assert.equal(f.report(site).target,3);
+ f.reload(); // Foreign target with no local axes is still a valid save.
+ f.deposit(f.town,2);
+ f.advance();
+ assert.equal(f.report(site).units,0,'The rival cannot borrow player axes');
+ f.actAs(foreign.ownerId,()=>f.deposit(foreign,2));
+ f.advance();
+ assert.equal(f.report(site).units,2);
+ assert.equal(f.free(f.town),2);
+ assert.equal(f.free(foreign),0);
+ f.reload();
+ f.run('place-entity',{definitionId:'stockpile',position:f.point(f.town,600)});
+ assert.equal(f.report(site).target,3,'Unrelated player geography cannot clear a rival target');
+ f.actAs(foreign.ownerId,()=>f.run('assign-workers',{holderId:site.id,workers:0}));
+ assert.equal(f.report(site).units,0);
+ assert.equal(f.free(foreign),2);
+ f.reload();
 });

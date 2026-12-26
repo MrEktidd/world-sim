@@ -64,6 +64,7 @@ export function facilityCommand(state,input,radius){
    (recipe?.site!==site.definitionId||!ownerKnows(state,site,recipe.knowledge)))
    throw Error('Choose an available recipe after the current batch is complete.');
   next={...site,recipeId:input.recipeId};
+  delete next.commerceManaged;
  }
  return {...state,facilities:state.facilities.map(entity=>entity===site?next:entity)};
 }

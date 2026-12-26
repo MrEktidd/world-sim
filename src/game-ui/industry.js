@@ -170,6 +170,7 @@ export function industryPanel(host,submit,inspect,open){
     statusLabel.dataset.tone=tone;
     line.append(statusLabel);
     if(order.linkedStockTarget===true)line.append(el('small','Follows settlement stock target · delegated'));
+    if(order.commercialDemand===true)line.append(el('small','Follows commerce demand · delegated'));
     if(r.missing.length)line.append(catalogueMaterials(r.missing));
     const held=Object.entries(order.reserves).map(([id,n])=>name(id)+' '+qty(id,n));
     if(held.length)line.append('Keep '+held.join(', '));
@@ -181,9 +182,9 @@ export function industryPanel(host,submit,inspect,open){
      control.title=action+' · '+r.recipe.name;
      actions.append(control);
     }
-    if(order.linkedStockTarget===true){
+    if(order.linkedStockTarget===true||order.commercialDemand===true){
      const unlink=button('Unlink target',()=>submit({type:'production-order',id:site.id,action:'unlink',index}));
-     unlink.title='Keep the current order and target, but stop following settlement stock changes';
+     unlink.title='Keep the current order and target, but stop automatic changes';
      actions.append(unlink);
     }
     line.append(actions);queue.append(line);

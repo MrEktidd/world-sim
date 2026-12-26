@@ -186,17 +186,23 @@ function improveTown(s,world,nation,town,command,phase){
  const wild=sites.filter(site=>site.resourceTargets?.length);
  const needsFood=food.days<35;
  const hasPoorGround=wild.some(site=>s.worksiteActivity[site.id]?.status==='depleted');
+ // Food grounds and scarce material sources compete for labour, not a
+ // single arbitrary site cap. A well-fed town with idle workers may
+ // diversify into at most one stone and one timber ground.
+ const foodGrounds=wild.filter(site=>['hunting','food-gathering','fishing'].includes(site.definitionId));
  const maxWild=needsFood?(town.capital?6:3):4;
- if(wild.length>=maxWild&&!hasPoorGround)return s;
- const lacksStone=availableQuantity(stock,'stone')<8&&!wild.some(site=>site.definitionId==='stone-gathering');
- const lacksTimber=!wild.some(site=>site.definitionId==='wood-gathering');
+ const materialRoom=!needsFood&&free>=6&&wild.length<(town.capital?7:5);
+ const lacksStone=materialRoom&&availableQuantity(stock,'stone')<8&&!wild.some(site=>site.definitionId==='stone-gathering');
+ const lacksTimber=materialRoom&&!wild.some(site=>site.definitionId==='wood-gathering');
+ if(!lacksStone&&!lacksTimber&&foodGrounds.length>=maxWild&&!hasPoorGround)return s;
+ if(wild.length>=(town.capital?8:6)&&!hasPoorGround)return s;
  const i=wild.length;
  const definitionId=!needsFood&&lacksStone?'stone-gathering':!needsFood&&lacksTimber?'wood-gathering':
   i===1||phase%5===4?'hunting':'food-gathering';
  const region={type:'circle',radiusM:definitionId==='hunting'?1500:790};
  const position=destination(town.position,1300+i*380,(phase+i)*2.4,world.radius);
  const targets=survey(s,world,definitionId,position,region.radiusM);
- return targets.length?attempt(()=>developSite(s,world,town,definitionId,position,command,{region,targets,workers:Math.min(8,free)})):s;
+ return targets.length?attempt(()=>developSite(s,world,town,definitionId,position,command,{region,targets,workers:Math.min(['stone-gathering','wood-gathering'].includes(definitionId)?4:8,free)})):s;
 }
 
 function settleDistrict(s,world,nation,capital,command,phase,settings){
@@ -251,7 +257,7 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
   const priority=strategies[nation.personality].study;
   const options=[...learnedKnowledge.values()].filter(d=>d.rp&&!nation.knowledge.includes(d.id)&&eligible(s,nation,d));
   const wantsExpansion=towns.length<expansionLimit;
-  const industry=nation.personality==='Artisan'?['wedges','stone-extraction','permanent-storage']:nation.personality==='Merchant'?['route-surveying','road-construction']:[];
+  const industry=nation.personality==='Artisan'?['food-preservation','wedges','stone-extraction','permanent-storage']:nation.personality==='Merchant'?['food-preservation','route-surveying','road-construction']:nation.personality==='Agrarian'?['cultivation','granaries','food-preservation','grain-processing','field-systems']:[];
   const order=[priority,...industry,...(wantsExpansion?['pathfinding','colonies']:[]),'cultivation','granaries','field-systems','record-keeping','charters'];
   const study=order.map(id=>options.find(d=>d.id===id)).find(Boolean)??options[0];
   if(study)s=command(s,{type:'start-research',id:study.id,workers:3},world);

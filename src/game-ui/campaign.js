@@ -1,3 +1,4 @@
+import {commerceWorkspace,commercePages} from './commerce.js';
 import {industryPanel} from "./industry.js";
 import {campaignGamebar} from './gamebar.js';
 import {nationalEconomyPanel} from './national-economy.js';
@@ -72,6 +73,17 @@ export class Campaign {
    },25);
   });
   this.refreshCouncil=bindCouncil(this);
+  this.commerce=commerceWorkspace({
+   host:id=>$(id+'-page'),
+   open:id=>api.layout.openPage(id),
+   negotiate:(key,from,to)=>{
+    api.layout.openPage('barter');
+    this.refreshCouncil.openPartner(key,from,to);
+   },
+   submit:input=>this.economic(input)
+  });
+  const commerceObserver=new MutationObserver(()=>this.refreshCommerce());
+  for(const id of commercePages)commerceObserver.observe($(id+'-page'),{attributes:true,attributeFilter:['hidden']});
   const refresh=()=>this.refreshOutlook();
   const outlookObserver=new MutationObserver(refresh);
   for(const id of ['nation-page','capital-outlook-page'])
@@ -114,6 +126,7 @@ export class Campaign {
  }
  mount(record){
   this.economicPaint=null;
+  this.commerce.reset();
   this.gamebar.reset();
   this.nationalPlanning.reset();
   this.foodAlert.close();
@@ -379,7 +392,12 @@ export class Campaign {
   }
   return report;
  }
+ refreshCommerce(fromClock=false){
+  if(this.state?.playerId&&this.api.layout.expanded?.()!==false)
+   this.commerce.update(this.state,this.record.world,this.record.project.id,fromClock);
+ }
  refreshNationalPlanning(fromClock=false){
+  this.refreshCommerce(fromClock);
   if(this.state?.playerId&&!$("industry-page").hidden)this.industry(this.state,this.record.world.radius,fromClock);
   if(!this.state?.playerId||$('national-economy-page').hidden)return;
   const now=performance.now();

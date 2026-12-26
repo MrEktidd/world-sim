@@ -1,3 +1,4 @@
+import {checkCommerceUI} from './commerce-ui-smoke.mjs';
 import {checkCouncil} from './council-smoke.mjs';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
@@ -42,7 +43,7 @@ const suites=new Map([
   if(captureDir)await mkdir(captureDir,{recursive:true});
   await checkGamebarStockpile(browser,url,{captureDir});
  }],
- ['council',checkCouncil],
+ ['council',async(browser,url)=>{await checkCouncil(browser,url);await checkCommerceUI(browser,url); }],
  ['geography',async(browser,url)=>{
   await checkGeographic(browser,url);
   await checkWorksiteRecovery(browser,url);

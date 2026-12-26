@@ -20,6 +20,17 @@ import {quantityFromTicks} from './quantity.js';
 import {seedReserveTargets} from './seed-reserves.js';
 import {routeCrews} from './transport.js';
 
+const commerceEvidence=new WeakMap();
+function foreignCommerceEvidence(state){
+ if(!commerceEvidence.has(state)){
+  const table=new Map();
+  const record=id=>{if(!table.has(id))table.set(id,{workers:0,active:0});return table.get(id);};
+  for(const m of state.council?.missions??[])if(m.action==='trade'&&m.originId&&!m.returning){record(m.originId).workers+=m.crew;}
+  for(const r of [...(state.council?.tradeHistory??[]),...(state.council?.foreignHistory??[])])if(r.day>state.day-planningDays){record(r.from).active++;record(r.to).active++;}
+  commerceEvidence.set(state,table);
+ }
+ return commerceEvidence.get(state);
+}
 const latest=new WeakMap(),householdGoods=new Set(domesticRules.map(rule=>rule.good));
 const workshopInputs=new Set([...processingRecipes.values()].flatMap(recipeInputGoods));
 const stockFields=['stored','reserved','available','field','fieldCommitted','construction','constructionMissing','constructionCommitted',
@@ -142,6 +153,8 @@ function assessTown(state,world,town,history,index){
    if(req.goods.length===1&&!req.alternative)good(req.goods[0]).batchInputs+=req.amount*paid;
   if(output)for(const [id,value] of Object.entries(recipe.outputs))good(id).outputCapacity+=value*output;
  }
+ const activity=foreignCommerceEvidence(state).get(town.id);
+ if(activity){for(let i=0;i<Math.min(3,activity.active);i++)score('commerce',0,true,false);if(activity.workers)score('commerce',activity.workers,false,false);}
  const routes=routeCrews(state),blocked=[];
  for(const route of routes.byOrigin.get(town.id)??[]){
   const row=good(route.resourceId);

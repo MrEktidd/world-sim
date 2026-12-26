@@ -236,7 +236,7 @@
  #geographic-editor { inset:auto 8px 8px; width:auto; max-height:52%; }
 }
 
-#viewport :is(#politics-overlay,#geographic-overlay,#logistics-journey-overlay,#military-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
+#viewport :is(#politics-overlay,#geographic-overlay,#economic-map-overlay,#logistics-journey-overlay,#military-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
  opacity:var(--map-overlay-opacity,1);
 }
 .geographic-resource-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 0; }
@@ -735,3 +735,18 @@
 
 .civic-foreign-toggle {display:flex;align-items:center;gap:8px;font-size:.78rem;color:var(--secondary)}
 .civic-foreign-toggle input {accent-color:var(--focus);flex:none}
+
+/* Economic atlas uses an independent canvas; terrain and political layers
+   stay readable and remain under their existing controls. */
+#economic-map-overlay {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#economic-map-controls {width:min(345px,calc(100vw - 30px));max-height:55dvh;overflow:auto}
+#economic-map-controls .economic-map-fields {display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-block:7px}
+#economic-map-controls .economic-map-fields label {display:grid;gap:2px;min-width:0;font-size:11px;color:var(--muted)}
+#economic-map-controls select {min-width:0;max-width:100%;width:100%;font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);padding:5px}
+#economic-map-caption {display:block;margin:6px 0;font-size:12px;color:var(--text)}
+.economic-route {padding:7px 0;display:grid;gap:3px;border-top:1px solid var(--line)}
+.economic-route small {color:var(--muted)}
+.economic-route progress {width:100%;height:8px;accent-color:var(--accent)}
+.economic-route .studio-chip {justify-self:start}
+
+#economic-map-legend {position:absolute;inset:auto auto 46px 10px;z-index:2;max-width:calc(100% - 100px);font-size:11px;color:var(--text);background:var(--panel);border:1px solid var(--line);padding:5px 8px}

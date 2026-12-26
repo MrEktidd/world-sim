@@ -1,0 +1,62 @@
+/* Commerce follows the established matte, dense management workspace. */
+.commerce-header {margin-bottom:10px}
+.commerce-header h2 {margin:5px 0 10px}
+.commerce-card,.commerce-good {padding:10px 12px;margin:8px 0;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius)}
+.commerce-card h3 {font-size:15px;margin:0 0 8px}
+.commerce-card button {margin:6px 5px 0 0}
+.commerce-note {color:var(--muted);font-size:12px;line-height:1.45;margin:6px 0}
+.commerce-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(93px,1fr));gap:6px;margin:6px 0}
+.commerce-metric,.commerce-parcel {display:grid;gap:4px;padding:6px 8px;background:var(--wash);border-inline-start:2px solid var(--line)}
+.commerce-metric small,.commerce-parcel small {color:var(--muted);font-size:11px}
+.commerce-metric strong,.commerce-parcel strong {font:600 12px var(--mono);overflow-wrap:anywhere}
+.commerce-terms {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.commerce-parcel:last-child {border-color:var(--accent)}
+.commerce-filters {display:grid;gap:6px;margin:8px 0}
+.commerce-filters input {width:100%;min-height:32px}
+.commerce-filter-buttons {display:flex;gap:5px;flex-wrap:wrap}
+.commerce-filter-buttons button {flex:1;min-height:32px}
+.commerce-filter-buttons button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);background:var(--wash)}
+.commerce-good-head {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.commerce-card .toggle {margin:8px 0}
+.commerce-export-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:5px 0}
+.commerce-export-row strong {margin-inline-start:auto}
+.commerce-card details {margin:10px 0}
+.commerce-card input[type=number],.commerce-card details select {width:100%;min-height:32px}
+
+/* Markets are a compact ledger, not stacks of individually framed goods. */
+.commerce-market-summary {margin:12px 0 15px;padding-block:8px;border-block:1px solid var(--line)}
+.commerce-market-summary h3 {font-size:15px;margin:0 0 8px}
+.commerce-market-summary .commerce-metric {border:none;background:transparent;padding:4px 6px 4px 0}
+.commerce-market-summary .commerce-metric strong {font:600 16px var(--font);color:var(--text)}
+.commerce-filters {grid-template-columns:minmax(110px,1fr) minmax(0,1.65fr);align-items:center}
+.commerce-filter-buttons {gap:3px;justify-content:flex-end}
+.commerce-filter-buttons button {padding:6px 8px;white-space:nowrap;min-height:32px}
+.commerce-ledger-count {font-size:11px;color:var(--muted);margin:8px 0 5px}
+.commerce-ledger-scroll {overflow:auto;max-height:min(56vh,550px);scrollbar-width:thin;outline-offset:2px;border-block:1px solid var(--line)}
+.commerce-ledger {width:100%;min-width:530px;border-spacing:0;table-layout:auto;font-size:11px;text-align:left}
+.commerce-ledger thead {position:sticky;top:0;z-index:1;background:var(--panel-2)}
+.commerce-ledger thead th {padding:0;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);font-weight:600}
+.commerce-ledger thead th:first-child {text-align:left}
+.commerce-ledger thead button {font-size:10px;font-weight:600;padding:7px 5px;min-height:30px;border:0;border-radius:0;color:var(--muted);width:100%;text-align:inherit}
+.commerce-ledger thead th[aria-sort] button {color:var(--accent)}
+.commerce-ledger tbody tr:nth-child(even) {background:color-mix(in srgb,var(--wash) 60%,transparent)}
+.commerce-ledger tbody tr:hover {background:var(--wash)}
+.commerce-ledger tbody :is(th,td) {padding:6px 5px;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,var(--line) 48%,transparent)}
+.commerce-ledger tbody th {font-weight:500;min-width:110px}
+.commerce-ledger tbody td {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.commerce-ledger tbody td[data-tone=zero],.commerce-ledger tbody td[data-tone=reserved] {color:var(--muted)}
+.commerce-ledger tbody td[data-tone=surplus] {color:var(--success,#b5d6a0)}
+.commerce-ledger tbody td[data-tone=warning] {color:var(--warning,#edb281)}
+.commerce-ledger-flow {display:block;font-size:10px;color:var(--muted);font-weight:400;margin-top:1px}
+.commerce-delegation {margin:16px 0;border-block:1px solid var(--line);padding:8px 0}
+.commerce-delegation>summary {font-weight:600;cursor:pointer;padding:5px 0}
+.commerce-delegation>summary .civic-badge {margin-left:10px}
+.commerce-delegation details {margin:10px 0}
+.commerce-delegation input[type=number],.commerce-delegation select {width:100%;min-height:32px}
+@media(max-width:820px) {
+ .commerce-filters {grid-template-columns:minmax(0,1fr)}
+}
+.commerce-dependency-source {border-top:1px solid var(--line);padding-top:9px;margin-top:9px}
+#trade-markets-page .commerce-ledger thead button {border:0;box-shadow:none;background:transparent;min-width:0}
+.commerce-ledger-item {display:flex;align-items:center;gap:5px}
+.commerce-ledger-item .content-icon {flex:none;width:17px;height:17px}
