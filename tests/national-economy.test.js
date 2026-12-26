@@ -11,6 +11,7 @@ import {foundation} from '../src/simulation/foundation.js';
 import {immigrationOutlook} from '../src/simulation/immigration.js';
 import {inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
+import {dispatchTransport} from '../src/simulation/transport.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 import {withRemainingResearch} from './research-fixture.js';
@@ -694,4 +695,38 @@ test('a completed workshop target does not propose importing its former material
  assert.equal(plans().length,0);
  f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'pine-planks',amount:6});
  assert.ok(plans().length>0,'a newly unmet order needs actual supplies');
+});
+
+test('Food Security discounts spoiled inbound lots while honoring viable in-flight and same-day cargo',()=>{
+ const {f,ridge,args,preview,apply}=foodProgramFixture();
+ const options={target:7,scope:args.scope.slice(0,2)};
+ f.put(f.home,'cooked-fish',12);
+ f.act('configure-route',{originId:f.home.id,destinationId:ridge.id,resourceId:'cooked-fish',
+  targetLoad:12,stockTarget:12,workers:1,priority:'high'});
+ const plan=preview(options);
+ assert.equal(plan.shipments[0]?.id,'dried-apples');
+ apply('authorize',{...options,token:plan.token});
+ const byGood=(state,id)=>state.transportRoutes.find(route=>route.resourceId===id);
+ const supplies=state=>byGood(state,'dried-apples');
+ const immediate=dispatchTransport(f.state,f.world);
+ assert.equal(byGood(immediate,'cooked-fish').trip.cargo,12);
+ assert.equal(supplies(immediate).status,'target-met','a viable same-day shipment reserves the target');
+ const id=inventoryId(f.home.id),inventory=f.state.inventories[id],expiry=f.state.day+1;
+ const aging={...inventory,ages:{...inventory.ages,'cooked-fish':[{born:f.state.day,expiry,ticks:quantityTicks('cooked-fish',12)}]}};
+ const sameDay=dispatchTransport({...f.state,inventories:{...f.state.inventories,[id]:aging}},f.world);
+ assert.equal(byGood(sameDay,'cooked-fish').trip.cargo,12);
+ assert.ok(supplies(sameDay).trip?.cargo>0,'same-day cargo reserves only food arriving fresh');
+ apply('pause');f.tick();apply('resume');
+ const state=f.fork(),manual=byGood(state,'cooked-fish');
+ assert.equal(manual.trip.phase,'outbound');
+ assert.ok(manual.trip.ages[0].expiry>state.day+1);
+ const withManual=route=>({...state,transportRoutes:state.transportRoutes.map(row=>row===manual?route:row)});
+ const viable=dispatchTransport(state,f.world);
+ assert.equal(supplies(viable).status,'target-met');
+ const expiring=withManual({...manual,trip:{...manual.trip,ages:manual.trip.ages.map(lot=>({...lot,expiry:state.day+1}))}});
+ assert.ok(supplies(dispatchTransport(expiring,f.world)).trip?.cargo>0,'cargo expiring on arrival needs a stable replacement');
+ const blocked=withManual({...manual,status:'blocked',trip:{...manual.trip,phase:'blocked',remainingHours:0}});
+ assert.ok(supplies(dispatchTransport(blocked,f.world)).trip?.cargo>0);
+ const recalled=command(state,{type:'recall-route',id:manual.id},f.world);
+ assert.ok(supplies(dispatchTransport(recalled,f.world)).trip?.cargo>0);
 });

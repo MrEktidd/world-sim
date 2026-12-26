@@ -1,6 +1,6 @@
 import {corridorLevel,recordCorridorTraffic} from './corridors.js';
 import {roadLevels} from '../definitions/exchange.js';
-import {combineAges,splitAges,validAges} from './stock-age.js';
+import {arrivingQuantity,combineAges,splitAges,validAges} from './stock-age.js';
 import {spoilCargo} from './perishables.js';
 import {exportQuote} from './export-reserves.js';
 import {settlementFood} from './food.js';
@@ -303,8 +303,10 @@ export function dispatchTransport(state,world,protectedStock){
  const addIncoming=(route,ticks)=>{
   const key=inboundKey(route);
   incoming.set(key,(incoming.get(key)??0)+ticks);
-  if(foodIncoming&&route.trip?.phase!=='blocked'&&foodValue(route.resourceId)){
-   const rations=quantityFromTicks(route.resourceId,ticks)*foodValue(route.resourceId);
+  if(foodIncoming&&route.trip?.phase==='outbound'&&foodValue(route.resourceId)){
+   const {cargo,ages}=route.trip;
+   const arrives=arrivingQuantity(route.resourceId,cargo,ages,state.day+outboundEtaDays(route));
+   const rations=arrives*foodValue(route.resourceId);
    foodIncoming.set(route.destinationId,(foodIncoming.get(route.destinationId)??0)+rations);
   }
  };
@@ -433,11 +435,11 @@ export function dispatchTransport(state,world,protectedStock){
      remaining-=take;
      if(take===available)index++;
     }
-    addIncoming(route,load);
     const level=corridorLevel(state,route),hours=improvedHours(route,level);
     traffic.push(route);
     const departing={...route,status:'outbound',lastDispatchDay:state.day,
      trip:{phase:'outbound',remainingHours:hours,...(level?{roadLevel:level,travelHours:hours}:{}),...(frames(state,route)?{packed:frames(state,route)}:{}),cargo:quantityFromTicks(resource,load),...(condition?{condition}:{}),...(ages?{ages}:{})}};
+    addIncoming(departing,load);
     delete departing.waitingQuantity;
     changes.set(route.id,departing);
    }
