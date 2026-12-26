@@ -5,8 +5,8 @@ import {addQuantity,quantityFromTicks,quantityTicks,validInventoryQuantity} from
 export const primaryGood=recipe=>Object.keys(recipe.outputs)[0];
 const modes=['quantity','maintain','continuous','surplus'];
 const targeted=mode=>mode==='quantity'||mode==='maintain';
-const complete=order=>order.mode==='quantity'&&order.produced>=order.target;
-const eligible=order=>!order.paused&&!complete(order);
+export const orderComplete=order=>order.mode==='quantity'&&order.produced>=order.target;
+const eligible=order=>!order.paused&&!orderComplete(order);
 
 function validOrder(site,knowledge,order){
  const recipe=processingRecipes.get(order?.recipeId);

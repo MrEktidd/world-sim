@@ -962,3 +962,17 @@ test('queued tanning protects all eligible hide inputs during congestion and exp
  assert.equal(manageSurplus(unfloored,town,command,world,true),unfloored);
  assert.equal(totals(manageSurplus(s,town,command,world,true),resourceId,'loss'),7);
 });
+
+test('hunters collect above a tanning reserve and release it when the order finishes',()=>{
+ const {state,world,run,add,town}=fixture({densities:{deer:14}});
+ let ready=add(state,'hunting',['deer'],{workers:3,region:900});
+ const resourceId='deer-hide',reserve=10;
+ ready=run(ready,{type:'deposit-goods',inventoryId:inventoryId(town.id),resourceId,amount:reserve});
+ const queued=produced=>({...ready,facilities:[...ready.facilities,{id:'tanner',settlementId:town.id,ownerId:town.ownerId,
+  definitionId:'drying-shed',lifecycle:'established',position:town.position,orders:[{recipeId:'tan-hides',
+   mode:'quantity',target:3,produced,paused:false,reserves:{[resourceId]:reserve}}]}]});
+ assert.equal(tradeableStock(queued(0),world,town,resourceId),0);
+ assert.ok(tradeableStock(queued(3),world,town,resourceId)>0);
+ assert.ok(sumGoods(advanceCampaign(queued(0),28,world),resourceId)>reserve);
+ assert.equal(sumGoods(advanceCampaign(queued(3),28,world),resourceId),reserve);
+});

@@ -191,8 +191,13 @@ function harvestPlan(resources,tiles,id,wanted,stocks){
 
 function collectionTarget(state,site,good,base){
  const town=economicIndex(state).holders.get(site.settlementId);
- const floor=Math.max(base,town?stockObjective(town,good):0,orderReserves(state,site.settlementId).get(good)??0);
- return Math.max(quantityTicks(good,floor),seedReserveTargets(state).get(site.settlementId)?.get(good)??0);
+ // Keep collecting a working supply above protected workshop inputs.
+ // Stopping at the reserve itself would deadlock a surplus order.
+ const working=quantityTicks(good,base);
+ const reserve=quantityTicks(good,orderReserves(state,site.settlementId).get(good)??0);
+ const objective=quantityTicks(good,town?stockObjective(town,good):0);
+ const seed=seedReserveTargets(state).get(site.settlementId)?.get(good)??0;
+ return Math.min(Number.MAX_SAFE_INTEGER,Math.max(objective,working+reserve,seed));
 }
 
 function fitLots(inventory,recipe,wanted){

@@ -1,5 +1,6 @@
 import {foodObjective,specializations} from '../definitions/national-economy.js';
 import {registry} from '../resources/registry.js';
+import {orderComplete} from './production-orders.js';
 import {economicIndex} from './economy.js';
 import {validInventoryQuantity} from './quantity.js';
 
@@ -34,7 +35,7 @@ export function validEconomicPolicies(state){
 }
 
 // Standing orders describe a shared floor, not separate claims on the same
-// units. Retain it through pauses, and drop it when the order is removed.
+// units. Retain it through pauses, and drop it on completion or cancellation.
 const reservesBySites=new WeakMap();
 export function orderReserves(state,townId){
  let byTown=reservesBySites.get(state.facilities);
@@ -46,6 +47,7 @@ export function orderReserves(state,townId){
   const reserves=new Map();
   for(const site of economicIndex(state).bySettlement.get(townId)??[]){
    for(const order of site.orders??[]){
+    if(orderComplete(order))continue;
     for(const [id,amount] of Object.entries(order.reserves??{}))
      reserves.set(id,Math.max(reserves.get(id)??0,amount));
    }

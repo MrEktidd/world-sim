@@ -1,3 +1,4 @@
+import {orderComplete} from './production-orders.js';
 import {corridorLevel} from './corridors.js';
 import {routeCrews} from './transport.js';
 import {localDecision} from './administration.js';
@@ -292,7 +293,7 @@ export function manageSurplus(s,town,command,world,player=false){
  if(!food)return s;
  const ingredients=new Set();
  for(const site of sites){
-  for(const {recipeId} of [site,...site.orders??[]]){
+  for(const {recipeId} of [site,...(site.orders??[]).filter(order=>!orderComplete(order))]){
    const recipe=processingRecipes.get(recipeId);
    if(recipe)for(const good of recipeInputGoods(recipe))ingredients.add(good);
   }
