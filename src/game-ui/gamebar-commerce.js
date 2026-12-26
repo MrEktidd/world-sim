@@ -3,6 +3,7 @@
 // on the Economic atlas and Commerce workspace, not in national totals.
 import {registry,isPlayerResource} from '../resources/registry.js';
 import {formatScaledQuantity,addQuantity} from '../simulation/quantity.js';
+import {contractSuspension} from '../simulation/exchange.js';
 import {catalogueLink} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {element,button,readPreference,savePreference} from './ui.js';
@@ -52,7 +53,7 @@ function baseRows(state){
  for(const a of c.contracts??[]){
   const row=rows.get(a.key);
   if(!row||a.actorId&&a.actorId!==playerId)continue;
-  if(!a.paused&&!a.lastSkip&&row.relation.tradePact&&!row.relation.embargo)row.agreements++;
+  if(!a.lastSkip&&!contractSuspension(state,a))row.agreements++;
   else row.suspended++;
  }
  for(const m of c.missions??[]){
@@ -158,14 +159,15 @@ export function createCommerceGamebar({hoverHost,panelHost,onNavigate,openPage})
   auto.setAttribute('aria-pressed',String(display.watch===null));
   watchStatus.textContent=report.selected.length+' / '+report.partners.length+' known contacts watched';
   const signature=JSON.stringify([shown.map(r=>[r.id,r.name,selected.has(r.id)]),rows.length,limit]);
-  if(watchSignature===signature)return;watchSignature=signature;watchList.replaceChildren();
-  for(const row of shown){const {wrapper,input}=checkbox(row.name,value=>togglePartner(row.id,value));input.checked=selected.has(row.id);watchList.append(wrapper);}
+  if(watchSignature===signature)return;watchSignature=signature;const focusedId=watchList.contains(document.activeElement)?document.activeElement.dataset.partnerId:null;watchList.replaceChildren();
+  for(const row of shown){const {wrapper,input}=checkbox(row.name,value=>togglePartner(row.id,value));input.dataset.partnerId=row.id;input.checked=selected.has(row.id);watchList.append(wrapper);}
   if(rows.length>limit)watchList.append(button('Show '+Math.min(16,rows.length-limit)+' more',()=>{limit+=16;renderWatch();},'stockpile-action'));
   if(!rows.length)watchList.append(element('p',query?'No matches':'Discover other civilizations to watch their commerce.','stockpile-description'));
+  if(focusedId)[...watchList.querySelectorAll('input[data-partner-id]')].find(input=>input.dataset.partnerId===focusedId)?.focus({preventScroll:true});
  }
  search.oninput=()=>{limit=16;watchSignature='';renderWatch();};
  function renderContent(target,report,full){
-  const key=JSON.stringify([display.headline,display.fields,display.goods,report.totals,report.selected.map(r=>[r.id,r.name,r.agreements,r.caravans,r.completed,r.suspended,r.disrupted]),report.goods,report.span,full]);
+  const key=JSON.stringify([display.headline,display.fields,display.goods,display.watch===null,report.partners.length,report.totals,report.selected.map(r=>[r.id,r.name,r.color,r.agreements,r.caravans,r.completed,r.suspended,r.disrupted]),report.goods,report.span,full]);
   if(bodySignature===key)return;bodySignature=key;dismissHelpTipWithin(target);target.replaceChildren();
   const status=element('p',report.selected.length+' / '+report.partners.length+' contacts watched · '+(display.watch===null?'All known':'Custom watchlist'),'commerce-watch-summary');
   const tiles=element('div',null,'commerce-metrics');

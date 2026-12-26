@@ -1,5 +1,5 @@
 import {assessNation} from './economic-assessment.js';
-import {exportableStock,tradeableStock,worth,priceFor,referenceWorth,survivesJourney} from './exchange.js';
+import {exportableStock,tradeableStock,worth,priceFor,referenceWorth,survivesJourney,scarcityPressure} from './exchange.js';
 import {registry} from '../resources/registry.js';
 import {measurement,quantityFromTicks} from './quantity.js';
 import {exchangeRules as rules} from '../definitions/exchange.js';
@@ -11,7 +11,7 @@ const floor=(id,value)=>quantityFromTicks(id,Math.floor(Math.max(0,value)*10**me
 const descending=(key)=>(a,b)=>b[key]-a[key]||a.id.localeCompare(b.id);
 const pressure=(s,id)=>Math.max(hunger(id)?Math.max(0,1-(s.food.days??14)/14):0,
  (s.goods.get(id)?.shortage??0)/(1+(s.goods.get(id)?.available??0)+(s.goods.get(id)?.shortage??0)));
-const localValue=(report,id)=>worth(id)*(1+rules.scarcityPremium*pressure(report,id));
+const localValue=(report,id)=>worth(id)*(1+rules.scarcityPremium*scarcityPressure(report,id));
 
 // Cache against the immutable simulation snapshot. A market is a projection
 // of the authoritative inventories, not a second stock ledger. Only goods

@@ -65,14 +65,29 @@ function demand(report,id){
 // The same unit has one reference value for these two depots, no matter
 // which way it travels. Local demand affects it, but cannot be counted as
 // a full premium on buying without also affecting the cost on selling.
+// Prices reflect physically realized supply and use; editable orders,
+// targets and reservations are planning signals, not new scarcity. Otherwise
+// queue/cancel can inflate a sale, then reverse the same trade at a profit.
+const settledFoodRations=new WeakMap();
+export function scarcityPressure(report,id){
+ const row=report.goods.get(id),stock=row?.stored??0;
+ const need=Math.max(row?.domestic??0,(row?.history.consumption??0)*14);
+ const hunger=registry.definitions.get(id)?.components.food?.hunger??0;
+ let runway=0;
+ if(hunger&&report.food.demand>0){
+  let rations=settledFoodRations.get(report);
+  if(rations===undefined){
+   rations=0;
+   for(const [good,entry] of report.goods)
+    rations+=(registry.definitions.get(good)?.components.food?.hunger??0)*(entry.stored??0);
+   settledFoodRations.set(report,rations);
+  }
+  runway=Math.max(0,1-rations/(report.food.demand*14));
+ }
+ return Math.max(runway,need/(1+stock+need));
+}
 export function referenceWorth(home,abroad,id){
- const pressure=report=>{
-  const row=report.goods.get(id),shortage=row?.shortage??0,stock=row?.available??0;
-  const food=registry.definitions.get(id).components.food;
-  const runway=food?Math.max(0,1-(report.food.days??14)/14):0;
-  return Math.max(runway,shortage/(1+stock+shortage));
- };
- return worth(id)*(1+rules.scarcityPremium*(pressure(home)+pressure(abroad))/2);
+ return worth(id)*(1+rules.scarcityPremium*(scarcityPressure(home,id)+scarcityPressure(abroad,id))/2);
 }
 
 const rationValue=id=>registry.definitions.get(id)?.components.food?.hunger??0;
@@ -164,6 +179,23 @@ export function validateDeal(state,world,terms,travel,{actorId=state.playerId,re
  if(q*referenceWorth(home,abroad,give)+1e-9<k*referenceWorth(home,abroad,get)*price)
   throw Error('The offer does not cover the partner’s asking price.');
  return {origin,destination};
+}
+
+// A contractual restriction takes effect immediately, even if the next
+// dispatch has not been attempted. Retry errors are separate: a temporarily
+// understocked agreement still represents demand for managed workshops.
+export function contractSuspension(state,deal){
+ if(deal.paused)return 'Paused';
+ const actor=deal.actorId??state.playerId;
+ const player=actor===state.playerId;
+ const c=state.council;
+ const relation=player?c?.relations?.[deal.key]:c?.foreignRelations?.[JSON.stringify([actor,deal.key].sort())];
+ if(atWar(state,actor,deal.key))return 'At war';
+ if(relation?.embargo)return 'Embargo';
+ if(player&&!relation?.tradePact)return 'Trade pact unavailable';
+ if(!player&&!relation)return 'Contact unavailable';
+ if(relation?.exportBlocked?.includes(deal.give))return 'Export restricted';
+ return null;
 }
 
 export function validTradeTerms({give,get,q,k}={},historical=false){

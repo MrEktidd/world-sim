@@ -6,6 +6,7 @@ import {registry} from '../resources/registry.js';
 import {processingRecipes} from '../definitions/production.js';
 import {settlementMarket,complementaryTrade} from '../simulation/market-summary.js';
 import {exchangeTravel} from '../simulation/council.js';
+import {contractSuspension} from '../simulation/exchange.js';
 
 export const commercePages=['trade-markets','trade-opportunities','trade-contracts','trade-dependencies','trade-history'];
 const good=id=>registry.definitions.get(id)?.name??id;
@@ -52,8 +53,16 @@ export function retainedCommerceHistory(state){
   .sort((a,b)=>b.day-a.day);
 }
 
+// Review schedules and skip reasons can change whilst a contract is visible.
+// Match its actual terms, never the stale position displayed in the list.
+export function currentContractIndex(contracts,visible){
+ const fields=['key','from','to','give','q','get','k','interval'];
+ return (contracts??[]).findIndex(contract=>fields.every(field=>contract[field]===visible[field]));
+}
+const editing=control=>control?.matches('input:not([type=checkbox]):not([type=radio]),select,textarea,[contenteditable=true]');
+const focusKey=control=>control?.dataset?.focusKey||control?.getAttribute('aria-label')||control?.textContent?.trim();
 export function commerceWorkspace({host,open,negotiate,submit}){
- let state,world,campaign,localId,foreignId,view='all',search='',last=0;
+ let state,world,campaign,localId,foreignId,view='all',search='',last=0,pendingPage=null;
  let sortKey='shortage',sortDirection=-1,shownLimit=30,delegationOpen=false,exportsOpen=false,restrictionsOpen=false;
  const townName=id=>name(state.settlements,id);
  const nationName=id=>name(state.nations,id,'Unknown partner');
@@ -203,7 +212,7 @@ export function commerceWorkspace({host,open,negotiate,submit}){
    else if(!travel)tile.append(note('No reachable trail for these settlements.'));
    else if(choice){tile.append(terms(choice),grid([['Round trip',travel+' days']]),note('Suggested terms reflect current market conditions. Final reserve, standing, labor and cargo checks occur in negotiation.'));}
    else tile.append(note('No complementary offer meets the current market conditions.'));
-   tile.append(button('Negotiate exchange',()=>negotiate(key,town.id,destination.id),'primary'),button('Manage diplomatic relationships',()=>open('relations')));
+   tile.append(button('Negotiate exchange',()=>negotiate(key,town.id,destination.id),'primary'),button('View diplomatic contacts',()=>open('relations')));
    root.append(tile);
    const policy=card('Commercial relationship · '+nationName(key));
    const preference=el('label','Preferred commercial partner','toggle'),preferred=el('input');
@@ -233,13 +242,21 @@ export function commerceWorkspace({host,open,negotiate,submit}){
    const foreign=(state.council?.foreignContracts??[]).filter(row=>known(state,row.actorId)&&known(state,row.key)).map(row=>({row}));
    if(!contracts.length&&!foreign.length)root.append(note('No known recurring agreements.'),button('Find opportunities',()=>open('trade-opportunities')));
    for(const {row,index} of [...contracts,...foreign]){
-    const yours=index!==undefined,rel=yours?state.council.relations[row.key]:null;
+    const yours=index!==undefined;
     const tile=card(townName(row.from)+' ↔ '+townName(row.to));
     tile.append(note(yours?'Your agreement':'Known foreign agreement'),terms(row),
      grid([['Review interval',row.interval+' days'],['Next review','Day '+(row.due+1)]]));
-    if(rel?.embargo||rel&&!rel.tradePact)tile.append(note('Suspended · '+(rel.embargo?'embargo':'trade pact unavailable')));
+    const suspension=contractSuspension(state,row);if(suspension)tile.append(note('Suspended · '+suspension));
     if(row.lastSkip)tile.append(note('Last review skipped: '+row.lastSkip));
-    if(yours)tile.append(button('End agreement',()=>submit({type:'council',action:'cancel-exchange',key:row.key,index})),button('View caravans',()=>open('caravans')));
+    if(yours){
+     const cancel=button('End agreement',()=>{
+      const current=currentContractIndex(state.council?.contracts,row);
+      if(current<0){paint(page);return;}
+      submit({type:'council',action:'cancel-exchange',key:row.key,index:current});
+     });
+     cancel.dataset.focusKey=JSON.stringify(['end',row.key,row.from,row.to,row.give,row.get,row.q,row.k,row.interval]);
+     tile.append(cancel,button('View caravans',()=>open('caravans')));
+    }
     root.append(tile);
    }
   }else{
@@ -268,10 +285,8 @@ export function commerceWorkspace({host,open,negotiate,submit}){
       const received=recent.filter(row=>row.get===id&&row.key===key);
       const signed=commitments.filter(row=>row.get===id&&row.key===key);
       const rel=state.council.relations[key],source=el('div',null,'commerce-dependency-source');
-      const status=rel?.embargo?'Embargo':!rel?.tradePact?'Trade pact unavailable':null;
       source.append(el('strong',nationName(key)),grid([['Retained deliveries',received.length],['Received',qty(id,received.reduce((sum,row)=>sum+row.k,0))],['Current agreements',signed.length]]));
-      for(const contract of signed)source.append(note((status?'Suspended · '+status:'Recurring · '+qty(id,contract.k)+' every '+contract.interval+' days')+
-       (contract.lastSkip?' · '+contract.lastSkip:'')));
+      for(const contract of signed){const status=contractSuspension(state,contract);source.append(note((status?'Suspended · '+status:'Recurring · '+qty(id,contract.k)+' every '+contract.interval+' days')+(contract.lastSkip?' · '+contract.lastSkip:'')));}
       if(!signed.length)source.append(note('Prior supplier · no current recurring agreement'+(rel?.embargo?' · embargo in force':'')));
       tile.append(source);
      }
@@ -282,13 +297,36 @@ export function commerceWorkspace({host,open,negotiate,submit}){
    }
   }
  }
- return {reset(){campaign=null;localId=foreignId=null;view='all';search='';last=0;sortKey='shortage';sortDirection=-1;shownLimit=30;delegationOpen=false;exportsOpen=false;restrictionsOpen=false;},
+ function paint(page){
+  const root=host(page);
+  if(!root||root.hidden)return;
+  const scroll=root.querySelector('.commerce-ledger-scroll');
+  const left=scroll?.scrollLeft??0,top=scroll?.scrollTop??0;
+  const before=document.activeElement,focused=root.contains(before)?focusKey(before):null;
+  pendingPage=null;
+  last=performance.now();render(page);
+  const nextScroll=root.querySelector('.commerce-ledger-scroll');
+  if(nextScroll){nextScroll.scrollLeft=left;nextScroll.scrollTop=top;}
+  // Keep keyboard navigation stable on a live rebuild. Avoid guessing when
+  // several controls share the same label.
+  if(focused){
+   const matches=[...root.querySelectorAll('button,input,select,summary')].filter(control=>focusKey(control)===focused);
+   if(matches.length===1&&!matches[0].disabled)matches[0].focus({preventScroll:true});
+  }
+ }
+ // The next live update flushes a pending repaint as soon as an editor is
+ // left. Don't rebuild synchronously on blur: that can remove the button
+ // the player has just pressed, before its click event runs.
+ return {reset(){campaign=null;localId=foreignId=null;view='all';search='';last=0;pendingPage=null;sortKey='shortage';sortDirection=-1;shownLimit=30;delegationOpen=false;exportsOpen=false;restrictionsOpen=false;},
   update(next,size,id,fromClock=false){
-   if(campaign!==id){campaign=id;localId=foreignId=null;view='all';search='';sortKey='shortage';sortDirection=-1;shownLimit=30;delegationOpen=false;exportsOpen=false;restrictionsOpen=false;}
+   if(campaign!==id){campaign=id;pendingPage=null;localId=foreignId=null;view='all';search='';sortKey='shortage';sortDirection=-1;shownLimit=30;delegationOpen=false;exportsOpen=false;restrictionsOpen=false;}
    state=next;world=size;
    const page=commercePages.find(id=>host(id)&&!host(id).hidden);
    if(!page)return;
-   if(fromClock&&(performance.now()-last<500||host(page).contains(document.activeElement)&&document.activeElement.matches('input,select,button')))return;
-   last=performance.now();render(page);
+   if(fromClock){
+    if(host(page).contains(document.activeElement)&&editing(document.activeElement)){pendingPage=page;return;}
+    if(pendingPage!==page&&performance.now()-last<500)return;
+   }
+   paint(page);
   }};
 }

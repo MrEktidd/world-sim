@@ -9,6 +9,15 @@ const maxMarkers=56,maxScarcityMarkers=20,maxRoutes=30;
 const amountText=(id,amount)=>formatScaledQuantity(id,amount);
 const routeText=route=>route.phase+' · '+(route.days===null?'ETA unknown':route.days===0?'Due today':route.days+' d remaining');
 const colorOfRoute='#e3c080';
+// Resolve overlapping markers only after checking their values. A zero-value
+// town must never occupy the tile of an actual producer or trading hub.
+export function selectEconomicMarkers(rows,limit=maxMarkers){
+ const tiles=new Set();
+ return rows.filter(row=>row.value>0).sort((a,b)=>b.value-a.value).filter(row=>{
+  const tile=Math.floor(row.p.x/26)+'|'+Math.floor(row.p.y/26);
+  if(tiles.has(tile))return false;tiles.add(tile);return true;
+ }).slice(0,limit);
+}
 
 export class EconomicMapOverlay{
  constructor({canvas,toggle,enabled,layer,good,routes,summary,legend,routeList,focus}){
@@ -86,19 +95,16 @@ export class EconomicMapOverlay{
   const raw=viewportProjector(w,h,view);
   const project=position=>raw(...position);
   const onScreen=p=>p&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h;
-  const centers=new Map(),tiles=new Set(),candidates=[];
+  const centers=new Map(),visible=[];
   for(const town of model.towns.values()){
-   const p=project(town.position);
-   centers.set(town.id,p);
-   if(!onScreen(p))continue;
-   const tile=Math.floor(p.x/26)+'|'+Math.floor(p.y/26);
-   if(tiles.has(tile))continue;
-   tiles.add(tile);candidates.push(town);
+   const p=project(town.position);centers.set(town.id,p);
+   if(onScreen(p))visible.push(town);
   }
-  const inScope=layer==='scarcity'?candidates.slice(0,maxScarcityMarkers):candidates;
+  const scarce=layer==='scarcity';
+  const inScope=scarce?visible.slice(0,maxScarcityMarkers):visible;
   const totals=model.values(layer,good,inScope,world);
-  const markers=inScope.map(town=>({town,p:centers.get(town.id),value:totals.get(town.id)??0}))
-   .filter(row=>row.value>0).sort((a,b)=>b.value-a.value).slice(0,maxMarkers);
+  const positive=inScope.map(town=>({town,p:centers.get(town.id),value:totals.get(town.id)??0})).filter(row=>row.value>0);
+  const markers=selectEconomicMarkers(positive);
   const liveRoutes=routes?model.routes.filter(r=>onScreen(centers.get(r.origin.id))||onScreen(centers.get(r.destination.id))).slice(0,maxRoutes):[];
   const divisor=markers.reduce((max,row)=>Math.max(max,row.value),1);
   const dpr=Math.min(globalThis.devicePixelRatio||1,2);
@@ -135,7 +141,7 @@ export class EconomicMapOverlay{
   }
   const caption=economicMapLayers[layer].caption+(layer==='activity'?'':' · '+(registry.definitions.get(good)?.name??'Select a good'));
   this.caption=caption+(markers.length?' · '+markers.length+' visible':' · none visible')+
-   (inScope.length<candidates.length?' · zoom in for more':'');
+   (scarce&&inScope.length<visible.length?' · '+inScope.length+' of '+visible.length+' settlements assessed; zoom in for more':positive.length>markers.length?' · zoom in for more':'');
   if(this.summary.textContent!==this.caption)this.summary.textContent=this.caption;
   this.legend.hidden=false;
   if(this.legend.textContent!==this.caption)this.legend.textContent=this.caption;

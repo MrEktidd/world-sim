@@ -45,3 +45,26 @@ test('Commerce fixture displays two earned contacts and actual completed and in-
  assert.ok(report.totals.completed>=4);
  assert.equal(report.goods.find(g=>g.id==='housewares').outbound,4);
 });
+
+test('restrictions and war immediately suspend agreements and commercial obligations before dispatch retry',async()=>{
+ const {commercialObligations}=await import('../src/simulation/council.js');
+ const {contractSuspension}=await import('../src/simulation/exchange.js');
+ const deal={key:'a',from:'pt',to:'at',give:'pine-logs',q:3,get:'stone',k:4,interval:30,due:125,paused:false};
+ const base=fixture(),state={...base,council:{...base.council,contracts:[deal]}};
+ assert.equal(contractSuspension(state,deal),null);
+ assert.equal(commercialObligations(state).length,2);
+ assert.equal(commerceSnapshot(state).totals.agreements,1);
+ const restricted={...state,council:{...state.council,relations:{...state.council.relations,a:{tradePact:true,exportBlocked:['pine-logs']}}}};
+ assert.equal(contractSuspension(restricted,deal),'Export restricted');
+ assert.equal(commercialObligations(restricted).length,0);
+ assert.equal(commerceSnapshot(restricted).totals.agreements,0);
+ assert.equal(commerceSnapshot(restricted).totals.suspended,1);
+ const wartime={...state,military:{wars:[{key:JSON.stringify(['a','p']),status:'war'}]}};
+ assert.equal(contractSuspension(wartime,deal),'At war');
+ assert.equal(commercialObligations(wartime).length,0);
+ assert.equal(commerceSnapshot(wartime).totals.agreements,0);
+ assert.equal(commerceSnapshot(wartime).totals.suspended,1);
+ const retry={...state,council:{...state.council,contracts:[{...deal,lastSkip:'Insufficient stock'}]}};
+ assert.equal(commercialObligations(retry).length,2,'Transient shortage must not switch off managed production');
+ assert.equal(commerceSnapshot(retry).totals.suspended,1);
+});

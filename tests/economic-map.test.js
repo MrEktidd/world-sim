@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {selectEconomicMarkers} from '../src/game-ui/economic-map-overlay.js';
 import {createEconomicMapModel} from '../src/game-ui/economic-map-data.js';
 
 const town=(id,ownerId)=>({id,ownerId,position:[0,0],name:id});
@@ -31,4 +32,11 @@ test('legacy and blocked caravans do not pretend to know travel fraction',()=>{
  assert.equal(model.routes[0].progress,null);
  assert.equal(model.routes[0].days,null);
  assert.equal(model.routes[0].phase,'Waiting to unload');
+});
+
+test('economic map overlapping markers prioritize real positive amounts over empty towns',()=>{
+ const point=(id,x,value)=>({town:{id},p:{x,y:1},value});
+ const rows=[point('empty',1,0),point('small',2,3),point('large',3,9),point('separate',27,5)];
+ assert.deepEqual(selectEconomicMarkers(rows).map(row=>row.town.id),['large','separate']);
+ assert.deepEqual(selectEconomicMarkers(rows,1).map(row=>row.town.id),['large']);
 });

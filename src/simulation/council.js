@@ -4,7 +4,7 @@ import {splitAges,validAges} from './stock-age.js';
 import {exchangeRules} from '../definitions/exchange.js';
 import {complementaryTrade,usefulTradeTerms} from './market-summary.js';
 import {foodReserveDays} from './economic-policy.js';
-import {rivalFoodInvitation,invitationBlocker,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange,survivesJourney} from './exchange.js';
+import {rivalFoodInvitation,invitationBlocker,tradeableStock,tradeTowns,validateDeal,validTradeTerms,validExchange,survivesJourney,contractSuspension} from './exchange.js';
 import {registry,isPlayerResource} from '../resources/registry.js';
 import {worksiteSpatial} from './geographic.js';
 import {manageSurplus} from './rivals.js';
@@ -480,8 +480,8 @@ const foreignTravel=(s,w,origin,destination)=>{
 };
 export function commercialObligations(state){
  const c=council(state);
- const local=(c.contracts??[]).filter(d=>!d.paused&&c.relations[d.key]?.tradePact&&!c.relations[d.key].embargo&&!atWar(state,state.playerId,d.key));
- const foreign=(c.foreignContracts??[]).filter(d=>!d.paused&&foreignLegal(state,c,d.actorId,d.key));
+ const local=(c.contracts??[]).filter(d=>!contractSuspension(state,d));
+ const foreign=(c.foreignContracts??[]).filter(d=>!contractSuspension(state,d));
  return [...local,...foreign].flatMap(d=>[[d.from,d.to,d.give,d.q],[d.to,d.from,d.get,d.k]].map(([originId,destinationId,good,amount])=>({
   contractId:d.id??JSON.stringify([d.from,d.to,d.give,d.get]),originId,destinationId,good,amount,interval:d.interval,due:d.due
  })));
@@ -545,7 +545,7 @@ export function civicDay(state,w,command){
   if(strategies[n.personality]&&state.day>60&&(state.day-i)%strategies[n.personality].interval===0)rivals.push(n);
  }
  const outreach=state.ageOfExchange&&state.day%exchangeRules.invitationReviewDays===0&&Object.keys(prior.relations).length>0;
- const agreementIndex=prior.contracts?.findIndex(deal=>!deal.paused&&deal.due<=state.day&&prior.relations[deal.key]?.tradePact&&!prior.relations[deal.key].embargo)??-1;
+ const agreementIndex=prior.contracts?.findIndex(deal=>deal.due<=state.day&&!contractSuspension(state,deal))??-1;
  const foreignReview=state.nations.length>2&&state.day>=30&&(state.day%3===0||(prior.foreignContracts??[]).some(d=>!d.paused&&d.due<=state.day));
  if(!foreignReview&&!outreach&&agreementIndex<0&&!rivals.length&&!prior.missions.some(m=>m.due<=state.day||m.cargo?.some(p=>p.ages?.some(a=>a.expiry<=state.day)))&&!(monthly&&(prior.force||prior.policies.migration||prior.policies.reserves)))return state;
  const c=structuredClone(prior);

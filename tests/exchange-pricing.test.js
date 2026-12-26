@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
-import {dynamicMarket,validateDeal} from '../src/simulation/exchange.js';
+import {dynamicMarket,validateDeal,referenceWorth,priceFor} from '../src/simulation/exchange.js';
 import {exchangeTravel} from '../src/simulation/council.js';
 import {foundation} from '../src/simulation/foundation.js';
-import {inventoryId} from '../src/simulation/inventory.js';
+import {inventoryId,availableQuantity} from '../src/simulation/inventory.js';
 import {buildCellData} from '../src/world/cell-data.js';
+import {assessNation} from '../src/simulation/economic-assessment.js';
+import {destination} from '../src/world/operating-region.js';
 
 function start(){
  const width=24,side=.16;
@@ -72,4 +74,43 @@ test('recurring deal keeps written terms and reports why live pricing declined a
  assert.equal(skipped.due,contract.due+7);
  assert.equal(next.council.missions.length,duties);
  assert.deepEqual(restore(JSON.parse(JSON.stringify(next)),f.world).council.contracts[0],skipped);
+});
+
+test('cancelling and reversing speculative workshop demand cannot mint barter goods',()=>{
+ const f=start(),{home,other,world,days}=f;
+ f.act('place-entity',{definitionId:'communal-hearth',position:destination(home.position,150,0,world.radius)});
+ const hearth=f.state.facilities.at(-1).id;
+ f.act('queue-construction',{id:hearth});f.act('assign-workers',{holderId:hearth,workers:2});f.tick(4);
+ const a='pine-billets',b='sawdust';
+ const stock=(town,id)=>availableQuantity(f.state.inventories[inventoryId(town.id)],id);
+ for(const id of [a,b]){
+  const amount=stock(home,id);
+  if(amount)f.act('withdraw-goods',{inventoryId:inventoryId(home.id),resourceId:id,amount,reason:'consumption'});
+  f.act('deposit-goods',{inventoryId:inventoryId(other.id),resourceId:id,amount:100,ownerId:other.ownerId,reason:'initialization'});
+ }
+ f.act('deposit-goods',{inventoryId:inventoryId(home.id),resourceId:a,amount:12,reason:'initialization'});
+ const reports=()=>[assessNation(f.state,world).byId.get(home.id),assessNation(f.state,world,other.ownerId).byId.get(other.id)];
+ const values=()=>{const [local,foreign]=reports();return [referenceWorth(local,foreign,a),referenceWorth(local,foreign,b)];};
+ function tradeAll(give,get){
+  const [local,foreign]=reports(),price=priceFor(f.state,home,f.state.council.relations[f.terms.key]);
+  const q=stock(home,give),k=Math.floor(q*referenceWorth(local,foreign,give)/(referenceWorth(local,foreign,get)*price)*1000)/1000;
+  const deal={...f.terms,give,get,q,k};
+  assert.doesNotThrow(()=>validateDeal(f.state,world,deal,days));
+  f.act('council',{action:'exchange',...deal});f.tick(days);
+ }
+ const before=values();
+ f.act('set-facility-recipe',{id:hearth,recipeId:'burn-charcoal'});
+ assert.ok(reports()[0].goods.get(a).shortage>0,'Forecast really did respond to the editable recipe');
+ assert.deepEqual(values(),before,'Unperformed work cannot inflate actual prices');
+ tradeAll(a,b);
+ assert.equal(stock(home,a),0);
+ const reverse=values();
+ f.act('set-facility-recipe',{id:hearth,recipeId:'char-sawdust'});
+ assert.ok(reports()[0].goods.get(b).shortage>0);
+ assert.deepEqual(values(),reverse);
+ tradeAll(b,a);
+ assert.equal(stock(home,b),0);
+ assert.ok(stock(home,a)<12,'A completed round trip loses value to the spread, instead of minting inventory');
+ assert.equal(f.state.council.trades,2);
+ assert.equal(f.state.facilities.find(s=>s.id===hearth).lastBatchDay,undefined,'No workshop production paid for the extra goods');
 });

@@ -41,6 +41,10 @@ export async function checkCommerceGamebarFixture(browser,url,{captureDir}={}){
   assert.equal(await panel.locator('[data-metric="partners"] strong').textContent(),'1');
   await panel.getByRole('combobox',{name:'Commerce gamebar headline',exact:true}).selectOption('partners');
   assert.match(await tab.textContent(),/1 contact/);
+  await panel.getByRole('checkbox',{name:report.partners[0].name,exact:true}).check();
+  assert.match(await panel.locator('.commerce-watch-summary').textContent(),/2 \/ 2 contacts watched · Custom watchlist/);
+  await panel.getByRole('button',{name:'Watch all known',exact:true}).click();
+  assert.match(await panel.locator('.commerce-watch-summary').textContent(),/2 \/ 2 contacts watched · All known/);
   await panel.getByRole('button',{name:'Open Commerce workspace',exact:true}).click();
   assert.equal(await page.evaluate(()=>window.selectedPage),'trade-markets');
   await panel.waitFor({state:'hidden'});
