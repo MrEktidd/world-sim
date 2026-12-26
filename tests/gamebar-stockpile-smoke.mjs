@@ -73,6 +73,10 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.match(await tip.innerText(),/Pine logs/i);
   assert.match(await tip.innerText(),/Stone/i);
   assert.doesNotMatch(await tip.innerText(),/Amethyst/i);
+  const starterFoodIcon=tip.locator('[data-resource-id=dried-apples] .content-icon img');
+  await starterFoodIcon.waitFor();
+  assert.equal(await starterFoodIcon.evaluate(img=>img.complete&&img.naturalWidth===32&&img.naturalHeight===32&&img.src.endsWith('/assets/icons/items/dried-apples.png')),true,'starter stockpile displays decoded authored food icon');
+
   await capture('0404-starter-stockpile-hover');
   await stock.click();await panel.waitFor();
   assert.equal(await stock.getAttribute('aria-expanded'),'true');
@@ -261,6 +265,12 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   // Expand any bounded category so the same labels can be checked in the pinned ledger.
   for(const more of await panel.locator('.stockpile-category .stockpile-more-button').all())await more.click();
   await assertReadableLabels(panel);
+  for(const id of ['wheat-crop','trout-catch','wild-horses-meat','smoked-meat']){
+   const icon=panel.locator('[data-resource-id="'+id+'"] .content-icon img');
+   await icon.waitFor();
+   assert.equal(await icon.evaluate((img,id)=>img.complete&&img.naturalWidth===32&&img.naturalHeight===32&&img.src.endsWith('/assets/icons/items/'+id+'.png'),id),true,'full stockpile loads '+id+' artwork');
+  }
+
   await capture('0404-full-stockpile-window');
   await applyPreset('builtin:inventory');
   assert.equal(await metric('On hand').isChecked(),true);

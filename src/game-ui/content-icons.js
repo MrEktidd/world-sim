@@ -1,3 +1,7 @@
+import {pixelItemIconIds} from '../definitions/item-art.js';
+
+const pixelItemRoot=new URL('../../assets/icons/items/',import.meta.url);
+const pixelItems=new Set(pixelItemIconIds);
 const itemRoot=new URL('../../assets/icons/01-materials/',import.meta.url);
 const equipmentRoot=new URL('../../assets/icons/equipment/',import.meta.url);
 const industryRoot=new URL('../../assets/icons/industry/',import.meta.url);
@@ -28,7 +32,7 @@ export function mapIconManifest(){
 export function resolveItemIcon({id,group,category,icon,iconFile}){
  const base=id?.replace(/-(logs|ore|raw|planks)$/,'');
  const file=files[id]??(id?.endsWith('-billets')?'sticks':null)??files[base]??(id?.endsWith('-feathers')?'feather':fallbackAssets[group]);
- return {src:iconFile?new URL(iconFile,equipmentRoot).href:industryIcons.has(id)?new URL(id+'.svg',industryRoot).href:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
+ return {src:pixelItems.has(id)?new URL(id+'.png',pixelItemRoot).href:iconFile?new URL(iconFile,equipmentRoot).href:industryIcons.has(id)?new URL(id+'.svg',industryRoot).href:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
 }
 
 export function contentIcon(definition,{item=Boolean(definition.kind)}={}){
