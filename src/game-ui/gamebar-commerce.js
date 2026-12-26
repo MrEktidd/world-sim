@@ -129,7 +129,7 @@ export function createCommerceGamebar({hoverHost,panelHost,onNavigate,openPage})
  const watchActions=element('div',null,'stockpile-watch-actions'),auto=button('Watch all known',()=>{display.watch=null;changed();},'stockpile-action'),clear=button('Clear watchlist',()=>{display.watch=[];changed();},'stockpile-action');
  const watchList=element('div',null,'commerce-watchlist'),watchStatus=element('p',null,'stockpile-watch-status');watchActions.append(auto,clear);
  watchPanel.append(search,watchActions,watchStatus,watchList);controls.append(watchPanel);
- const body=element('div',null,'commerce-panel-body');const foot=element('footer',null,'commerce-footer'),workspace=button('Open Commerce workspace',()=>{
+ const body=element('div',null,'commerce-panel-body');const foot=element('div',null,'commerce-footer'),workspace=button('Open Commerce workspace',()=>{
   close();onNavigate?.();openPage('trade-markets');
  },'stockpile-action');foot.append(workspace);
  panel.append(head,body,controls,foot);panelHost.append(panel);
