@@ -2,6 +2,8 @@ import {developmentPaths,developmentRequirements as needs,developmentStage} from
 import {siteRecipes} from '../definitions/production.js';
 import {cohortTotal} from './demographics.js';
 import {economicIndex} from './economy.js';
+import {geographicDefinitions} from '../definitions/geographic.js';
+import {regionalPrograms} from '../definitions/regional-programs.js';
 
 const check=(label,value,target)=>({label,value,target,met:value>=target});
 const reports=new WeakMap();
@@ -40,6 +42,15 @@ export function staffedInstitution(state,definitionId,ownerId,townId){
  }
  const active=byDefinition.get(key);
  return townId===undefined?active.size>0:active.has(townId);
+}
+
+export function regionalAuthorityBlocker(state,id,ownerId=state.playerId){
+ const rule=Object.hasOwn(regionalPrograms,id)?regionalPrograms[id]:null;
+ const nation=state.nations.find(nation=>nation.id===ownerId);
+ if(!rule||developmentStage(nation)!=='commonwealth'||!nation.knowledge.includes('charters'))
+  return 'Earn Commonwealth recognition and research Town charters.';
+ if(!staffedInstitution(state,rule.institution,ownerId))return 'Staff a '+geographicDefinitions.get(rule.institution).name+'.';
+ return null;
 }
 
 export function developmentReport(state,nationId=state.playerId){

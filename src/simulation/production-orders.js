@@ -11,7 +11,8 @@ const eligible=order=>!order.paused&&!orderComplete(order);
 function validOrder(site,knowledge,order){
  const recipe=processingRecipes.get(order?.recipeId);
  if(!recipe||recipe.site!==site.definitionId||!knowledge?.includes(recipe.knowledge))return false;
- const good=primaryGood(recipe),{mode,priority,paused,target,produced,reserves,linkedStockTarget,commercialDemand}=order;
+ const good=primaryGood(recipe),{mode,priority,paused,target,produced,reserves,linkedStockTarget,commercialDemand,regionalProgram}=order;
+ if(regionalProgram!==undefined&&(regionalProgram!=='industry'||!linkedStockTarget))return false;
  if(linkedStockTarget!==undefined&&(linkedStockTarget!==true||mode!=='maintain'))return false;
  if(commercialDemand!==undefined&&(commercialDemand!==true||mode!=='maintain'||linkedStockTarget))return false;
  if(!modes.includes(mode)||![0,1,2].includes(priority)||typeof paused!=='boolean'||
@@ -59,7 +60,7 @@ export function editOrders(site,knowledge,input){
    [orders[to],orders[index]]=[orders[index],orders[to]];
   }else if(action==='pause'||action==='resume')orders[index]={...orders[index],paused:action==='pause'};
   else if(action==='unlink'&&(orders[index].linkedStockTarget||orders[index].commercialDemand)){
-   const {linkedStockTarget,commercialDemand,...manual}=orders[index];
+   const {linkedStockTarget,commercialDemand,regionalProgram,...manual}=orders[index];
    orders[index]=manual;
   }
   else throw Error('Unknown order action.');
