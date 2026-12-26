@@ -55,6 +55,10 @@ const suites=new Map([
   const {checkRegionalPrograms}=await import('./regional-programs-smoke.mjs');
   await checkRegionalPrograms(browser,url);
  }],
+ ['regional-seats',async(browser,url)=>{
+  const {checkRegionalSeats}=await import('./regional-seats-smoke.mjs');
+  await checkRegionalSeats(browser,url);
+ }],
  ['cultivation',(browser,url)=>checkProduction(browser,url,{cultivation:true})]
 ]);
 const requested=process.argv.slice(2);
