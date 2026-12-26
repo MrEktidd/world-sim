@@ -1,4 +1,5 @@
 import {developmentBuildingBlocker,developmentStage,developmentStages,settlementCharters} from '../definitions/development.js';
+import {civicHousingPlan} from '../simulation/administration.js';
 import {charterBlocker} from '../simulation/settlement-charters.js';
 import {developmentReport} from '../simulation/development.js';
 import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
@@ -100,7 +101,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.mandateId='stability';context.mandateScope='national';context.mandateNotice='';context.mandateCharters=false;context.charterDrafts={};context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
+   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.mandateId='stability';context.mandateScope='national';context.mandateNotice='';context.mandateCharters=false;context.charterDrafts={};context.housingScope='all';context.housingBuffer='12';context.housingNotice='';context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -449,6 +450,43 @@ function render(app,{id:page,title,node:panel},context,refresh){
    buildings.host.append(row);
   }
   buildings.actions().link('Manage local delegation','national-economy');
+  if(report.stage==='commonwealth'){
+   const investment=card('invest','Public housing investment');
+   if(context.housingScope!=='all'&&!own.some(town=>town.id===context.housingScope))context.housingScope='all';
+   const proposal=civicHousingPlan(s,context.housingScope,Number(context.housingBuffer));
+   if(proposal.blocker)investment.note(proposal.blocker,'civic-warning');
+   else{
+    investment.note('Set a shelter target from current residents and spare places. Local crews review each project and use local timber.');
+    const scopes=element('label','Settlements','civic-picker'),scope=element('select');
+    scope.append(new Option('All inhabited settlements','all',false,context.housingScope==='all'));
+    for(const town of own)scope.append(new Option(town.name,town.id,false,context.housingScope===town.id));
+    scope.onchange=event=>{context.housingScope=event.currentTarget.value;context.housingNotice='';refresh();};
+    scopes.append(scope);
+    const targets=element('label','Spare places per settlement','civic-picker'),buffer=element('select');
+    for(const n of [0,6,12,24,36,48])buffer.append(new Option(String(n),String(n),false,context.housingBuffer===String(n)));
+    buffer.onchange=event=>{context.housingBuffer=event.currentTarget.value;context.housingNotice='';refresh();};
+    targets.append(buffer);
+    const controls=element('div',null,'civic-direction-settings');
+    controls.append(scopes,targets);investment.host.append(controls);
+    const list=element('ul',null,'civic-rank-checks');
+    for(const row of proposal.rows){
+     const line=element('li');
+     line.append(element('span',row.name+(row.existing?' · project queued':'')),
+      element('strong',row.capacity+' → '+row.target+' places'));
+     list.append(line);
+    }
+    investment.host.append(list);
+    investment.row([['Additional shelters',proposal.jobs],['Timber logs',proposal.logs],['Labour-hours',proposal.hours]]);
+    investment.actions().addControl('approve-housing','Authorize housing targets',()=>{
+     if(app.economic({type:'apply-civic-housing',scope:context.housingScope,buffer:Number(context.housingBuffer),token:proposal.token})!==true)return;
+     context.housingNotice='Housing targets authorized for '+proposal.changed+(proposal.changed===1?' settlement.':' settlements.');
+     refresh();
+    },!proposal.changed,true);
+    if(context.housingNotice){
+     const notice=element('p',context.housingNotice,'civic-copy');notice.setAttribute('role','status');investment.host.append(notice);
+    }
+   }
+  }
  }else if(page==='policies'){
   top.note('Policies change how your civilization operates.');
   // A national direction is an explicit proposal, not an automatic AI mode.

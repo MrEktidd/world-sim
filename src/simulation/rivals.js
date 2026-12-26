@@ -1,8 +1,12 @@
-import {reviewDevelopment} from './development.js';
+import {charterBlocker} from './settlement-charters.js';
+import {developmentStage} from '../definitions/development.js';
+import {logGoods} from '../resources/timber.js';
+import {facilityReport} from './production.js';
+import {reviewDevelopment,staffedInstitution} from './development.js';
 import {orderComplete} from './production-orders.js';
 import {corridorLevel} from './corridors.js';
 import {routeCrews} from './transport.js';
-import {localDecision} from './administration.js';
+import {localDecision,publicWorksAuthority} from './administration.js';
 import {rivalPlanning} from '../definitions/national-economy.js';
 import {defaultFarmCropId,crops} from '../definitions/cultivation.js';
 import {assessNation} from './economic-assessment.js';
@@ -255,6 +259,38 @@ function settleDistrict(s,world,nation,capital,command,phase,settings){
  return s;
 }
 
+const preferredCharter={Agrarian:'agriculture',Artisan:'industry',Pioneer:'territory',Merchant:'industry',Guardian:'learning'};
+
+function developCivilInstitutions(state,world,nation,town,phase,command){
+ if(developmentStage(nation)==='tribe'||!nation.knowledge.includes('charters'))return state;
+ const {holders,bySettlement}=economicIndex(state);
+ const charter=preferredCharter[nation.personality];
+ if(!town.charter&&!charterBlocker(state,nation,town,charter))
+  return command(state,{type:'set-charter',townId:town.id,charter},world);
+ // Try a single institution on eligible review turns. Routine food and
+ // material decisions keep their existing priority and do not fund it.
+ const capital=holders.get(nation.capitalId);
+ if(town.id!==capital.id||settlementFood(state,capital,world.radius).days<21||
+   workforceSummary(state,capital).unassigned<5)return state;
+ const sites=bySettlement.get(capital.id)??[];
+ const id=staffedInstitution(state,'records-office',nation.id)?'public-works':'records-office';
+ const planned=sites.find(site=>site.definitionId===id);
+ if(planned){
+  if(planned.lifecycle==='established'&&!state.assignments[planned.id]?.workers)
+   return command(state,{type:'assign-workers',holderId:planned.id,workers:1},world);
+  return state;
+ }
+ const stock=state.inventories[inventoryId(capital.id)];
+ const cost=geographicDefinitions.get(id).construction.materials;
+ if(availableQuantity(stock,'stone')<cost[1].amount||
+   logGoods.reduce((sum,good)=>sum+availableQuantity(stock,good),0)<cost[0].amount)return state;
+ try{
+  const position=destination(capital.position,105+(phase%4)*15,phase*2.4,world.radius);
+  const next=developSite(state,world,capital,id,position,command,{workers:2});
+  return facilityReport(next,next.facilities.at(-1),world.radius).missing.length?state:next;
+ }catch{return state;}
+}
+
 export function develop(state,world,nation,command,settings=rivalPlanning,slot=1){
  const playerId=state.playerId;
  let s={...state,playerId:nation.id};
@@ -265,7 +301,10 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
  const chartered=nation.knowledge.includes('charters');
  const expansionLimit=settings.maxSettlements+(chartered?Math.floor(workforceSummary(s,capital).population/80):0);
  if(chartered){
-  const plan=localDecision(s,world,town,{roles:['staff','construction','equipment'],keepFree:4,carriers:0,
+  const house=publicWorksAuthority(s,town);
+  const roles=['staff','construction','equipment',...(house?['housing']:[])];
+  const plan=localDecision(s,world,town,{roles,keepFree:4,carriers:0,
+   ...(house?{housingTarget:workforceSummary(s,town).population+12}:{}),
    priority:nation.personality==='Artisan'?'building':'food'},{rivalEquipment:true});
   if(plan)try{s=command(s,plan,world);}catch{/* Use the next available work order. */}
  }
@@ -299,8 +338,11 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
  const window=Math.max(1,Math.ceil(settings.outpostInterval/settings.interval));
  if(towns.length<expansionLimit&&Math.floor((s.day-slot)/settings.interval)%window===0)
   s=settleDistrict(s,world,nation,capital,command,phase,settings);
- if(Math.floor((s.day-slot)/settings.interval)%Math.ceil(30/settings.interval)===0)
-  s=reviewDevelopment(s,s.nations.find(row=>row.id===nation.id));
+ if(Math.floor((s.day-slot)/settings.interval)%Math.ceil(30/settings.interval)===0){
+  const current=s.nations.find(row=>row.id===nation.id);
+  s=reviewDevelopment(s,current);
+  s=developCivilInstitutions(s,world,s.nations.find(row=>row.id===nation.id),economicIndex(s).holders.get(town.id),phase,command);
+ }
  return {...s,playerId};
 }
 

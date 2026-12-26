@@ -44,7 +44,12 @@ export function developmentReport(state,nationId=state.playerId){
  const previous=nation?.development?.paths??{};
  const {settlementsByOwner,bySettlement}=economicIndex(state);
  const towns=settlementsByOwner.get(nationId)??[];
- let population=0,villages=0,agriculture=0,industry=0,territory=0,halls=0;
+ const receipts=new Set();
+ if(nation?.knowledge.includes(developmentPaths.commerce.study)){
+  for(const row of state.council?.tradeHistory??[]){receipts.add(row.from);receipts.add(row.to);}
+  for(const row of state.council?.foreignHistory??[]){receipts.add(row.from);receipts.add(row.to);}
+ }
+ let population=0,villages=0,agriculture=0,industry=0,territory=0,commerce=0,halls=0;
  for(const town of towns){
   const facts=townDevelopmentFacts(state,town,bySettlement.get(town.id)??[]);
   population+=facts.residents;
@@ -53,9 +58,10 @@ export function developmentReport(state,nationId=state.playerId){
   industry+=facts.industry;
   territory+=facts.territory;
   halls+=facts.halls;
+  if(receipts.has(town.id)&&(bySettlement.get(town.id)??[]).some(site=>site.ownerId===nationId&&site.definitionId==='marketplace'&&site.lifecycle==='established'&&!site.placementWarning))commerce++;
  }
  const settled=[check('Residents',population,needs.population),check('Recognized villages or larger',villages,1)];
- const counts={agriculture,industry,territory};
+ const counts={agriculture,industry,territory,commerce};
  const paths=Object.entries(developmentPaths).map(([id,definition])=>{
   const checks=[{...check('Research',Number(nation?.knowledge.includes(definition.study)??false),1),study:definition.study},
    check(definition.evidence,counts[id],definition.minimum)];

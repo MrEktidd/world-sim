@@ -4,14 +4,15 @@ import {landRecord as record} from '../scripts/benchmark-food-labour.mjs';
 import {plans} from '../scripts/playtest-first-year.mjs';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {developmentReport} from '../src/simulation/development.js';
-import {publicWorksAuthority} from '../src/simulation/administration.js';
+import {civicHousingPlan,publicWorksAuthority} from '../src/simulation/administration.js';
 import {governancePlan} from '../src/simulation/governance-plan.js';
+import {frontier,frontierPlan} from '../src/simulation/council.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {destination} from '../src/world/operating-region.js';
 
 test('production earns national recognition and staffed Public Works builds real shelter',()=>{
  const {world,edits}=record,plan=plans[1];
- let state=command({...edits.simulation,scenario:{...edits.simulation.scenario,logs:13}},
+ let state=command({...edits.simulation,scenario:{...edits.simulation.scenario,logs:21,stone:90}},
   {type:'found',nation:'Vale',capital:'Cove',cell:plan.cell,color:'#663322'},world);
  const act=input=>{state=command(state,input,world);};
  const wait=days=>{state=advanceCampaign(state,days,world);};
@@ -26,6 +27,7 @@ test('production earns national recognition and staffed Public Works builds real
   return id;
  };
  const research=id=>{
+  if(state.nations[0].knowledge.includes(id))return;
   act({type:'start-research',id,workers:6});
   for(let days=0;days<120&&!state.nations[0].knowledge.includes(id);days++)wait(1);
   assert.ok(state.nations[0].knowledge.includes(id),id);
@@ -91,6 +93,39 @@ test('production earns national recognition and staffed Public Works builds real
  assert.deepEqual(specialized.inventories,standard.inventories);
  state=restore(JSON.parse(JSON.stringify(specialized)),world);
  assert.equal(capital().charter,'industry');
+
+ for(let day=0;day<5&&state.facilities.find(site=>site.id===workshop).batch;day++)wait(1);
+ act({type:'set-facility-recipe',id:workshop,recipeId:null});
+ research('pathfinding');
+ research('colonies');
+ research('councils');
+ const hall=structure('council-hall',145,4,3);
+ wait(6);
+ assert.equal(state.facilities.find(site=>site.id===hall).lifecycle,'established',JSON.stringify({site:state.facilities.find(site=>site.id===hall).construction,stock:store(),slot:state.assignments[hall]}));
+ const choice=frontier(state,world).map(cell=>({cell,...frontierPlan(state,world,cell)}))
+  .filter(row=>row.days&&!state.owners[row.cell]).sort((a,b)=>a.days-b.days||a.stone-b.stone)[0];
+ assert.ok(choice);
+ const {cell}=choice;
+ act({type:'council',action:'expedition',cell});
+ wait(choice.days*2);
+ act({type:'council',action:'claim',cell});
+ act({type:'council',action:'outpost',cell});
+ wait(30-state.day%30);
+ assert.equal(developmentReport(state).stage,'commonwealth');
+ const outpost=state.settlements[1];
+ assert.ok(publicWorksAuthority(state,outpost));
+ const housingPlan=civicHousingPlan(state,'all',12);
+ assert.equal(housingPlan.rows.length,2);
+ assert.ok(housingPlan.jobs>0);
+ const investment={type:'apply-civic-housing',scope:'all',buffer:12,token:housingPlan.token};
+ const before=state.inventories;
+ workers(works,0);
+ assert.throws(()=>act(investment),/Staff a Public Works Office/);
+ workers(works,1);
+ act(investment);
+ assert.equal(state.inventories,before);
+ assert.ok(state.settlements.every(town=>town.administration.roles.includes('housing')));
+ assert.equal(restore(JSON.parse(JSON.stringify(state)),world).settlements[1].administration.housingTarget,housingPlan.rows[1].target);
 
  const bad=structuredClone(state);
  bad.nations[0].development.paths.industry=state.day+1;

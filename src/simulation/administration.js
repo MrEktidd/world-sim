@@ -7,6 +7,7 @@ import {economicIndex,housingId,localInventories,workforceSummary,workplace} fro
 import {facilityReport,housingReport} from './production.js';
 import {distributionPlans} from './distribution-plans.js';
 import {cohortTotal} from './demographics.js';
+import {primitiveHousing} from '../definitions/housing.js';
 import {equipmentBySite} from '../definitions/equipment.js';
 
 export const responsibilities=Object.freeze([
@@ -46,10 +47,52 @@ export function administrationCommand(state,{townId,policy}){
  })};
 }
 
+// A budget is a preview of future physical projects. Enactment changes
+// authority only, and the same local review still queues and staffs each job.
+export function civicHousingPlan(state,scope,buffer){
+ const nation=state.nations.find(row=>row.id===state.playerId);
+ if(developmentStage(nation)!=='commonwealth'||!nation.knowledge.includes(rules.knowledge))
+  return {blocker:'Commonwealth recognition and Town charters are required.',rows:[]};
+ if(!staffedInstitution(state,'public-works',nation.id))
+  return {blocker:'Staff a Public Works Office to authorize shared investment.',rows:[]};
+ if(!Number.isSafeInteger(buffer)||buffer<0||buffer>48)throw Error('Choose zero to 48 extra shelter places.');
+ const towns=economicIndex(state).settlementsByOwner.get(nation.id)??[];
+ if(scope!=='all'&&!towns.some(town=>town.id===scope))throw Error('Choose one of your settlements.');
+ const rows=[];
+ for(const town of towns){
+  if(scope!=='all'&&town.id!==scope||town.placementWarning)continue;
+  const residents=cohortTotal(town.cohorts);
+  if(!residents)continue;
+  const prior=town.administration;
+  const target=Math.min(1000000,residents+buffer);
+  const existing=town.housingProject?primitiveHousing.capacity:0;
+  const shelters=Math.max(0,Math.ceil((target-town.housing-existing)/primitiveHousing.capacity));
+  const policy={...prior,roles:[...new Set([...(prior?.roles??[]),'housing'])],keepFree:prior?.keepFree??4,
+   carriers:prior?.carriers??0,priority:prior?.priority??'building',housingTarget:target};
+  rows.push({id:town.id,name:town.name,residents,capacity:town.housing,existing,target,shelters,policy,
+   previousTarget:prior?.housingTarget,changed:target!==prior?.housingTarget});
+ }
+ const jobs=rows.reduce((sum,row)=>sum+row.shelters,0);
+ const token=JSON.stringify([scope,buffer,rows.map(({id,capacity,existing,policy,previousTarget})=>[id,capacity,existing,policy,previousTarget])]);
+ return {rows,jobs,token,logs:jobs*primitiveHousing.construction.materials[0].amount,
+  hours:jobs*primitiveHousing.construction.hours,changed:rows.filter(row=>row.changed).length};
+}
+
+export function enactCivicHousing(state,{scope,buffer,token}){
+ const plan=civicHousingPlan(state,scope,buffer);
+ if(plan.blocker)throw Error(plan.blocker);
+ if(!token||plan.token!==token)throw Error('The housing proposal has changed. Review it again.');
+ if(!plan.changed)throw Error('No new housing targets to authorize.');
+ const byId=new Map(plan.rows.filter(row=>row.changed).map(row=>[row.id,row.policy]));
+ return {...state,settlements:state.settlements.map(town=>byId.has(town.id)?{...town,administration:byId.get(town.id)}:town),
+  events:[...state.events,{type:'council',day:state.day,text:'Public Works authorized housing targets for '+plan.changed+' '+(plan.changed===1?'settlement.':'settlements.')}]};
+}
+
 export function validAdministration(state){
  const owners=new Map(state.nations.map(n=>[n.id,n]));
  return state.settlements.every(town=>town.administration===undefined||
-  validPolicy(town.administration)&&owners.get(town.ownerId)?.knowledge.includes(rules.knowledge));
+  validPolicy(town.administration)&&owners.get(town.ownerId)?.knowledge.includes(rules.knowledge)&&
+  (!town.administration.roles.includes('housing')||developmentStage(owners.get(town.ownerId))!=='tribe'));
 }
 
 const orders={

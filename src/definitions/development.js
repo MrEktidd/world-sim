@@ -2,7 +2,7 @@
 // distinct way to qualify, and several can be completed in the same campaign.
 export const developmentStages=Object.freeze({
  tribe:{name:'Tribe',detail:'Build a livelihood and earn recognition for a village.'},
- settled:{name:'Settled communities',detail:'Plan a Public Works Office and organize settlement charters.'},
+ settled:{name:'Settled communities',detail:'Build civic offices for local housing and settlement charters.'},
  commonwealth:{name:'Commonwealth',detail:'Coordinate housing investment across settlements through Public Works.'}
 });
 
@@ -10,7 +10,8 @@ export const developmentRequirements=Object.freeze({population:100,commonwealthP
 export const developmentPaths=Object.freeze({
  agriculture:{name:'Agriculture',study:'cultivation',evidence:'Farms that delivered a harvest',minimum:1},
  industry:{name:'Industry',study:'wedges',evidence:'Workshops that finished a batch',minimum:1},
- territory:{name:'Territory',study:'colonies',evidence:'Inhabited, owned outposts',minimum:1}
+ territory:{name:'Territory',study:'colonies',evidence:'Inhabited, owned outposts',minimum:1},
+ commerce:{name:'Commerce',study:'pack-trains',evidence:'Marketplaces with a completed foreign exchange',minimum:1}
 });
 
 export const developmentStage=nation=>nation?.development?.stage??'tribe';

@@ -27,3 +27,9 @@ Town charters research and a staffed Records Office authorize a town to adopt a 
 Charters adjust existing production and research work rates while keeping resources, minimum batch times, and local priority controls. Frontier charters can use a staffed Public Works Office outside their town. Charters can be changed or revoked and remain valid if an office goes idle. Issuing a new charter requires staffed authority.
 
 Government → Settlements shows requirements and tradeoffs. National direction previews optional charter changes within the selected scope. Stale proposals are rejected if authorization changes before enactment.
+
+## Civic investment checkpoint
+
+- Commonwealth governments can preview and authorize housing for one settlement or all inhabited settlements. Each target uses the current population plus the selected spare places. The preview excludes shelter already queued and shows additional timber and labour. Existing local responsibilities and worker limits carry over.
+- Commerce is an additional route to recognition. Study Pack trains and complete a foreign exchange at a settlement with a finished Marketplace.
+- Rivals review the same evidence and charter requirements on staggered turns. A well-provisioned capital can use local stores and builders to invest in a civic office. Rival housing uses the same construction and worker rules.

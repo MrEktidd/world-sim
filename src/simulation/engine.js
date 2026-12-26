@@ -4,7 +4,7 @@ import {commerceProductionCommand,commercialProductionDay,validCommercialProduct
 import {issueDomesticGoods,validDomestic} from './domestic.js';
 import {militaryCommand,militaryDay,validMilitary} from './military.js';
 import {formations} from './military-state.js';
-import {administrationCommand,administrationDay,validAdministration} from './administration.js';
+import {administrationCommand,administrationDay,enactCivicHousing,validAdministration} from './administration.js';
 import {clearCorridorEntity,orderRoad,validCorridors} from './corridors.js';
 import {spoilStores,stampPerishables} from './perishables.js';
 import {rivalPlanning} from '../definitions/national-economy.js';
@@ -91,6 +91,7 @@ function applyCommand(state,input,world){
  if(input?.type==='council')return civicCommand(state,input,world,command);
  if(state&&input?.type==='approve-distribution-plan')return approveDistributionPlan(state,world,input,command);
  if(state&&input?.type==='set-charter')return charterCommand(state,input);
+ if(state&&input?.type==='apply-civic-housing')return enactCivicHousing(state,input);
  if(state&&input?.type==='set-administration')return administrationCommand(state,input);
  if(state&&input?.type==='order-road')return orderRoad(state,input,world,command);
  if(state&&['commerce-production-policy','commerce-export-target'].includes(input?.type))return commerceProductionCommand(state,input);
