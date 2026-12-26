@@ -166,6 +166,17 @@ function afterWithdrawals(network,debits){
  return network.map(inventory=>draft.get(inventory.id)??inventory);
 }
 
+export function constructionQuote(state,site,town,radius){
+ const {materials,hours}=definition(site).construction;
+ const base={materials,hours};
+ if(!connected(state,site,town,radius))return {...base,blocker:'Outside the settlement storage network'};
+ const network=localInventories(state,town.id,radius);
+ const sites=(economicIndex(state).jobs.get(town.id)??[]).filter(site=>site.construction).sort((a,b)=>a.id.localeCompare(b.id));
+ const {claimed}=constructionClaims(state,radius,{sites,network:()=>network});
+ const {debits,missing}=planInputs(network,materials,afterClaims(availableQuantity,claimed));
+ return {...base,missing,commitment:debits.map(({inventory,id,amount})=>({inventoryId:inventory.id,id,amount}))};
+}
+
 // Capacity is shared across all output goods. An incomplete plan commits nothing.
 function planOutputs(network,outputs,lots=1){
  const draft=network.slice(),placements=[];

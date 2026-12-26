@@ -2,6 +2,7 @@ import {roadLevels} from '../definitions/exchange.js';
 import {economicIndex,workforceSummary} from './economy.js';
 import {destination} from '../world/operating-region.js';
 import {routeCrews} from './transport.js';
+import {inspectPlacement} from './geographic.js';
 
 const corridorKey=(from,to)=>JSON.stringify(from<to?[from,to]:[to,from]);
 const pathKey=route=>JSON.stringify(route.originId<route.destinationId?route.trail.points:route.trail.points.toReversed());
@@ -36,28 +37,41 @@ export function recordCorridorTraffic(state,routes){
  return {...state,corridors};
 }
 
-export function orderRoad(state,{routeId,workers},world,command){
+function* stagingPlans(origin,spec,world){
+ for(let bearing=0;bearing<6;bearing++)yield {type:'place-entity',definitionId:spec.id,
+  position:destination(origin.position,120,bearing,world.radius),settlementId:origin.id,associationMode:'manual'};
+}
+
+export function roadWorkPlan(state,{routeId,workers},world,{preview=false}={}){
  const route=routeCrews(state).byId.get(routeId);
  const {holders}=economicIndex(state),origin=holders.get(route?.originId);
- if(!route||origin?.ownerId!==state.playerId)throw Error('Choose one of your supply corridors.');
+ if(!route||origin?.ownerId!==state.playerId)return {blocker:'Choose one of your supply corridors.'};
  const level=corridorLevel(state,route),current=corridorFor(state,route);
  // Natural traffic produces a track. A player can fund one immediately,
  // or grade a track once the corresponding technology is known.
  const spec=roadLevels[level];
- if(!spec)throw Error('This corridor has reached its current road standard.');
- if(current?.project&&holders.get(current.project)?.lifecycle==='planned')throw Error('Work is already underway on this corridor.');
+ if(!spec)return {blocker:'This corridor has reached its current road standard.'};
+ if(current?.project&&holders.get(current.project)?.lifecycle==='planned')return {blocker:'Work is already underway on this corridor.'};
  if(route.trail.points.some(point=>{
   const row=world.cells.pick(...point),owner=state.owners[world.cells.data.ids[row]];
   return owner&&owner!==origin.ownerId;
- }))throw Error('Road work requires a corridor outside foreign territory.');
+ }))return {blocker:'Road work requires a corridor outside foreign territory.'};
  if(!Number.isInteger(workers)||workers<1||workers>4||workforceSummary(state,origin).unassigned<workers)
-  throw Error('Choose 1–4 available builders at the origin.');
+  return {blocker:'Choose 1–4 available builders at the origin.'};
  const nation=state.nations.find(n=>n.id===origin.ownerId);
- if(!nation.knowledge.includes(spec.knowledge))throw Error('Research '+(level?'Road construction':'Route surveying')+' first.');
- for(let bearing=0;bearing<6;bearing++){
+ if(!nation.knowledge.includes(spec.knowledge))return {blocker:'Research '+(level?'Road construction':'Route surveying')+' first.'};
+ if(preview&&![...stagingPlans(origin,spec,world)].some(input=>!inspectPlacement(state,input,world).errors.length))
+  return {blocker:'There is no available staging location near the route origin.'};
+ return {route,origin,level,current,spec};
+}
+
+export function orderRoad(state,input,world,command){
+ const {route,origin,level,current,spec,blocker}=roadWorkPlan(state,input,world);
+ if(blocker)throw Error(blocker);
+ const {workers}=input;
+ for(const placement of stagingPlans(origin,spec,world)){
   try{
-   const planned=command(state,{type:'place-entity',definitionId:spec.id,position:destination(origin.position,120,bearing,world.radius),
-    settlementId:origin.id,associationMode:'manual'},world);
+   const planned=command(state,placement,world);
    const id=planned.facilities.at(-1).id;
    const queued=command(planned,{type:'queue-construction',id},world);
    const staffed=command(queued,{type:'assign-workers',holderId:id,workers},world);

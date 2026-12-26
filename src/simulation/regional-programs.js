@@ -10,6 +10,7 @@ import {protectedConstructionStock} from './production.js';
 import {quantityFromTicks,quantityTicks} from './quantity.js';
 import {routeCrews} from './transport.js';
 import {regionalIndustryPlan,enactRegionalIndustry,revokeRegionalIndustry,validRegionalIndustry} from './regional-industry.js';
+import {regionalWorksPlan,validRegionalWorks} from './regional-works.js';
 
 const integer=(value,min,max)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -114,6 +115,13 @@ export function regionalProgramCommand(state,world,input,command){
   if(!plan.rows.length||plan.rows.some(row=>row.blocker))throw Error('Resolve the workshop bottlenecks before authorizing.');
   return enactRegionalIndustry(state,world,plan,command);
  }
+ if(action==='authorize'&&id==='works'){
+  const plan=regionalWorksPlan(state,world,input.scope);
+  if(plan.blocker)throw Error(plan.blocker);
+  if(!input.token||plan.token!==input.token)throw Error('The regional proposal has changed. Review it again.');
+  if(plan.rows.some(row=>row.issue))throw Error('Resolve invalid project selections before authorizing.');
+  return {...state,regionalPrograms:{...state.regionalPrograms,[id]:{ownerId:state.playerId,scope:plan.scope,paused:false}}};
+ }
  if(program?.ownerId!==state.playerId)throw Error('Choose one of your authorized programs.');
  if(action==='pause'||action==='resume'){
   const blocker=action==='resume'&&regionalAuthorityBlocker(state,id);
@@ -122,6 +130,7 @@ export function regionalProgramCommand(state,world,input,command){
  }
  if(action!=='revoke')throw Error('Choose a valid program action.');
  if(id==='industry')return omitProgram(revokeRegionalIndustry(state,world,program,command),id);
+ if(id==='works')return omitProgram(state,id);
  let next=state;
  for(const route of state.transportRoutes){
   if(route.regionalProgram!==id)continue;
@@ -162,7 +171,7 @@ export function validRegionalPrograms(state){
  const programs=state.regionalPrograms;
  if(programs!==undefined&&(!record(programs)||!Object.entries(programs).every(([id,p])=>
   record(p)&&p.ownerId===state.playerId&&typeof p.paused==='boolean'&&validRegionalScope(state,p.scope,p.ownerId,id==='food'?2:1)&&
-  (id==='food'?validTarget(id,p.target):id==='industry'))))return false;
+  (id==='food'?validTarget(id,p.target):id==='industry'||id==='works'&&validRegionalWorks(p)))))return false;
  if(!validRegionalIndustry(state,programs?.industry))return false;
  const carrierUse=new Map(),destinations=new Set();
  return state.transportRoutes.every(route=>{

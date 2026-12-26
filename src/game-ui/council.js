@@ -5,7 +5,7 @@ import {civicHousingPlan} from '../simulation/administration.js';
 import {regionalFoodPlan,regionalFoodReport} from '../simulation/regional-programs.js';
 import {regionalLimits,regionalPrograms} from '../definitions/regional-programs.js';
 import {transportStatusLabels} from './logistics.js';
-import {renderIndustryProgram} from './regional-programs.js';
+import {renderIndustryProgram,renderWorksProgram} from './regional-programs.js';
 import {charterBlocker} from '../simulation/settlement-charters.js';
 import {developmentReport,regionalAuthorityBlocker} from '../simulation/development.js';
 import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
@@ -111,6 +111,7 @@ export function bindCouncil(app){
    for(const {node} of panels)if(node)delete node.dataset.offset;
    context.regionalFood={target:regionalPrograms.food.defaultDays,scope:new Map(),preview:null};
    context.regionalIndustry={scope:new Map(),preview:null};
+   context.regionalWorks={scope:new Map(),preview:null};
   }
   render(app,current,context,refresh);
  };
@@ -562,6 +563,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   }
   if(report.stage==='commonwealth')renderIndustryProgram({app,own,context,refresh,ui,content,keyNode});
   if(report.stage==='commonwealth'){
+   renderWorksProgram({app,own,context,refresh,ui,content,keyNode});
    const investment=card('invest','Public housing investment');
    if(context.housingScope!=='all'&&!own.some(town=>town.id===context.housingScope))context.housingScope='all';
    const proposal=civicHousingPlan(s,context.housingScope,Number(context.housingBuffer));

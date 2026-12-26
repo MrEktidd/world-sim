@@ -5,6 +5,7 @@ import {assessNation} from '../src/simulation/economic-assessment.js';
 import {distributionPlans} from '../src/simulation/distribution-plans.js';
 import {regionalFoodPlan} from '../src/simulation/regional-programs.js';
 import {regionalIndustryPlan} from '../src/simulation/regional-industry.js';
+import {regionalWorksPlan,regionalWorksReport} from '../src/simulation/regional-works.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {workforceSummary} from '../src/simulation/economy.js';
 import {foundation} from '../src/simulation/foundation.js';
@@ -12,6 +13,7 @@ import {immigrationOutlook} from '../src/simulation/immigration.js';
 import {inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
 import {dispatchTransport} from '../src/simulation/transport.js';
+import {corridorLevel} from '../src/simulation/corridors.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 import {withRemainingResearch} from './research-fixture.js';
@@ -211,6 +213,62 @@ test('Industrial Development funds existing workshop batches, follows stock targ
  assert.equal(site().orders[0].target,16);
  f.tick(3);assert.ok(f.stock(f.home,'pine-logs')<paid);
  audit(f.state,'pine-logs');audit(f.state,'pine-planks');
+});
+
+test('Public Works waits for committed materials and builds only scoped existing plans and shelter',()=>{
+ const f=fixture({population:90}),ridge=f.settle('Ridge',4000,0,20),office=f.civicAuthority();
+ const store=f.place('plank-storehouse',ridge,150,0),untouched=f.place('woodworking-shelter',ridge,190,1);
+ f.put(ridge,'dried-apples',160);f.put(ridge,'stone',8);
+ f.put(ridge,'pine-planks',6);
+ const requester={type:'project',id:'manual-planks'},inventory=inventoryId(ridge.id);
+ f.act('reserve-goods',{inventoryId:inventory,resourceId:'pine-planks',amount:6,requester,purpose:'Manual construction stock'});
+ const hold=Object.values(f.state.inventories[inventory].reservations).find(hold=>hold.purpose==='Manual construction stock');
+ const scope=[{townId:ridge.id,kind:'site',siteId:store.id,workers:1,keepFree:1,carriers:0},
+  {townId:f.home.id,kind:'housing',target:f.home.housing+12,workers:1,keepFree:5,carriers:0}];
+ const act=(action,options={})=>f.act('regional-program',{id:'works',action,...options});
+ const preview=()=>regionalWorksPlan(f.state,f.world,scope);
+ const plan=preview();
+ const status=()=>f.state.facilities.find(site=>site.id===store.id).construction.phase;
+ assert.equal(plan.rows.find(row=>row.town.id===ridge.id).status,'Waiting for local materials');
+ f.assign(office,0);
+ assert.throws(()=>act('authorize',{scope,token:plan.token}),/Staff a Public Works Office/);
+ f.assign(office,1);act('authorize',{scope,token:preview().token});
+ f.tick(8);assert.equal(status(),'plan');
+ assert.equal(f.state.settlements[0].housing,f.home.housing+12);
+ f.act('release-reservation',{inventoryId:inventory,reservationId:hold.id,requester});
+ act('pause');f.reload();f.tick(7);assert.equal(status(),'plan');
+ f.assign(office,0);
+ assert.throws(()=>act('resume'),/Staff a Public Works Office/);
+ f.assign(office,1);act('resume');
+ for(let day=0;day<7&&status()==='plan';day++)f.tick();
+ assert.equal(status(),'building',regionalWorksReport(f.state,f.world).rows.find(row=>row.town.id===ridge.id).status);
+ assert.equal(f.state.assignments[store.id].workers,1);
+ assert.equal(f.stock(ridge,'pine-planks'),0);
+ act('revoke');f.reload();f.tick(5);
+ assert.equal(status(),'operational');
+ assert.equal(f.state.facilities.find(site=>site.id===untouched.id).construction.phase,'plan');
+ audit(f.state,'pine-planks');audit(f.state,'stone');
+});
+
+test('Public Works pays normal road costs on the one approved corridor and never upgrades it again',()=>{
+ const f=fixture(),ridge=f.settle('Ridge',4000,0,12);
+ f.civicAuthority();
+ f.research('pathfinding');f.research('route-surveying');
+ f.act('configure-route',{originId:f.home.id,destinationId:ridge.id,resourceId:'stone',targetLoad:4,workers:0});
+ const route=f.state.transportRoutes[0];
+ const scope=[{townId:f.home.id,kind:'road',routeId:route.id,level:1,workers:1,keepFree:4,carriers:0}];
+ const plan=regionalWorksPlan(f.state,f.world,scope);
+ assert.equal(plan.rows[0].status,'Ready to fund');
+ const stone=f.stock(f.home,'stone'),logs=f.stock(f.home,'pine-logs');
+ f.act('regional-program',{id:'works',action:'authorize',scope,token:plan.token});
+ f.tick(12);f.reload();
+ assert.equal(corridorLevel(f.state,route),1);
+ assert.equal(f.stock(f.home,'stone'),stone-6);
+ assert.equal(f.stock(f.home,'pine-logs'),logs-2);
+ assert.equal(regionalWorksReport(f.state,f.world).rows[0].status,'Road standard met');
+ f.tick(12);
+ assert.equal(f.state.facilities.filter(site=>site.definitionId.startsWith('road-')).length,1);
+ audit(f.state,'stone');audit(f.state,'pine-logs');
 });
 
 test('designation is reversible and leaves real output and eligibility to established sites',()=>{

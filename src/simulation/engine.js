@@ -6,6 +6,7 @@ import {militaryCommand,militaryDay,validMilitary} from './military.js';
 import {formations} from './military-state.js';
 import {administrationCommand,administrationDay,enactCivicHousing,validAdministration} from './administration.js';
 import {regionalProgramCommand,validRegionalPrograms} from './regional-programs.js';
+import {regionalWorksDay} from './regional-works.js';
 import {clearCorridorEntity,orderRoad,validCorridors} from './corridors.js';
 import {spoilStores,stampPerishables} from './perishables.js';
 import {rivalPlanning} from '../definitions/national-economy.js';
@@ -306,6 +307,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
    mark('rival-development');
    next=militaryDay(administrationDay(civicDay(next,world,command),world,command),world,command);
    next=commercialProductionDay(next,world,command);
+   next=regionalWorksDay(next,world,command);
    mark('civic-admin-military');
    const activity=practicalDiscovery?activityLog():null;
    const extracted=extractDay(next,world,activity?.record);mark('extraction');

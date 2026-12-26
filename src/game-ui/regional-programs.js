@@ -1,7 +1,10 @@
 import {regionalLimits,regionalPrograms} from '../definitions/regional-programs.js';
 import {recipeMaterials} from '../definitions/production.js';
+import {roadLevels} from '../definitions/exchange.js';
+import {economicIndex} from '../simulation/economy.js';
 import {regionalAuthorityBlocker} from '../simulation/development.js';
 import {industrialOptions,regionalIndustryPlan,regionalIndustryReport} from '../simulation/regional-industry.js';
+import {regionalRoadOptions,regionalWorksPlan,regionalWorksReport} from '../simulation/regional-works.js';
 import {primaryGood} from '../simulation/production-orders.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {catalogueLink,catalogueMaterials} from './catalogue.js';
@@ -97,5 +100,108 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
   if(quote.missing.length)row.append(catalogueMaterials(quote.missing));
  }
  if(rows.length&&!rows.some(row=>row.blocker))view.actions().addControl('industrial-authorize','Authorize Industrial Development',
+  ()=>dispatch('authorize',{scope,token}),false,true);
+}
+
+export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode}){
+ const id='works',state=app.state,world=app.record.world;
+ const host=keyNode(element('section',null,'civic-rank-promotion'),'regional-works');
+ host.append(element('h3',regionalPrograms[id].name));
+ content.append(host);
+ const view=ui(host),draft=context.regionalWorks,active=regionalWorksReport(state,world);
+ const blocker=active?.blocker??regionalAuthorityBlocker(state,id);
+ const dispatch=(action,options={})=>{
+  if(app.economic({type:'regional-program',id,action,...options})!==true)return;
+  draft.preview=null;refresh();
+ };
+ const line=(town,key)=>{
+  const row=keyNode(element('div',null,'civic-direction-row'),key+':'+town.id);
+  row.append(element('h4',town.name));host.append(row);
+  return row;
+ };
+ const draw=(row,key)=>{
+  const {town,site,policy,quote,status,workers,progress,hours,issue}=row;
+  const node=line(town,key),item=ui(node),shelter=policy.kind==='housing';
+  if(shelter)item.note(town.housing+' / '+policy.target+' shelter places');
+  else if(policy.kind==='road'){
+   const destination=own.find(town=>town.id===policy.destinationId);
+   item.note(roadLevels[policy.level-1].name+' toward '+(destination?.name??'former settlement'));
+  }
+  else if(site)node.append(catalogueLink(site.definitionId,null,'place'));
+  item.note(issue??status+(progress!==undefined?' · '+progress+' / '+hours+' labour-hours':''),issue||status.startsWith('Waiting')?'civic-warning':'civic-copy');
+  if(quote){
+   item.note(quote.hours+' labour-hours per project · '+workers+' / '+policy.workers+' builders · '+policy.keepFree+' workers kept free');
+   const materials=quote.commitment?.length?quote.commitment.map(({id,amount})=>({goods:[id],amount})):quote.materials;
+   node.append(catalogueMaterials(materials));
+   if(quote.missing?.length)node.append(catalogueMaterials(quote.missing));
+  }
+  if(shelter||site)item.actions().addControl('works-site:'+town.id,'Inspect '+(shelter?'housing':'plan'),()=>{
+   if(shelter)app.api.selectSettlement(town,'housing');else app.api.selectFacility(site);
+  });
+  if(row.route)item.actions().addControl('works-road:'+town.id,'Inspect corridor',()=>{
+   app.api.layout.openPage('logistics');app.refreshLogistics();app.logistics.focusRoute(row.route.id);
+  });
+ };
+ if(active){
+  view.note(active.program.paused?'Paused · queued projects may finish':blocker??'Active · reviews approved projects on staggered days',
+   active.program.paused||blocker?'civic-warning':'civic-copy');
+  for(const row of active.rows)draw(row,'works-status');
+  const actions=view.actions();
+  actions.addControl('works-pause',active.program.paused?'Resume program':'Pause program',()=>dispatch(active.program.paused?'resume':'pause'),active.program.paused&&Boolean(blocker));
+  actions.addControl('works-revoke','Revoke program',()=>dispatch('revoke'));
+  return;
+ }
+ if(blocker){view.note(blocker,'civic-warning');return;}
+ view.note('Select a placed plan, road upgrade or shelter goal. Builders and materials come from local stores and workforce.');
+ const {bySettlement}=economicIndex(state);
+ for(const town of own.filter(town=>!town.placementWarning)){
+  const row=line(town,'works-scope'),selected=draft.scope.get(town.id);
+  const label=element('label','Project','civic-picker'),select=element('select');
+  select.append(new Option('No project',''),new Option('Shelter target','housing'));
+  for(const site of bySettlement.get(town.id)??[]){
+   if(!site.placementWarning&&site.construction?.phase==='plan')select.append(new Option(site.name,site.id));
+  }
+  for(const {route,level} of regionalRoadOptions(state,town.id)){
+   const destination=own.find(town=>town.id===route.destinationId);
+   select.append(new Option(roadLevels[level-1].name+' toward '+destination?.name,'road:'+level+':'+route.id));
+  }
+  select.value=selected?.kind==='road'?'road:'+selected.level+':'+selected.routeId:selected?.kind==='housing'?'housing':selected?.siteId??'';
+  select.disabled=!selected&&draft.scope.size>=regionalLimits.towns;
+  select.onchange=event=>{
+   const value=event.currentTarget.value;
+   if(value){
+    const base={townId:town.id,workers:2,keepFree:4,carriers:0};
+    if(value.startsWith('road:')){
+     const [,level,routeId]=value.split(':');
+     draft.scope.set(town.id,{...base,kind:'road',routeId,level:Number(level)});
+    }else if(value==='housing')draft.scope.set(town.id,{...base,kind:'housing',target:town.housing+12});
+    else draft.scope.set(town.id,{...base,kind:'site',siteId:value});
+   }
+   else draft.scope.delete(town.id);
+   draft.preview=null;refresh();
+  };
+  label.append(select);row.append(label);
+  if(!selected)continue;
+  const fields=[['workers','Builder cap',1,4],['keepFree','Workers kept free',0,regionalLimits.keepFree]];
+  if(selected.kind==='housing')fields.unshift(['target','Shelter places',town.housing+1,town.housing+120]);
+  for(const [key,name,minimum,maximum] of fields){
+   const label=element('label',name,'civic-picker'),input=element('input');
+   input.type='number';input.min=minimum;input.max=maximum;input.value=selected[key];
+   input.setAttribute('aria-label',town.name+' '+name.toLowerCase());
+   input.onchange=event=>{
+    selected[key]=Math.min(maximum,Math.max(minimum,Math.trunc(Number(event.currentTarget.value))));draft.preview=null;refresh();
+   };
+   label.append(input);row.append(label);
+  }
+ }
+ const scope=[...draft.scope.values()];
+ view.actions().addControl('works-preview','Review Public Works plan',()=>{
+  draft.preview=regionalWorksPlan(app.state,app.record.world,scope);refresh();
+ },!scope.length);
+ if(!draft.preview)return;
+ const {rows,blocker:quoteBlocker,token}=draft.preview;
+ if(quoteBlocker)view.note(quoteBlocker,'civic-warning');
+ for(const row of rows)draw(row,'works-proposal');
+ if(rows.length&&!rows.some(row=>row.issue))view.actions().addControl('works-authorize','Authorize Public Works',
   ()=>dispatch('authorize',{scope,token}),false,true);
 }
