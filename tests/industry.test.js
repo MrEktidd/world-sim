@@ -103,3 +103,14 @@ test('saw a log, carve housewares and supply households with real workshop outpu
  assert.equal(f.town().domestic.issued.household.lots[0].amount,4);
  assert.ok(domesticProductivity(f.town(),'fishing')>1);
 });
+
+test('every tradeable good has a finite positive barter value and finishing leather adds value',async()=>{
+ const {worth}=await import('../src/simulation/exchange.js');
+
+ for(const {id,components} of registry.definitions.values())if(components.storage)assert.ok(Number.isFinite(worth(id))&&worth(id)>0,id);
+ for(const id of ['cut-footwear','sew-tunics','stitch-blankets']){
+  const recipe=processingRecipes.get(id);
+  const value=rows=>Object.entries(rows).reduce((sum,[good,n])=>sum+worth(good)*n,0);
+  assert.ok(value(recipe.outputs)>value(recipe.inputs),id);
+ }
+});

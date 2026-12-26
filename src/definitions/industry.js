@@ -4,18 +4,18 @@ import {species} from '../resources/species.js';
 
 // Append to the catalogue after legacy goods to keep palette and save IDs stable.
 export const industrialGoods=[
- ['leather','Tanned leather','Hides','kg',1,.004,'Cured hide for tunics, blankets and footwear.'],
- ['cordage','Cordage','Textiles','coils',.4,.002,'Twisted plant fibres for baskets and pack frames.'],
- ['charcoal','Charcoal','Materials','kg',1,.006,'Concentrated fuel for firing jars and bulk cooking.'],
- ['tunics','Tunics','Textiles','garments',.7,.003,'Work clothes for gathering and harvesting.'],
- ['footwear','Leather footwear','Textiles','pairs',.55,.003,'Durable shoes for hunting and timber crews.'],
- ['blankets','Blankets','Textiles','blankets',1.5,.008,'Winter bedding for settlements outside the tropics.'],
- ['housewares','Household goods','Storage goods','sets',1,.006,'Carved utensils or woven baskets for household tasks.'],
- ['stone-pick','Hafted stone pick','Equipment','picks',2,.004,'Equip at a quarry to extract stone and clay faster.'],
- ['smoked-meat','Smoked meat','Food','kg',1,.002,'Long-lasting protein for travel and winter stores.']
-].map(([id,name,group,unit,massKg,volumeM3,description])=>({
- id,name,group,unit,description,kind:['Food','Hides','Materials'].includes(group)?'processed':'manufactured',
- tags:group==='Food'?['preserved']:[],components:{storage:{massKg,volumeM3}}
+ ['leather','Tanned leather','Leather','kg',1,.004,'Cured hide for tunics, blankets and footwear.',5],
+ ['cordage','Cordage','Textiles','coils',.4,.002,'Twisted plant fibres for baskets and pack frames.',3],
+ ['charcoal','Charcoal','Materials','kg',1,.006,'Concentrated fuel for firing jars and bulk cooking.',9],
+ ['tunics','Tunics','Textiles','garments',.7,.003,'Work clothes for gathering and harvesting.',7],
+ ['footwear','Leather footwear','Textiles','pairs',.55,.003,'Durable shoes for hunting and timber crews.',5],
+ ['blankets','Blankets','Textiles','blankets',1.5,.008,'Winter bedding for settlements outside the tropics.',12],
+ ['housewares','Household goods','Storage goods','sets',1,.006,'Carved utensils or woven baskets for household tasks.',4],
+ ['stone-pick','Hafted stone pick','Equipment','picks',2,.004,'Equip at a quarry to extract stone and clay faster.',7],
+ ['smoked-meat','Smoked meat','Food','kg',1,.002,'Long-lasting protein for travel and winter stores.',16]
+].map(([id,name,group,unit,massKg,volumeM3,description,exchangeValue])=>({
+ id,name,group,unit,description,kind:['Food','Leather','Materials'].includes(group)?'processed':'manufactured',
+ tags:group==='Food'?['preserved']:[],components:{exchangeValue,storage:{massKg,volumeM3}}
 }));
 
 const game=species.filter(row=>row.group==='Wildlife'&&row.id!=='bees');
