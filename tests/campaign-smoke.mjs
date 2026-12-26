@@ -888,11 +888,17 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.locator('.rail #help').count(),0);
   const departments=page.locator('#department-navigation > button');
   assert.deepEqual(await departments.allTextContents(),[
-   'Nation','Population','Government','Economy','Logistics','Trade','Territory','Build','Research','Diplomacy','Military','Chronicle'
+   'Nation','Population','Government','Economy','Logistics','Commerce','Territory','Build','Research','Diplomacy','Military','Chronicle'
   ]);
-  for(const [workspace,panel] of [['government','council'],['trade','barter'],['diplomacy','relations'],['military','forces']]){
+  for(const [workspace,panel] of [['government','council'],['trade','trade-markets'],['diplomacy','relations'],['military','forces']]){
    await page.locator('[data-workspace='+workspace+']').click();
    await page.locator('#'+panel+'-page h2').waitFor();
+   if(panel==='trade-markets'){
+    const nav=page.locator('#management-pages');
+    for(const label of ['Markets','Opportunities','Barter','Contracts','Caravans','Dependencies','History'])assert.equal(await nav.getByRole('button',{name:label,exact:true}).isVisible(),true);
+    await nav.getByRole('button',{name:'Barter',exact:true}).click();
+    await page.locator('#barter-page h2').waitFor();
+   }
    if(panel==='council'){
     const nav=page.locator('#management-pages'),policies=page.locator('#policies-page');
     await page.evaluate(()=>{
