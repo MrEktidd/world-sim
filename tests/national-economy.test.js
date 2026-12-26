@@ -57,7 +57,7 @@ function fixture({rivals=0,population=60,latitude=0,height=6}={}){
   state={...state,nations:state.nations.map(nation=>nation.id!==state.playerId?nation:{...nation,
    knowledge:[...new Set([...nation.knowledge,'record-keeping','charters'])],
    development:{stage:'commonwealth',stageDay:state.day,paths:{industry:state.day}}})};
-  const office=place(definition,home,140,1.5);
+  const office=place(definition,home,140,definition==='public-works'?1.5:3);
   build(office,3);tick(3);
   assert.equal(state.facilities.find(site=>site.id===office.id).lifecycle,'established');
   return office;
@@ -269,6 +269,79 @@ test('Public Works pays normal road costs on the one approved corridor and never
  f.tick(12);
  assert.equal(f.state.facilities.filter(site=>site.definitionId.startsWith('road-')).length,1);
  audit(f.state,'stone');audit(f.state,'pine-logs');
+});
+
+test('three complementary towns sustain a physical food, industry and construction chain with regional approvals',()=>{
+ const f=fixture({population:120}),farmTown=f.settle('Fieldstead',3100,Math.PI,33,0),ridge=f.settle('Stone Ridge',3700,0,35,0);
+ f.civicAuthority();f.civicAuthority('records-office');
+ for(const id of ['cultivation','field-systems','granaries','grain-processing','pathfinding','colonies'])f.research(id);
+ f.put(farmTown,'dried-apples',220);f.put(ridge,'dried-apples',190);
+ f.put(farmTown,'pine-logs',14);f.put(farmTown,'stone',16);f.put(farmTown,'tools',2);
+ f.put(farmTown,'barley-crop',32);f.put(farmTown,'pine-billets',300);
+ f.put(ridge,'pine-logs',20);f.put(ridge,'stone',4);
+ const field=f.place('farm',farmTown,365,1,{region:{type:'circle',radiusM:155}});
+ const granary=f.place('granary',farmTown,77,0),kitchen=f.place('grain-kitchen',farmTown,100,2);
+ const shop=f.place('woodworking-shelter',f.home,160,2),store=f.place('plank-storehouse',ridge,150,0);
+ f.assign(field,4);f.act('configure-farm',{id:field.id,repeat:true});f.act('sow-farm',{id:field.id});
+ for(const site of [granary,kitchen,shop])f.build(site,2);
+ f.tick(6);f.assign(kitchen,1);f.assign(shop,1);
+ f.act('set-facility-recipe',{id:kitchen.id,recipeId:'cook-bulk-barley'});
+ const local=(town,resourceId,amount,specialization)=>f.act('set-economic-plan',{townId:town.id,resourceId,amount,specialization});
+ local(farmTown,'barley-crop',32,'agriculture');local(f.home,'pine-planks',3,'manufacturing');local(ridge,'pine-logs',4,'frontier');
+ local(farmTown,'pine-logs',14,'agriculture');
+ const stock=f.stock(f.home,'pine-logs');
+ if(stock)f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'pine-logs',amount:stock,reason:'loss'});
+ let approvals=0;
+ const commit=(id,scope,quote,target)=>{
+  f.act('regional-program',{id,action:'authorize',scope,token:quote.token,target});approvals++;
+ };
+ const industryScope=[{townId:f.home.id,siteId:shop.id,recipeId:'saw-pine',workers:1,carriers:0,keepFree:0,exportBuffer:12}];
+ commit('industry',industryScope,regionalIndustryPlan(f.state,f.world,industryScope));
+ const worksScope=[{townId:ridge.id,kind:'site',siteId:store.id,workers:1,keepFree:0,carriers:0},
+  {townId:farmTown.id,kind:'housing',target:farmTown.housing+24,workers:1,keepFree:1,carriers:0}];
+ commit('works',worksScope,regionalWorksPlan(f.state,f.world,worksScope));
+ const trail=(origin,town,resourceId)=>{
+  const plan=distributionPlans(f.state,f.world,{townId:town.id,resourceId}).find(row=>row.origin?.id===origin.id&&row.cargo);
+  assert.ok(plan,origin.name+' can supply '+resourceId+' to '+town.name);
+  approve(f,plan);approvals++;
+ };
+ // A frontier stock objective protects its local construction timber.
+ local(f.home,'pine-logs',4,'manufacturing');
+ const timber=distributionPlans(f.state,f.world,{townId:f.home.id,resourceId:'pine-logs',newRouteWorkerLimit:()=>2}).find(row=>row.origin?.id===ridge.id&&row.cargo);
+ assert.ok(timber,'two carriers fit with a frontier builder');
+ f.act('configure-route',timber.cargo);approvals++;
+ f.tick(24);f.reload();
+ const produced=f.state.facilities.find(site=>site.id===shop.id).orders[0].produced;
+ assert.ok(produced>=9);
+ trail(f.home,ridge,'pine-planks');
+ f.tick(12);f.reload();
+ const ridgeWork=regionalWorksReport(f.state,f.world).rows.find(row=>row.town.id===ridge.id);
+ assert.equal(f.state.facilities.find(site=>site.id===store.id).lifecycle,'established',JSON.stringify({status:ridgeWork.status,workers:ridgeWork.workers,
+  stock:f.stock(ridge,'pine-planks'),stone:f.stock(ridge,'stone'),route:f.state.transportRoutes.find(route=>route.resourceId==='pine-planks')}));
+ assert.ok(f.stock(f.home,'pine-planks')>=3,'the industry reserve stays local');
+ assert.ok(f.state.settlements.find(town=>town.id===farmTown.id).housing>=farmTown.housing+24);
+ f.act('set-charter',{townId:f.home.id,charter:'industry'});
+ f.act('set-charter',{townId:ridge.id,charter:'territory'});
+ for(let day=0;day<220&&(f.report().byId.get(farmTown.id).goods.get('cooked-grain')?.available??0)<35;day++)f.tick();
+ assert.ok((f.report().byId.get(farmTown.id).goods.get('cooked-grain')?.available??0)>=35,JSON.stringify({
+  kitchen:f.state.facilities.find(site=>site.id===kitchen.id),field:f.state.farmCycles[field.id],
+  supplies:f.report().byId.get(farmTown.id).food.days,day:f.state.day}));
+ f.act('set-charter',{townId:farmTown.id,charter:'agriculture'});
+ const apples=f.stock(f.home,'dried-apples');
+ if(apples)f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'dried-apples',amount:apples,reason:'loss'});
+ const foodScope=[{townId:farmTown.id,carriers:3,keepFree:1},{townId:f.home.id,carriers:0,keepFree:1},{townId:ridge.id,carriers:0,keepFree:1}];
+ const quote=regionalFoodPlan(f.state,f.world,{scope:foodScope,target:7});
+ assert.ok(quote.shipments.some(row=>row.destination.id===f.home.id&&row.origin.id===farmTown.id&&row.id==='cooked-grain'));
+ commit('food',foodScope,quote,7);
+ f.tick(8);f.reload();
+ assert.ok(f.state.transportRoutes.some(route=>route.regionalProgram==='food'&&route.destinationId===f.home.id&&route.lastDelivery));
+ assert.deepEqual(new Set(f.state.settlements.map(town=>town.charter)),new Set(['industry','agriculture','territory']));
+ // Identical commitments by individual controls need one command per route
+ // and order, and both queue and crew commands for each of three projects.
+ const equivalentManualOrders=quote.shipments.length+2+1+2*3;
+ assert.ok(approvals<equivalentManualOrders);
+ for(const good of ['cooked-grain','barley-crop','pine-logs','pine-planks','stone'])audit(f.state,good);
+ workforceNeverDuplicated(f.state);
 });
 
 test('designation is reversible and leaves real output and eligibility to established sites',()=>{

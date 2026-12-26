@@ -173,8 +173,9 @@ export function constructionQuote(state,site,town,radius){
  const network=localInventories(state,town.id,radius);
  const sites=(economicIndex(state).jobs.get(town.id)??[]).filter(site=>site.construction).sort((a,b)=>a.id.localeCompare(b.id));
  const {claimed}=constructionClaims(state,radius,{sites,network:()=>network});
- const {debits,missing}=planInputs(network,materials,afterClaims(availableQuantity,claimed));
- return {...base,missing,commitment:debits.map(({inventory,id,amount})=>({inventoryId:inventory.id,id,amount}))};
+ const {debits,missing}=planInputs(network,materials,afterClaims(availableQuantity,claimed),{protectPartial:true});
+ return {...base,missing,commitment:debits.map(({inventory,id,amount})=>({inventoryId:inventory.id,id,amount})),
+  demand:constructionMaterialDemand(site,debits,missing).filter(row=>row.missing>0)};
 }
 
 // Capacity is shared across all output goods. An incomplete plan commits nothing.
@@ -555,20 +556,23 @@ export function constructionDemand(state,town,network,radius){
   .sort((a,b)=>a.id.localeCompare(b.id));
  const rows=[];
  constructionClaims(state,radius,{sites,network:()=>network,onQuote(site,requirements,debits,missing){
-  const partial=new Map();
-  for(const {id,amount} of debits)partial.set(id,addQuantity(id,partial.get(id)??0,amount));
-  for(const [id,committed] of partial)rows.push({site,id,committed,required:committed,missing:0});
-  for(const requirement of missing){
-   const options=[requirement,requirement.alternative].filter(Boolean);
-   const covered=option=>option.goods.reduce((sum,id)=>sum+(partial.get(id)??0),0);
-   const preferred=options.reduce((best,option)=>covered(option)/option.amount>covered(best)/best.amount?option:best);
-   const id=preferred.goods[0],needed=addQuantity(id,preferred.amount,-covered(preferred));
-   const alternates=options.flatMap(option=>option.goods.map(resource=>({
-    id:resource,amount:option===preferred?needed:option.amount
-   })));
-   rows.push({site,id,committed:0,required:needed,missing:needed,alternates});
-  }
+  rows.push(...constructionMaterialDemand(site,debits,missing));
  }});
+ return rows;
+}
+
+function constructionMaterialDemand(site,debits,missing){
+ const partial=new Map();
+ for(const {id,amount} of debits)partial.set(id,addQuantity(id,partial.get(id)??0,amount));
+ const rows=[...partial].map(([id,committed])=>({site,id,committed,required:committed,missing:0}));
+ for(const requirement of missing){
+  const options=[requirement,requirement.alternative].filter(Boolean);
+  const covered=option=>option.goods.reduce((sum,id)=>sum+(partial.get(id)??0),0);
+  const preferred=options.reduce((best,option)=>covered(option)/option.amount>covered(best)/best.amount?option:best);
+  const id=preferred.goods[0],needed=addQuantity(id,preferred.amount,-covered(preferred));
+  const alternates=options.flatMap(option=>option.goods.map(resource=>({id:resource,amount:option===preferred?needed:option.amount})));
+  rows.push({site,id,committed:0,required:needed,missing:needed,alternates});
+ }
  return rows;
 }
 

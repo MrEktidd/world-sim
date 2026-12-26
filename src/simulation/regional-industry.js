@@ -4,6 +4,7 @@ import {economicIndex,localInventories} from './economy.js';
 import {stockObjective} from './economic-policy.js';
 import {facilityReport,orderReport,storageConnected} from './production.js';
 import {primaryGood,stockOf} from './production-orders.js';
+import {addQuantity,validInventoryQuantity} from './quantity.js';
 import {validRegionalScope} from './regional-programs.js';
 
 const manufacturing=recipe=>recipe?.workClass==='manufacturing';
@@ -29,7 +30,7 @@ export function regionalIndustryPlan(state,world,scope){
    typeof row.siteId!=='string'||typeof row.recipeId!=='string'))
   return {blocker:'Choose up to 12 owned settlements with valid workshop and workforce limits.',rows:[]};
  const {holders}=economicIndex(state),nation=state.nations.find(row=>row.id===state.playerId);
- const normalized=scope.map(({townId,siteId,recipeId,workers,keepFree})=>({townId,siteId,recipeId,workers,keepFree,carriers:0}))
+ const normalized=scope.map(({townId,siteId,recipeId,workers,keepFree,exportBuffer=0})=>({townId,siteId,recipeId,workers,keepFree,carriers:0,exportBuffer}))
   .sort((a,b)=>a.townId.localeCompare(b.townId));
  const rows=normalized.map(policy=>{
   const {townId,siteId,recipeId,workers}=policy;
@@ -39,13 +40,18 @@ export function regionalIndustryPlan(state,world,scope){
   if(site.recipeId||site.orders||site.batch)return {...row,blocker:'This workshop already has an order or a funded batch.'};
   const crew=state.assignments[siteId]?.workers??0;
   if(!crew||crew>workers)return {...row,blocker:'Staff the workshop within the approved crew cap.'};
-  const good=primaryGood(recipe),target=stockObjective(town,good);
-  if(!target)return {...row,blocker:'Set a local stock target for the selected output in National Economy.'};
+  const good=primaryGood(recipe),reserve=stockObjective(town,good);
+  if(!reserve)return {...row,blocker:'Set a local stock target for the selected output in National Economy.'};
+  if(!validInventoryQuantity(good,policy.exportBuffer))
+   return {...row,blocker:'Enter an export buffer in the stock good’s inventory units.'};
+  let target;
+  try{target=addQuantity(good,reserve,policy.exportBuffer);}
+  catch{return {...row,blocker:'The stock target and export buffer exceed inventory limits.'};}
   const reserves=Object.fromEntries(recipeInputGoods(recipe).map(id=>[id,stockObjective(town,id)]).filter(([,amount])=>amount>0));
   const order={type:'production-order',action:'add',id:siteId,recipeId,mode:'maintain',target,reserves,linkedStockTarget:true};
   const quote=facilityReport(state,{...site,recipeId},world.radius,order);
   const stock=stockOf(localInventories(state,townId,world.radius),good);
-  return {...row,order,quote,stock,good,crew};
+  return {...row,order,quote,stock,good,crew,reserve};
  });
  return {rows,scope:normalized,token:JSON.stringify(rows.map(({policy,order,quote,stock,crew,blocker})=>
   [policy,order,stock,crew,blocker,quote?.status,quote?.expectedDays,quote?.missing,quote?.materials]))};
@@ -53,14 +59,15 @@ export function regionalIndustryPlan(state,world,scope){
 
 export function enactRegionalIndustry(state,world,plan,command){
  let next=state;
- const commissioned=new Set();
- for(const {order} of plan.rows){
+ const commissioned=new Map();
+ for(const {order,policy} of plan.rows){
   next=command(next,order,world);
-  commissioned.add(order.id);
+  commissioned.set(order.id,policy.exportBuffer);
  }
  return {...next,regionalPrograms:{...next.regionalPrograms,industry:{ownerId:state.playerId,scope:plan.scope,paused:false}},
   facilities:next.facilities.map(site=>commissioned.has(site.id)?
-   {...site,orders:site.orders.map(order=>({...order,regionalProgram:'industry'}))}:site)};
+   {...site,orders:site.orders.map(order=>({...order,regionalProgram:'industry',
+    ...(commissioned.get(site.id)?{regionalExportBuffer:commissioned.get(site.id)}:{})}))}:site)};
 }
 
 export function industrialOrderBlocker(state,site){
@@ -101,12 +108,14 @@ export function validRegionalIndustry(state,program){
  if(program&&!program.scope.every(row=>{
   const recipe=processingRecipes.get(row.recipeId),site=holders.get(row.siteId);
   return typeof row.siteId==='string'&&manufacturing(recipe)&&cap(row.workers)&&row.carriers===0&&
+   validInventoryQuantity(primaryGood(recipe),row.exportBuffer??0)&&
    (!site||site.ownerId===program.ownerId&&site.definitionId===recipe.site);
  }))return false;
  return state.facilities.every(site=>{
   const orders=(site.orders??[]).filter(order=>order.regionalProgram!==undefined);
   if(!orders.length)return true;
   return orders.length===1&&orders[0].regionalProgram==='industry'&&program?.ownerId===site.ownerId&&
-   program.scope.some(row=>row.siteId===site.id&&row.recipeId===orders[0].recipeId);
+   program.scope.some(row=>row.siteId===site.id&&row.recipeId===orders[0].recipeId&&
+    (row.exportBuffer??0)===(orders[0].regionalExportBuffer??0));
  });
 }

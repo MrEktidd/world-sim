@@ -6,7 +6,7 @@ import {regionalAuthorityBlocker} from '../simulation/development.js';
 import {industrialOptions,regionalIndustryPlan,regionalIndustryReport} from '../simulation/regional-industry.js';
 import {regionalRoadOptions,regionalWorksPlan,regionalWorksReport} from '../simulation/regional-works.js';
 import {primaryGood} from '../simulation/production-orders.js';
-import {formatQuantity} from '../simulation/quantity.js';
+import {formatQuantity,measurement} from '../simulation/quantity.js';
 import {catalogueLink,catalogueMaterials} from './catalogue.js';
 import {element} from './ui.js';
 
@@ -57,7 +57,7 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
   return;
  }
  if(blocker){view.note(blocker,'civic-warning');return;}
- view.note('Commission an idle, staffed workshop to maintain an existing settlement stock target.');
+ view.note('Commission a staffed workshop against a local stock target. An export buffer adds surplus that approved routes can collect.');
  const eligible=own.map(town=>({town,options:industrialOptions(state,town)})).filter(row=>row.options.length);
  if(!eligible.length){view.note('Staff an idle workshop with a learned manufacturing recipe.','civic-warning');return;}
  for(const {town,options} of eligible){
@@ -71,7 +71,7 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
    const value=event.currentTarget.value;
    if(value){
     const [siteId,recipeId]=JSON.parse(value);
-    draft.scope.set(town.id,{townId:town.id,siteId,recipeId,workers:app.state.assignments[siteId].workers,carriers:0,keepFree:0});
+    draft.scope.set(town.id,{townId:town.id,siteId,recipeId,workers:app.state.assignments[siteId].workers,carriers:0,keepFree:0,exportBuffer:0});
    }else draft.scope.delete(town.id);
    draft.preview=null;refresh();
   };
@@ -80,6 +80,10 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
   if(option){
    const good=primaryGood(option.recipe);
    ui(row).note((option.target?formatQuantity(good,option.target)+' target':'No stock target')+' · up to '+selected.workers+' existing workers');
+   const {unit,precision}=measurement(good),label=element('label','Export buffer ('+unit+')','civic-picker');
+   const input=element('input');input.type='number';input.min=0;input.step=10**-precision;input.value=selected.exportBuffer;
+   input.onchange=event=>{selected.exportBuffer=Number(event.currentTarget.value);draft.preview=null;refresh();};
+   label.append(input);row.append(label);
    ui(row).actions().addControl('industrial-objective:'+town.id,'Set stock objective',objectives(town,option.recipe));
   }
  }
@@ -90,12 +94,13 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
  if(!draft.preview)return;
  const {rows,blocker:quoteBlocker,token}=draft.preview;
  if(quoteBlocker)view.note(quoteBlocker,'civic-warning');
- for(const {town,recipe,stock,good,quote,order,blocker:issue} of rows){
+ for(const {town,recipe,stock,good,quote,order,policy,reserve,blocker:issue} of rows){
   const row=line(town,'industrial-proposal'),item=ui(row);
   if(recipe)row.append(catalogueLink(recipe.id,null,'recipe'));
   if(issue){item.note(issue,'civic-warning');continue;}
   item.note(formatQuantity(good,stock)+' / '+formatQuantity(good,order.target)+' on hand · '+quote.status+
    (quote.expectedDays?' · '+quote.expectedDays+' days per batch':''));
+  if(policy.exportBuffer)item.note(formatQuantity(good,reserve)+' protected locally · '+formatQuantity(good,policy.exportBuffer)+' for export');
   row.append(catalogueMaterials(quote.materials.length?quote.materials.map(({id,amount})=>({goods:[id],amount})):recipeMaterials(recipe)));
   if(quote.missing.length)row.append(catalogueMaterials(quote.missing));
  }
@@ -140,6 +145,10 @@ export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode})
   });
   if(row.route)item.actions().addControl('works-road:'+town.id,'Inspect corridor',()=>{
    app.api.layout.openPage('logistics');app.refreshLogistics();app.logistics.focusRoute(row.route.id);
+  });
+  if(active&&quote?.demand?.length)item.actions().addControl('works-supply:'+town.id,'Find material supply',()=>{
+   if(app.api.layout.openPage('national-economy')===false)return;
+   app.refreshNationalPlanning();app.nationalPlanning.focusSupply(town.id);
   });
  };
  if(active){

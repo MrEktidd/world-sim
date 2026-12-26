@@ -5,6 +5,7 @@ import {localDepositPlan} from './economy.js';
 import {foodRations} from './food-outlook.js';
 import {measurement,quantityFromTicks,quantityTicks} from './quantity.js';
 import {routeCrews,transportCapacity,transportTrailDays} from './transport.js';
+import {regionalWorksNeed} from './regional-works.js';
 
 const candidateLimit=5,carrierLimit=12;
 const planningDistanceM=180000;
@@ -24,9 +25,9 @@ function foodNeed(food){
  return Math.max(0,floor-food.rations-food.incoming,near?food.demand:0);
 }
 
-function proposalsFor(report,town,radius){
+function proposalsFor(report,town,radius,approved=[]){
  const requests=[],materials=new Map();
- for(const job of town.jobs){
+ for(const job of approved.length?town.jobs.concat(approved):town.jobs){
   if(job.kind!=='materials')continue;
   const match=job.alternates.find(option=>report.resources.get(option.id)?.some(({town:origin,row})=>
    origin!==town&&row.exportable>=option.amount&&distanceM(origin.town.position,town.town.position,radius)<=planningDistanceM));
@@ -111,7 +112,7 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
   const requests=(foodProgram?[...report.resources.keys()].flatMap(id=>{
    const nutrition=foodRations(id,1),wanted=nutrition&&(destinationFood.target-destinationFood.rations-destinationFood.incoming)/nutrition;
    return wanted>0?[{id,wanted,priority:'high',food:true}]:[];
-  }):proposalsFor(report,town,world.radius)).filter(row=>!resourceId||resourceId===row.id);
+  }):proposalsFor(report,town,world.radius,regionalWorksNeed(state,world,town.town))).filter(row=>!resourceId||resourceId===row.id);
   const unique=new Map();
   for(const request of requests){
    const old=unique.get(request.id);

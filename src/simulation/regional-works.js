@@ -120,6 +120,15 @@ export function regionalWorksReport(state,world){
  return {program,rows,blocker:regionalAuthorityBlocker(state,'works')};
 }
 
+export function regionalWorksNeed(state,world,town){
+ const program=state.regionalPrograms?.works;
+ if(!program||program.paused||program.ownerId!==town.ownerId)return [];
+ const policy=program.scope.find(row=>row.townId===town.id);
+ if(!policy||regionalAuthorityBlocker(state,'works',program.ownerId))return [];
+ const demand=workStatus(state,world,policy).quote?.demand??[];
+ return demand.map(row=>({kind:'materials',id:row.id,amount:row.missing,alternates:row.alternates}));
+}
+
 export function regionalWorksDay(state,world,command){
  const program=state.regionalPrograms?.works;
  if(!program||program.paused)return state;

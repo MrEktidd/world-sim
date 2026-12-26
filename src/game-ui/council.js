@@ -799,6 +799,10 @@ function render(app,{id:page,title,node:panel},context,refresh){
      chip.dataset.effect=amount>0?'benefit':'cost';factors.append(chip);
     }
     charterForm.append(factors);charterUi.note(selected.detail);
+    if(selected.planning){
+     charterUi.note(selected.planning);
+     charterUi.actions().link('Review development programs','government-institutions');
+    }
    }
    if(blocker)charterUi.note(blocker,'civic-warning');
    if(charterDraft!==(town.charter??''))charterUi.actions().addControl('save-charter:'+town.id,'Apply charter',()=>{

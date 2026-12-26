@@ -470,5 +470,11 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   controls.scrollIntoView({block:'start'});
   goal.focus({preventScroll:true});
  };
+ root.focusSupply=townId=>{
+  if(!report?.byId.has(townId))return;
+  selectTown(townId);runPlans.click();
+  advisories.scrollIntoView({block:'start'});
+  runPlans.focus({preventScroll:true});
+ };
  return root;
 }
