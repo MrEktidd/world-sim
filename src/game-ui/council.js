@@ -1,3 +1,4 @@
+import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
 import {formationTypes,militaryRules} from '../definitions/military.js';
 import {formations,wars,warBetween,atWar} from '../simulation/military-state.js';
 import {recruitmentPlan,deploymentPlan,formationStrength,warDeclarationBlocker} from '../simulation/military.js';
@@ -8,7 +9,7 @@ import {strategicIssues} from '../simulation/advisories.js';
 import {element,button,stats,progress,revealWorkspace} from './ui.js';
 import {illustratedLabel} from './catalogue.js';
 import {council,completed,capacity,townReport,explorationFrontier,frontier,borderStrength,market,reach,frontierPlan,caravanDays,caravanBlocker,caravanOutcomeText} from '../simulation/council.js';
-import {policies,agreements,priorities,militia,parties} from '../definitions/civilization.js';
+import {policies,agreements,priorities,nationalMandates,militia,parties} from '../definitions/civilization.js';
 import {graph} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {inventoryId,availableQuantity} from '../simulation/inventory.js';
@@ -96,7 +97,7 @@ export function bindCouncil(app){
   const current=panels.find(({node})=>node&&!node.hidden);
   if(!current)return;
   if(context.world!==app.record.world){
-   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
+   context.world=app.record.world;context.partner=null;context.exchanges={};context.fixedBarter=undefined;context.showUnavailable.clear();context.dispatch=null;context.caravanHistory=null;context.immigrationDraft=null;context.immigrationNotice='';context.mandateId='stability';context.mandateScope='national';context.mandateNotice='';context.recruitTown=null;context.formationTargets={};context.formationPlanner=null;context.formationQuery='';context.militaryOptions=null;
    for(const {node} of panels)if(node)delete node.dataset.offset;
   }
   render(app,current,context,refresh);
@@ -384,6 +385,74 @@ function render(app,{id:page,title,node:panel},context,refresh){
   links.link('Plan public works','build-infrastructure');
  }else if(page==='policies'){
   top.note('Policies change how your civilization operates.');
+  // A national direction is an explicit proposal, not an automatic AI mode.
+  // Preserve the draft selection across live simulation refreshes.
+  context.mandateId=Object.hasOwn(nationalMandates,context.mandateId)?context.mandateId:'stability';
+  if(!['national','all'].includes(context.mandateScope)&&!own.some(town=>town.id===context.mandateScope))context.mandateScope='national';
+  const mandate=governancePlan(s,context.mandateId,context.mandateScope);
+  const direction=card('national-direction','National direction',mandate.changeCount?mandate.changeCount+' available changes':'No available changes');
+  direction.host.classList.add('civic-direction');
+  direction.note('Choose a strategy, compare its costs and enact the available laws. Nothing changes until you apply.');
+  const settings=element('div',null,'civic-direction-settings');
+  const directionLabel=element('label','Direction','civic-picker');
+  const directionSelect=keyNode(element('select'),'mandate-select');
+  directionSelect.setAttribute('aria-label','Direction');
+  for(const [id,{label}] of Object.entries(nationalMandates))directionSelect.append(new Option(label,id,false,id===context.mandateId));
+  directionSelect.onchange=event=>{context.mandateId=event.currentTarget.value;context.mandateNotice='';refresh();};
+  directionLabel.append(directionSelect);
+  const scopeLabel=element('label','Settlement scope','civic-picker');
+  const scopeSelect=keyNode(element('select'),'mandate-scope');
+  scopeSelect.setAttribute('aria-label','Settlement scope');
+  scopeSelect.append(new Option('National laws only','national',false,context.mandateScope==='national'));
+  if(own.length)scopeSelect.append(new Option('All owned settlements ('+own.length+')','all',false,context.mandateScope==='all'));
+  for(const town of own)scopeSelect.append(new Option(town.name+(town.id===me.capitalId?' · Capital':''),town.id,false,context.mandateScope===town.id));
+  scopeSelect.onchange=event=>{context.mandateScope=event.currentTarget.value;context.mandateNotice='';refresh();};
+  scopeLabel.append(scopeSelect);settings.append(directionLabel,scopeLabel);direction.host.append(settings);
+  direction.note(mandate.mandate.summary,'civic-direction-summary');
+  const currentSummary=element('div',null,'civic-direction-summarybar');
+  const scopeDescription=mandate.focuses.length?mandate.focuses.length+' settlement'+(mandate.focuses.length===1?'':'s'):'National laws only';
+  currentSummary.append(element('strong',scopeDescription),element('span',mandate.blockedCount?mandate.blockedCount+' unavailable · skipped':'All requested changes eligible'));
+  direction.host.append(currentSummary);
+  const blockerText=row=>row.blocker?.type==='research'?'Requires '+techName(row.blocker.id):'Stand down the militia first';
+  const statusText=row=>row.status==='blocked'?blockerText(row):row.status==='unchanged'?'Already set':'Will change';
+  const table=element('div',null,'civic-direction-table');
+  table.append(element('h4','National laws'));
+  for(const row of mandate.laws){
+   const [name,,detail,brief]=policies[row.id];
+   const line=keyNode(element('div',null,'civic-direction-row'),'law:'+row.id);
+   line.dataset.planStatus=row.status;line.title=detail;
+   const title=element('span',null,'civic-direction-title');
+   title.append(element('strong',row.id==='migration'?'Internal resettlement':name),element('small',brief??detail));
+   const effect=element('span',null,'civic-direction-effect');
+   effect.append(element('strong',(row.from?'Active':'Inactive')+' → '+(row.to?'Active':'Inactive')),
+    element('small',statusText(row)));
+   line.append(title,effect);table.append(line);
+  }
+  if(mandate.focuses.length){
+   table.append(element('h4','Settlement priorities'));
+   const local=element('div',null,'civic-direction-towns');
+   for(const row of mandate.focuses){
+    const line=keyNode(element('div',null,'civic-direction-row'),'focus:'+row.id);
+    line.dataset.planStatus=row.status;
+    const title=element('span',null,'civic-direction-title');
+    title.append(element('strong',row.name),element('small',priorities[row.to].detail));
+    const effect=element('span',null,'civic-direction-effect');
+    effect.append(element('strong',priorities[row.from].label+' → '+priorities[row.to].label),element('small',statusText(row)));
+    line.append(title,effect);local.append(line);
+   }
+   table.append(local);
+  }else direction.note('Suggested local priority: '+priorities[mandate.mandate.priority].label+' · '+priorities[mandate.mandate.priority].detail+' Select a settlement scope to include it.');
+  direction.host.append(table);
+  direction.note('Other laws, immigration settings, workers, construction and trade orders are not changed. Unavailable changes will be skipped.');
+  const apply=direction.actions().addControl('mandate-apply','Apply available direction',()=>{
+   if(act('mandate',{mandateId:mandate.mandateId,scope:mandate.scope,token:mandate.token})!==true)return;
+   context.mandateNotice=mandate.mandate.label+' enacted · '+mandate.changeCount+' changes.';
+   refresh();
+  },!mandate.changeCount,true);
+  apply.setAttribute('aria-label','Apply available direction');
+  const feedback=element('p',context.mandateNotice??'','civic-copy');
+  feedback.setAttribute('role','status');feedback.hidden=!context.mandateNotice;direction.host.append(feedback);
+
   const migration=immigrationOutlook(s,w);
   const intakeOn=migration.unlocked&&migration.policy.percentage>0;
   immigrationSettings({
@@ -437,12 +506,16 @@ function render(app,{id:page,title,node:panel},context,refresh){
    if(report.shortfall>0)box.note('Food insecure · '+report.shortfall.toFixed(1)+' rations short at the latest meal.','civic-warning');
    report.alerts.forEach(text=>box.note(text,'civic-warning'));
    const focus=box.actions();
-   for(const [key,{label}] of Object.entries(priorities)){
-    const active=(town.priority??'balanced')===key;
-    const b=focus.action(label,'priority',{townId:town.id,key},active);
-    b.setAttribute('aria-pressed',String(active));
+   for(const [key,{label,detail}] of Object.entries(priorities)){
+    const active=(town.priority??'balanced')===key,blocked=priorityBlocker(me,key);
+    const b=focus.action(label,'priority',{townId:town.id,key},active||Boolean(blocked));
+    b.setAttribute('aria-pressed',String(active));b.title=detail+(blocked?' Requires '+techName(blocked.id)+'.':'');
    }
-   box.note('Provisions favors wild food (+15%, timber and stone −20%). Materials favors timber and stone (+20%, wild food −15%).');
+   const activePriority=priorities[town.priority??'balanced'];
+   box.note('Current priority: '+activePriority.label+' · '+activePriority.detail);
+   box.note('Provisions: '+priorities.provisions.detail+' Materials: '+priorities.materials.detail);
+   if(priorityBlocker(me,'knowledge'))box.actions().addControl('tech:record-keeping:'+town.id,'Unlock Knowledge priority',()=>research('record-keeping'));
+   else box.note(priorities.knowledge.detail);
    box.actions().addControl('town:'+town.id,'Manage '+town.name,()=>app.api.selectSettlement(town,'overview'));
   }
  }else if(page==='frontier'){

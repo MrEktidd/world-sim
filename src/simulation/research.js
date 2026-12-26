@@ -12,13 +12,14 @@ export function researchView(state){
  const nation=state?.nations.find(n=>n.id===state.playerId);
  return {nation,...empty,...state?.research?.[nation?.id]};
 }
-export function projectedResearchForCrew(nation,workers){
- return workers*hauling.hoursPerWorker*productivity(nation,'research');
+export function projectedResearchForCrew(nation,workers,town){
+ return workers*hauling.hoursPerWorker*productivity(nation,'research',town);
 }
 export function projectedResearch(state,nation){
  const p=state.research?.[nation.id]?.project;
  if(!p||p.paused||!eligible(state,nation,learnedKnowledge.get(p.id)))return 0;
- return projectedResearchForCrew(nation,state.assignments[researchId(nation.id)]?.workers??0);
+ return projectedResearchForCrew(nation,state.assignments[researchId(nation.id)]?.workers??0,
+  state.settlements.find(town=>town.id===p.settlementId));
 }
 export function eligible(state,nation,d,known=new Set(nation.knowledge)){
  if(!meets(d,known))return false;
@@ -104,7 +105,7 @@ export function researchDay(state,totals=new Map()){
     index??=economicIndex(state);
     labour??=labourForDay(state);
     const site=index.holders.get(researchId(id)),town=index.holders.get(project.settlementId);
-    const factor=productivity(nation,'research');
+    const factor=productivity(nation,'research',town);
     const hours=Math.min((d.rp-old.rp)/factor,budgetFor(state,labour,site,town,state.assignments[site.id]?.workers??0));
     spend(labour,site,town,hours);
     rp=Math.min(d.rp-old.rp,hours*factor);

@@ -82,6 +82,11 @@ export async function checkCouncil(browser,url){
    const refresh=bindCouncil(app);
    window.openPanel=layout.openPage;
    window.immigrationOutlook=()=>immigrationOutlook(app.state,world);
+   window.peekGovernance=()=>({policies:{...app.state.council?.policies},own:app.state.settlements.filter(t=>t.ownerId===app.state.playerId).map(t=>t.priority??'balanced'),foreign:app.state.settlements.filter(t=>t.ownerId!==app.state.playerId).map(t=>t.priority??'balanced')});
+   window.grantRecordKeeping=()=>{
+    app.state={...app.state,nations:app.state.nations.map(n=>n.id===app.state.playerId?{...n,knowledge:[...n.knowledge,'record-keeping']}:n)};refresh();
+   };
+
    window.grantImmigration=()=>{
     app.state={...app.state,nations:app.state.nations.map(nation=>nation.id!==app.state.playerId?nation:
      {...nation,knowledge:[...nation.knowledge,immigrationRules.technologyId]})};
@@ -100,6 +105,38 @@ export async function checkCouncil(browser,url){
   await press('Adopt Protect reserves');
   await page.getByText('Active',{exact:true}).first().waitFor();
   await press('Revoke Protect reserves');
+  // National direction is a preview first. An unavailable local focus is
+  // visibly skipped, then becomes a separate deliberate change after study.
+  await page.evaluate(()=>window.cacheBranch());
+  const direction=page.locator('[data-council-key="card:national-direction"]');
+  const strategy=direction.getByLabel('Direction',{exact:true});
+  const scope=direction.getByLabel('Settlement scope',{exact:true});
+  const enact=direction.getByRole('button',{name:'Apply available direction'});
+  await strategy.selectOption('learning');
+  await scope.selectOption({label:'Cove · Capital'});
+  await direction.getByText('Requires Record Keeping',{exact:true}).waitFor();
+  const before=await page.evaluate(()=>window.peekGovernance());
+  assert.equal(before.own[0],'balanced');
+  await scope.focus();await scope.evaluate(node=>window.scopeFocusBeforeTick=node);
+  await page.evaluate(()=>window.step(1));
+  assert.equal(await scope.evaluate(node=>node===window.scopeFocusBeforeTick&&document.activeElement===node),true,'national mandate draft keeps focus during a tick');
+  assert.deepEqual(await page.evaluate(()=>window.peekGovernance()),before,'preview never changes saved laws or focus');
+  await enact.click();
+  let applied=await page.evaluate(()=>window.peekGovernance());
+  assert.equal(applied.policies.reserves,true);
+  assert.equal(applied.own[0],'balanced','locked focus was not applied');
+  await page.evaluate(()=>window.grantRecordKeeping());
+  await direction.getByText('Balanced → Knowledge',{exact:true}).waitFor();
+  await enact.click();
+  applied=await page.evaluate(()=>window.peekGovernance());
+  assert.equal(applied.own[0],'knowledge');
+  assert.deepEqual(applied.foreign,before.foreign);
+  await page.evaluate(()=>window.reopen());
+  assert.equal((await page.evaluate(()=>window.peekGovernance())).own[0],'knowledge');
+  await page.evaluate(()=>window.resetBranch());
+  await strategy.selectOption('stability');
+  await scope.selectOption('national');
+
   const immigration=page.locator('[data-council-key="card:immigration"]');
   const savePolicy=immigration.getByRole('button',{name:'Apply immigration policy'});
   await immigration.getByRole('button',{name:/Research Welcoming Customs/i}).waitFor();

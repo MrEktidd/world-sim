@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.24 · National Direction
+
+- Plan a strategy from six optional national directions, review precise laws and settlement priority changes, and apply available changes atomically without changing unrelated orders.
+- Unlock Knowledge settlement focus through Record Keeping: +25% deliberate research, −10% wild-food output and −15% timber/stone productivity locally.
+- Government policy drafts persist through live UI refreshes and expose locked or unavailable actions before applying. No additional daily simulation pass.
+
 ## 0.4.23 · A World Illustrated
 
 - Give every player-facing inventory good a distinct pixel-art item image; introduce a shared artwork registry, precise natural-resource aliases and original living tree and wildlife icons.

@@ -18,7 +18,7 @@ export function researchCrewPlan(state,live,d,town,count){
  const valid=Number.isInteger(count)&&count>=1&&count<=maxResearchWorkers;
  const needed=valid?Math.max(0,count-free-reusable):0;
  const remaining=Math.max(0,d.rp-(live.points[d.id]?.rp??0));
- const rate=valid?projectedResearchForCrew(live.nation,count):0;
+ const rate=valid?projectedResearchForCrew(live.nation,count,town):0;
  return {valid,needed,free,reusable,after:valid?free+reusable-count:free,rate,
   days:rate?Math.ceil(remaining/rate):null,canStart:valid&&needed===0};
 }
