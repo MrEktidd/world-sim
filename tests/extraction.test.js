@@ -270,7 +270,7 @@ test('Catalogue is registry-driven and supports missing icons and related defini
  assert.ok(entries.get('recipe/food-gathering-blueberries').active);
  assert.ok(entries.has('place/road'));
  assert.match(resolveItemIcon(registry.definitions.get('oak-logs')).src,/oak_logs\.png$/);
- assert.match(resolveItemIcon(registry.definitions.get('pine-logs')).src,/wood_scrap\.png$/);
+ assert.match(resolveItemIcon(registry.definitions.get('pine-logs')).src,/pine-logs\.png$/);
  assert.deepEqual(resolveItemIcon({id:'missing',group:'Food'}),{src:null,glyph:'◉'});
 });
 

@@ -218,6 +218,14 @@ export async function checkGeographic(browser,url){
   }
   await catalogueSearch.fill('salmon');
   await catalogue.getByRole('button',{name:'Salmon',exact:true}).waitFor();
+  const salmonIcon=catalogue.locator('[data-entry="natural/salmon"] .content-icon img');
+  await salmonIcon.waitFor();
+  assert.equal(await salmonIcon.evaluate(img=>img.naturalWidth===32&&img.src.endsWith('/assets/icons/items/salmon-catch.png')),true,'natural seafood shows deliberate matching species art');
+  await catalogueSearch.fill('palisade');
+  const palisadeIcon=catalogue.locator('[data-entry="place/palisade"] .content-icon img');
+  await palisadeIcon.waitFor();
+  assert.equal(await palisadeIcon.evaluate(img=>img.complete&&img.naturalWidth>0&&img.src.endsWith('/assets/icons/map-nodes/palisade.svg')),true,'new place SVG decodes');
+
   await page.route('**/assets/icons/01-materials/oak_logs.png',route=>route.abort());
   await page.getByRole('searchbox',{name:'Search the World Catalogue'}).fill('oak logs');
   await page.locator('#catalogue-page').getByRole('button',{name:'oak logs',exact:true}).click();

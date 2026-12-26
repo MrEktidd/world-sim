@@ -73,6 +73,10 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.match(await tip.innerText(),/Pine logs/i);
   assert.match(await tip.innerText(),/Stone/i);
   assert.doesNotMatch(await tip.innerText(),/Amethyst/i);
+  const starterFoodIcon=tip.locator('[data-resource-id=dried-apples] .content-icon img');
+  await starterFoodIcon.waitFor();
+  assert.equal(await starterFoodIcon.evaluate(img=>img.complete&&img.naturalWidth===32&&img.naturalHeight===32&&img.src.endsWith('/assets/icons/items/dried-apples.png')),true,'starter stockpile displays decoded authored food icon');
+
   await capture('0404-starter-stockpile-hover');
   await stock.click();await panel.waitFor();
   assert.equal(await stock.getAttribute('aria-expanded'),'true');
@@ -245,6 +249,18 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
    await page.waitForFunction(previous=>document.querySelectorAll('#gamebar-tooltip [data-resource-id]').length>previous,before);
   }
   assert.equal(await tip.locator('[data-resource-id]').count(),filled.count);
+  // At the fully populated ledger every storable good now has an actual
+  // independently decodable native pixel image, not a glyph or shared alias.
+  await page.waitForFunction(count=>{
+   const rows=[...document.querySelectorAll('#gamebar-tooltip [data-resource-id]')];
+   return rows.length===count&&rows.every(row=>{
+    const img=row.querySelector('.content-icon img');
+    return img?.complete&&img.naturalWidth===32&&img.naturalHeight===32;
+   });
+  },filled.count);
+  const iconUrls=await tip.locator('[data-resource-id] .content-icon img').evaluateAll(imgs=>imgs.map(img=>img.src));
+  assert.equal(new Set(iconUrls).size,filled.count,'all displayed inventory goods have distinct decoded artwork');
+
   // Full catalogue names and IDs remain available even when the row label is shorter.
   async function assertReadableLabels(surface){
    for(const [id,short,canonical] of [['wheat-crop','wheat','wheat crop'],['trout-catch','trout','trout catch'],['wild-horses-meat','Horse meat','Horse meat'],['wild-sheep-hide','Sheep hide','Sheep hide'],['wild-cattle-hide','Cattle hide','Cattle hide']]){
@@ -261,6 +277,12 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   // Expand any bounded category so the same labels can be checked in the pinned ledger.
   for(const more of await panel.locator('.stockpile-category .stockpile-more-button').all())await more.click();
   await assertReadableLabels(panel);
+  for(const id of ['wheat-crop','trout-catch','wild-horses-meat','smoked-meat']){
+   const icon=panel.locator('[data-resource-id="'+id+'"] .content-icon img');
+   await icon.waitFor();
+   assert.equal(await icon.evaluate((img,id)=>img.complete&&img.naturalWidth===32&&img.naturalHeight===32&&img.src.endsWith('/assets/icons/items/'+id+'.png'),id),true,'full stockpile loads '+id+' artwork');
+  }
+
   await capture('0404-full-stockpile-window');
   await applyPreset('builtin:inventory');
   assert.equal(await metric('On hand').isChecked(),true);

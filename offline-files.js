@@ -1,7 +1,10 @@
+import {pixelItemIconIds} from './src/definitions/item-art.js';
 import {researchImageFiles} from './src/definitions/research-images.js';
 
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
+ "./src/definitions/item-art.js",
+ ...pixelItemIconIds.map(id=>`./assets/icons/items/${id}.png`),
  "./assets/icons/industry/tunics.svg",
  "./assets/icons/industry/footwear.svg",
  "./assets/icons/industry/blankets.svg",
@@ -175,6 +178,23 @@ export const OFFLINE_FILES = [
  "./assets/icons/map-nodes/hunting.svg",
  "./assets/icons/map-nodes/logging-camp.svg",
  "./assets/icons/map-nodes/manifest.json",
+ "./assets/icons/map-nodes/palisade.svg",
+ "./assets/icons/map-nodes/council-hall.svg",
+ "./assets/icons/map-nodes/spear-workshop.svg",
+ "./assets/icons/map-nodes/toolmaker.svg",
+ "./assets/icons/map-nodes/woodworking-shelter.svg",
+ "./assets/icons/map-nodes/communal-hearth.svg",
+ "./assets/icons/map-nodes/plank-storehouse.svg",
+ "./assets/icons/map-nodes/granary.svg",
+ "./assets/icons/map-nodes/drying-shed.svg",
+ "./assets/icons/map-nodes/grain-kitchen.svg",
+ "./assets/icons/map-nodes/pottery-kiln.svg",
+ "./assets/icons/map-nodes/loom-house.svg",
+ "./assets/icons/map-nodes/marketplace.svg",
+ "./assets/icons/map-nodes/cellar.svg",
+ "./assets/icons/map-nodes/road-track.svg",
+ "./assets/icons/map-nodes/road-grade.svg",
+ "./assets/icons/map-nodes/road.svg",
  "./assets/icons/map-nodes/quarry.svg",
  "./assets/icons/map-nodes/settlement.svg",
  "./assets/icons/map-nodes/stockpile.svg",

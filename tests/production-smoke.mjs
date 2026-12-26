@@ -191,7 +191,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
    assert.equal(await panel.locator('.equipment-slot').count(),6);
    assert.equal(await panel.locator('.equipment-slot.is-equipped').count(),2);
    assert.equal(await panel.locator('.equipment-slot-icon').first().evaluate(node=>
-    getComputedStyle(node).maskImage.includes('hafted-axe.svg')),true);
+    getComputedStyle(node).maskImage.includes('/assets/icons/items/hafted-stone-axe.png')),true);
    assert.match(await panel.innerText(),/Crew harvest rate\s*\+6%/);
    const policy=panel.getByRole('checkbox',{name:'Keep this crew equipped'});
    await policy.check();

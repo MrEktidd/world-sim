@@ -1,3 +1,7 @@
+import {pixelItemIconIds,naturalItemIconAliases} from '../definitions/item-art.js';
+
+const pixelItemRoot=new URL('../../assets/icons/items/',import.meta.url);
+const pixelItems=new Set(pixelItemIconIds);
 const itemRoot=new URL('../../assets/icons/01-materials/',import.meta.url);
 const equipmentRoot=new URL('../../assets/icons/equipment/',import.meta.url);
 const industryRoot=new URL('../../assets/icons/industry/',import.meta.url);
@@ -8,7 +12,7 @@ const files={
  coal:'coal',charcoal:'coal',leather:'cured_leather',cordage:'rope',stone:'stone',water:'water',cotton:'raw_cotton',
  iron:'iron_chunk',copper:'copper_chunk',gold:'gold_chunk',silver:'silver_chunk',
  'iron-refined':'iron_bar','copper-refined':'copper_bar','gold-refined':'gold_bar','silver-refined':'silver_bar',
- oak:'oak_logs',birch:'birch_logs',spruce:'spruce_logs','cotton-crop':'raw_cotton'
+ oak:'oak_logs',birch:'birch_logs',spruce:'spruce_logs','cotton-crop':'raw_cotton','woven-cloth':'cloth'
 };
 const fallbackAssets={Timber:'wood_scrap',Trees:'wood_scrap','Stone and soil':'stone',Materials:'stone',Fibre:'raw_cotton',Hides:'leather','Raw materials':'stone'};
 const fallbackGlyphs={Food:'◉',Seafood:'≈',Equipment:'⚒',Livestock:'●',Plants:'❧',Wildlife:'◆',worksite:'◇',building:'□'};
@@ -26,9 +30,10 @@ export function mapIconManifest(){
 }
 
 export function resolveItemIcon({id,group,category,icon,iconFile}){
- const base=id?.replace(/-(logs|ore|raw|planks)$/,'');
- const file=files[id]??(id?.endsWith('-billets')?'sticks':null)??files[base]??(id?.endsWith('-feathers')?'feather':fallbackAssets[group]);
- return {src:iconFile?new URL(iconFile,equipmentRoot).href:industryIcons.has(id)?new URL(id+'.svg',industryRoot).href:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
+ const artId=naturalItemIconAliases[id]??id;
+ const base=artId?.replace(/-(logs|ore|raw|planks)$/,'');
+ const file=files[artId]??(artId?.endsWith('-billets')?'sticks':null)??files[base]??(artId?.endsWith('-feathers')?'feather':fallbackAssets[group]);
+ return {src:pixelItems.has(artId)?new URL(artId+'.png',pixelItemRoot).href:iconFile?new URL(iconFile,equipmentRoot).href:industryIcons.has(id)?new URL(id+'.svg',industryRoot).href:file?new URL(file+'.png',itemRoot).href:null,glyph:fallbackGlyphs[group]??fallbackGlyphs[category]??icon??'◆'};
 }
 
 export function contentIcon(definition,{item=Boolean(definition.kind)}={}){

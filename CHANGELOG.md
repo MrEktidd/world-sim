@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.23 · A World Illustrated
+
+- Give every player-facing inventory good a distinct pixel-art item image; introduce a shared artwork registry, precise natural-resource aliases and original living tree and wildlife icons.
+- Complete the place catalogue and map marker imagery with original ivory SVGs, preserving existing credited assets and their visual direction.
+- Keep artwork available offline; no simulation or save-format changes.
+
 ## 0.4.22 · Leaner Simulation
 
 - Add adjustable base-day pacing and bound clock catch-up work so late callbacks cannot execute many simulated days in one synchronous burst.

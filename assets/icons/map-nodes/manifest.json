@@ -85,6 +85,108 @@
       "title": "Huts village",
       "author": "Delapouite",
       "source": "https://game-icons.net/1x1/delapouite/huts-village.html"
+    },
+    "palisade": {
+      "file": "palisade.svg",
+      "title": "Palisade",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "council-hall": {
+      "file": "council-hall.svg",
+      "title": "Council hall",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "spear-workshop": {
+      "file": "spear-workshop.svg",
+      "title": "Spear workshop",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "toolmaker": {
+      "file": "toolmaker.svg",
+      "title": "Toolmaker’s workshop",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "woodworking-shelter": {
+      "file": "woodworking-shelter.svg",
+      "title": "Woodworking shelter",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "communal-hearth": {
+      "file": "communal-hearth.svg",
+      "title": "Communal hearth",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "plank-storehouse": {
+      "file": "plank-storehouse.svg",
+      "title": "Plank storehouse",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "granary": {
+      "file": "granary.svg",
+      "title": "Granary",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "drying-shed": {
+      "file": "drying-shed.svg",
+      "title": "Drying shed",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "grain-kitchen": {
+      "file": "grain-kitchen.svg",
+      "title": "Grain kitchen",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "pottery-kiln": {
+      "file": "pottery-kiln.svg",
+      "title": "Pottery kiln",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "loom-house": {
+      "file": "loom-house.svg",
+      "title": "Loom house",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "marketplace": {
+      "file": "marketplace.svg",
+      "title": "Marketplace",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "cellar": {
+      "file": "cellar.svg",
+      "title": "Food cellar",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "road-track": {
+      "file": "road-track.svg",
+      "title": "Track works",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "road-grade": {
+      "file": "road-grade.svg",
+      "title": "Graded road works",
+      "author": "World Sim original artwork",
+      "license": "project-original"
+    },
+    "road": {
+      "file": "road.svg",
+      "title": "Road",
+      "author": "World Sim original artwork",
+      "license": "project-original"
     }
   }
 }
