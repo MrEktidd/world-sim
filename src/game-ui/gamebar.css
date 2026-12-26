@@ -19,6 +19,9 @@
 .gamebar-icon{grid-area:icon;width:22px;height:22px;background:currentColor;mask:var(--stat-icon) center/contain no-repeat;opacity:.95}
 .gamebar-icon[data-icon=population]{--stat-icon:url("../../assets/icons/sidebar/population.svg")}
 .gamebar-icon[data-icon=food]{--stat-icon:url("../../assets/icons/map-nodes/food-storage.svg")}
+.gamebar-icon[data-icon=government]{--stat-icon:url("../../assets/icons/sidebar/government.svg")}
+#atlas-app .gamebar-tab[data-stat=government]{flex-basis:145px}
+#atlas-app .gamebar-tab[data-stat=government] .gamebar-value{font-size:clamp(10px,1vw,14px);overflow:hidden;text-overflow:ellipsis}
 .gamebar-icon[data-icon=stockpile]{--stat-icon:url("../../assets/icons/map-nodes/stockpile.svg")}
 #atlas-app .gamebar-tab[data-stat=stockpile]{--stat-color:#d8bc8f}
 #gamebar-tooltip[data-kind=stockpile]{width:min(var(--stockpile-width,620px),calc(100vw - 16px));max-height:calc(100dvh - 140px)}

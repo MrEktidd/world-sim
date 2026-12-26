@@ -14,10 +14,11 @@ export const developmentPaths=Object.freeze({
  commerce:{name:'Commerce',study:'pack-trains',evidence:'Marketplaces with a completed foreign exchange',minimum:1}
 });
 
+const stageOrder=Object.keys(developmentStages);
 export const developmentStage=nation=>nation?.development?.stage??'tribe';
 export function developmentBuildingBlocker(definition,nation){
  const required=definition?.developmentStage;
- if(required&&developmentStage(nation)==='tribe')return 'Earn '+developmentStages[required].name;
+ if(required&&stageOrder.indexOf(developmentStage(nation))<stageOrder.indexOf(required))return 'Earn '+developmentStages[required].name;
  return null;
 }
 

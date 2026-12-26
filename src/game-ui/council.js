@@ -17,7 +17,7 @@ import {policies,agreements,priorities,nationalMandates,militia,parties} from '.
 import {graph} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {inventoryId,availableQuantity} from '../simulation/inventory.js';
-import {workforceSummary} from '../simulation/economy.js';
+import {economicIndex,workforceSummary} from '../simulation/economy.js';
 import {settlementFood} from '../simulation/food.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {registry} from '../resources/registry.js';
@@ -426,6 +426,10 @@ function render(app,{id:page,title,node:panel},context,refresh){
    'public-works':'One permanent worker enables delegated housing at its settlement. A Commonwealth can use one staffed office for all settlements.'
   };
   const buildings=card('institutions','Civic buildings');
+  const {bySettlement}=economicIndex(s);
+  const ownedSites=own.flatMap(town=>(bySettlement.get(town.id)??[]).filter(site=>site.ownerId===me.id&&Object.hasOwn(effects,site.definitionId)));
+  const institutionsByType=Map.groupBy(ownedSites,site=>site.definitionId);
+  const names=new Map(own.map(town=>[town.id,town.name]));
   for(const [id,effect] of Object.entries(effects)){
    const definition=geographicDefinitions.get(id),gate=definition.placementKnowledge;
    const row=keyNode(element('section',null,'civic-rank-promotion'),'institution:'+id);
@@ -435,12 +439,10 @@ function render(app,{id:page,title,node:panel},context,refresh){
    const cost=element('p',null,'civic-copy');
    cost.append(catalogueMaterials(definition.construction.materials),' · '+definition.construction.hours+' labour-hours');
    row.append(cost);
-   const sites=s.facilities.filter(site=>site.ownerId===me.id&&site.definitionId===id);
-   for(const site of sites){
-    const town=own.find(town=>town.id===site.settlementId);
+   for(const site of institutionsByType.get(id)??[]){
     const status=site.lifecycle!=='established'?site.construction?.phase==='plan'?'Planned':'Under construction':
      definition.staffing&&!s.assignments[site.id]?.workers?'Unstaffed':'Operational';
-    ui(row).addControl('site:'+site.id,(town?.name??site.name)+' · '+status,()=>app.api.selectFacility(site));
+    ui(row).addControl('site:'+site.id,(names.get(site.settlementId)??site.name)+' · '+status,()=>app.api.selectFacility(site));
    }
    const lock=developmentBuildingBlocker(definition,me);
    if(lock)ui(row).note(lock+'.','civic-warning');

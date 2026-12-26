@@ -6,7 +6,8 @@ import {reviewDevelopment,staffedInstitution} from './development.js';
 import {orderComplete} from './production-orders.js';
 import {corridorLevel} from './corridors.js';
 import {routeCrews} from './transport.js';
-import {localDecision,publicWorksAuthority} from './administration.js';
+import {cohortTotal} from './demographics.js';
+import {localDecision} from './administration.js';
 import {rivalPlanning} from '../definitions/national-economy.js';
 import {defaultFarmCropId,crops} from '../definitions/cultivation.js';
 import {assessNation} from './economic-assessment.js';
@@ -301,10 +302,10 @@ export function develop(state,world,nation,command,settings=rivalPlanning,slot=1
  const chartered=nation.knowledge.includes('charters');
  const expansionLimit=settings.maxSettlements+(chartered?Math.floor(workforceSummary(s,capital).population/80):0);
  if(chartered){
-  const house=publicWorksAuthority(s,town);
+  const house=Boolean(nation.development);
   const roles=['staff','construction','equipment',...(house?['housing']:[])];
   const plan=localDecision(s,world,town,{roles,keepFree:4,carriers:0,
-   ...(house?{housingTarget:workforceSummary(s,town).population+12}:{}),
+   ...(house?{housingTarget:cohortTotal(town.cohorts)+12}:{}),
    priority:nation.personality==='Artisan'?'building':'food'},{rivalEquipment:true});
   if(plan)try{s=command(s,plan,world);}catch{/* Use the next available work order. */}
  }

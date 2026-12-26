@@ -9,6 +9,7 @@
     "start": "python -m http.server 8080",
     "benchmark:world": "node scripts/benchmark-civilization.mjs",
     "benchmark:rivals": "node scripts/benchmark-rivals.mjs",
+    "playtest:rise-of-civilization": "node scripts/playtest-rise-of-civilization.mjs --verify",
     "playtest:civilization": "node scripts/civilization-campaign.mjs",
     "benchmark:logistics": "node scripts/benchmark-logistics.mjs",
     "benchmark:food": "node scripts/benchmark-food-labour.mjs",

@@ -338,7 +338,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
    return input;
   };
   const free=capacity(current?.keepFree??4,100),carriers=capacity(current?.carriers??2,12);
-  const beds=capacity(current?.housingTarget??Math.max(1,town.housing+12),1000000);
+  const beds=capacity(current?.housingTarget??Math.min(Number.MAX_SAFE_INTEGER,Math.max(1,town.housing+12)),Number.MAX_SAFE_INTEGER);
   beds.min=1; beds.step=1; beds.required=true;
   const housingField=field('Target shelter places',beds);
   housingField.hidden=!fields.get('housing').checked;

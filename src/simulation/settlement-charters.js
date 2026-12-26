@@ -6,7 +6,7 @@ export function charterBlocker(state,nation,town,id){
  if(!nation||town?.ownerId!==nation.id) return 'Choose an owned settlement.';
  if(id===null)return null;
  const definition=settlementCharters[id];
- if(!Object.hasOwn(settlementCharters,id))return 'Choose a valid settlement charter.';
+ if(typeof id!=='string'||!Object.hasOwn(settlementCharters,id))return 'Choose a valid settlement charter.';
  if(developmentStage(nation)==='tribe')return 'Earn Settled communities recognition.';
  if(!nation.knowledge.includes('charters'))return 'Research Town charters.';
  if(!staffedInstitution(state,'records-office',nation.id))return 'Staff a Records Office in your nation.';

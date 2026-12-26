@@ -33,3 +33,15 @@ Government → Settlements shows requirements and tradeoffs. National direction 
 - Commonwealth governments can preview and authorize housing for one settlement or all inhabited settlements. Each target uses the current population plus the selected spare places. The preview excludes shelter already queued and shows additional timber and labour. Existing local responsibilities and worker limits carry over.
 - Commerce is an additional route to recognition. Study Pack trains and complete a foreign exchange at a settlement with a finished Marketplace.
 - Rivals review the same evidence and charter requirements on staggered turns. A well-provisioned capital can use local stores and builders to invest in a civic office. Rival housing uses the same construction and worker rules.
+
+## Ten years of play
+
+Run `npm run playtest:rise-of-civilization`. Each approach starts from the same imported river map with 120 residents and the default stock. The script uses normal campaign commands and reloads each year. Cultivation's ordinary research reward supplied the first seed. The following are three player plans on this map.
+
+| Approach | First path / Commonwealth | Charter | Investment and outcome after ten years |
+| --- | --- | --- | --- |
+| Agriculture | Day 510 / 570 | Day 518 | Three fields produced 3,016 kg of barley and the grain kitchen cooked 64 kg of grain. Civic buildings used 17 logs and 38 stone. Housing delegation used 42 logs for 21 shelters. Haven finished with 372 residents. |
+| Industry | Day 120 / 540 | Day 210 | A woodworking chain produced 216 household sets. Delegation maintained charcoal at the hearth and produced 12 kg. Civic buildings and workshops used 13 logs and 37 stone. Housing delegation used 42 logs for 21 shelters. Haven finished with 372 residents. |
+| Territory | Day 150 / 360 | Day 280 | Scouts secured one additional district and founders established March 106. Carriers delivered spruce logs. Buildings used 10 logs and 25 stone. Housing delegation used 52 logs for 26 shelters. Haven and March 106 finished with 408 and 17 residents. |
+
+None of these runs recorded a capital meal shortage. Unrestricted raw-material hauling filled the stores in earlier trials. Holding material crews to stock goals and reassigning weak food crews left storage and labour for the selected approach. The existing population, immigration, settlement recognition and spoilage rules handle the resulting growth. The three runs share a fishing and wild-food base. They represent different investments on one map, and Commerce is covered by the shared exchange tests.

@@ -935,6 +935,12 @@ export async function checkCampaign(browser,url){
     assert.match(await institutions.innerText(),/Public Works Office[\s\S]*36 labour-hours/);
     assert.equal(await institutions.getByRole('button',{name:'Place Public Works Office',exact:true}).count(),0);
     if(process.env.WORLDSIM_GOVERNMENT_SCREENSHOT)await page.screenshot({path:process.env.WORLDSIM_GOVERNMENT_SCREENSHOT});
+    const governing=page.getByRole('button',{name:'Government · Tribe',exact:true});
+    await governing.focus();
+    await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByText('National stage',{exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await governing.click();
+    await institutions.getByRole('heading',{name:'Institutions',exact:true}).waitFor();
     await nav.getByRole('button',{name:'Council',exact:true}).click();
 
     await page.evaluate(()=>{

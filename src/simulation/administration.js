@@ -23,7 +23,7 @@ const activeRoles=new Set(responsibilities.map(([id])=>id));
 const validPolicy=p=>p&&Array.isArray(p.roles)&&p.roles.length<=roles.size&&new Set(p.roles).size===p.roles.length&&
  p.roles.every(id=>roles.has(id))&&Number.isInteger(p.keepFree)&&p.keepFree>=0&&p.keepFree<=100&&
  Number.isInteger(p.carriers)&&p.carriers>=0&&p.carriers<=12&&['food','building','workforce'].includes(p.priority)&&
- (p.roles.includes('housing')?Number.isSafeInteger(p.housingTarget)&&p.housingTarget>0&&p.housingTarget<=1000000:p.housingTarget===undefined);
+ (p.roles.includes('housing')?Number.isSafeInteger(p.housingTarget)&&p.housingTarget>0:p.housingTarget===undefined);
 
 export function publicWorksAuthority(state,town){
  const nation=state.nations.find(row=>row.id===town.ownerId);
@@ -64,7 +64,7 @@ export function civicHousingPlan(state,scope,buffer){
   const residents=cohortTotal(town.cohorts);
   if(!residents)continue;
   const prior=town.administration;
-  const target=Math.min(1000000,residents+buffer);
+  const target=Math.min(Number.MAX_SAFE_INTEGER,residents+buffer);
   const existing=town.housingProject?primitiveHousing.capacity:0;
   const shelters=Math.max(0,Math.ceil((target-town.housing-existing)/primitiveHousing.capacity));
   const policy={...prior,roles:[...new Set([...(prior?.roles??[]),'housing'])],keepFree:prior?.keepFree??4,

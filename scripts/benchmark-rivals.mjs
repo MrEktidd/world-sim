@@ -1,19 +1,27 @@
 import {landRecord as r} from './benchmark-food-labour.mjs';
 import {command,advanceCampaign,restore} from '../src/simulation/engine.js';
 import assert from 'node:assert/strict';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 const world=r.world;
 const option=(key,fallback)=>process.argv.find(a=>a.startsWith('--'+key+'='))?.split('=')[1]??fallback;
 const modest=process.argv.includes('--steady');
 const counts=String(option('rivals',modest?'3,30,100':'3,30,100,200')).split(',').map(Number);
 const warmup=Number(option('warmup',modest?360:0)), days=Number(option('days',modest?60:30));
 assert.ok(counts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=200)&&Number.isSafeInteger(warmup)&&warmup>=0&&Number.isSafeInteger(days)&&days>0);
+const loadFixtures=option('load-fixtures'),saveFixtures=option('save-fixtures');
+if(saveFixtures)await mkdir(saveFixtures,{recursive:true});
 const bytes=s=>Buffer.byteLength(JSON.stringify(s));
 const round=n=>Math.round(n*100)/100;
 for(const count of counts){
  const start=performance.now();
- let state=command(r.edits.simulation,{type:'found',cell:130,nation:'Spring',capital:'Ash',color:'#203040',rivals:count},world);
- const foundingMs=round(performance.now()-start);
- if(warmup)state=advanceCampaign(state,warmup,world);
+ const fixtureName='rivals-'+count+'.json';
+ let state;
+ if(loadFixtures)state=restore(JSON.parse(await readFile(join(loadFixtures,fixtureName),'utf8')),world);
+ else state=command(r.edits.simulation,{type:'found',cell:130,nation:'Spring',capital:'Ash',color:'#203040',rivals:count},world);
+ const foundingMs=loadFixtures?null:round(performance.now()-start);
+ if(warmup&&!loadFixtures)state=advanceCampaign(state,warmup,world);
+ if(saveFixtures)await writeFile(join(saveFixtures,fixtureName),JSON.stringify(state));
  const initialDay=state.day,startSize=bytes(state),timings=[],cpu=process.cpuUsage();
  for(let i=0;i<days;i++){
   const before=performance.now();
@@ -33,6 +41,9 @@ for(const count of counts){
   cpuMsPerDay:round((elapsed.user+elapsed.system)/1000/days),orderedWorkshops:state.facilities.filter(s=>s.orders?.length).length,
   equippedTowns:state.settlements.filter(t=>t.domestic).length,
   towns:state.settlements.length,worksites:state.facilities.filter(site=>site.region).length,
+  recognizedNations:state.nations.filter(nation=>nation.development).length,
+  charteredTowns:state.settlements.filter(town=>town.charter).length,
+  establishedCivicOffices:state.facilities.filter(site=>['records-office','public-works'].includes(site.definitionId)&&site.lifecycle==='established').length,
   activeTradeMissions:council?.missions?.filter(m=>m.action==='trade').length??0,
   completedTrades:council?.trades??0,saveKiB:round(endSize/1024),saveGrowthKiB:round((endSize-startSize)/1024)}));
 }
