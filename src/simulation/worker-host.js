@@ -1,3 +1,5 @@
+import {applyHistoryDelta} from './worker-history.js';
+
 // A single authoritative simulation session. The main thread owns only a
 // committed mirror and never replays an uncertain command automatically.
 export class SimulationWorker {
@@ -34,13 +36,19 @@ export class SimulationWorker {
   const expected=pending.revision+(full?0:1);
   if(message.revision!==expected||full&&!message.state||!full&&(!message.patch||!Array.isArray(message.remove)))
    return this.fail(Error('Invalid simulation worker response.'));
+  let next;
+  try{
+   if(full)next=message.state;
+   else {
+    if(!Object.hasOwn(message,'historyDelta')||Object.hasOwn(message.patch,'economicHistory')||message.remove.includes('economicHistory'))
+     throw Error('Missing or conflicting simulation history delta.');
+    next={...this.state,...message.patch};
+    for(const key of message.remove)delete next[key];
+    next.economicHistory=applyHistoryDelta(this.state.economicHistory,message.historyDelta,next.day);
+   }
+  }catch(error){return this.fail(error);}
   clearTimeout(pending.timer);this.pending=null;
-  this.revision=message.revision;
-  if(full)this.state=message.state;
-  else {
-   this.state={...this.state,...message.patch};
-   for(const key of message.remove)delete this.state[key];
-  }
+  this.revision=message.revision;this.state=next;
   pending.resolve({...message,state:this.state});
  }
  fail(error){

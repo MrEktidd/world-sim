@@ -1,10 +1,11 @@
 import {advanceCampaign,command,restore} from './engine.js';
 import {foodCrisisMonitor} from './food-security.js';
+import {historyDelta} from './worker-history.js';
 import {createWorkerWorld} from '../projects/worker-world.js';
 
 const MAX_DAYS=30;
 const changed=(before,after)=>Object.fromEntries(
- Object.entries(after).filter(([key,value])=>before[key]!==value)
+ Object.entries(after).filter(([key,value])=>key!=='economicHistory'&&before[key]!==value)
 );
 const removed=(before,after)=>Object.keys(before).filter(key=>!Object.hasOwn(after,key));
 
@@ -36,10 +37,10 @@ export function createWorkerRuntime(){
      const stopAfterDay=warningEnabled?value=>(alerts=monitor(value,world.radius)).length>0:undefined;
      next=advanceCampaign(state,days,world,{stopAfterDay});
     }else throw Error('Unknown simulation request.');
-    const patch=changed(before,next),remove=removed(before,next);
+    const patch=changed(before,next),remove=removed(before,next),history=historyDelta(before.economicHistory,next.economicHistory);
     if(!Number.isSafeInteger(revision+1))throw Error('Simulation revision exhausted.');
     revision++;state=next;
-    return response(id,{patch,remove,alerts});
+    return response(id,{patch,remove,historyDelta:history,alerts});
    }catch(error){
     return {session:incoming,id,revision,error:error?.message??String(error)};
    }

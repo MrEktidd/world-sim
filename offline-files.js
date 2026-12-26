@@ -5,6 +5,7 @@ export const OFFLINE_FILES = [
  "./src/projects/worker-world.js",
  "./src/simulation/worker-host.js",
  "./src/simulation/worker-runtime.js",
+ "./src/simulation/worker-history.js",
  "./src/simulation/simulation-worker.js",
  "./assets/icons/industry/tunics.svg",
  "./assets/icons/industry/footwear.svg",

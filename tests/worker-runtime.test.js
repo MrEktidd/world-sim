@@ -4,6 +4,7 @@ import {landRecord,found} from '../scripts/benchmark-food-labour.mjs';
 import {workerWorldInput,createWorkerWorld} from '../src/projects/worker-world.js';
 import {createWorkerRuntime} from '../src/simulation/worker-runtime.js';
 import {SimulationWorker} from '../src/simulation/worker-host.js';
+import {applyHistoryDelta} from '../src/simulation/worker-history.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 
 const fixture=()=>{
@@ -31,7 +32,7 @@ test('worker revisions reject stale, invalid or other-session commands; same-sta
  const bad=call(runtime,4,'command',{revision:0,input:{type:'not-a-command'}});assert.ok(bad.error);assert.equal(bad.revision,0);
  const oversized=call(runtime,5,'advance',{revision:0,days:31});assert.ok(oversized.error);
  const advanced=call(runtime,6,'advance',{revision:0,days:5});assert.equal(advanced.revision,1);
- assert.deepEqual({...init.state,...advanced.patch},advanceCampaign(state,5,landRecord.world));
+ assert.deepEqual({...init.state,...advanced.patch,economicHistory:applyHistoryDelta(init.state.economicHistory,advanced.historyDelta,advanced.patch.day)},advanceCampaign(state,5,landRecord.world));
  assert.ok(Object.keys(advanced.patch).length<Object.keys(state).length);
  const stale=call(runtime,7,'advance',{revision:0,days:1});assert.match(stale.error,/Stale/);
  const absent=call(runtime,9,'advance',{days:1});assert.match(absent.error,/Stale/);
@@ -76,4 +77,18 @@ test('closing host rejects pending work and ignores late replies',async()=>{
  const pending=host.init({state,worldInput});host.close();
  await assert.rejects(pending,/closed/);transport.respond();
  assert.equal(host.state,null);assert.ok(transport.terminated);
+});
+
+
+test('malformed or absent history deltas fail closed without committing revision',async()=>{
+ for(const history of [undefined,{changes:{daily:{set:{},remove:['999999'],order:[]}},order:['daily','monthly','annual']}]){
+  const transport=new FakeWorker(),host=new SimulationWorker({worker:transport,session:'test'}),{state,worldInput}=fixture();
+  const init=host.init({state,worldInput});transport.respond();const confirmed=(await init).state;
+  const pending=host.advance(1);
+  const message=transport.queue.shift(),data=structuredClone(transport.runtime.handle(message));
+  if(history===undefined)delete data.historyDelta;else data.historyDelta=history;
+  transport.events.get('message')({data});
+  await assert.rejects(pending,/history delta/);
+  assert.equal(host.state,confirmed);assert.equal(host.revision,0);assert.ok(transport.terminated);
+ }
 });
