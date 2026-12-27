@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {prepared,regionalSeatMap,surveyedAtOldLimit,world} from './fixtures/regional-seat-campaign.mjs';
 import {defaultEdits,newProject,sourceFoundation} from '../src/projects/project-schema.js';
 import {exportArchive} from '../src/projects/project-archive.js';
@@ -32,6 +33,8 @@ export async function checkRegionalSeats(browser,baseUrl){
  const page=await browser.newPage({viewport:{width:1280,height:830},reducedMotion:'reduce'});
  page.setDefaultTimeout(45000);
  const errors=[];
+ const screenshotDir=process.env.WORLDSIM_GOVERNING_SCREENSHOTS;
+ if(screenshotDir)await mkdir(screenshotDir,{recursive:true});
  page.on('pageerror',error=>errors.push(error.message));
  try{
   await page.goto(baseUrl);
@@ -40,6 +43,25 @@ export async function checkRegionalSeats(browser,baseUrl){
   await page.setInputFiles('#world-archive-file',archive);
   await page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
 
+  const government=page.getByRole('button',{name:'Government · Commonwealth',exact:true});
+  await government.click();
+  const nav=page.locator('#management-pages');
+  await nav.getByRole('button',{name:'Development',exact:true}).click();
+  const development=page.locator('#government-development-page');
+  await development.getByRole('heading',{name:'Commonwealth',exact:true}).waitFor();
+  assert.equal(await development.locator('.civic-stage-point[data-state=earned]').count(),2);
+  assert.equal(await development.locator('.civic-stage-point[aria-current=step]').count(),1);
+  for(const width of [1600,1280,360]){
+   await page.setViewportSize({width,height:width===360?800:900});
+   if(!await development.isVisible()){
+    await page.locator('[data-workspace="government"]').click();
+    if(!await development.isVisible())await nav.getByRole('button',{name:'Development',exact:true}).click();
+   }
+   await development.waitFor({state:'visible'});
+   assert.ok(await development.locator('.civic-stage-band').evaluate(band=>band.scrollWidth<=band.clientWidth+2),'Stage progression fits viewport');
+   if(screenshotDir)await page.screenshot({path:join(screenshotDir,'development-'+width+'.png')});
+  }
+  await page.setViewportSize({width:1280,height:830});
   const frontier=page.locator('#frontier-page');
   const district=frontier.locator('[data-council-key="card:district:'+cell+'"]');
   const claim=district.getByRole('button',{name:'Claim territory',exact:true});
@@ -65,12 +87,29 @@ export async function checkRegionalSeats(browser,baseUrl){
 
   await frontier.getByRole('button',{name:'Review regional seats'}).click();
   const local=page.locator('#civic-settlements-page');
+  const search=local.getByRole('searchbox',{name:'Find settlements'});
+  await search.fill('Ridge');
+  await local.getByRole('button',{name:'Select Ridge',exact:true}).click();
+  await search.fill('');
+  assert.equal(await search.inputValue(),'','Search rerender preserves control identity and value');
+  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'settlements-1280.png')});
+  assert.equal(await local.locator('.civic-settlement-detail').count(),1,'Only selected settlement renders detail');
   await local.getByRole('button',{name:'Review regional seat',exact:true}).click();
   await local.getByText(/Capacity 13 → 17/).waitFor();
+  await page.setViewportSize({width:360,height:800});
+  if(!await local.isVisible()){
+   await page.locator('[data-workspace="government"]').click();
+   if(!await local.isVisible())await nav.getByRole('button',{name:'Settlements',exact:true}).click();
+  }
+  await local.waitFor({state:'visible'});
+  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'settlements-mobile.png')});
+  assert.ok(await local.locator('.civic-seat-checks').evaluate(checks=>checks.scrollWidth<=checks.clientWidth+2&&[...checks.querySelectorAll('strong')].every(node=>getComputedStyle(node).whiteSpace==='normal')),'Seat requirements fit narrow mobile layout');
+  await local.locator('.civic-seat-checks').scrollIntoViewIfNeeded();
+  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'seat-checks-mobile.png')});
+  await page.setViewportSize({width:1280,height:830});
   await local.getByRole('button',{name:'Commission regional seat',exact:true}).click();
   await local.getByText('Operational · +4 districts',{exact:true}).waitFor();
 
-  const government=page.getByRole('button',{name:'Government · Commonwealth',exact:true});
   await government.focus();
   await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByText('13 / 17',{exact:true}).waitFor();
   await page.keyboard.press('Escape');
@@ -92,6 +131,7 @@ export async function checkRegionalSeats(browser,baseUrl){
   await openFrontier();
   await frontier.getByText('14 / 17',{exact:true}).waitFor();
   await frontier.getByRole('button',{name:'Review regional seats'}).click();
+  await local.getByRole('button',{name:'Select Ridge',exact:true}).click();
   await local.getByRole('button',{name:'Revoke regional seat',exact:true}).click();
   await local.getByText('14 / 13',{exact:true}).waitFor();
   await openFrontier();

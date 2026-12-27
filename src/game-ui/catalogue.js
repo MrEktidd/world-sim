@@ -170,6 +170,7 @@ export function catalogueMaterials(requirements){
   result.append(formatQuantity(goods[0],amount)+' · ');
   if(label&&goods.length>1){
    const info=button(label,null,'catalogue-inline catalogue-compatible-material');
+   info.dataset.compatibleMaterial=JSON.stringify(goods);
    addHelpPreview(info,{title:label,text:'Accepts a mix of these local materials: '+goods.map(id=>
     registry.definitions.get(id)?.name??pretty(id)).join(', ')+'.'});
    result.append(info);

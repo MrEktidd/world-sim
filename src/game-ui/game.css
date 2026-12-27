@@ -808,3 +808,41 @@
 .civic-charter-factors {display:flex;gap:4px 10px;flex-wrap:wrap;font-size:.76rem;font-variant-numeric:tabular-nums}
 .civic-charter-factors [data-effect=benefit] {color:var(--accent)}
 .civic-charter-factors [data-effect=cost] {color:var(--warning)}
+
+/* Civilization atlas: compact stage ribbon and data-led settlement roster. */
+.civic-stage-band {display:grid;gap:7px;min-width:0;padding:10px 0 12px;border-bottom:1px solid var(--line)}
+#management-content .civic-stage-title {font:600 clamp(18px,2vw,23px)/1.15 Spectral,Georgia,serif;margin:0;color:var(--text)}
+.civic-stage-route {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;list-style:none;padding:0;margin:0;align-items:stretch}
+.civic-stage-point {display:grid;grid-template-rows:25px 1fr auto;justify-items:center;align-items:center;gap:5px;padding:8px 4px 6px;border-top:2px solid var(--line);text-align:center;color:var(--muted);min-width:0;background:var(--wash)}
+.civic-stage-point[data-state=earned] {border-top-color:var(--accent);color:var(--secondary)}
+.civic-stage-point[data-state=current] {border-top-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--wash))}
+.civic-stage-point img {width:24px;height:24px;object-fit:contain;opacity:.9}
+.civic-stage-point[data-state=locked] img {opacity:.42}
+.civic-stage-point strong {font-size:.73rem;line-height:1.2;overflow-wrap:anywhere}
+.civic-stage-point small {font-size:.67rem;color:inherit}
+.civic-rank-checks li:has(.civic-check-progress) {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px}
+.civic-check-progress {grid-column:1 / -1;width:100%;height:5px;accent-color:var(--accent)}
+.civic-seat-checks li {display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding-block:4px;border-top:1px solid var(--line)}
+.civic-seat-checks li strong {white-space:normal;overflow-wrap:anywhere;font-weight:400}
+.civic-seat-checks li[data-met=false] strong {color:var(--warning)}
+.civic-seat-checks li span {font-weight:600}
+.civic-roster-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.civic-roster-controls input {grid-column:1 / -1}
+.civic-roster-controls :is(input,select) {min-width:0;width:100%;padding:5px;border:1px solid var(--line);background:var(--panel-2);color:var(--text)}
+.civic-settlement-ledger {display:grid;min-width:0;border-block:1px solid var(--line)}
+#management-content .civic-settlement-row {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);align-items:start;gap:5px 8px;width:100%;min-width:0;min-height:0;padding:7px 8px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;white-space:normal;overflow:hidden}
+#management-content .civic-settlement-row:nth-child(even) {background:var(--wash)}
+#management-content .civic-settlement-row[data-selected=true] {background:color-mix(in srgb,var(--accent) 11%,var(--wash));box-shadow:inset 2px 0 var(--accent)}
+.civic-settlement-name {display:flex;align-items:center;gap:7px;min-width:0}
+.civic-settlement-name img {width:24px;height:24px;flex:none;object-fit:contain}
+.civic-settlement-name span,.civic-settlement-values {display:grid;min-width:0}
+.civic-settlement-name strong,.civic-settlement-values strong {font-size:.83rem;overflow-wrap:anywhere}
+.civic-settlement-name small,.civic-settlement-values small {font-size:.68rem;color:var(--secondary);overflow-wrap:anywhere}
+.civic-settlement-values {justify-items:end;font-variant-numeric:tabular-nums;text-align:right}
+.civic-settlement-roles {display:flex;grid-column:1 / -1;align-items:center;gap:5px 9px;flex-wrap:wrap;min-width:0;padding-left:31px}
+.civic-settlement-roles small,.civic-settlement-roles .illustrated-label {font-size:.69rem;color:var(--secondary)}
+.civic-settlement-roles .content-icon {width:16px;height:16px}
+.civic-settlement-roles small[data-tone=active] {color:var(--accent)}
+.civic-settlement-roles small[data-tone=warning] {color:var(--warning)}
+.civic-settlement-detail {border-inline-start:2px solid var(--accent)}
+@media(max-width:480px){.civic-stage-point {padding:5px 2px}.civic-stage-point strong {font-size:.65rem}.civic-stage-point small {font-size:.58rem}.civic-settlement-name img {width:18px;height:18px}.civic-settlement-roles {padding-left:0}}

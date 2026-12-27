@@ -37,10 +37,12 @@ export const departments = [
   ...buildGroups.map(({id,label})=>({id:'build-'+id,label,component:'development-page',width:480,buildGroup:id,available:founded}))
  ]},
  {id:'government',label:'Government',order:25,pages:[
-  {id:'council',width:475,label:'Council',component:'council-page',keywords:'advisories objectives milestones government',available:founded},
+  {id:'council',width:510,label:'Council',component:'council-page',keywords:'advisories objectives milestones government overview',available:founded},
+  {id:'government-development',width:550,label:'Development',component:'government-development-page',keywords:'development stages civilization progression advancement recognition agriculture industry territory commerce',available:founded},
+  {id:'government-institutions',width:510,label:'Institutions',component:'government-institutions-page',keywords:'government institution council hall public works records office authority regional seats',available:founded},
+  {id:'government-programs',width:550,label:'Programs',component:'government-programs-page',keywords:'regional program food security industrial development public works housing authority',available:founded},
+  {id:'civic-settlements',width:590,label:'Settlements',component:'civic-settlements-page',keywords:'ranks wellbeing settlement priorities encampment village town city charter regional seat',available:founded},
   {id:'policies',width:475,label:'Policies',component:'policies-page',keywords:'guild labour measured rations migration protect reserves frontier mandate levy',available:founded},
-  {id:'civic-settlements',width:475,label:'Settlements',component:'civic-settlements-page',keywords:'ranks wellbeing settlement priorities encampment village town city',available:founded},
-  {id:'government-institutions',width:475,label:'Institutions',component:'government-institutions-page',keywords:'development stages civilization council hall public works progression authority',available:founded},
  ]},
  {id:'logistics',label:'Logistics',order:32,pages:[
   {id:'logistics',width:470,label:'Supply routes',component:'logistics-page',keywords:'supply routes carriers cargo deliveries stock transport logistics',available:founded}

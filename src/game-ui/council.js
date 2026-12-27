@@ -25,6 +25,7 @@ import {graph} from '../definitions/technologies.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {inventoryId,availableQuantity} from '../simulation/inventory.js';
 import {economicIndex,workforceSummary,localInventories} from '../simulation/economy.js';
+import {cohortTotal} from '../simulation/demographics.js';
 import {settlementFood} from '../simulation/food.js';
 import {formatQuantity} from '../simulation/quantity.js';
 import {registry} from '../resources/registry.js';
@@ -33,6 +34,7 @@ import {annualImmigrationLimit,immigrationOutlook} from '../simulation/immigrati
 
 export const civicPages=Object.freeze({
  council:'Council',policies:'Policies','civic-settlements':'Settlements','government-institutions':'Institutions',
+ 'government-development':'Development','government-programs':'Programs',
  frontier:'Frontier',expeditions:'Expeditions',relations:'Contacts',treaties:'Treaties',
  barter:'Barter',caravans:'Caravans',forces:'Military forces'
 });
@@ -75,14 +77,18 @@ function reconcileCouncil(parent,next){
  let cursor=parent.firstChild;
  for(const desired of [...next.childNodes]){
   let node=key(desired)?keyed.get(key(desired)):plain.shift();
-  if(node?.nodeName!==desired.nodeName)node=desired;
+  // These controls capture semantic catalogue/help handlers, not just
+  // onclick. Replace if their reference changes rather than reusing stale listeners.
+  const semantic=['catalogueRef','compatibleMaterial','contentIcon'];
+  if(node?.nodeName!==desired.nodeName||semantic.some(field=>node?.dataset?.[field]!==desired.dataset?.[field]))node=desired;
+  else if(desired.dataset?.contentIcon!==undefined){/* Keep the first icon and its in-flight image handler. */}
   else if(node.nodeType===Node.TEXT_NODE){
    if(node.data!==desired.data)node.data=desired.data;
   }else{
    for(const name of node.getAttributeNames())if(!desired.hasAttribute(name))node.removeAttribute(name);
    for(const {name,value} of desired.attributes)if(node.getAttribute(name)!==value)node.setAttribute(name,value);
    if(node.tagName==='BUTTON')node.onclick=desired.onclick;
-   if(node.tagName==='SELECT'||node.tagName==='INPUT')node.onchange=desired.onchange;
+   if(node.tagName==='SELECT'||node.tagName==='INPUT'){node.onchange=desired.onchange;node.oninput=desired.oninput;}
    if(node.tagName==='DETAILS')node.ontoggle=desired.ontoggle;
    if(node.tagName==='FORM'){
     node.oninput=desired.oninput;node.onchange=desired.onchange;node.onsubmit=desired.onsubmit;
@@ -98,6 +104,7 @@ function reconcileCouncil(parent,next){
  for(const node of prior)if(!keep.has(node))node.remove();
 }
 
+let programFocusListener;
 export function bindCouncil(app){
  const panels=Object.entries(civicPages).map(([id,title])=>({id,title,node:document.getElementById(id+'-page')}));
  const context={partner:null,world:null,showUnavailable:new Set(),dispatch:null,caravanHistory:null,immigrationDraft:null,immigrationNotice:''};
@@ -114,7 +121,7 @@ export function bindCouncil(app){
    context.regionalIndustry={scope:new Map(),preview:null};
    context.regionalWorks={scope:new Map(),preview:null};
    context.openRegionalProgram=null;
-   context.regionalSeatQuotes=new Map();
+   context.regionalSeatQuotes=new Map();context.settlementQuery='';context.settlementSort='name';context.settlementFilter='all';context.settlementPage=0;context.selectedTown=null;context.showHousingInvestment=false;
   }
   render(app,current,context,refresh);
  };
@@ -125,6 +132,14 @@ export function bindCouncil(app){
  });
  for(const {node} of panels)if(node)observer.observe(node,{attributes:true,attributeFilter:['hidden']});
  if(shell)observer.observe(shell,{attributes:true,attributeFilter:['class']});
+ if(programFocusListener)document.removeEventListener('government-program-focus',programFocusListener);
+ programFocusListener=event=>{
+  if(!Object.hasOwn(regionalPrograms,event.detail?.id??''))return;
+  refresh();
+  context.openRegionalProgram=event.detail.id;
+  refresh();
+ };
+ document.addEventListener('government-program-focus',programFocusListener);
  refresh.openPartner=(key,from,to)=>{
   refresh(); // Bind the current campaign before writing its draft.
   context.partner=key;
@@ -309,7 +324,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
  const top=ui(content);
  const header=element('header',null,'civic-header');
  const h=element('h2',title);h.tabIndex=-1;
- const labels={council:'National overview',policies:'Governance','government-institutions':'National development','civic-settlements':'Local development',frontier:'Exploration & borders',
+ const labels={council:'National overview',policies:'Governance','government-institutions':'Civic authority','government-development':'Rise of civilization','government-programs':'Regional coordination','civic-settlements':'Local development',frontier:'Exploration & borders',
   expeditions:'Scouting parties',relations:'Foreign relations',treaties:'Diplomatic agreements',barter:'Trade proposals',
   caravans:'Goods in transit',forces:'Workforce & defence'};
  header.append(element('p',labels[page],'civic-kicker'),h);
@@ -321,6 +336,22 @@ function render(app,{id:page,title,node:panel},context,refresh){
   if(badge)head.append(element('span',badge,'civic-badge'));
   shell.append(head);content.append(shell);
   return {...ui(shell),host:shell};
+ }
+ function stageRibbon(host,current){
+  const stageIds=Object.keys(developmentStages),index=stageIds.indexOf(current);
+  const band=keyNode(element('section',null,'civic-stage-band'),'civilization-stage-band');
+  band.append(element('p','Civilization stage','civic-kicker'),element('h3',developmentStages[current].name,'civic-stage-title'));
+  const route=element('ol',null,'civic-stage-route');
+  const iconIds=['settlement','council-hall','capital'];
+  for(const [i,id] of stageIds.entries()){
+   const item=element('li',null,'civic-stage-point');
+   item.dataset.state=i===index?'current':i<index?'earned':'locked';
+   const symbol=element('img');symbol.src=new URL('../../assets/icons/map-nodes/'+iconIds[i]+'.svg',import.meta.url).href;symbol.alt='';
+   item.append(symbol,element('strong',developmentStages[id].name),element('small',i===index?'Current':i<index?'Earned':'Locked'));
+   if(i===index)item.setAttribute('aria-current','step');
+   route.append(item);
+  }
+  band.append(route,element('p',developmentStages[current].detail,'civic-copy'));host.append(band);
  }
  function empty(key,title,copy,label,id){
   const box=card(key,title);box.note(copy);
@@ -393,12 +424,13 @@ function render(app,{id:page,title,node:panel},context,refresh){
  };
 
  if(page==='council'){
-  const stage=developmentStages[developmentStage(me)];
-  const development=card('development',stage.name);
-  development.note(stage.detail);
-  development.actions().link('Review national development','government-institutions');
+  stageRibbon(content,developmentStage(me));
+  const development=ui(content);
+  development.actions().link('Review national development','government-development',null,true);
+  const navigation=development.actions();
+  navigation.link('Review civic institutions','government-institutions');navigation.link('Manage development programs','government-programs');
   const priorities=card('briefing','What needs attention');
-  const issues=strategicIssues(s,t,crew).slice(0,4);
+  const issues=strategicIssues(s,t,crew).slice(0,3);
   if(!issues.length)priorities.note('No urgent civic decisions. Check your settlements or choose a new milestone.');
   for(const {title,detail,action} of issues){
    const line=element('div',null,'civic-advice');line.append(element('strong',title),element('p',detail,'civic-copy'));
@@ -420,16 +452,17 @@ function render(app,{id:page,title,node:panel},context,refresh){
   links.link('Review policies','policies');
   links.link('Manage settlements','civic-settlements');
   links.link('Plan public works','build-infrastructure');
- }else if(page==='government-institutions'){
-  const report=developmentReport(s),stage=developmentStages[report.stage];
-  const stageBox=card('stage',stage.name,'Current stage','active');
-  stageBox.note(stage.detail);
+ }else if(page==='government-development'){
+  const report=developmentReport(s);
+  stageRibbon(content,report.stage);
+  const stageBox=card('stage','Next stage · '+(report.stage==='tribe'?'Settled communities':report.stage==='settled'?'Commonwealth':'Commonwealth earned'),null,'active');
   const appendChecks=(host,checks)=>{
    const list=element('ul',null,'civic-rank-checks');
    for(const {label,value,target,met,study} of checks){
     const row=element('li');row.dataset.met=String(met);
-    row.append(study?catalogueLink(study,null,'knowledge'):element('span',label),
-     element('strong',study?met?'Complete':'Required':value+' / '+target));
+    const name=study?catalogueLink(study,null,'knowledge'):element('span',label);
+    row.append(name,element('strong',study?met?'Complete':'Required':value+' / '+target));
+    if(!study){const bar=progress(label);bar.max=target;bar.value=Math.min(target,value);bar.classList.add('civic-check-progress');row.append(bar);}
     list.append(row);
    }
    host.append(list);
@@ -437,25 +470,42 @@ function render(app,{id:page,title,node:panel},context,refresh){
   if(report.stage==='tribe'){
    stageBox.note('Settled communities requires both conditions below and any one development path. Recognition is reviewed monthly.');
    appendChecks(stageBox.host,report.settled);
+   stageBox.actions().link('Manage settlements','civic-settlements');
   }else if(report.stage==='settled'){
    stageBox.note('For a Commonwealth, complete a Council hall and meet either of the last two requirements.');
-   appendChecks(stageBox.host,[...report.commonwealth,...report.scale]);
-  }
+   appendChecks(stageBox.host,report.commonwealth);
+   stageBox.note('And either of these two requirements:');appendChecks(stageBox.host,report.scale);
+   stageBox.actions().link('Review Council halls','government-institutions');
+  }else stageBox.note('Coordinate regional programs and commission regional seats; all development paths remain optional.');
   const paths=card('development-paths','Development paths');
+  paths.note('Any one qualifying development path advances a Tribe with the required population and village recognition. You may earn several paths.');
+  const pathIcons={agriculture:'dried-apples',industry:'pine-planks',territory:'stone',commerce:'pack-frame'};
   for(const path of report.paths){
    const row=keyNode(element('section',null,'civic-rank-promotion'),'path:'+path.id);
    const earned=path.earnedDay!==undefined;
    row.dataset.developmentStatus=earned?'earned':path.met?'ready':'progress';
    const heading=element('div',null,'civic-development-heading');
-   heading.append(element('h4',path.name),element('span',earned?'✓ Day '+path.earnedDay:path.met?'Ready for review':path.checks.filter(check=>check.met).length+' / '+path.checks.length+' ready','civic-development-status'));
+   const headingName=element('h4');headingName.append(illustratedLabel(pathIcons[path.id],path.name));
+   heading.append(headingName,element('span',earned?'✓ Day '+path.earnedDay:path.met?'Ready for review':path.checks.filter(check=>check.met).length+' / '+path.checks.length+' ready','civic-development-status'));
    row.append(heading);
-   if(path.earnedDay===undefined)appendChecks(row,path.checks);
+   if(path.earnedDay===undefined){
+    appendChecks(row,path.checks);
+    const study=path.checks.find(check=>check.study&&!check.met);
+    const actions=ui(row).actions();
+    if(study)actions.addControl('study:'+path.id,'Research '+techName(study.study),()=>research(study.study));
+    else if(!path.met)actions.link('Review '+path.name.toLowerCase(),({agriculture:'build-worksites',industry:'industry',territory:'frontier',commerce:'trade-markets'})[path.id]??'civic-settlements');
+   }
    paths.host.append(row);
   }
+ }else if(page==='government-institutions'){
+  const report={stage:developmentStage(me)};
+  stageRibbon(content,report.stage);
+  top.actions().link('Review national development','government-development');
+  top.actions().link('Manage development programs','government-programs');
   const effects={
-   'council-hall':'Extends the frontier administration limit by six districts. No permanent workers required.',
-   'records-office':'One permanent worker authorizes settlement charters throughout the nation. A Learning charter needs a local office.',
-   'public-works':'One permanent worker enables delegated housing at its settlement. A Commonwealth can use one staffed office for all settlements.'
+   'council-hall':'The first completed hall adds six national districts. A local hall is required for a regional seat. No permanent workers required.',
+   'records-office':'One permanent worker authorizes national charters and Industrial Development. A Learning charter and a regional seat need a staffed local office.',
+   'public-works':'One permanent worker enables local housing delegation and Food Security; a Commonwealth can authorize regional Public Works projects.'
   };
   const buildings=card('institutions','Civic buildings');
   const {bySettlement}=economicIndex(s);
@@ -499,6 +549,11 @@ function render(app,{id:page,title,node:panel},context,refresh){
    }
    seats.actions().link('Review regional settlements','civic-settlements');
   }
+ }else if(page==='government-programs'){
+  const report={stage:developmentStage(me)};
+  stageRibbon(content,report.stage);
+  top.note('Choose an objective, review exact commitments and authorize the program. Existing manual control stays available.');
+  top.actions().link('Review institution authority','government-institutions');
   const foodHeading=programSection('food',{app,context,refresh,content,keyNode});
   if(foodHeading){
    const foodProgram=regionalFoodReport(s,w);
@@ -513,7 +568,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
     const {program,rows,blocker}=foodProgram;
     foodUi.note(program.paused?'Paused · carriers finish their current trips':blocker??'Active · '+program.target+'-day reserve goal',program.paused||blocker?'civic-warning':'civic-copy');
     for(const entry of rows){
-     const line=keyNode(element('div',null,'civic-direction-row'),'food-status:'+entry.townId);
+     const line=keyNode(element('div',null,'civic-direction-row civic-program-entry'),'food-status:'+entry.townId);
      line.append(element('h4',entry.town.name));
      ui(line).note(reserveStatus(entry)+' · '+entry.carriersUsed+' / '+entry.carriers+' program carriers · '+entry.keepFree+' workers kept free');
      for(const route of entry.routes){
@@ -575,7 +630,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
       const {rows,token,shipments,blocker}=draft.preview;
       if(blocker)foodUi.note(blocker,'civic-warning');
       for(const row of rows){
-       const line=keyNode(element('div',null,'civic-direction-row'),'food-proposal:'+row.town.id);
+       const line=keyNode(element('div',null,'civic-direction-row civic-program-entry'),'food-proposal:'+row.town.id);
        line.append(element('h4',row.town.name));ui(line).note(reserveStatus(row));
        if(row.blocker)ui(line).note(row.blocker,'civic-warning');
        if(row.shipment){
@@ -594,7 +649,13 @@ function render(app,{id:page,title,node:panel},context,refresh){
   if(report.stage==='commonwealth')renderIndustryProgram({app,own,context,refresh,ui,content,keyNode});
   if(report.stage==='commonwealth'){
    renderWorksProgram({app,own,context,refresh,ui,content,keyNode});
-   const investment=card('invest','Public housing investment');
+   const shell=keyNode(element('details',null,'civic-program'),'housing-investment');
+   shell.open=context.showHousingInvestment; shell.append(element('summary','Local housing targets'));
+   shell.ontoggle=event=>{const open=event.currentTarget.open;if(open!==context.showHousingInvestment){context.showHousingInvestment=open;refresh();}};
+   content.append(shell);
+   if(shell.open){
+   const host=element('div',null,'civic-program-body');shell.append(host);
+   const investment={...ui(host),host};
    if(context.housingScope!=='all'&&!own.some(town=>town.id===context.housingScope))context.housingScope='all';
    const proposal=civicHousingPlan(s,context.housingScope,Number(context.housingBuffer));
    if(proposal.blocker)investment.note(proposal.blocker,'civic-warning');
@@ -647,6 +708,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
     if(context.housingNotice){
      const notice=element('p',context.housingNotice,'civic-copy');notice.setAttribute('role','status');investment.host.append(notice);
     }
+   }
    }
   }
  }else if(page==='policies'){
@@ -762,8 +824,58 @@ function render(app,{id:page,title,node:panel},context,refresh){
   top.note('Review growth and choose which work each settlement prioritizes.');
   const administration=territorialAdministration(s),commonwealth=developmentStage(me)==='commonwealth';
   if(commonwealth)administrationRows(top,administration);
-  for(const town of own){
-   const report=townReport(s,town,w),box=card(town.id,town.name,report.rank);
+  const seatsByTown=new Map(administration.seats.map(row=>[row.town.id,row]));
+  const charterIcons={agriculture:'dried-apples',industry:'pine-planks',territory:'stone',learning:'records-office'};
+  const entries=own.map(town=>{
+   const people=cohortTotal(town.cohorts);
+   const seat=seatsByTown.get(town.id);
+   const rank=town.rank??townReport(s,town,w).rank;
+   const needs=Boolean(town.placementWarning||town.housing<people||(s.meals?.[town.id]?.shortfall??0)>0||seat&&!seat.active);
+   return {town,people,seat,rank,needs};
+  });
+  const controls=element('div',null,'civic-roster-controls');
+  const query=keyNode(element('input'),'settlement-query');query.type='search';query.placeholder='Find settlement…';query.setAttribute('aria-label','Find settlements');query.value=context.settlementQuery;
+  query.oninput=event=>{context.settlementQuery=event.currentTarget.value;context.settlementPage=0;refresh();};
+  controls.append(query);
+  const sort=keyNode(element('select'),'settlement-sort');sort.setAttribute('aria-label','Sort settlements');
+  for(const [id,label] of [['name','Name'],['population','Population'],['rank','Rank'],['attention','Needs attention']])sort.append(new Option(label,id,false,context.settlementSort===id));
+  sort.onchange=event=>{context.settlementSort=event.currentTarget.value;context.settlementPage=0;refresh();};controls.append(sort);
+  const filter=keyNode(element('select'),'settlement-filter');filter.setAttribute('aria-label','Filter settlements');
+  for(const [id,label] of [['all','All settlements'],['needs','Needs attention'],['seat','Regional seats'],['chartered','Chartered']])filter.append(new Option(label,id,false,context.settlementFilter===id));
+  filter.onchange=event=>{context.settlementFilter=event.currentTarget.value;context.settlementPage=0;refresh();};controls.append(filter);
+  content.append(controls);
+  const rankOrder=['Encampment','Village','Town','City'];
+  const sorted=entries.filter(row=>row.town.name.toLocaleLowerCase().includes(context.settlementQuery.trim().toLocaleLowerCase())&&
+   (context.settlementFilter==='all'||context.settlementFilter==='needs'&&row.needs||context.settlementFilter==='seat'&&row.seat||context.settlementFilter==='chartered'&&row.town.charter))
+   .sort((a,b)=>(context.settlementSort==='population'?b.people-a.people:context.settlementSort==='rank'?rankOrder.indexOf(b.rank)-rankOrder.indexOf(a.rank):context.settlementSort==='attention'?Number(b.needs)-Number(a.needs):0)||a.town.name.localeCompare(b.town.name));
+  const PAGE=12;const last=Math.max(0,Math.ceil(sorted.length/PAGE)-1);
+  context.settlementPage=Math.min(last,context.settlementPage);
+  if(!entries.some(row=>row.town.id===context.selectedTown))context.selectedTown=(entries.find(row=>row.town.capital)??entries[0])?.town.id;
+  const shown=sorted.slice(context.settlementPage*PAGE,(context.settlementPage+1)*PAGE);
+  const ledger=element('div',null,'civic-settlement-ledger');ledger.setAttribute('role','group');ledger.setAttribute('aria-label','Settlement roster');
+  for(const {town,people,seat,rank,needs} of shown){
+   const control=keyNode(button(null,()=>{context.selectedTown=town.id;refresh();}),'roster:'+town.id);
+   control.className='civic-settlement-row';control.dataset.townId=town.id;control.dataset.selected=String(context.selectedTown===town.id);
+   control.setAttribute('aria-label','Select '+town.name);control.setAttribute('aria-pressed',String(context.selectedTown===town.id));control.dataset.attention=String(needs);
+   const name=element('span',null,'civic-settlement-name');const marker=element('img');marker.alt='';marker.src=new URL('../../assets/icons/map-nodes/'+(town.capital?'capital':'settlement')+'.svg',import.meta.url).href;
+   const identity=element('span');identity.append(element('strong',town.name),element('small',rank+(town.capital?' · Capital':'')));name.append(marker,identity);
+   const food=settlementFood(s,town,w.radius),metrics=element('span',null,'civic-settlement-values');metrics.append(element('strong',people.toLocaleString()),element('small',food.days==null?'No residents':food.days.toFixed(1)+'d food'));
+   const roles=element('span',null,'civic-settlement-roles');
+   if(town.charter)roles.append(illustratedLabel(charterIcons[town.charter],settlementCharters[town.charter].name));
+   else roles.append(element('small','Unchartered'));
+   if(seat){const flag=element('small',seat.active?'Seat · +4 districts':'Seat suspended');flag.dataset.tone=seat.active?'active':'warning';roles.append(flag);}
+   if(needs){const alert=element('small','Needs attention');alert.dataset.tone='warning';roles.append(alert);}
+   control.append(name,metrics,roles);ledger.append(control);
+  }
+  if(!shown.length)ledger.append(element('p','No settlements match these filters.','civic-copy'));
+  content.append(ledger);
+  if(last){const pages=ui(content).actions();pages.addControl('settlement-prev','Previous',()=>{context.settlementPage--;refresh();},!context.settlementPage);pages.note('Page '+(context.settlementPage+1)+' / '+(last+1));pages.addControl('settlement-next','Next',()=>{context.settlementPage++;refresh();},context.settlementPage===last);}
+  const selectedTown=own.find(town=>town.id===context.selectedTown);
+  if(selectedTown){
+   const town=selectedTown;
+   const report=townReport(s,town,w),box=card(town.id,town.name,report.rank);box.host.classList.add('civic-settlement-detail');
+   box.host.dataset.selectedTown=town.id;
+   if(!shown.some(row=>row.town.id===town.id))box.note('Selected settlement is outside the current roster results.');
    box.row([['Sheltered',Math.min(report.people,town.housing)+' of '+report.people],['Wellbeing',report.wellbeing+' / 100'],
     ['Food reserves',report.days.toFixed(1)+' days'],['Last month fed',report.mealCoverage===null?'No review yet':report.mealCoverage.toFixed(1)+'%'],['Main industry',geographicDefinitions.get(report.focus)?.name??pretty(report.focus)]]);
    const promotion=report.promotion;
@@ -804,9 +916,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
    }
    const activePriority=priorities[town.priority??'balanced'];
    box.note('Current priority: '+activePriority.label+' · '+activePriority.detail);
-   box.note('Provisions: '+priorities.provisions.detail+' Materials: '+priorities.materials.detail);
    if(priorityBlocker(me,'knowledge'))box.actions().addControl('tech:record-keeping:'+town.id,'Unlock Knowledge priority',()=>research('record-keeping'));
-   else box.note(priorities.knowledge.detail);
    const charterDraft=context.charterDrafts[town.id]??town.charter??'';
    const charterForm=keyNode(element('section',null,'civic-rank-promotion'),'charter-form:'+town.id);
    const picker=element('label','Settlement charter','civic-picker'),options=element('select');
@@ -833,7 +943,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
     charterForm.append(factors);charterUi.note(selected.detail);
     if(selected.planning){
      charterUi.note(selected.planning);
-     charterUi.actions().link('Review development programs','government-institutions');
+     charterUi.actions().link('Review development programs','government-programs');
     }
    }
    if(blocker)charterUi.note(blocker,'civic-warning');
@@ -857,9 +967,9 @@ function render(app,{id:page,title,node:panel},context,refresh){
       context.regionalSeatQuotes.set(town.id,regionalSeatPlan(app.state,town.id));refresh();
      });
      if(quote){
-      const list=element('ul',null,'civic-rank-checks');
+      const list=element('ul',null,'civic-rank-checks civic-seat-checks');
       for(const {label,met,detail} of quote.checks){
-       const line=element('li');line.dataset.met=String(met);line.append(element('span',label),element('strong',detail));list.append(line);
+       const line=element('li');line.dataset.met=String(met);line.append(element('span',(met?'✓ ':'○ ')+label),element('strong',detail));list.append(line);
       }
       seatBox.append(list);
       if(quote.route?.lastDelivery)view.note('Capital route delivered '+formatQuantity(quote.route.resourceId,quote.route.lastDelivery.amount)+' on day '+(quote.route.lastDelivery.day+1)+'.');
