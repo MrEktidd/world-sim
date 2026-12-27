@@ -95,4 +95,7 @@ test('nearby authored towns cull overlapping ornaments without hiding the indepe
  overlay.draw({yaw:0,pitch:0,distance:1.0005},false,true,true,{scale:10,housingRevision:1,settlements:true});
  assert.equal(context.calls.rect,5,'only one roof cluster fits');
  assert.ok(overlay.hits.some(hit=>hit.record===second&&hit.marker),'authored neighbor marker remains');
+ const hits=overlay.hits.map(({record,box,marker})=>({id:record.id,box,marker}));
+ overlay.draw({yaw:0,pitch:0,distance:1.0005},false,true,true,{scale:10,housingRevision:1,settlements:true,footprints:false});
+ assert.deepEqual(overlay.hits.map(({record,box,marker})=>({id:record.id,box,marker})),hits,'decoration cannot change any marker or label placement');
 });

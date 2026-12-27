@@ -235,7 +235,7 @@ export class PoliticsOverlay {
     if (borders) drawBoundaries(context, this.edges.all, width, height, view);
     if (hovered !== selected) drawBoundaries(context,this.edges.byState.get(hovered),width,height,view,'hover');
     drawBoundaries(context,this.edges.byState.get(selected),width,height,view,'selected');
-    const boxes = [{left: 0, top: 0, right: Math.min(width / 3, 210), bottom: 116}];
+    const boxes = [{left: 0, top: 0, right: Math.min(width / 3, 210), bottom: 116}],ornaments=[];
     const viewport = {left: 0, top: 0, right: width, bottom: height};
     const screen = position => {
       const point = position && project(...position, width, height, view);
@@ -246,13 +246,13 @@ export class PoliticsOverlay {
       const marker = type === 'burg' ? screen(record.position) : null;
       const independentMarker=marker&&(position||record.edit&&(!record.imported||Object.hasOwn(record.edit,'position')));
       if (independentMarker) {
-        drawUnclutteredFootprint(context,record,marker,footprintOpacity,boxes);
+        if(footprintOpacity)ornaments.push({record,marker});
         drawMarker(context, record, marker, this.selected?.record === record,this.stateById.get(record.stateId)?.color);
         this.hits.push({...place, marker});
         boxes.push({left: marker.x - 9, top: marker.y - 9, right: marker.x + 9, bottom: marker.y + 9});
       }
       const point = screen(position ?? record.position);
-      if (point) this.drawLabel(context, place, point, independentMarker ? null : marker, Boolean(position), boxes, width, height, footprintOpacity);
+      if (point) this.drawLabel(context, place, point, independentMarker ? null : marker, Boolean(position), boxes, width, height, footprintOpacity,ornaments);
     };
     if (this.selected) drawLabel(this.selected, this.preview ?? this.placement(this.selected));
     if (!labels) return;
@@ -275,9 +275,11 @@ export class PoliticsOverlay {
         [...cellsInView(this.burgIndex,view,width/height,Infinity,this.burgBounds)].sort((a,b)=>a-b).map(i=>this.burgs[i]);
       drawRecords('burg',records);
     }
+    // Place all real markers and labels first; ornaments never steal their slots.
+    for(const {record,marker} of ornaments)drawUnclutteredFootprint(context,record,marker,footprintOpacity,boxes);
   }
 
-  drawLabel(context, place, point, markerPoint, positioned, boxes, width, height, footprintOpacity) {
+  drawLabel(context, place, point, markerPoint, positioned, boxes, width, height, footprintOpacity, ornaments=[]) {
     const {type, record} = place;
     const state = type === 'state';
     const selected = this.selected?.record === record;
@@ -297,7 +299,7 @@ export class PoliticsOverlay {
       boxes.push(box);
       if (marker) {
         boxes.push(marker);
-        drawUnclutteredFootprint(context,record,markerPoint,footprintOpacity,boxes);
+        if(footprintOpacity)ornaments.push({record,marker:markerPoint});
         drawMarker(context, record, markerPoint, selected,this.stateById.get(record.stateId)?.color);
       }
       context.lineJoin = 'round';
