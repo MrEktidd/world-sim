@@ -102,13 +102,54 @@ export async function checkRegionalSeats(browser,baseUrl){
    if(!await local.isVisible())await nav.getByRole('button',{name:'Settlements',exact:true}).click();
   }
   await local.waitFor({state:'visible'});
+  const detail=local.locator('.civic-settlement-detail');
+  const mobileContainment=()=>detail.evaluate(node=>{
+   const bounds=node.getBoundingClientRect(),limit=Math.min(innerWidth,bounds.right);
+   const offenders=[];
+   for(const child of node.querySelectorAll('p,h3,h4,h5,li,button,label,select')){
+    const box=child.getBoundingClientRect();
+    if(!box.width||!box.height)continue;
+    if(box.left<bounds.left-2||box.right>limit+2||child.scrollWidth>child.clientWidth+2)offenders.push(child.textContent.trim().slice(0,60)+' [element]');
+    if(child.matches('select'))continue;
+    const walker=document.createTreeWalker(child,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode()){
+     const range=document.createRange();range.selectNodeContents(walker.currentNode);
+     if([...range.getClientRects()].some(r=>r.right>limit+2||r.left<bounds.left-2))offenders.push(walker.currentNode.textContent.trim().slice(0,60)+' [text]');
+    }
+   }
+   return offenders;
+  });
+  assert.deepEqual(await mobileContainment(),[],'All settlement detail text and controls remain inside the visible pane');
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,'settlements-mobile.png')});
   assert.ok(await local.locator('.civic-seat-checks').evaluate(checks=>checks.scrollWidth<=checks.clientWidth+2&&[...checks.querySelectorAll('strong')].every(node=>getComputedStyle(node).whiteSpace==='normal')),'Seat requirements fit narrow mobile layout');
   await local.locator('.civic-seat-checks').scrollIntoViewIfNeeded();
+  assert.deepEqual(await mobileContainment(),[],'Scrolling to seat checks cannot horizontally shift the selected detail');
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,'seat-checks-mobile.png')});
   await page.setViewportSize({width:1280,height:830});
   await local.getByRole('button',{name:'Commission regional seat',exact:true}).click();
   await local.getByText('Operational · +4 districts',{exact:true}).waitFor();
+
+  // Governance is an optional overlay, not a replacement for the normal map mode.
+  const mode=await page.locator('[data-mode][aria-pressed=true]').getAttribute('data-mode');
+  const atlas=page.locator('#economic-map-open');
+  await atlas.click();await page.locator('#economic-map-layer').selectOption('governance');
+  await page.waitForFunction(()=>document.querySelector('#economic-map-caption').textContent.includes('Your civic atlas'));
+  assert.equal(await page.locator('#economic-map-good').isVisible(),false);
+  assert.equal(await page.locator('#economic-map-controls .section-title').textContent(),'GOVERNANCE ATLAS');
+  assert.match(await page.locator('#economic-map-controls .quality-note').textContent(),/actual authorized supply trails/);
+  assert.equal(await page.locator('[data-mode="'+mode+'"]').getAttribute('aria-pressed'),'true');
+  await page.waitForFunction(()=>Number(document.querySelector('#economic-map-overlay').dataset.markerCount)>0);
+  await page.locator('#economic-map-active-routes').getByText(/Regional seat · \+4 districts/).waitFor();
+  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'governance-atlas-1280.png')});
+  await page.locator('#economic-map-active-routes').getByRole('button',{name:'Inspect supply route'}).click();
+  await page.locator('#logistics-page').waitFor();
+  await atlas.click();await page.locator('#economic-map-layer').selectOption('activity');
+  await page.waitForFunction(()=>document.querySelector('#economic-map-caption').textContent.includes('Recorded foreign exchanges'));
+  assert.equal(await page.locator('#economic-map-controls .section-title').textContent(),'ECONOMIC MAP');
+  await page.locator('#economic-map-enabled').uncheck();await atlas.click();
+  assert.equal(await page.locator('#economic-map-overlay').isVisible(),false);
+
+
 
   await government.focus();
   await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByText('13 / 17',{exact:true}).waitFor();

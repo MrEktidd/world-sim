@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.33 · The Art of Governing
+
+- Separate Government development stages, institutions, programs, settlement profiles and policies. Review earned milestones, unlocks, local charter effects and real regional-seat requirements without navigating long combined forms.
+- Distinguish program authorization from actual covered targets, funded work, deliveries, blocked, paused or detached commitments. Preserve local delegation drafts and reject stale policy changes.
+- Customize the Government gamebar's headline per project and nation; supporting detail links and nested catalogue previews remain interactive through live updates. Fit the available desktop gamebar tabs and make the narrow-screen controls scrollable.
+- Add an opt-in Governance atlas over existing map styles: owned chartered settlements, real civic institutions, operational or suspended regional seats, eligible seat opportunities and actual authorized supply trails.
+- Retain simulation save format 27. [Player guide and validation](docs/art-of-governing.md).
+
 ## 0.4.32 · Regional Powers
 
 - Commission up to three developed, chartered settlements as regional seats. Each operational seat adds four districts to the existing administration limit.

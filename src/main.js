@@ -58,10 +58,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.32'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.33'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.32'){
-  current.searchParams.set('release','0.4.32');
+ if(current.searchParams.get('release')!=='0.4.33'){
+  current.searchParams.set('release','0.4.33');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -269,7 +269,8 @@ const economicOverlay=new EconomicMapOverlay({
  canvas:$('economic-map-overlay'),toggle:$('economic-map-open'),enabled:$('economic-map-enabled'),
  layer:$('economic-map-layer'),good:$('economic-map-good'),routes:$('economic-map-routes'),
  summary:$('economic-map-caption'),legend:$('economic-map-legend'),routeList:$('economic-map-active-routes'),
- focus:position=>{layout.popover();focusLocation(position);}
+ focus:position=>{layout.popover();focusLocation(position);},
+ openRoute:route=>{if(layout.openPage('logistics')!==false){game.refreshLogistics();game.logistics.focusRoute(route.id);}}
 });
 $('economic-map-open').onclick=()=>{
  const opening=$('economic-map-controls').hidden;
@@ -922,7 +923,7 @@ canvas.addEventListener('pointerup',e=>{
   const p=point(e);
   if(geography.current)geography.click(p);
   else if(measure.active)measure.add(p);
-  else inspectAtlas(e,p);
+  else if(entityInspector.pinned||cells.active||!economicOverlay.pick(e.offsetX,e.offsetY))inspectAtlas(e,p);
  }
  drag=null;
 });

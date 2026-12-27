@@ -41,6 +41,19 @@ function actions(...children){
  return row;
 }
 
+// Draft comparison deliberately ignores object identity and role ordering:
+// a refreshed immutable snapshot with the same authorization is not stale.
+function authorityFingerprint(policy){
+ return JSON.stringify(policy?{roles:[...policy.roles].sort(),keepFree:policy.keepFree,
+  carriers:policy.carriers,priority:policy.priority,housingTarget:policy.housingTarget}:null);
+}
+export function delegationDraftReview(current,draft,canHouse){
+ const changed=authorityFingerprint(current)!==draft.baseline;
+ const housingBlocked=draft.policy.roles.includes('housing')&&!canHouse&&
+  (!current?.roles.includes('housing')||draft.policy.housingTarget>current.housingTarget);
+ return {changed,housingBlocked,blocked:changed||housingBlocked};
+}
+
 const knownProducers=new Map();
 for(const recipe of processingRecipes.values())for(const id of Object.keys(recipe.outputs)){
  const rows=knownProducers.get(id)??[];rows.push(recipe);knownProducers.set(id,rows);
@@ -129,6 +142,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
  administration.append(element('summary','Local administration'));
  const delegation=element('div',null,'logistics-panel');administration.append(delegation);
  let lastDelegation;
+ const delegationDrafts=new Map();
  const workforce=element('dl',null,'national-economy-stats');
  const localWarnings=element('div',null,'logistics-cards');
  const evidence=element('details',null,'catalogue-group');
@@ -326,37 +340,73 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
    delegation.replaceChildren(catalogueLink('charters','Research Town charters to delegate local decisions','knowledge'));
    return;
   }
+  const draft=delegationDrafts.get(town.id)??{baseline:authorityFingerprint(current),policy:{
+   roles:[...(current?.roles??[])],keepFree:current?.keepFree??4,carriers:current?.carriers??2,
+   priority:current?.priority??'food',housingTarget:current?.housingTarget??Math.min(Number.MAX_SAFE_INTEGER,Math.max(1,town.housing+12))
+  }};
   const form=element('form',null,'logistics-panel'),fields=new Map();
   for(const [id,title] of responsibilities){
-   const box=element('input');box.type='checkbox';box.checked=current?.roles.includes(id)??false;
+   const box=element('input');box.type='checkbox';box.checked=draft.policy.roles.includes(id);
    box.disabled=id==='housing'&&!canHouse&&!box.checked;
    const label=element('label',id==='housing'&&!canHouse?title+' (requires staffed Public Works)':title);
    label.prepend(box);form.append(label);fields.set(id,box);
   }
   const capacity=(value,max)=>{
-   const input=element('input');input.type='number';input.min=0;input.max=max;input.value=value;
+   const input=element('input');input.type='number';input.min=0;input.max=max;input.step=1;input.value=value;
    return input;
   };
-  const free=capacity(current?.keepFree??4,100),carriers=capacity(current?.carriers??2,12);
-  const beds=capacity(current?.housingTarget??Math.min(Number.MAX_SAFE_INTEGER,Math.max(1,town.housing+12)),Number.MAX_SAFE_INTEGER);
-  beds.min=1; beds.step=1; beds.required=true;
+  const free=capacity(draft.policy.keepFree,100),carriers=capacity(draft.policy.carriers,12);
+  const beds=capacity(draft.policy.housingTarget,Number.MAX_SAFE_INTEGER);
+  beds.min=1; beds.required=true;
   const housingField=field('Target shelter places',beds);
-  housingField.hidden=!fields.get('housing').checked;
-  fields.get('housing').onchange=()=>{housingField.hidden=!fields.get('housing').checked;};
   const priority=element('select');
   for(const [id,label] of [['food','Food security'],['building','Construction'],['workforce','Existing workplaces']])
-   priority.add(new Option(label,id,false,(current?.priority??'food')===id));
+   priority.add(new Option(label,id,false,draft.policy.priority===id));
   const save=element('button','Save authority');save.type='submit';
+  const note=status('');note.setAttribute('role','status');
+  const retain=button('Keep draft with updated authority',()=>{
+   draft.baseline=authorityFingerprint(current);delegationDrafts.set(town.id,draft);syncFeedback();
+  });
+  const redraw=()=>{lastDelegation=null;paintDelegation(selected()?.town??town);};
+  const discard=button('Discard draft',()=>{delegationDrafts.delete(town.id);redraw();});
+  const submitPolicy=policy=>{
+   if(submit({type:'set-administration',townId:town.id,policy})===true){
+    delegationDrafts.delete(town.id);redraw();
+   }
+  };
+  const end=button('End delegation',()=>submitPolicy(null));
+  const syncFeedback=()=>{
+   const review=delegationDraftReview(current,draft,canHouse),dirty=delegationDrafts.has(town.id);
+   housingField.hidden=!fields.get('housing').checked;
+   beds.disabled=housingField.hidden;
+   fields.get('housing').disabled=!canHouse&&!fields.get('housing').checked;
+   retain.hidden=!review.changed;discard.hidden=!dirty;
+   save.disabled=review.blocked;end.disabled=review.changed;
+   const roleNames=new Map(responsibilities);
+   const saved=current?((current.roles.map(role=>roleNames.get(role)??role).join(', ')||'No duties')+' · '+current.keepFree+' kept free · '+current.carriers+' carriers · '+current.priority+' priority'+(current.housingTarget?' · '+current.housingTarget+' shelter places':'')):'No saved local delegation';
+   note.textContent=review.changed?
+    'Saved authority changed since this draft began. Current authorization: '+saved+'. Keep the draft against these settings or discard it before saving.':
+    review.housingBlocked?'Staff Public Works before enabling housing or raising its target. You can lower or remove an existing housing target now.':
+    !canHouse&&current?.roles.includes('housing')?'Housing authority is unavailable. No new delegated housing can begin; existing paid work follows its normal obligations.':
+    dirty?'Unsaved authority changes. Save applies these settings.':'Showing saved authority.';
+  };
+  const read=()=>{
+   draft.policy={roles:[...fields].filter(([,box])=>box.checked).map(([id])=>id),
+    keepFree:Number(free.value),carriers:Number(carriers.value),priority:priority.value,housingTarget:Number(beds.value)};
+   delegationDrafts.set(town.id,draft);syncFeedback();
+  };
+  form.addEventListener('input',read);
+  form.addEventListener('change',read);
   form.append(field('Keep workers unassigned',free),field('Carrier limit per approved route',carriers),
-   field('First priority',priority),housingField,save,button('End delegation',()=>submit({type:'set-administration',townId:town.id,policy:null})));
+   field('First priority',priority),housingField,note,actions(save,retain,discard,end));
   form.onsubmit=event=>{
    event.preventDefault();
-   submit({type:'set-administration',townId:town.id,policy:{
-    roles:[...fields].filter(([,box])=>box.checked).map(([id])=>id),
-    keepFree:Number(free.value),carriers:Number(carriers.value),priority:priority.value,
-    ...(fields.get('housing').checked?{housingTarget:Number(beds.value)}:{})
-   }});
+   read();
+   if(delegationDraftReview(current,draft,canHouse).blocked)return;
+   const {housingTarget,...policy}=draft.policy;
+   submitPolicy({...policy,...(policy.roles.includes('housing')?{housingTarget}:{})});
   };
+  syncFeedback();
   delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply needs permission at both towns, uses the lower carrier limit, and protects the shipping town’s free workers. Linked workshop orders follow local stock targets until unlinked; deleting a target stops future batches. Existing routes and equipment targets stay in place when authority ends.','logistics-note'),form);
  }
  function paintDecisions(){
@@ -460,6 +510,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   lastPaint=null;selectedId=null;goodId='';snapshot=null;goalTown=null;decisionSignature='';decisionRows.replaceChildren();
   page=goodsPage=resourcePage=0;filter.value='all';resourceSelect.value='';
   recommendationList.replaceChildren();
+  delegationDrafts.clear();lastDelegation=null;delegation.replaceChildren();
  };
  root.focusObjectives=(townId,resourceId)=>{
   if(!report?.byId.has(townId))return;

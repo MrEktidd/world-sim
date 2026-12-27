@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectEconomicMarkers} from '../src/game-ui/economic-map-overlay.js';
-import {createEconomicMapModel} from '../src/game-ui/economic-map-data.js';
+import {readFileSync} from 'node:fs';
+import {EconomicMapOverlay,selectEconomicMarkers} from '../src/game-ui/economic-map-overlay.js';
+import {createEconomicMapModel,createGovernanceAtlasModel} from '../src/game-ui/economic-map-data.js';
 
 const town=(id,ownerId)=>({id,ownerId,position:[0,0],name:id});
 const a=town('a','self'),b=town('b','known'),c=town('c','hidden');
@@ -39,4 +40,43 @@ test('economic map overlapping markers prioritize real positive amounts over emp
  const rows=[point('empty',1,0),point('small',2,3),point('large',3,9),point('separate',27,5)];
  assert.deepEqual(selectEconomicMarkers(rows).map(row=>row.town.id),['large','separate']);
  assert.deepEqual(selectEconomicMarkers(rows,1).map(row=>row.town.id),['large']);
+});
+
+import {prepared} from './fixtures/regional-seat-campaign.mjs';
+
+test('governance atlas reflects real commissioned seats, local civic buildings and authorized routes',()=>{
+ const f=prepared({rivals:1}),plan=f.seat();
+ let model=createGovernanceAtlasModel(f.state);
+ assert.equal(model.markers.find(row=>row.id===f.ridge.id)?.status,'available');
+ assert.equal(model.markers.find(row=>row.id===f.office)?.status,'operational');
+ assert.equal(model.routes.length,0,'ordinary routes must not be drawn as approved seat or program links');
+ f.commission(plan);
+ model=createGovernanceAtlasModel(f.state);
+ const seat=model.markers.find(row=>row.id===f.ridge.id);
+ assert.equal(seat.status,'operational');assert.match(seat.detail,/\+4 districts/);
+ assert.equal(model.routes.length,1);assert.equal(model.routes[0].id,plan.route.id);
+ assert.deepEqual(model.routes[0].points,plan.route.trail.points);
+ assert.ok(model.markers.every(row=>row.id!==f.state.nations[1].capitalId));
+ f.act({type:'pause-route',id:plan.route.id,paused:true});
+ model=createGovernanceAtlasModel(f.state);
+ assert.equal(model.markers.find(row=>row.id===f.ridge.id).status,'blocked');
+ assert.match(model.markers.find(row=>row.id===f.ridge.id).detail,/Resume the capital supply route/);
+ assert.equal(model.routes[0].status,'blocked');
+});
+
+test('governance atlas marker clicks are opt-in and fall through outside real visible markers',()=>{
+ const picked=[],position=[5,6],overlay={active:true,layer:{value:'governance'},
+  readout:[{p:{x:10,y:12},position}],focus:point=>picked.push(point)};
+ const pick=(x,y)=>EconomicMapOverlay.prototype.pick.call(overlay,x,y);
+ assert.equal(pick(10,12),true);assert.deepEqual(picked,[position]);
+ assert.equal(pick(100,12),false);
+ overlay.layer.value='production';assert.equal(pick(10,12),false);
+ overlay.layer.value='governance';overlay.active=false;assert.equal(pick(10,12),false);
+ assert.equal(picked.length,1);
+});
+
+test('globe dispatch prioritizes placement, measuring and inspector state over civic marker picking',()=>{
+ const main=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
+ const pointerup=main.slice(main.indexOf("canvas.addEventListener('pointerup'"),main.indexOf("canvas.addEventListener('pointercancel'"));
+ assert.match(pointerup,/if\(geography\.current\)geography\.click\(p\);\s*else if\(measure\.active\)measure\.add\(p\);\s*else if\(entityInspector\.pinned\|\|cells\.active\|\|!economicOverlay\.pick\(e\.offsetX,e\.offsetY\)\)inspectAtlas\(e,p\);/);
 });

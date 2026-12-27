@@ -1,7 +1,4 @@
-import {developmentStage,developmentStages} from '../definitions/development.js';
-import {developmentReport,regionalAuthorityBlocker} from '../simulation/development.js';
-import {territorialAdministration} from '../simulation/council.js';
-import {regionalPrograms} from '../definitions/regional-programs.js';
+import {governmentDetail,governmentHeadlineSummary,governmentHeadlineSelect,governmentHeadlineKey,governmentHeadlineEvent,loadGovernmentHeadline} from './gamebar-government.js';
 import {nationPantries,nationWorkforceDetail,nationFoodDetail} from './gamebar-data.js';
 import {foodDays} from './food-alert.js';
 import {researchGamebarCategory} from './gamebar-research.js';
@@ -33,36 +30,6 @@ function foodDetail({state,world,pantries}){
   ...d.types.slice(0,8).map(row=>[{id:row.id,type:'good',label:row.name},fmt(row.stored)+' · '+(d.span?fmt(row.produced)+'/d':'—')])],
   note:'Local edible reserves only; excludes seed reserves, cargo and distant field stock. Output is actual gross production over the last '+(d.span||'7')+' campaign days (not net supply). Food types: stock · output/day.'};
 }
-function governmentDetail({state}){
- const report=developmentReport(state),{stage,paths}=report;
- const rows=[['National stage',developmentStages[stage].name]];
- if(stage==='commonwealth'){
-  const administration=territorialAdministration(state);
-  rows.push(['Districts administered',administration.used+' / '+administration.limit],
-   ['Regional seats',administration.seats.filter(row=>row.active).length+' operational · '+administration.available+' districts available']);
- }
- if(stage!=='commonwealth'){
-  rows.push(['Next stage',developmentStages[stage==='tribe'?'settled':'commonwealth'].name]);
-  const checks=stage==='tribe'?report.settled:[...report.commonwealth,...report.scale];
-  for(const check of checks)rows.push([check.label,check.value+' / '+check.target]);
- }
- for(const path of paths){
-  rows.push([path.name,path.earnedDay!==undefined?'Earned · day '+path.earnedDay:path.met?'Ready for review':path.checks.filter(row=>row.met).length+' / '+path.checks.length+' ready']);
-  if(path.earnedDay===undefined&&!path.met){
-   const research=path.checks.find(check=>check.study&&!check.met);
-   if(research)rows.push([{id:research.study,type:'knowledge'},'Research required']);
-   else for(const check of path.checks.filter(row=>!row.met))rows.push([check.label,check.value+' / '+check.target]);
-  }
- }
- for(const [id,program] of Object.entries(state.regionalPrograms??{})){
-  if(program.ownerId!==state.playerId)continue;
-  const status=program.paused?'Paused':regionalAuthorityBlocker(state,id,program.ownerId)??'Active';
-  rows.push([regionalPrograms[id].name,status+' · '+program.scope.length+(program.scope.length===1?' settlement':' settlements')]);
- }
- const rule=stage==='tribe'?' Earn one development path and satisfy both stage requirements.':stage==='settled'?' Complete a Council hall and meet either the population or path requirement.':'';
- return {rows,note:developmentStages[stage].detail+rule};
-}
-
 // Add a definition for future stats without changing the clock or the header.
 export const gamebarCategories=[
  {id:'population',label:'Population',page:'workforce',icon:'population',
@@ -77,9 +44,9 @@ export const gamebarCategories=[
  {id:'stockpile',label:'Stockpile',icon:'stockpile',value:({stockpileSummary})=>stockpileSummary.value,
   ariaLabel:({stockpileSummary})=>stockpileSummary.ariaLabel},
  commerceGamebarCategory,
- {id:'government',label:'Government',page:'government-institutions',icon:'government',detail:governmentDetail,
-  value:({nation})=>developmentStage(nation)==='settled'?'Settled':developmentStages[developmentStage(nation)].name,
-  ariaLabel:({nation})=>'Government · '+developmentStages[developmentStage(nation)].name}
+ {id:'government',label:'Government',page:'council',icon:'government',detail:governmentDetail,
+  value:({governmentSummary})=>governmentSummary.value,tone:({governmentSummary})=>governmentSummary.tone,
+  ariaLabel:({governmentSummary})=>governmentSummary.label}
 ];
 
 export function campaignGamebar(root,tooltip,openPage,openTown){
@@ -129,7 +96,25 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  const title=element('h3'),rows=element('dl'),note=element('p',null,'gamebar-note'),hint=element('p','Click to open full breakdown','gamebar-hint');
  const stockpileHover=element('div',null,'gamebar-stockpile-hover');stockpileHover.hidden=true;
  const commerceHover=element('div',null,'gamebar-commerce-hover');commerceHover.hidden=true;
- tooltip.append(title,rows,stockpileHover,commerceHover,note,hint);
+ const governmentSettings=element('div',null,'gamebar-government-settings');governmentSettings.hidden=true;
+ tooltip.append(title,rows,stockpileHover,commerceHover,note,governmentSettings,hint);
+ let governmentKey,governmentHeadline='stage',governmentSampleAt=-Infinity,governmentSummary;
+ function applyGovernmentSummary(){
+  if(!context)return;
+  context.governmentSummary=governmentSummary=governmentHeadlineSummary(context,governmentHeadline);
+  const tab=tabs.find(({def})=>def.id==='government');
+  if(tab){
+   tab.value.textContent=governmentSummary.value;
+   tab.control.dataset.tone=governmentSummary.tone;
+   tab.control.setAttribute('aria-label',governmentSummary.label);
+  }
+ }
+ window.addEventListener(governmentHeadlineEvent,event=>{
+  if(!context||event.detail.key!==governmentKey)return;
+  governmentHeadline=event.detail.headline;governmentSampleAt=-Infinity;applyGovernmentSummary();
+  const select=governmentSettings.querySelector('select');
+  if(select&&select.value!==governmentHeadline)select.value=governmentHeadline;
+ });
  tooltip.dataset.helpSurface='';tooltip.setAttribute('role','region');tooltip.setAttribute('aria-label','National statistics details');
  const stockpile=createStockpileGamebar({hoverHost:stockpileHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide});
  const commerce=createCommerceGamebar({hoverHost:commerceHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide,openPage});
@@ -157,34 +142,80 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
  }
  function retained(){return active&&(active.control.matches(':hover,:focus-visible')||tooltip.matches(':hover')||tooltip.contains(document.activeElement)||hasHelpTipWithin(tooltip));}
  function delayClose(){cancelClose();closeTimer=setTimeout(()=>{if(!retained())hide();},280);}
- const links=()=>[...tooltip.querySelectorAll('button:not(:disabled),a[href]')].filter(el=>el.getClientRects().length);
- const detailCell=(tag,value)=>{
-  const cell=element(tag);if(value&&typeof value==='object'&&value.id)cell.append(catalogueLink(value.id,value.label,value.type));
-  else cell.textContent=value??'';return cell;
- };
+ const links=()=>[...tooltip.querySelectorAll('button:not(:disabled),a[href],select:not(:disabled)')].filter(el=>el.getClientRects().length);
+ const detailRows=new Map();
+ function patchCell(cell,value){
+  const key=JSON.stringify(value??'');
+  if(cell.dataset.detailValue===key)return;
+  cell.dataset.detailValue=key;
+  delete cell.dataset.tone;cell.removeAttribute('title');
+  if(value&&typeof value==='object'&&value.id)cell.replaceChildren(catalogueLink(value.id,value.label,value.type));
+  else if(value&&typeof value==='object'&&value.page)cell.replaceChildren(button(value.label,()=>{
+   hide();
+   if(openPage(value.page)!==false&&value.program)document.dispatchEvent(new CustomEvent('government-program-focus',{detail:{id:value.program}}));
+  },'gamebar-detail-link'));
+  else if(value&&typeof value==='object'){
+   cell.textContent=value.text??'';
+   if(value.tone)cell.dataset.tone=value.tone;
+   if(value.title)cell.title=value.title;
+  }else cell.textContent=value??'';
+ }
+ function patchDetailRows(data){
+  const desired=[],seen=new Map(),keys=new Set();
+  for(const [name,value,explicit] of data){
+   const identity=explicit??(typeof name==='object'?JSON.stringify([name.id,name.type,name.page,name.label]):String(name));
+   const count=seen.get(identity)??0;seen.set(identity,count+1);
+   const key=JSON.stringify([active.def.id,identity,count]);keys.add(key);
+   let pair=detailRows.get(key);
+   if(!pair){pair=[element('dt'),element('dd')];detailRows.set(key,pair);}
+   patchCell(pair[0],name);patchCell(pair[1],value);desired.push(...pair);
+  }
+  // Keep an unchanged link and its nested help preview mounted even while
+  // unrelated values evolve. Removed anchors are invalidated by the shared
+  // help-surface observer, not by dismissing every preview on every tick.
+  for(const [key,pair] of detailRows)if(!keys.has(key)){
+   for(const cell of pair)cell.remove();detailRows.delete(key);
+  }
+  const focused=rows.contains(document.activeElement)?document.activeElement:null;
+  let cursor=rows.firstChild;
+  for(const cell of desired){
+   if(cell!==cursor)rows.insertBefore(cell,cursor);
+   cursor=cell.nextSibling;
+  }
+  if(focused?.isConnected&&document.activeElement!==focused)focused.focus({preventScroll:true});
+ }
  function position(){
   if(!active)return;
-  const box=active.control.getBoundingClientRect(),width=tooltip.offsetWidth;
-  tooltip.style.left=Math.max(8,Math.min(box.left,innerWidth-width-8))+'px';
+  const box=active.control.getBoundingClientRect(),view=window.visualViewport;
+  const left=view?.offsetLeft??0,top=view?.offsetTop??0,right=left+(view?.width??innerWidth),bottom=top+(view?.height??innerHeight);
+  const width=tooltip.offsetWidth;
+  tooltip.style.left=Math.max(left+8,Math.min(box.left,right-width-8))+'px';
   tooltip.style.top=box.bottom+6+'px';
-  tooltip.style.maxHeight=overlayFor(active.def.id)?Math.max(80,innerHeight-box.bottom-44)+'px':'';
+  tooltip.style.maxHeight=Math.max(1,bottom-box.bottom-(overlayFor(active.def.id)?44:14))+'px';
  }
  function paint(){
   if(!active||!context)return;
   if(active.def.id==='stockpile'){
-   title.textContent='Stockpile · Nation';rows.hidden=note.hidden=true;stockpileHover.hidden=false;commerceHover.hidden=true;
+   title.textContent='Stockpile · Nation';rows.hidden=note.hidden=governmentSettings.hidden=true;stockpileHover.hidden=false;commerceHover.hidden=true;
    hint.textContent='Click to open stockpile and customize your watchlist';stockpile.showHover();position();return;
   }
   if(active.def.id==='commerce'){
-   title.textContent='Commerce · Nation';rows.hidden=note.hidden=true;stockpileHover.hidden=true;commerceHover.hidden=false;
+   title.textContent='Commerce · Nation';rows.hidden=note.hidden=governmentSettings.hidden=true;stockpileHover.hidden=true;commerceHover.hidden=false;
    hint.textContent='Click to open national commerce and customize your watchlist';commerce.showHover();position();return;
   }
   rows.hidden=note.hidden=false;stockpileHover.hidden=commerceHover.hidden=true;hint.textContent='Click to open full breakdown';
-  const data=active.def.detail(context),key=JSON.stringify(data);
+  governmentSettings.hidden=active.def.id!=='government';
+  if(!governmentSettings.hidden){
+   const select=governmentSettings.querySelector('select');
+   if(governmentSettings.dataset.key!==governmentKey||!select){
+    governmentSettings.dataset.key=governmentKey;
+    governmentSettings.replaceChildren(governmentHeadlineSelect(context.projectId,context.state.playerId));
+   }else if(select.value!==governmentHeadline)select.value=governmentHeadline;
+  }
+  const data=active.def.detail(context),key=JSON.stringify([active.def.id,data]);
   if(signature===key)return;
   signature=key;title.textContent=active.def.label+' · Nation';
-  dismissHelpTipWithin(tooltip);
-  rows.replaceChildren(...data.rows.flatMap(([name,value])=>[detailCell('dt',name),detailCell('dd',value)]));
+  patchDetailRows(data.rows);
   note.textContent=data.note;position();
  }
  function show(tab){
@@ -237,6 +268,13 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
    const towns=report.towns;
    const nation=state.nations.find(row=>row.id===state.playerId);
    context={state,world,towns,nation,report,projectId,population:report.population,pantries:nationPantries(state,world,towns,{sampled})};
+   const key=governmentHeadlineKey(projectId,state.playerId);
+   if(key!==governmentKey){governmentKey=key;governmentHeadline=loadGovernmentHeadline(projectId,state.playerId);governmentSampleAt=-Infinity;governmentSummary=null;}
+   const now=performance.now();
+   if(!governmentSummary||!sampled||governmentHeadline==='stage'||now-governmentSampleAt>=350){
+    governmentSampleAt=now;governmentSummary=governmentHeadlineSummary(context,governmentHeadline);
+   }
+   context.governmentSummary=governmentSummary;
    stockpile.update(context);context.stockpileSummary=stockpile.summary();
    commerce.update(context);context.commerceSummary=commerce.summary();
    for(const {def,control,value,extra} of tabs){
@@ -254,6 +292,6 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
     if(active)paint();
     paintFull();
    }
-  },hide,reset(){context=null;lastFull=null;detailContext=null;townSignature=foodSignature='';search.value='';page=0;hide();stockpile.reset();commerce.reset();for(const {def,control} of tabs)if(def.available)control.hidden=true;}
+  },hide,reset(){context=null;governmentKey=null;governmentSummary=null;governmentSampleAt=-Infinity;lastFull=null;detailContext=null;townSignature=foodSignature='';search.value='';page=0;hide();stockpile.reset();commerce.reset();for(const {def,control} of tabs)if(def.available)control.hidden=true;}
  };
 }

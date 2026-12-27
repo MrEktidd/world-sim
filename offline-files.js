@@ -14,6 +14,8 @@ export const OFFLINE_FILES = [
 
  "./src/game-ui/commerce.js",
  "./src/game-ui/commerce.css",
+ "./src/game-ui/government-program-status.js",
+ "./src/game-ui/gamebar-government.js",
  "./src/game-ui/gamebar-commerce.js",
  "./src/game-ui/gamebar-commerce.css",
  "./src/simulation/market-summary.js",
@@ -31,7 +33,6 @@ export const OFFLINE_FILES = [
  "./src/simulation/regional-industry.js",
  "./src/simulation/regional-works.js",
  "./src/game-ui/regional-programs.js",
- "./src/game-ui/government-program-status.js",
  "./src/simulation/development.js",
  "./src/simulation/regional-seats.js",
  "./src/simulation/settlement-charters.js",

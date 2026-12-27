@@ -59,6 +59,17 @@ const suites=new Map([
   const {checkRegionalSeats}=await import('./regional-seats-smoke.mjs');
   await checkRegionalSeats(browser,url);
  }],
+ ['government-gamebar',async(browser,url)=>{
+  const captureDir=process.env.WORLDSIM_GOVERNMENT_SCREENSHOTS;
+  if(captureDir)await mkdir(captureDir,{recursive:true});
+  const {checkGovernmentHeaderFit,checkGovernmentGamebar}=await import('./government-gamebar-smoke.mjs');
+  await checkGovernmentHeaderFit(browser,url,{captureDir});
+  await checkGovernmentGamebar(browser,url,{captureDir});
+ }],
+ ['delegation-draft',async(browser,url)=>{
+  const {checkDelegationDraft}=await import('./delegation-draft-smoke.mjs');
+  await checkDelegationDraft(browser,url);
+ }],
  ['cultivation',(browser,url)=>checkProduction(browser,url,{cultivation:true})]
 ]);
 const requested=process.argv.slice(2);
