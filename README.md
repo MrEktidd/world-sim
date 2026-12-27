@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.32 — Regional Powers
+# World Sim — Alpha 0.4.33 — The Art of Governing
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -8,13 +8,17 @@ World Sim is a local-first ancient civilization strategy game built on the World
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
 
+## The Art of Governing
+
+Review a civilization's earned milestones, unlocks, institutions, programs and settlement roles from focused Government pages. See actual program outcomes, retain explicit policy drafts across live days, and customize the Government gamebar. The optional **Atlas → Governance** layer shows your real chartered settlements, civic institutions, regional seats and authorized supply links. [Player guide and validation](docs/art-of-governing.md)
+
 ## Regional Powers
 
 A Commonwealth can commission up to three regional seats through **Government → Settlements**. Each qualifying seat adds four districts to the existing administration limit. Review your existing claims, available capacity and any suspended seats in **Territory → Frontier**. [Requirements and validation](docs/regional-powers.md)
 
 ## The Connected Commonwealth
 
-Open **Government → Institutions** to review Food Security, Industrial Development and Public Works. Choose the settlements, facilities or corridors to include, inspect the current costs and bottlenecks, and authorize a proposal. Food Security coordinates domestic shipments. Industrial Development makes goods for local reserves and approved export buffers. Public Works funds placed construction, housing and road upgrades using ordinary builders and materials. [Program rules and campaign results](docs/connected-commonwealth.md)
+Open **Government → Programs** to review Food Security, Industrial Development and Public Works. Choose the settlements, facilities or corridors to include, inspect the current costs and bottlenecks, and authorize a proposal. Food Security coordinates domestic shipments. Industrial Development makes goods for local reserves and approved export buffers. Public Works funds placed construction, housing and road upgrades using ordinary builders and materials. [Program rules and campaign results](docs/connected-commonwealth.md)
 
 ## National Direction
 

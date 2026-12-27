@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-world-sim-release="0.4.32"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.32 — Regional Powers</title><link rel="stylesheet" href="./src/theme.css?v=0.4.32"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/commerce.css?v=0.4.32"><link rel="stylesheet" href="./src/game-ui/gamebar-commerce.css?v=0.4.32"></head>
+<html lang="en" data-world-sim-release="0.4.33"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.33 — The Art of Governing</title><link rel="stylesheet" href="./src/theme.css?v=0.4.33"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/commerce.css?v=0.4.33"><link rel="stylesheet" href="./src/game-ui/gamebar-commerce.css?v=0.4.33"></head>
 <body class="launcher-open">
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.4.32</p>
+  <p>Local library <span>·</span> Alpha 0.4.33</p>
  </header>
  <div class="project-shell">
   <div id="project-library">
@@ -311,6 +311,8 @@
  <section id="settlement-trends-page" class="management-page campaign-panel" aria-label="Settlement trends" hidden></section>
  <section id="council-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="policies-page" class="management-page campaign-panel civic-page" hidden></section>
+ <section id="government-development-page" class="management-page campaign-panel civic-page" hidden></section>
+ <section id="government-programs-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="government-institutions-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="civic-settlements-page" class="management-page campaign-panel civic-page" hidden></section>
  <section id="trade-markets-page" class="management-page campaign-panel commerce-page" hidden></section>
@@ -377,7 +379,7 @@
 <div id="studio-mapbar" aria-label="Map controls"><div class="map-modes" id="modes" role="group" aria-label="Map view"><button type="button" data-mode="0" aria-pressed="true">Satellite</button><button type="button" data-mode="1" aria-pressed="false">Elevation</button><button type="button" data-mode="2" aria-pressed="false">Biomes</button><button type="button" data-mode="3" aria-pressed="false">Resources</button><select id="atlas-thematic-mode" aria-label="Thematic map view">
  <option value="">Themes</option><option value="4">Political</option><option value="5">Cultures</option><option value="6">Religions</option><option value="7">Population density</option><option value="8">Provinces</option></select></div>
  <div class="map-tool-group">
-  <button type="button" id="economic-map-open" aria-controls="economic-map-controls" aria-expanded="false" aria-pressed="false" hidden>Economic</button>
+  <button type="button" id="economic-map-open" aria-controls="economic-map-controls" aria-expanded="false" aria-pressed="false" hidden>Atlas</button>
   <button type="button" id="show-layers" aria-controls="studio-layers" aria-expanded="false">Layers</button>
   <button type="button" class="studio-tool" id="measure-open" title="Measure geography" aria-label="Measure geography" aria-pressed="false">Measure</button>
   <button type="button" id="studio-tools-toggle" aria-controls="studio-tools" aria-expanded="false">Tools</button>
@@ -385,14 +387,14 @@
  </div>
  <div id="economic-map-controls" class="studio-popover" data-dropdown-reveal hidden>
   <div class="section-title">ECONOMIC MAP</div>
-  <label class="toggle"><span>Show economic overlay</span><input id="economic-map-enabled" type="checkbox"><span class="switch"></span></label>
+  <label class="toggle"><span>Show atlas overlay</span><input id="economic-map-enabled" type="checkbox"><span class="switch"></span></label>
   <div class="economic-map-fields">
-   <label>Layer <select id="economic-map-layer" aria-label="Economic map layer"></select></label>
+   <label>Layer <select id="economic-map-layer" aria-label="Atlas layer"></select></label>
    <label>Good <select id="economic-map-good" aria-label="Economic map good"></select></label>
   </div>
   <label class="toggle"><span>Active foreign caravans</span><input id="economic-map-routes" type="checkbox" checked><span class="switch"></span></label>
   <output id="economic-map-caption"></output>
-  <div id="economic-map-active-routes" aria-label="Visible foreign caravans"></div>
+  <div id="economic-map-active-routes" aria-label="Visible atlas entries"></div>
   <p class="quality-note">Marker size compares the selected figure. Known settlements only. Dashed links are schematic, not navigable trails.</p>
  </div>
  <div id="studio-layers" class="studio-popover" data-dropdown-reveal hidden><div class="section"><div class="section-title">OVERLAYS</div><label class="toggle"><span>Cloud cover</span><input id="clouds" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Atmosphere</span><input id="atmosphere" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Sunlight</span><input id="sunlight" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Coordinate grid</span><input id="grid" type="checkbox"><span class="switch"></span></label><label class="toggle"><span>Rivers</span><input id="rivers" type="checkbox" checked><span class="switch"></span></label><label class="toggle"><span>Cell boundaries</span><input id="cell-boundaries" type="checkbox"><span class="switch"></span></label></div>
@@ -519,4 +521,4 @@
  </section>
 </aside>
 <div id="toast" role="status" hidden></div>
-<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.32</span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>
+<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.33</span><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>

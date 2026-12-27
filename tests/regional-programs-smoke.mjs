@@ -55,9 +55,10 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await page.setInputFiles('#world-archive-file',await campaignArchive());
   await page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
   const governing=page.getByRole('button',{name:'Government · Commonwealth',exact:true});
-  await governing.click();
-  const panel=page.locator('#government-institutions-page');
-  await panel.getByRole('heading',{name:'Institutions',exact:true}).waitFor();
+  const showPrograms=async()=>{await governing.click();await page.locator('#management-pages').getByRole('button',{name:'Programs',exact:true}).click();};
+  await showPrograms();
+  const panel=page.locator('#government-programs-page');
+  await panel.getByRole('heading',{name:'Programs',exact:true}).waitFor();
   const section=id=>panel.locator('details[data-council-key="regional-'+id+'"]');
   const expand=async id=>{
    const details=section(id);
@@ -69,6 +70,11 @@ export async function checkRegionalPrograms(browser,baseUrl){
   const food=await expand('food');
   await food.getByRole('checkbox',{name:'Hearth',exact:true}).check();
   await food.getByRole('checkbox',{name:'Ridge',exact:true}).check();
+  await food.getByRole('button',{name:'Review Food Security plan'}).click();
+  await food.getByText(/first delivery in/).waitFor();
+  await food.getByLabel('Target days of food').selectOption('30');
+  assert.equal(await food.getByRole('button',{name:'Authorize Food Security'}).count(),0,'Changing reserve target invalidates prior consent');
+  await food.getByLabel('Target days of food').selectOption('21');
   await food.getByRole('button',{name:'Review Food Security plan'}).click();
   await food.getByText(/first delivery in/).waitFor();
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,'food-security.png')});
@@ -87,7 +93,7 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await supply.getByRole('button',{name:'Save route · take manual control',exact:true}).waitFor();
   await supply.getByRole('button',{name:'Cancel',exact:true}).click();
 
-  await governing.click();
+  await showPrograms();
   const industry=await expand('industry');
   await industry.getByLabel('Workshop recipe').selectOption({label:'Woodworking Shelter · Saw pine'});
   const buffer=industry.getByLabel('Export buffer (boards)');
@@ -111,7 +117,7 @@ export async function checkRegionalPrograms(browser,baseUrl){
   for(const title of ['Food Security','Industrial Development','Public Works'])await tip.getByText(title,{exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await page.setViewportSize({width:360,height:800});
-  await governing.click();
+  await showPrograms();
   const mobileWorks=await expand('works');
   assert.ok(await mobileWorks.evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Public Works fits a 360 px view');
   const readable=async section=>section.locator('.civic-program-entry').evaluateAll(rows=>rows.length>0&&rows.every(row=>{
@@ -136,8 +142,8 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await page.waitForSelector('#project-launcher:not([hidden]) #project-library[aria-busy=false]');
   await page.setInputFiles('#world-archive-file',{name:'commonwealth-reload.world',mimeType:'application/zip',buffer:archive});
   await page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
-  await governing.click();
-  for(const id of ['food','industry','works'])await section(id).locator('summary').getByText('Active',{exact:true}).waitFor();
+  await showPrograms();
+  for(const id of ['food','industry','works'])await section(id).locator('summary [data-authorization=authorized]').waitFor();
   const restoredFood=await expand('food');
   await restoredFood.getByRole('button',{name:'Inspect shipment'}).click();
   await foodRoute.getByRole('button',{name:'Manage at origin'}).click();
@@ -148,8 +154,9 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await confirm.click();
   await supply.locator('.supply-route').filter({has:page.getByRole('heading',{name:heading,exact:true})}).waitFor();
   assert.equal(await supply.locator('.supply-route').filter({hasText:'Food Security'}).count(),0,'Manual edit keeps route but removes program ownership');
-  await governing.click();
-  await section('food').locator('summary').getByText('Active',{exact:true}).waitFor();
+  await showPrograms();
+  await section('food').locator('summary [data-authorization=authorized]').waitFor();
+  await section('food').locator('summary').getByText('Needs attention',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }

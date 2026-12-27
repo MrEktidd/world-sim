@@ -40,6 +40,7 @@ export function contentIcon(definition,{item=Boolean(definition.kind)}={}){
  const icon=document.createElement('span');
  icon.className=item?'content-icon content-icon--item':'content-icon';
  icon.setAttribute('aria-hidden','true');
+ icon.dataset.contentIcon=definition.id??'';
  const {src,glyph}=resolveItemIcon(definition);
  icon.textContent=glyph;
  function showImage(path){

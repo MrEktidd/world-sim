@@ -486,7 +486,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#economic-map-overlay'),false);
   // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
   assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
-  assert.match(await page.locator('#game-version').textContent(),/^ALPHA 0\.4\.32$/);
+  assert.match(await page.locator('#game-version').textContent(),/^ALPHA 0\.4\.33$/);
   assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const identity=await page.evaluate(()=>{
    const planet=document.querySelector('#world-name'),nation=document.querySelector('#nation-summary');
@@ -929,19 +929,22 @@ export async function checkCampaign(browser,url){
    if(panel==='council'){
     const nav=page.locator('#management-pages'),policies=page.locator('#policies-page');
     await page.getByRole('button',{name:'Review national development'}).click();
-    const institutions=page.locator('#government-institutions-page');
+    const institutions=page.locator('#government-institutions-page'),development=page.locator('#government-development-page');
+    await development.getByRole('heading',{name:'Development',exact:true}).waitFor();
+    await development.getByRole('heading',{name:'Tribe',exact:true}).waitFor();
+    assert.equal(await development.locator('.civic-stage-point[aria-current=step]').count(),1);
+    if(process.env.WORLDSIM_GOVERNMENT_SCREENSHOT)await page.screenshot({path:process.env.WORLDSIM_GOVERNMENT_SCREENSHOT});
+    await nav.getByRole('button',{name:'Institutions',exact:true}).click();
     await institutions.getByRole('heading',{name:'Institutions',exact:true}).waitFor();
-    await institutions.getByRole('heading',{name:'Tribe',exact:true}).waitFor();
     assert.match(await institutions.innerText(),/Public Works Office[\s\S]*36 labour-hours/);
     assert.equal(await institutions.getByRole('button',{name:'Place Public Works Office',exact:true}).count(),0);
-    if(process.env.WORLDSIM_GOVERNMENT_SCREENSHOT)await page.screenshot({path:process.env.WORLDSIM_GOVERNMENT_SCREENSHOT});
     const governing=page.getByRole('button',{name:'Government · Tribe',exact:true});
     await governing.focus();
-    await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByText('National stage',{exact:true}).waitFor();
+    await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByRole('button',{name:'Civilization stage',exact:true}).waitFor();
+    await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByText('Tribe',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await governing.click();
-    await institutions.getByRole('heading',{name:'Institutions',exact:true}).waitFor();
-    await nav.getByRole('button',{name:'Council',exact:true}).click();
+    await page.locator('#council-page:visible h2').waitFor();
 
     await page.evaluate(()=>{
      const animate=Element.prototype.animate;
