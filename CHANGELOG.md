@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.35 · Campaign Loading
+
+- Show the existing loading style from the moment a saved campaign is opened, including real geography, state-restoration and renderer stages. Keep it visible until the first globe frame is drawn, and return to the library on failure.
+- Preserve the new-campaign setup and save format.
+
 ## 0.4.34 · Safe Release Updates
 
 - Show when a newer offline release is downloading or ready, in the local campaign library and game footer.

@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.34 — Safe Release Updates
+# World Sim — Alpha 0.4.35 — Campaign Loading
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 

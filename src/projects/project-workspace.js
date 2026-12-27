@@ -50,16 +50,18 @@ export class ProjectWorkspace {
   planet.hydrology={...settings,features};
   record.surface={...record.surface,hydrology,cellData:{...cellData,lakeArea}};
  }
- async initialize(record,progress,save){
+ async initialize(record,progress,save,beforeSetup){
   if(record.edits.simulation?.playerId){
    await this.applyPlacement(record,progress);
    await this.applyHydrology(record,progress);
+   progress('Restoring campaign state…');
    prepareCampaign(record);
    await save?.(record);
    return this.mount(record);
   }
   prepareCampaign(record);
   progress('Configure your new world.');
+  beforeSetup?.();
   return this.setup.open(record,async (config,reportStage)=>{
    // Keep the original geography and edits available for a fresh attempt.
    const attempt={...record,project:{...record.project},edits:{...record.edits}};
@@ -71,8 +73,10 @@ export class ProjectWorkspace {
    await this.mount(attempt,()=>save(attempt));
   });
  }
- async open(id,progress){
+ async open(id,progress,beforeSetup){
+  progress('Reading saved campaign…');
   const record=await store.openProject(id);
+  progress('Preparing saved geography…');
   const {foundation}=record;
   if(foundation.type==='raster')record.surface=foundation.raster;
   else {
@@ -95,6 +99,7 @@ export class ProjectWorkspace {
     }
    }
   }
+  if(Object.keys(record.edits.layers??{}).length)progress('Restoring map layers…');
   record.mapLayers=await loadLayers(record.edits,progress);
   const legacy=!record.project.simulationVersion;
   if(legacy)record.project.name=record.project.name.slice(0,85)+' (Dawn)';
@@ -111,7 +116,7 @@ export class ProjectWorkspace {
     attempt.project=await store.saveEdits(legacyCopy?.id??id,legacyCopy?.revision??revision,
      {planet:settings,generation,simulation},{name,keepCultures,planet});
    }
-  });
+  },beforeSetup);
  }
  async create(files,progress,previous){
   validateSourceFiles(files);

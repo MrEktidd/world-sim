@@ -1,7 +1,7 @@
 import {campaignAction} from './campaign-actions.mjs';
 import {project,DEFAULT_VIEW} from '../src/geo.js';
-import {SIMULATION_VERSION} from '../src/simulation/engine.js';
 import {APP_VERSION} from '../src/projects/project-schema.js';
+import {SIMULATION_VERSION} from '../src/simulation/engine.js';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {createRequire} from 'node:module';
@@ -1073,8 +1073,30 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.inputValue('#ui-highlight'),'#bb7030');
   assert.equal(await page.inputValue('#ui-blur'),'8');
   assert.equal(await page.inputValue('#ui-transparency'),'30');
+  // Exercise the real saved-game path offline, including a painted loader
+  // before IndexedDB reads and renderer stages rather than a fake timer.
+  await page.evaluate(()=>{
+   const overlay=document.querySelector('#campaign-loading');
+   const detail=document.querySelector('#campaign-loading-detail');
+   window.restoreLoading={stages:[],painted:false,blocked:false};
+   const observer=new MutationObserver(()=>{
+    if(overlay.hidden)return;
+    window.restoreLoading.stages.push(detail.textContent);
+    window.restoreLoading.blocked=document.querySelector('#project-launcher').inert;
+    requestAnimationFrame(()=>{if(!overlay.hidden)window.restoreLoading.painted=true;});
+   });
+   observer.observe(overlay,{attributes:true,attributeFilter:['hidden']});
+   observer.observe(detail,{childList:true,subtree:true,characterData:true});
+  });
   await page.getByRole('button',{name:'Open',exact:true}).first().click();
   await ready();
+  await page.waitForSelector('#campaign-loading',{state:'hidden'});
+  const restoreLoading=await page.evaluate(()=>window.restoreLoading);
+  assert.ok(restoreLoading.painted,'Saved campaign loader paints before restoration completes');
+  assert.ok(restoreLoading.blocked,'Library controls are blocked while opening');
+  assert.ok(restoreLoading.stages.includes('Reading saved campaign…'));
+  assert.ok(restoreLoading.stages.includes('Drawing the globe…'));
+  assert.equal(await page.locator('#project-launcher').evaluate(el=>el.inert),false);
   assert.equal(await page.locator('#source-page').isVisible(),true);
   assert.deepEqual(await railAssets(),Array(15).fill(true));
   await verify(date);
