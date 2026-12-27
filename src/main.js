@@ -2,10 +2,9 @@ import {EconomicMapOverlay} from './game-ui/economic-map-overlay.js';
 import {MilitaryOverlay} from './game-ui/military-overlay.js';
 import {firstContactHint,visibleCampaign} from './game-ui/contacts.js';
 import {RoadOverlay,LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
-import {routeCrews} from './simulation/transport.js';
+import {routeCrews,supplyRouteTrail} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
 import {supplyPanel} from './game-ui/supply.js';
-import {landTrail} from './world/land-trail.js';
 import {localInventories} from './simulation/economy.js';
 import {Catalogue,illustratedLabel,bindCatalogueReference} from './game-ui/catalogue.js';
 import {preloadMapMarkers} from './game-ui/content-icons.js';
@@ -154,7 +153,7 @@ const entityInspector = new WorldInspector({
    previewTrail(originId,destinationId,waypoint){
     const origin=game.state.settlements.find(town=>town.id===originId);
     const destination=game.state.settlements.find(town=>town.id===destinationId);
-    return origin&&destination?landTrail(game.record.world,origin.position,destination.position,{waypoint}):null;
+    return origin&&destination?supplyRouteTrail(game.state,game.record.world,origin,destination,{waypoint}):null;
    },
    showTrail:showSupplyTrail
   }):tab==='housing'?housingPanel(game.state,game.state.settlements.find(town=>town.id===record.id),

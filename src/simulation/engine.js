@@ -27,7 +27,7 @@ import {inventoryId} from './inventory.js';
 import {recordEconomicTransactions,migrateEconomicHistory,validEconomicHistory} from './economic-history.js';
 import {worksiteDeliveryPlan} from './worksite-route.js';
 import {sendFounders} from './founders.js';
-import {landTrail} from '../world/land-trail.js';
+import {supplyTrail} from '../world/land-trail.js';
 import {advanceTransport,dispatchTransport,equipRouteFrames,transportActions,transportCommand,validTransport} from './transport.js';
 import {facilityActions,facilityCommand,facilityDay,protectedConstructionStock,releaseBuildingMaterials,validFacilityJobs} from './production.js';
 import {feedSettlements,validFoodState} from './food.js';
@@ -137,7 +137,7 @@ function applyCommand(state,input,world){
   const next=sendFounders(state,input,world);
   return synchronizePopulationDynamics(state,next,{originId:input.originId,destinationId:input.destinationId});
  }
- if(state&&transportActions.has(input?.type))return reconcileLabour(state,transportCommand(state,input,world,identity,landTrail),input);
+ if(state&&transportActions.has(input?.type))return reconcileLabour(state,transportCommand(state,input,world,identity,supplyTrail),input);
  if(state&&facilityActions.has(input?.type))return facilityCommand(state,input,world.radius);
  if(state&&economicActions.has(input?.type)){
   let next=economicCommand(state,input,world);

@@ -1,3 +1,4 @@
+import {trailCellIds} from '../world/land-trail.js';
 import {roadLevels} from '../definitions/exchange.js';
 import {economicIndex,workforceSummary} from './economy.js';
 import {destination} from '../world/operating-region.js';
@@ -52,10 +53,9 @@ export function roadWorkPlan(state,{routeId,workers},world,{preview=false}={}){
  const spec=roadLevels[level];
  if(!spec)return {blocker:'This corridor has reached its current road standard.'};
  if(current?.project&&holders.get(current.project)?.lifecycle==='planned')return {blocker:'Work is already underway on this corridor.'};
- if(route.trail.points.some(point=>{
-  const row=world.cells.pick(...point),owner=state.owners[world.cells.data.ids[row]];
-  return owner&&owner!==origin.ownerId;
- }))return {blocker:'Road work requires a corridor outside foreign territory.'};
+ const cells=trailCellIds(world,route.trail.points);
+ if(!cells||cells.some(id=>state.owners[id]&&state.owners[id]!==origin.ownerId))
+  return {blocker:'Road work requires a verified corridor outside foreign territory.'};
  if(!Number.isInteger(workers)||workers<1||workers>4||workforceSummary(state,origin).unassigned<workers)
   return {blocker:'Choose 1–4 available builders at the origin.'};
  const nation=state.nations.find(n=>n.id===origin.ownerId);

@@ -154,7 +154,7 @@ export class LogisticsJourneyOverlay {
   if(canvas.width!==Math.round(w*dpr))canvas.width=Math.round(w*dpr);
   if(canvas.height!==Math.round(h*dpr))canvas.height=Math.round(h*dpr);
   const ctx=canvas.getContext('2d');
-  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';
   ctx.clearRect(0,0,w,h);
   let traceBudget=maxSegments;
   for(const [journey] of [...(selectedPoint?[[selected,selectedPoint]]:[]),...others]){
@@ -270,7 +270,7 @@ export class RoadOverlay {
   const project=viewportProjector(w,h,view),ctx=c.getContext('2d');
   if(c.width!==Math.round(w*d))c.width=Math.round(w*d);
   if(c.height!==Math.round(h*d))c.height=Math.round(h*d);
-  ctx.setTransform(d,0,0,d,0,0);ctx.lineCap='round';
+  ctx.setTransform(d,0,0,d,0,0);ctx.lineCap='round';ctx.lineJoin='round';
   const drawn=new Set(),pending=new Map();
   const candidates=cellsInView(this.index,view,w/h,maxSegments,this.bounds);
   for(const i of candidates){const key=this.chunks[i].key;pending.set(key,(pending.get(key)??0)+1);}
@@ -280,21 +280,24 @@ export class RoadOverlay {
    const {key,route,start,end}=this.chunks[i];
    if(!drawn.has(key)&&drawn.size>=maxRoads)continue;
    const level=this.levels.get(key);if(!level)continue;
-   let last=project(...route.trail.points[start]),visible=false,examined=0;
+   let last=project(...route.trail.points[start]),visible=false,examined=0,connected=false;
    ctx.beginPath();
    for(let j=start+1;j<=end&&segments<maxSegments;j++,segments++,examined++){
     const p=project(...route.trail.points[j]);
     if(p&&last&&Math.max(p.x,last.x)>=0&&Math.min(p.x,last.x)<=w&&Math.max(p.y,last.y)>=0&&Math.min(p.y,last.y)<=h){
-     ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);visible=true;
-    }
+     if(!connected)ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);visible=true;connected=true;
+    }else connected=false;
     last=p;
    }
    if(examined===end-start)pending.set(key,pending.get(key)-1);
    if(!visible)continue;
    if(!drawn.size)ctx.clearRect(0,0,w,h);
+   // Earthy shoulders and lighter worn surfaces distinguish a dirt trail
+   // from an established graded road without painting over the terrain.
+   ctx.setLineDash([]);
+   ctx.strokeStyle=level===1?'#49351e90':'#493c28bb';ctx.lineWidth=level===1?3.4:5;ctx.stroke();
    ctx.setLineDash(level===1?[5,3]:[]);
-   ctx.strokeStyle='#231b14aa';ctx.lineWidth=level+2;ctx.stroke();
-   ctx.strokeStyle=level===1?'#c49b67':'#ead3a0';ctx.lineWidth=level===1?1.3:2.6;ctx.stroke();drawn.add(key);
+   ctx.strokeStyle=level===1?'#d3af7a':'#e5cca0';ctx.lineWidth=level===1?1.6:2.8;ctx.stroke();drawn.add(key);
   }
   // Suppress a crew trace only if every candidate chunk for that corridor
   // was examined; otherwise its own trace remains a fallback.

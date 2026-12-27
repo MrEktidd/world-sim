@@ -50,3 +50,9 @@ Route interpolation uses the same trail, dispatch and phase, resumes from the la
 Settlement silhouettes distinguish encampments, villages, towns and cities at equal housing and preserve the bounded housing tier. Regional field patterns fit the projected farm footprint rather than a fixed 216-pixel square. These remain ornaments and are not surveyed construction or crop acreage.
 
 Added regression tests for identical paths across campaigns, geographic culling and traffic-only update stability, interrupted motion, dispatch/trail changes, speed/resize, rank silhouettes and saved nearby-crew preference. No changes to simulation, route durations or the save schema version.
+
+### Natural supply trails
+
+New domestic cargo routes first find a valid terrain-weighted land corridor, then run a bounded local refinement. The refinement tests longer direct arcs and small alternate bends across actual land cells, accepts them only when distance and travel effort do not increase (within numerical precision), and retains existing bends where a shortcut would cross water, unsuitable terrain or an invalid ford. Reciprocal routes use canonical geometry, and route previews and authorization share the same path selector. Existing trips and already-established roads are preserved, including corridors whose previous cargo route was removed.
+
+Road construction checks all sampled route districts, not just its now-sparser waypoints, so simplified geometry does not bypass foreign-territory restrictions. Existing international, military, immigration and worksite search callers retain their original routing behavior. Refinement uses an explicit bounded sample/attempt allowance at route survey time, not a new daily simulation pass. Tracks have darker earthy shoulders and a fine worn surface, with rounded joins; graded roads are wider and continuous.

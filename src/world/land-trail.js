@@ -38,9 +38,17 @@ function join(a,b){
   crossings:a.crossings+b.crossings,crossingEffortM:a.crossingEffortM+b.crossingEffortM};
 }
 
-function search(world,from,to,budget,maxDistanceM=Infinity){
+function search(world,from,to,budget,maxDistanceM=Infinity,{refine=false,verifyPoints=null}={}){
  const {cells,radius}=world,{data,placementSurface:surface}=cells;
- const nodes=new Map(),anchors=new Map(),edges=new Map();
+ const nodes=new Map(),anchors=new Map(),edges=new Map(),adjacency=new Map();
+ const neighbors=row=>{
+  if(!adjacency.has(row))adjacency.set(row,new Set(Array.from(cells.neighbors(row)??[],other=>cells.row(other)).filter(other=>other>=0&&data.kinds[other]===1)));
+  return adjacency.get(row);
+ };
+ // A diagonal across the corner of four dry cells is safe; two isolated
+ // polygons touching at a single point (or a water pinch) are not.
+ const connected=(a,b)=>a===b||neighbors(a).has(b)||
+  [...neighbors(a)].filter(row=>neighbors(b).has(row)).length>=2;
  const dry=(point,row=cells.pick(...point))=>row>=0&&placementTerrain(cells,point,row).terrain==='land';
  const startRow=cells.pick(...from),endRow=cells.pick(...to);
  if(distanceM(from,to,radius)>maxDistanceM||!dry(from,startRow)||!dry(to,endRow))return null;
@@ -54,9 +62,12 @@ function search(world,from,to,budget,maxDistanceM=Infinity){
   const tile=sample(surface,...p);
   return tile.type===1&&tile.biome!==11&&tile.height<95;
  }
- function segment(a,b,rowA,rowB){
+ function segment(a,b,rowA,rowB,{multi=false,floor=0}={}){
   const distance=distanceM(a,b,radius),chart=localChart(a,radius),end=chart.project(b);
-  if(!end||budget.samples<=0)return null;
+  if(!end||budget.samples<=floor)return null;
+  const allowed=row=>row>=0&&data.kinds[row]===1&&(multi||row===rowA||row===rowB);
+  const n=Math.max(2,Math.ceil(distance/step));
+  if(n+1>budget.samples-floor)return null;
   const fords=[];
   // Sampling alone can miss a channel. Inspect centerline crossings so
   // even an unsampled crossing has a cost or blocks this edge.
@@ -84,21 +95,20 @@ function search(world,from,to,budget,maxDistanceM=Infinity){
     for(const along of [ford.cross-ford.width/2-3,ford.cross,ford.cross+ford.width/2+3]){
      if(along<0||along>length)return null;
      const point=chart.unproject(end.map(x=>x*along/length)),row=cells.pick(...point);
-     if((row!==rowA&&row!==rowB)||!fordGround(point,row))return null;
+     if(!allowed(row)||!fordGround(point,row))return null;
      if(along!==ford.cross&&!dry(point,row))return null;
     }
    }
   }
-  const n=Math.max(2,Math.ceil(distance/step));
-  if(n+1>budget.samples)return null;
   const crossings=fords.length,crossingEffortM=crossings*fordEffortM;
-  let last,effortM=crossingEffortM;
+  let last,lastRow,effortM=crossingEffortM;
   const length=Math.hypot(...end);
   for(let i=0;i<=n;i++){
    budget.samples--;
    const point=i===0?a:i===n?b:chart.unproject(end.map(x=>x*i/n));
    const row=cells.pick(...point);
-   if(row<0||(row!==rowA&&row!==rowB))return null;
+   if(!allowed(row)||multi&&lastRow!==undefined&&!connected(lastRow,row))return null;
+   lastRow=row;
    if(!dry(point,row)){
     if(!surface||!fords.length||!fordGround(point,row))return null;
     const river=riverAt(surface,...point);
@@ -176,6 +186,59 @@ function search(world,from,to,budget,maxDistanceM=Infinity){
   return best;
  }
 
+ // A separate bounded refinement is only used for newly surveyed domestic
+ // routes. The A* search remains the fallback and all shortcuts are checked
+ // by the identical terrain, ford, and effort evaluator across multiple cells.
+ function checked(a,b,floor){
+  return segment(a,b,cells.pick(...a),cells.pick(...b),{multi:true,floor});
+ }
+ function refineLegs(legs){
+  if(!refine||legs.length<2)return legs;
+  const initial=budget.samples,floor=Math.max(0,initial-Math.min(12000,Math.floor(initial*.2)));
+  let attempts=0;
+  const result=[];
+  for(let i=0;i<legs.length;){
+   let replacement=null,next=i+1;
+   for(let j=Math.min(legs.length-1,i+11);j>i&&attempts<48&&budget.samples>floor;j--){
+    const a=legs[i].points[0],b=legs[j].points.at(-1);
+    const original=legs.slice(i,j+1).reduce(join);
+    const acceptable=leg=>leg&&leg.distanceM<=original.distanceM+.001&&leg.effortM<=original.effortM+.001;
+    attempts++;
+    const direct=checked(a,b,floor);
+    if(acceptable(direct))replacement=direct;
+    // Try two gently varied routes through lower-cost terrain when the
+    // shortest arc is obstructed or costly. No random jitter or fake bends.
+    if(!replacement||direct.effortM>direct.distanceM*1.15){
+     const chart=localChart(a,radius),end=chart.project(b),length=end&&Math.hypot(...end);
+     if(length)for(const amount of [.10,-.10,.22,-.22]){
+      if(attempts+2>48||budget.samples<=floor)break;
+      attempts++;
+      const mid=chart.unproject([end[0]/2-end[1]*amount,end[1]/2+end[0]*amount]);
+      const first=checked(a,mid,floor);
+      if(!first)continue;
+      attempts++;
+      const last=checked(mid,b,floor);
+      const bend=last&&join(first,last);
+      if(acceptable(bend)&&(!replacement||bend.effortM<replacement.effortM))replacement=bend;
+     }
+    }
+    if(replacement){next=j+1;break;}
+   }
+   result.push(replacement??legs[i]);i=next;
+  }
+  return result;
+ }
+ if(verifyPoints){
+  const legs=[];
+  for(let i=1;i<verifyPoints.length;i++){
+   const leg=checked(verifyPoints[i-1],verifyPoints[i],0);
+   if(!leg)return null;
+   legs.push(leg);
+  }
+  const result=legs.reduce(join);
+  return result.distanceM<=maxDistanceM+1e-7?result:null;
+ }
+
  // Endpoints are distinct graph nodes even if they're within one cell.
  const START=-1,END=-2,queue=new Queue();
  nodes.set(START,{cost:0,distance:0,path:null});queue.add({id:START,cost:0,score:distanceM(from,to,radius)});
@@ -189,7 +252,7 @@ function search(world,from,to,budget,maxDistanceM=Infinity){
    const legs=[];
    for(let u=END;u!==START;){const node=nodes.get(u);legs.push(node.path);u=node.previous;}
    const points=[];let distanceM=0,effortM=0,crossings=0,crossingEffortM=0;
-   for(const leg of legs.reverse()){
+   for(const leg of refineLegs(legs.reverse())){
     points.push(...(points.length?leg.points.slice(1):leg.points));
     distanceM+=leg.distanceM;effortM+=leg.effortM;crossings+=leg.crossings;crossingEffortM+=leg.crossingEffortM;
    }
@@ -222,13 +285,58 @@ function search(world,from,to,budget,maxDistanceM=Infinity){
 }
 
 /** Independent of the clock; compute only at confirmation, preview or geometry change. */
-export function landTrail(world,from,to,{waypoint=null,maxNodes=12000,maxSamples=180000,maxDistanceM=Infinity}={}){
+export function landTrail(world,from,to,{waypoint=null,maxNodes=12000,maxSamples=180000,maxDistanceM=Infinity,refine=false}={}){
  if(!world?.cells?.data||!Number.isFinite(world.radius)||world.radius<=0||
     !validPosition(from)||!validPosition(to)||(waypoint!==null&&!validPosition(waypoint)))return null;
  const budget={nodes:bound(Math.floor(maxNodes)||0,0,25000),samples:bound(Math.floor(maxSamples)||0,0,180000)};
- if(!waypoint)return search(world,from,to,budget,maxDistanceM);
- const first=search(world,from,waypoint,budget,maxDistanceM);
+ if(!waypoint)return search(world,from,to,budget,maxDistanceM,{refine});
+ const first=search(world,from,waypoint,budget,maxDistanceM,{refine});
  if(!first)return null;
- const second=search(world,waypoint,to,budget,maxDistanceM-first.distanceM);
+ const second=search(world,waypoint,to,budget,maxDistanceM-first.distanceM,{refine});
  return second?join(first,second):null;
+}
+
+// Canonical direction makes reciprocal cargo routes share the same physical
+// corridor (including a player-selected waypoint). Other simulation paths
+// retain their original solver and costs.
+export function supplyTrail(world,from,to,options={}){
+ if(!validPosition(from)||!validPosition(to))return null;
+ const reverse=from[0]>to[0]||from[0]===to[0]&&from[1]>to[1];
+ const trail=landTrail(world,reverse?to:from,reverse?from:to,{...options,refine:true});
+ return trail&&reverse?{...trail,points:trail.points.toReversed()}:trail;
+}
+
+// A previously established corridor remains the same physical road even
+// when its last cargo route was removed. Revalidate its exact saved geometry.
+export function verifySupplyTrail(world,points,{maxSamples=180000,maxDistanceM=Infinity}={}){
+ if(!world?.cells?.data||!Number.isFinite(world.radius)||world.radius<=0||
+    !Array.isArray(points)||points.length<2||!points.every(validPosition))return null;
+ const budget={nodes:0,samples:bound(Math.floor(maxSamples)||0,0,180000)};
+ return search(world,points[0],points.at(-1),budget,maxDistanceM,{verifyPoints:points});
+}
+
+// Ownership checks must inspect the entire surveyed route rather than only
+// its (now sparse) waypoints. Cache geography, never ownership, so a later
+// territorial change still immediately affects road authorization.
+const trailCellCache=new WeakMap();
+export function trailCellIds(world,points){
+ if(!world?.cells?.data||!Array.isArray(points)||points.length<2||!points.every(validPosition))return null;
+ const {cells,radius}=world,surface=cells.placementSurface;
+ const previous=trailCellCache.get(points);
+ if(previous?.cells===cells&&previous.surface===surface&&previous.radius===radius)return previous.ids;
+ const step=surface?bound(Math.PI*radius*1000/Math.max(surface.height,surface.width/2)/2,30,150):150;
+ const ids=new Set();let budget=180000;
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],chart=localChart(a,radius),end=chart.project(b);
+  const n=Math.max(2,Math.ceil(distanceM(a,b,radius)/step));
+  if(!end||n+1>budget)return null;
+  budget-=n+1;
+  for(let j=0;j<=n;j++){
+   const point=j===0?a:j===n?b:chart.unproject(end.map(x=>x*j/n));
+   const row=cells.pick(...point);
+   if(row<0||cells.data.kinds[row]!==1)return null;
+   ids.add(cells.data.ids[row]);
+  }
+ }
+ const result=Object.freeze([...ids]);trailCellCache.set(points,{cells,surface,radius,ids:result});return result;
 }
