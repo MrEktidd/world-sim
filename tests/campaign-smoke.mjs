@@ -940,7 +940,7 @@ export async function checkCampaign(browser,url){
     assert.equal(await institutions.getByRole('button',{name:'Place Public Works Office',exact:true}).count(),0);
     const governing=page.getByRole('button',{name:'Government · Tribe',exact:true});
     await governing.focus();
-    await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByText('Civilization stage',{exact:true}).waitFor();
+    await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByRole('button',{name:'Civilization stage',exact:true}).waitFor();
     await page.locator('#gamebar-tooltip[data-kind=government]:visible').getByText('Tribe',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
     await governing.click();
