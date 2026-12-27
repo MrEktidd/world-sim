@@ -579,3 +579,8 @@ body.launcher-open{overflow:auto}
  #atlas-app footer:has(#game-update:not([hidden])) .live{display:none}
  .release-update{font-size:10px}
 }
+
+/* Saved campaigns share the atlas loading style, but cover the launcher as well. */
+#campaign-loading {position:fixed;z-index:100;inset:0;padding:24px;text-align:center;}
+#campaign-loading-title,#campaign-loading-detail {max-width: min(100%, 560px);overflow-wrap:anywhere;}
+@media (prefers-reduced-motion: reduce) {#campaign-loading .loader {animation:none;}}

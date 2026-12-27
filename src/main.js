@@ -59,10 +59,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.34'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.35'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.34'){
-  current.searchParams.set('release','0.4.34');
+ if(current.searchParams.get('release')!=='0.4.35'){
+  current.searchParams.set('release','0.4.35');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -1120,6 +1120,7 @@ $('terrain-photos').onchange=e=>{
 
 function reportAtlasLoading(message){
  $('loading-detail').textContent=message;
+ if(!$('campaign-loading').hidden)$('campaign-loading-detail').textContent=message;
  if($('world-creation').open)$('world-creation-stage').textContent=message;
 }
 reducedMotion.addEventListener('change',()=>{dirty=true;});
@@ -1315,8 +1316,32 @@ async function mountProject(record,saveSetup){
  }
 }
 const workspace=new ProjectWorkspace(mountProject,new CampaignSetup());
+// Give the browser a chance to paint before IndexedDB deserialization or
+// synchronous world restoration. A hidden tab must not wait indefinitely for a frame.
+function paintCampaignLoading(){
+ return new Promise(resolve=>{
+  const timer=setTimeout(resolve,100);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(timer);resolve();}));
+ });
+}
+function dismissCampaignLoading(){
+ $('campaign-loading').hidden=true;
+ $('project-launcher').inert=false;
+}
 const launcher=new ProjectLauncher({
- open:(id,progress)=>workspace.open(id,progress),
+ async open(id,progress){
+  const overlay=$('campaign-loading');
+  $('campaign-loading-detail').textContent='Reading saved campaign…';
+  $('project-launcher').inert=true;
+  overlay.hidden=false;
+  try{
+   await paintCampaignLoading();
+   await workspace.open(id,message=>{
+    progress(message);
+    if(!overlay.hidden)$('campaign-loading-detail').textContent=message;
+   },dismissCampaignLoading);
+  }finally{dismissCampaignLoading();}
+ },
  create:(files,progress,previous)=>workspace.create(files,progress,previous),
  import:(file,progress)=>workspace.import(file,progress),
  export:(id,progress)=>workspace.export(id,progress)
