@@ -265,7 +265,6 @@ let projectedSimulation,activeSupplyTrail,trackedSupplyRoute;
 const journeyLayer=$('layer-logistics-journeys');
 const clearTrail=$('clear-supply-trail');
 const roads=new RoadOverlay($('roads-overlay'));
-const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
 const militaryOverlay=new MilitaryOverlay($('military-overlay'));
 const economicOverlay=new EconomicMapOverlay({
@@ -311,7 +310,7 @@ function supplyTrailAccent(){
  const tint=document.getElementById('ui-highlight');
  return tint?.value??'#a5e4c0';
 }
-const settlementGeometryKeys=['id','name','position','stateId','ownerId','cell','jurisdictionId','capital',
+const settlementGeometryKeys=["rank","charter",'id','name','position','stateId','ownerId','cell','jurisdictionId','capital',
  'placementWarning','extraterritorial','definitionId','establishedDay','lifecycle'];
 const sameSettlementGeography=(before,after)=>before===after||Boolean(before&&before.length===after.length&&
  before.every((town,i)=>town===after[i]||settlementGeometryKeys.every(key=>town[key]===after[i][key])));
@@ -375,6 +374,11 @@ function projectCampaign(record){
   return;
  }
  directory.update(surface,projection(state,record.project.keepCultures),renderer.resourceView.byId,record.mapLayers,record.edits.generation);
+ for(const site of state.facilities){
+  if(site.lifecycle!=="established"||site.definitionId!=="council-hall")continue;
+  const town=directory.burgs.get(site.settlementId);
+  if(town&&town.ownerId===site.ownerId)town.councilHall=true;
+ }
  const layers=state.mapView.layers;
  imported.bind(directory,{...Object.fromEntries(['routes','markers','zones'].map(id=>[id,layers['layer-'+id]])),
   group:state.mapView.routeGroup});
@@ -1211,7 +1215,7 @@ function frame(ms,opening=false){
  roads.draw(view,projectedSimulation,planet.radius,$('living-roads').checked);
  if(journeyLayer.checked||trackedSupplyRoute||!journeyOverlay.canvas.hidden)
   journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
-   ms,duration:game.clock?.last!=null&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
+   ms,duration:game.clock?.last!=null&&quality!=="performance"&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
     Math.max(100,game.clock.duration/game.clock.speed):0,
    showAll:journeyLayer.checked,accent:supplyTrailAccent()});
  militaryOverlay.draw(view,projectedSimulation,supplyTrailAccent());

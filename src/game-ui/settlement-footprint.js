@@ -5,6 +5,7 @@ const roofs=[
  [16,21,7,5],[-7,28,7,4],[-22,17,6,4],[23,16,6,4],[14,29,8,5],
  [-24,25,7,4],[-15,33,7,4],[24,25,8,5],[1,34,7,4]
 ];
+const tile={agriculture:'#d7cb77',industry:'#d68862',learning:'#a1c6c4',territory:'#bda081'};
 const roofGroups=roofs.map((_,index)=>roofs.slice(0,index+1));
 const smallSettlementTiers=[12,30,60,90,120];
 export function settlementFootprintTier(capacity){
@@ -30,6 +31,17 @@ export function drawSettlementFootprint(context,record,{x,y},opacity){
  context.translate(x,y);
  context.scale(mirror,1);
  context.globalAlpha*=opacity;
+ if(record.rank&&record.rank!=='Encampment'){
+  context.beginPath();
+  context.moveTo(-18,14);context.lineTo(-9,24);context.lineTo(10,24);context.lineTo(18,14);
+  context.strokeStyle='#e6c88d88';context.lineWidth=record.population>=120?3:1.5;context.stroke();
+ }
+ if(record.councilHall){
+  context.beginPath();context.rect(-7,-22,14,9);
+  context.fillStyle='#e1ca9c';context.fill();
+  context.beginPath();context.moveTo(-10,-20);context.lineTo(0,-27);context.lineTo(10,-20);
+  context.closePath();context.fillStyle='#8c4836';context.fill();
+ }
  const cluster=roofGroups[size-1];
  // Paint grouped paths, not one paint per roof. Behind the main marker and label.
  context.beginPath();
@@ -55,7 +67,7 @@ export function drawSettlementFootprint(context,record,{x,y},opacity){
   context.lineTo(a-w/2,b+h*.67);
   context.closePath();
  }
- context.fillStyle='#e1c68b';
+ context.fillStyle=tile[record.charter]??'#e1c68b';
  context.fill();
  context.restore();
 }
