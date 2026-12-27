@@ -66,7 +66,7 @@ export function createLogisticsJourneyModel(){
      const position=pointOnLogisticsTrail(route.trail?.points,progress);
      if(position)marker=Object.freeze({id:route.id,phase,position:Object.freeze(position),progress,
       resourceId:route.resourceId,cargo,workers:route.workers,originId:route.originId,destinationId:route.destinationId,
-      transportMode:'foot'});
+      transportMode:'foot',trail:route.trail,dispatchDay:route.lastDispatchDay??null});
     }
     byRoute.set(route,marker);
    }

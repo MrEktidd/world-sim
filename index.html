@@ -416,12 +416,21 @@
  <label class="toggle"><span>Settlements</span><input id="geographic-settlements" type="checkbox" checked><span class="switch"></span></label>
  <label class="toggle"><span>Buildings</span><input id="geographic-buildings" type="checkbox" checked><span class="switch"></span></label>
  <label class="toggle"><span>Worksites</span><input id="geographic-worksites" type="checkbox" checked><span class="switch"></span></label>
- <label class="toggle"><span>Active supply crews</span><input id="layer-logistics-journeys" type="checkbox" aria-describedby="logistics-layer-hint"><span class="switch"></span></label>
+</div>
+<div class="section living-world-layers" id="living-world-layers" hidden>
+ <div class="section-title">LIVING WORLD <span>LOCAL DETAIL</span></div>
+ <p class="quality-note" id="logistics-layer-hint">Zoom toward settlements in Satellite view. Other atlas layers take priority.</p>
+ <label class="toggle"><span>Nearby supply crews</span><input id="layer-logistics-journeys" type="checkbox" checked aria-describedby="logistics-layer-hint"><span class="switch"></span></label>
  <label class="toggle"><span>Tracks and graded roads</span><input id="living-roads" type="checkbox" checked><span class="switch"></span></label>
  <label class="toggle"><span>Smooth crew movement</span><input id="living-motion" type="checkbox" checked><span class="switch"></span></label>
  <label class="toggle" title="Charter roofs — wheat for agriculture, clay for industry, blue for learning and brown for frontier"><span>Settlement footprints</span><input id="living-towns" type="checkbox" checked><span class="switch"></span></label>
  <label class="toggle"><span>Fields and construction</span><input id="living-sites" type="checkbox" checked><span class="switch"></span></label>
- <p class="quality-note" id="logistics-layer-hint">Fields turn green then gold. Dashed plans become dotted while queued and solid amber during construction. Roof clusters illustrate housing and charters, not exact counts. Dashed ochre tracks become solid pale roads when graded. ↩ marks return trips, amber for recalls. Zoom in to see nearby crews. Positions are estimated along their trails. ! means waiting to unload.</p>
+ <div class="living-layer-key" aria-label="Living World legend">
+  <div><i class="living-track"></i> Track <i class="living-road"></i> Graded road</div>
+  <div><i class="living-field"></i> Growing <i class="living-harvest"></i> Harvest</div>
+  <div><span class="living-phase">↩</span> Returning <span class="living-warning">!</span> Waiting to unload</div>
+ </div>
+ <p class="quality-note">Roof clusters indicate development, not exact building counts. Construction outlines follow actual work status.</p>
  <button id="clear-supply-trail" type="button" hidden>Clear tracked trail</button>
 </div>
 <label class="map-opacity"><span>Map overlay opacity</span><input id="map-overlay-opacity" type="range" data-slider-unit="%" min="20" max="100" value="100" step="5"></label>

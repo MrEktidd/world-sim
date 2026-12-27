@@ -22,17 +22,19 @@ const crops={
  fallow:['#63432d66','#c09e7666',9],planting:['#76452688','#e2ba88aa',6],
  growing:['#51753499','#a9cd73bb',5],harvest:['#bf882ba6','#ffdf84ca',4]
 };
-function field(ctx,shape,point,stage,seed){
- const [soil,row,spacing]=crops[stage];
+function field(ctx,shape,point,stage,seed,extent){
+ const [soil,row,baseSpacing]=crops[stage];
+ const range=Math.max(12,Math.ceil(extent)+3),spacing=Math.max(baseSpacing,Math.ceil(range/30));
  ctx.save();ctx.clip(shape);
  ctx.fillStyle=soil;ctx.fill(shape);
  ctx.translate(point.x,point.y);ctx.rotate((seed%5-2)*.24+.12);
  ctx.fillStyle=row;
- for(let x=-108;x<=108;x+=spacing){
-  ctx.fillRect(x,-108,1.45,102);
-  ctx.fillRect(x,0,1.45,108);
+ const width=Math.max(1.25,spacing*.19);
+ for(let x=-range;x<=range;x+=spacing){
+  ctx.fillRect(x,-range,width,range-2);
+  ctx.fillRect(x,2,width,range-2);
  }
- ctx.fillStyle='#c19e6566';ctx.fillRect(-108,-5,216,3);
+ ctx.fillStyle='#c19e6566';ctx.fillRect(-range,-1.5,range*2,3);
  ctx.restore();
 }
 
@@ -178,7 +180,8 @@ export class GeographicOverlay {
    const shape=outline&&(active||mpp<135&&(visible||!within(point,w,h)))&&path(outline,true,color);
    if(details&&shape&&visible&&mpp<90&&entity.definitionId==='farm'&&entity.lifecycle==='established'&&this.visibleFields.size<48){
     const stage=farmStage(this.crops?.[entity.id],this.day);
-    field(context,shape,point,stage,String(entity.id).at(-1).charCodeAt(0));
+    const extent=outline.reduce((max,vertex)=>{const p=project(...vertex,true);return p?Math.max(max,Math.hypot(p.x-point.x,p.y-point.y)):max;},0);
+    field(context,shape,point,stage,String(entity.id).at(-1).charCodeAt(0),Math.min(Math.hypot(w,h),extent));
     this.visibleFields.set(entity.id,stage);
    }
    if(visible)occupied.add(slot);

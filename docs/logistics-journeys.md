@@ -40,3 +40,13 @@ Day 720 fixtures from main bd3bad0 were restored and run through day 810 on both
 | 30 | 120.99 | 103.99 | 16.7 / 16.8 | 16.8 / 15.8 | 0 / 0 |
 
 The Chromium timing sample used the domestic overlays alone at 960 × 540 over a static capital view with 17 camera offsets, 60 measured frames and 30 subsequent pointer events. No eligible trips or roads crossed these views. This checks idle overhead only. An earlier draft cleared the empty road canvas 17 times. The renderer now defers clearing until a visible segment is found. Active traffic, full terrain input latency and very dense cities still need profiling on a representative desktop. Close and wider browser canvas fixtures exercised the four farm stages, charter colours, road levels and a carrier. Automated tests cover phase transitions, date line interpolation, idle roads, ownership and crop invalidation.
+
+### Council polish pass
+
+Nearby supply crews default on at local scale and their toggle persists with the campaign. The geographic entities and Living World controls are separate, with a compact key. Ambient details yield to non-Satellite and economic/governance atlas views; explicit tracked routes remain usable.
+
+Route interpolation uses the same trail, dispatch and phase, resumes from the last rendered point on rapid observations, snaps on speed changes or pause, and redraws at no more than 15 Hz during cosmetic movement. Established tracks are indexed by owned endpoints and seam-aware geographic path chunks. The overlay examines at most 4,096 candidate chunks and projects at most 4,096 segments per update, draws at most 128 actual roads and does not redraw unchanged traffic-only levels. A route trace is not suppressed just because an unrelated road is present.
+
+Settlement silhouettes distinguish encampments, villages, towns and cities at equal housing and preserve the bounded housing tier. Regional field patterns fit the projected farm footprint rather than a fixed 216-pixel square. These remain ornaments and are not surveyed construction or crop acreage.
+
+Added regression tests for identical paths across campaigns, geographic culling and traffic-only update stability, interrupted motion, dispatch/trail changes, speed/resize, rank silhouettes and saved nearby-crew preference. No changes to simulation, route durations or the save schema version.

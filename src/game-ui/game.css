@@ -902,3 +902,15 @@
  #civic-settlements-page .civic-settlement-detail .civic-rank-checks:not(.civic-seat-checks) li {grid-template-columns:minmax(0,1fr);gap:1px}
  #civic-settlements-page .civic-settlement-detail .civic-rank-checks:not(.civic-seat-checks) strong {text-align:left}
 }
+
+/* Contextual Living World controls; no new management panel. */
+.living-world-layers .section-title span { font-size:9px;color:var(--secondary);letter-spacing:.08em; }
+.living-layer-key {display:grid;gap:5px;padding:7px 0;color:var(--secondary);font-size:11px;}
+.living-layer-key>div {display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.living-layer-key i {display:inline-block;width:18px;height:7px;flex:none;margin-left:3px;}
+.living-track {border-top:2px dashed #c49b67;}
+.living-road {border-top:3px solid #ead3a0;}
+.living-field {background:repeating-linear-gradient(105deg,#83a64f 0 2px,#465b32 2px 4px);}
+.living-harvest {background:repeating-linear-gradient(105deg,#e8c36a 0 2px,#9b6b31 2px 4px);}
+.living-phase,.living-warning {display:inline-block;font-weight:700;color:#f5ecd9;text-align:center;min-width:14px;}
+.living-warning {color:#f1bb82;}

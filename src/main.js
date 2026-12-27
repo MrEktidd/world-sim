@@ -276,11 +276,13 @@ const economicOverlay=new EconomicMapOverlay({
  focus:position=>{layout.popover();focusLocation(position);},
  openRoute:route=>{if(layout.openPage('logistics')!==false){game.refreshLogistics();game.logistics.focusRoute(route.id);}}
 });
+$('economic-map-enabled').addEventListener('change',()=>{dirty=true;});
 $('economic-map-open').onclick=()=>{
  const opening=$('economic-map-controls').hidden;
  if(opening&&!economicOverlay.active){
   economicOverlay.enabled.checked=true;
   economicOverlay.sync();
+  dirty=true;
  }
  layout.popover(opening?'economic-map-open':null);
 };
@@ -323,7 +325,7 @@ function projectCampaign(record){
  economicOverlay.setAvailable(Boolean(state.playerId));
  geography.bind(record.edits.simulation,record.world,state);
  refreshRivalHint(record.edits.simulation,state);
- $('geographic-layers').hidden=!state.playerId;
+ $('geographic-layers').hidden=$('living-world-layers').hidden=!state.playerId;
  projectedSimulation=state;
  if(geography.overlay.updateCrops(state))drawGeographicOverlay();
  if(trackedSupplyRoute&&previous?.transportRoutes!==state.transportRoutes){
@@ -389,6 +391,7 @@ function projectCampaign(record){
  else {
   // A completed or dismantled hall can change without a new settlement array.
   for(const record of politics.burgs)if(!record.imported&&record.ownerId)record.councilHall=directory.burgs.get(record.id)?.councilHall;
+  politics.key=null;
   refreshPoliticalUI();
  }
  entityInspector.refreshSelection();
@@ -670,7 +673,7 @@ function drawPolitics(labels){
  const show=politicalOverlayVisible();
  politics.draw(view,show&&$('politics-borders').checked,labels,show,
   {scale:metresPerPixel(view,canvas.clientHeight,planet.radius),settlements:$('geographic-settlements').checked,
-   footprints:$('living-towns').checked,housingRevision:entityInspector.directory?.housingVisualRevision??0});
+   footprints:livingWorldVisible()&&$('living-towns').checked,housingRevision:entityInspector.directory?.housingVisualRevision??0});
 }
 
 function labelsVisible() {
@@ -1047,7 +1050,7 @@ overlayOpacity.onchange=()=>game.preferences({...game.state.mapView,overlayOpaci
 function applyCampaignMap(state){
  const view=state.mapView??defaultMapView();
  for(const id of mapLayers){
-  const fallback=id.startsWith('layer-')?!$(id).disabled:layerDefaults[id];
+  const fallback=id.startsWith('layer-')&&id!=='layer-logistics-journeys'?!$(id).disabled:layerDefaults[id];
   $(id).checked=id==='cell-boundaries'?foundingBoundaries(view,state.playerId):view.layers[id]??fallback;
   if(Object.hasOwn(options,id))options[id]=$(id).checked;
  }
@@ -1219,20 +1222,22 @@ function frame(ms,opening=false){
   lastDraw=ms;dirty=false;
   $('scale').textContent=(view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
- roads.draw(view,projectedSimulation,planet.radius,$('living-roads').checked,entityInspector.directory?.burgs);
+ const ambient=livingWorldVisible();
+ roads.draw(view,projectedSimulation,planet.radius,ambient&&$('living-roads').checked,entityInspector.directory?.burgs);
  if(journeyLayer.checked||trackedSupplyRoute||!journeyOverlay.canvas.hidden)
   journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
-   roadsVisible:!roads.canvas.hidden,ms,duration:game.clock?.last!=null&&quality!=="performance"&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
+   drawnRoads:roads.drawn,ms,duration:game.clock?.last!=null&&quality!=="performance"&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
     Math.max(100,game.clock.duration/game.clock.speed):0,
-   showAll:journeyLayer.checked,accent:supplyTrailAccent()});
+   showAll:ambient&&journeyLayer.checked,accent:supplyTrailAccent()});
  militaryOverlay.draw(view,projectedSimulation,supplyTrailAccent());
  if(economicOverlay.active)economicOverlay.draw(view,game.state,game.record?.world,ms);
 }
 
+function livingWorldVisible(){return options.mode===0&&!economicOverlay.active;}
 function drawGeographicOverlay(){
  const selected=entityInspector.selection;
  geography.overlay.draw(view,{selected:['building','worksite'].includes(selected?.type)?selected.record:null,
-  details:$('living-sites').checked,editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
+  details:livingWorldVisible()&&$('living-sites').checked,editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
 }
 
 function initializeRenderer(){

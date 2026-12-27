@@ -97,8 +97,49 @@ test('crew interpolation stays behind the committed position and snaps on pause 
  const a=state([{...route('outbound',40),trail}]),b=state([{...route('outbound',20),trail}]);
  const start=step(a,100);
  close(step(b,200),start);
- const mid=step(b,250),end=step(b,260,0);
+ const mid=step(b,275),end=step(b,280,0);
  assert.ok(start<mid&&mid<end);
  close(step(b,1000),end);
  assert.ok(step(state([{...route('blocked',0),trail}]),1100)>end);
+});
+
+test('same coordinates in distinct campaigns do not borrow another corridor ID',()=>{
+ const canvas=travelCanvas(),overlay=new RoadOverlay(canvas),path='[[0,0],[0.01,0]]';
+ const snapshot=(a,b,level)=>({playerId:'me',settlements:[{id:a,ownerId:'me'},{id:b,ownerId:'me'}],
+  corridors:{[JSON.stringify([a,b])]:{from:a,to:b,path,level,visits:4}},facilities:[]});
+ overlay.draw(near,snapshot('a','b',1),1200,true);
+ assert.equal(canvas.hidden,false);
+ overlay.draw(near,snapshot('c','d',2),1200,true);
+ assert.equal(canvas.hidden,false);assert.deepEqual(canvas.strokes.at(-1),[]);
+ assert.ok(overlay.drawn.has('["c","d"]'));assert.ok(!overlay.drawn.has('["a","b"]'));
+});
+test('road index culls far-side paths and skips redraw for unchanged traffic-only levels',()=>{
+ const canvas=travelCanvas(),overlay=new RoadOverlay(canvas);
+ const settlements=[],corridors={};
+ for(let i=0;i<300;i++){
+  const a='a'+i,b='b'+i;settlements.push({id:a,ownerId:'me'},{id:b,ownerId:'me'});
+  const lon=i===299?0:100;
+  corridors[JSON.stringify([a,b])]={from:a,to:b,path:JSON.stringify([[lon,0],[lon+.01,0]]),level:1,visits:4};
+ }
+ const snapshot={playerId:'me',settlements,corridors,facilities:[]};
+ overlay.draw(near,snapshot,1200,true);
+ assert.equal(overlay.drawn.size,1);assert.ok(overlay.lastProjectedSegments<=1);
+ const prior=overlay.index,drawn=overlay.drawn;
+ overlay.draw(near,{...snapshot,corridors:Object.fromEntries(Object.entries(corridors).map(([k,r])=>[k,{...r,visits:5}]))},1200,true);
+ assert.equal(overlay.index,prior);assert.equal(overlay.drawn,drawn);
+});
+test('interrupted crew tween is causal; new dispatch, changed path, speed and resize snap promptly',()=>{
+ const overlay=new LogisticsJourneyOverlay(travelCanvas()),trail={points:[[0,0],[.01,0]]};let x,y;
+ overlay.marker=(_ctx,_journey,p)=>{x=p.x;y=p.y;};
+ const routeAt=(hours,dispatch=1,path=trail)=>({...route('outbound',hours),trail:path,lastDispatchDay:dispatch});
+ const draw=(r,ms,duration=300)=>{overlay.draw(near,state([r]),1200,{showAll:true,ms,duration});return [x,y];};
+ const start=draw(routeAt(40),100)[0]; draw(routeAt(30),200);
+ const half=draw(routeAt(30),350)[0];assert.ok(half>start);
+ assert.equal(draw(routeAt(20),360)[0],half,'new update resumes last painted position');
+ const snap=draw(routeAt(20),365,100)[0];assert.ok(snap>half,'speed change commits latest position');
+ const changedTrail={points:[[0,0],[0,.01]]};
+ const switched=draw(routeAt(10,1,changedTrail),400,100);assert.equal(switched[0],start);assert.ok(switched[1]<300);
+ const newTrip=draw(routeAt(5,2,changedTrail),410,100);assert.ok(newTrip[1]<switched[1]);
+ overlay.canvas.parentElement.clientWidth=1000;
+ assert.ok(draw(routeAt(5,2,changedTrail),420,100)[0]>switched[0]);
 });

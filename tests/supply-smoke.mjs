@@ -125,7 +125,8 @@ export async function checkSupply(browser,url){
   await dashboard.getByRole('combobox',{name:'Filter supply routes'}).selectOption('moving');
   const routeSearch=dashboard.getByRole('searchbox',{name:'Search supply routes'});
   await routeSearch.fill('ridge');
-  assert.equal(await $('layer-logistics-journeys').isChecked(),false);
+  assert.equal(await $('layer-logistics-journeys').isChecked(),true,'Nearby supply crews are enabled by default');
+  await click('show-layers');await $('layer-logistics-journeys').uncheck();await click('show-layers');
   await journey(0);
   await activeRoute.getByRole('button',{name:'Show trail'}).click();
   await journey(1,'outbound');
@@ -153,7 +154,8 @@ export async function checkSupply(browser,url){
   await campaignAction(page,'project-save');
   await page.waitForFunction(()=>document.getElementById('project-save-state').textContent==='All changes saved locally');
   await campaignAction(page,'projects-back');await button('Open').click();await atlas();await performance();await diagnostics();
-  assert.deepEqual(await read(),loaded);
+  assert.equal(await $('layer-logistics-journeys').isChecked(),false,'Explicit crew visibility preference survives reopening');
+  assert.deepEqual(await read(),{...loaded,mapView:{...loaded.mapView,layers:{...loaded.mapView.layers,'layer-logistics-journeys':false}}});
   await find(outpost.name);await click('entity-supply-tab');
   assert.match(await page.locator('.supply-panel').innerText(),/Next food delivery in 1 day/);
   await button('Show trail').click();

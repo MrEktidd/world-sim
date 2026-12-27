@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {drawSettlementFootprint,settlementFootprintOpacity,settlementFootprintTier} from '../src/game-ui/settlement-footprint.js';
+import {drawSettlementFootprint,settlementFootprintOpacity,settlementFootprintTier,settlementFootprintLayout} from '../src/game-ui/settlement-footprint.js';
 import {PoliticsOverlay} from '../src/politics-overlay.js';
 import {WorldEntities} from '../src/world-entities.js';
 
@@ -72,4 +72,13 @@ test('near map refreshes the drawing on new housing without opening a second map
  draw(10,4,false);
  assert.equal(context.calls.rect,11);
  assert.equal(overlay.markerHit(500,320),null);
+});
+
+test('rank silhouettes differ with equal completed housing, deterministic and bounded',()=>{
+ const ranks=['Encampment','Village','Town','City'];
+ const patterns=ranks.map(rank=>settlementFootprintLayout({...town,housing:320,rank}));
+ assert.ok(patterns.every(pattern=>pattern.length===14));
+ assert.equal(new Set(patterns.map(JSON.stringify)).size,4);
+ assert.deepEqual(settlementFootprintLayout({...town,housing:320,rank:'Town'}),patterns[2]);
+ assert.equal(settlementFootprintLayout({...town,housing:20,rank:'City'}).length,2);
 });
