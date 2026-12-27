@@ -70,7 +70,8 @@ const suites=new Map([
   const {checkDelegationDraft}=await import('./delegation-draft-smoke.mjs');
   await checkDelegationDraft(browser,url);
  }],
- ['cultivation',(browser,url)=>checkProduction(browser,url,{cultivation:true})]
+ ['cultivation',(browser,url)=>checkProduction(browser,url,{cultivation:true})],
+ ['release-updates',async browser=>{const {checkReleaseUpdates}=await import('./release-update-smoke.mjs');await checkReleaseUpdates(browser);}]
 ]);
 const requested=process.argv.slice(2);
 if(requested.length===1&&requested[0]==='--list'){

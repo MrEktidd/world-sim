@@ -3,6 +3,7 @@ import {researchImageFiles} from './src/definitions/research-images.js';
 
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
+ "./src/projects/release-updates.js",
  "./src/definitions/item-art.js",
  ...pixelItemIconIds.map(id=>`./assets/icons/items/${id}.png`),
  "./assets/icons/industry/tunics.svg",

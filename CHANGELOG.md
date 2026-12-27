@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.34 · Safe Release Updates
+
+- Show when a newer offline release is downloading or ready, in the local campaign library and game footer.
+- Pause and flush the active campaign before a user-requested restart; refuse if another World Sim tab is open or saving fails. Never force a live campaign to reload.
+- Check for updates when returning online, focusing the app, or periodically while visible. Offline play and save format 27 remain unchanged.
+
 ## 0.4.33 · The Art of Governing
 
 - Separate Government development stages, institutions, programs, settlement profiles and policies. Review earned milestones, unlocks, local charter effects and real regional-seat requirements without navigating long combined forms.

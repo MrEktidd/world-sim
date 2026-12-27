@@ -562,3 +562,20 @@ body.launcher-open{overflow:auto}
  .toggle input:checked+.switch::after {background:HighlightText}
  .toggle input:focus-visible+.switch {outline:2px solid Highlight}
 }
+
+/* Release updates never displace other footer columns. */
+.release-update{flex:none;white-space:nowrap;color:var(--accent);background:var(--selected);border:1px solid var(--edge);border-radius:var(--control-radius);padding:5px 8px;font-size:11px;font-weight:650}
+.release-update:hover{background:var(--wash);border-color:var(--accent)}
+.release-update:disabled{color:var(--muted);cursor:default}
+#game-update{padding:2px 5px;margin-right:6px;font-size:9px}
+#atlas-app footer:has(#game-update:not([hidden])) #status{flex:1;min-width:0}
+#atlas-app footer:has(#game-update:not([hidden])) #project-save-state{flex:1;min-width:0}
+.release-update-dialog{color:var(--text);background:var(--panel);border:1px solid var(--edge);border-radius:var(--radius);padding:24px;max-width:calc(100vw - 32px);min-width:min(280px,calc(100vw - 32px))}
+.release-update-dialog h2{margin:0 0 8px;font-size:18px}
+.release-update-dialog p{color:var(--muted)}
+.release-update-dialog::backdrop{background:#000a}
+@media(max-width:760px){
+ #atlas-app footer:has(#game-update:not([hidden])) #status,
+ #atlas-app footer:has(#game-update:not([hidden])) .live{display:none}
+ .release-update{font-size:10px}
+}

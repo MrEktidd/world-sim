@@ -37,6 +37,7 @@ import {AzgaarOverlay} from './studio/azgaar-overlay.js';
 import {ProjectManager,estimateArchive} from './projects/project-manager.js';
 import {ProjectWorkspace} from './projects/project-workspace.js';
 import {ProjectLauncher} from './projects/project-launcher.js';
+import {installReleaseUpdates} from './projects/release-updates.js';
 import {migrateLegacyLibrary} from './projects/project-migrations.js';
 import {buildLakeAtlas} from './world/lake-atlas.js';
 import {lakeAt} from './world/hydrology.js';
@@ -58,10 +59,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.33'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.34'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.33'){
-  current.searchParams.set('release','0.4.33');
+ if(current.searchParams.get('release')!=='0.4.34'){
+  current.searchParams.set('release','0.4.34');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -1409,5 +1410,30 @@ try{
  launcher.message('Local library could not finish loading. '+error.message,true);
 }finally{launcher.setBusy(false);}
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
- navigator.serviceWorker.register(new URL('../offline-worker.js',import.meta.url),{type:'module',updateViaCache:'none'}).catch(()=>{});
+ const updateDialog=$('release-update-dialog'),updateProgress=$('release-update-progress');
+ updateDialog.addEventListener('cancel',event=>event.preventDefault());
+ installReleaseUpdates({
+  buttons:[$('launcher-update'),$('game-update')],
+  async prepareRestart(){
+   if(launcher.busy||openingAtlas||$('projects-back').disabled||$('project-backup').disabled||
+      document.querySelector('dialog[open]'))
+    throw Error('Finish the current campaign operation before updating.');
+   updateProgress.textContent='Saving your campaign…';
+   updateDialog.showModal();
+   document.querySelector('#atlas-app').inert=true;
+   document.querySelector('#project-library').inert=true;
+   if(projects.active){game.pause();await projects.flush();}
+  },
+  showProgress(message){updateProgress.textContent=message;},
+  finishProgress(){
+   if(!updateDialog.open)return;
+   updateDialog.close();
+   if(atlasActive)$('atlas-app').inert=false;
+   if(!launcher.busy)$('project-library').inert=false;
+  },
+  reportError(message){
+   if(atlasActive)toast(message);
+   else launcher.message(message,true);
+  }
+ }).catch(()=>{});
 }
