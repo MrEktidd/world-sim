@@ -1,7 +1,7 @@
 import {EconomicMapOverlay} from './game-ui/economic-map-overlay.js';
 import {MilitaryOverlay} from './game-ui/military-overlay.js';
 import {firstContactHint,visibleCampaign} from './game-ui/contacts.js';
-import {LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
+import {RoadOverlay,LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
 import {routeCrews} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
 import {supplyPanel} from './game-ui/supply.js';
@@ -264,6 +264,8 @@ function inspectEntry(entry){
 let projectedSimulation,activeSupplyTrail,trackedSupplyRoute;
 const journeyLayer=$('layer-logistics-journeys');
 const clearTrail=$('clear-supply-trail');
+const roads=new RoadOverlay($('roads-overlay'));
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
 const militaryOverlay=new MilitaryOverlay($('military-overlay'));
 const economicOverlay=new EconomicMapOverlay({
@@ -1206,8 +1208,11 @@ function frame(ms,opening=false){
   lastDraw=ms;dirty=false;
   $('scale').textContent=(view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
+ roads.draw(view,projectedSimulation,planet.radius,$('living-roads').checked);
  if(journeyLayer.checked||trackedSupplyRoute||!journeyOverlay.canvas.hidden)
   journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
+   ms,duration:game.clock?.last!=null&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
+    Math.max(100,game.clock.duration/game.clock.speed):0,
    showAll:journeyLayer.checked,accent:supplyTrailAccent()});
  militaryOverlay.draw(view,projectedSimulation,supplyTrailAccent());
  if(economicOverlay.active)economicOverlay.draw(view,game.state,game.record?.world,ms);
