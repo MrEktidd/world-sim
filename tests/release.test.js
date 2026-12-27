@@ -16,7 +16,10 @@ test('static entry point, module graph, workers and offline shell agree',()=>{
  assert.match(html, /<script type="module" src="\.\/src\/main\.js"><\/script>/);
  const serviceWorker=readFileSync('offline-worker.js','utf8');
  assert.match(serviceWorker,/cache:'reload'/);
- assert.match(readFileSync('src/main.js','utf8'),/updateViaCache:'none'/);
+ assert.match(readFileSync('src/projects/release-updates.js','utf8'),/updateViaCache:'none'/);
+ assert.ok(shell.has('./src/projects/release-updates.js'));
+ assert.match(html,/id="game-update"/);
+ assert.match(html,/id="launcher-update"/);
  const moduleFiles=['./index.html','./offline-worker.js','./tests/terrain-webgl.html',...[...shell].filter(path=>path.endsWith('.js'))];
  for(const path of moduleFiles){
   const source=readFileSync(path,'utf8');

@@ -1,6 +1,7 @@
 import {campaignAction} from './campaign-actions.mjs';
 import {project,DEFAULT_VIEW} from '../src/geo.js';
 import {SIMULATION_VERSION} from '../src/simulation/engine.js';
+import {APP_VERSION} from '../src/projects/project-schema.js';
 import assert from 'node:assert/strict';
 import {inspectorFixture} from './world-inspector-smoke.mjs';
 import {createRequire} from 'node:module';
@@ -486,7 +487,7 @@ export async function checkCampaign(browser,url){
   assert.equal(await page.isVisible('#economic-map-overlay'),false);
   // Header statistics are player-scoped, hover/focus exposes data, click opens a full breakdown.
   assert.equal(await page.locator('.gamebar .brand,.gamebar #project-save,.gamebar #projects-back,.gamebar #project-backup').count(),0);
-  assert.match(await page.locator('#game-version').textContent(),/^ALPHA 0\.4\.33$/);
+  assert.equal(await page.locator('#game-version').textContent(),'ALPHA '+APP_VERSION);
   assert.ok((await page.locator('#game-version').boundingBox()).width>0);
   const identity=await page.evaluate(()=>{
    const planet=document.querySelector('#world-name'),nation=document.querySelector('#nation-summary');

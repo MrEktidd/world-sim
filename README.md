@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.33 — The Art of Governing
+# World Sim — Alpha 0.4.34 — Safe Release Updates
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -7,6 +7,10 @@
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## Safe Release Updates
+
+When a newer offline shell is downloaded, use **Update ready** in the campaign launcher or beside the in-game version. The game pauses and saves before restarting. Close any other World Sim tabs first; a failed save leaves the current campaign open.
 
 ## The Art of Governing
 
