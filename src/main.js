@@ -59,10 +59,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.35'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.36'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.35'){
-  current.searchParams.set('release','0.4.35');
+ if(current.searchParams.get('release')!=='0.4.36'){
+  current.searchParams.set('release','0.4.36');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -264,6 +264,7 @@ function inspectEntry(entry){
 let projectedSimulation,activeSupplyTrail,trackedSupplyRoute;
 const journeyLayer=$('layer-logistics-journeys');
 const clearTrail=$('clear-supply-trail');
+$('living-sites').onchange=drawGeographicOverlay;
 const roads=new RoadOverlay($('roads-overlay'));
 const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
 const militaryOverlay=new MilitaryOverlay($('military-overlay'));
@@ -323,6 +324,7 @@ function projectCampaign(record){
  refreshRivalHint(record.edits.simulation,state);
  $('geographic-layers').hidden=!state.playerId;
  projectedSimulation=state;
+ if(geography.overlay.updateCrops(state))drawGeographicOverlay();
  if(trackedSupplyRoute&&previous?.transportRoutes!==state.transportRoutes){
   const trail=state.transportRoutes.find(route=>route.id===trackedSupplyRoute)?.trail;
   if(!trail)clearSupplyTrail();
@@ -1212,10 +1214,10 @@ function frame(ms,opening=false){
   lastDraw=ms;dirty=false;
   $('scale').textContent=(view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
- roads.draw(view,projectedSimulation,planet.radius,$('living-roads').checked);
+ roads.draw(view,projectedSimulation,planet.radius,$('living-roads').checked,entityInspector.directory?.burgs);
  if(journeyLayer.checked||trackedSupplyRoute||!journeyOverlay.canvas.hidden)
   journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
-   ms,duration:game.clock?.last!=null&&quality!=="performance"&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
+   roadsVisible:!roads.canvas.hidden,ms,duration:game.clock?.last!=null&&quality!=="performance"&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
     Math.max(100,game.clock.duration/game.clock.speed):0,
    showAll:journeyLayer.checked,accent:supplyTrailAccent()});
  militaryOverlay.draw(view,projectedSimulation,supplyTrailAccent());
@@ -1225,7 +1227,7 @@ function frame(ms,opening=false){
 function drawGeographicOverlay(){
  const selected=entityInspector.selection;
  geography.overlay.draw(view,{selected:['building','worksite'].includes(selected?.type)?selected.record:null,
-  editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
+  details:$('living-sites').checked,editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
 }
 
 function initializeRenderer(){

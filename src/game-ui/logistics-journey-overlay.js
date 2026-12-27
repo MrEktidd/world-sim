@@ -36,7 +36,7 @@ export class LogisticsJourneyOverlay {
   this.previous=null;this.motion=null;
  }
 
- draw(view,state,radius,{selectedId,showAll,accent,ms=0,duration=0}){
+ draw(view,state,radius,{selectedId,showAll,accent,ms=0,duration=0,roadsVisible=false}){
   const {canvas}=this;
   const w=canvas.parentElement.clientWidth,h=canvas.parentElement.clientHeight;
   const mpp=metresPerPixel(view,h,radius);
@@ -53,6 +53,8 @@ export class LogisticsJourneyOverlay {
   }
   const {yaw,pitch,distance}=view,dpr=Math.min(globalThis.devicePixelRatio||1,2);
   const prev=this.previous;
+  if(this.roadsVisible!==roadsVisible)this.iconRevision++;
+  this.roadsVisible=roadsVisible;
   if(!duration)this.motion=null;
   if(duration&&prev&&prev.journeys!==journeys){
    const prior=new Map(prev.visible?.map(j=>[j.id,j]));
@@ -124,6 +126,7 @@ export class LogisticsJourneyOverlay {
    const route=routeCrews(state).byId.get(journey.id);
    if(!route)continue;
    const level=corridorLevel(state,route);
+   if(level&&journey!==selected&&this.roadsVisible)continue;
    ctx.beginPath();ctx.lineWidth=1+level;ctx.globalAlpha=journey===selected ? .7 : .38;
    ctx.strokeStyle=accent;ctx.setLineDash(level?[]:[3,4]);
    let previous=null;
@@ -180,16 +183,17 @@ export class LogisticsJourneyOverlay {
 const paths=new Map();
 export class RoadOverlay {
  constructor(canvas){this.canvas=canvas;}
- draw(view,state,radius,enabled){
+ draw(view,state,radius,enabled,burgs){
   const c=this.canvas,w=c.parentElement.clientWidth,h=c.parentElement.clientHeight;
   if(!enabled||!state?.playerId||!w||!h||view.distance>=1.25||metresPerPixel(view,h,radius)>220){
    c.hidden=true;this.key=null;return;
   }
   const d=Math.min(devicePixelRatio,2);
-  const key=[view.yaw,view.pitch,view.distance,w,h,d,state.playerId,state.corridors,state.facilities,state.settlements];
+  const key=[view.yaw,view.pitch,view.distance,w,h,d,state.playerId,state.corridors,burgs??state.facilities,burgs??state.settlements];
   if(this.key&&key.every((v,i)=>v===this.key[i]))return;
   this.key=key;
-  const own=new Set(state.settlements.filter(t=>t.ownerId===state.playerId).map(t=>t.id));
+  const towns=burgs??new Map(state.settlements.map(t=>[t.id,t]));
+  const owns=id=>towns.get(id)?.ownerId===state.playerId;
   const project=viewportProjector(w,h,view);
   const ctx=c.getContext('2d');
   if(c.width!==Math.round(w*d))c.width=Math.round(w*d);
@@ -198,7 +202,7 @@ export class RoadOverlay {
   ctx.lineCap='round';
   let count=0;
   for(const row of Object.values(state.corridors??{})){
-   if(!own.has(row.from)||!own.has(row.to)||!row.level&&!row.project)continue;
+   if(!owns(row.from)||!owns(row.to)||!row.level&&!row.project)continue;
    if(!paths.has(row.path)){
     if(paths.size>=512)paths.delete(paths.keys().next().value);
     paths.set(row.path,{originId:row.from,destinationId:row.to,trail:{points:JSON.parse(row.path)}});
