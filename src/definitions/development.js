@@ -3,7 +3,7 @@
 export const developmentStages=Object.freeze({
  tribe:{name:'Tribe',detail:'Build a livelihood and earn recognition for a village.'},
  settled:{name:'Settled communities',detail:'Build civic offices for local housing and settlement charters.'},
- commonwealth:{name:'Commonwealth',detail:'Coordinate housing investment across settlements through Public Works.'}
+ commonwealth:{name:'Commonwealth',detail:'Coordinate development and commission regional seats to administer more districts.'}
 });
 
 export const developmentRequirements=Object.freeze({population:100,commonwealthPopulation:140,frontierResidents:12});

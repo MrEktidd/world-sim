@@ -25,6 +25,7 @@ import {worksiteFoodDecline} from './extraction.js';
 import {synchronizePopulationDynamics} from './population.js';
 import {establishOutpost,foundingPartyPlan} from './founders.js';
 import {recentFoodCoverage,settlementRankFacts,settlementRecognition} from './settlement-rank.js';
+import {regionalSeatRules,regionalSeatStatuses} from './regional-seats.js';
 
 export const council=s=>s.council??{policies:{},relations:{},surveyed:[],claims:{},missions:[],duty:{},force:0,trades:0};
 const capital=(s,n=s.nations[0])=>economicIndex(s).holders.get(n.capitalId);
@@ -39,7 +40,14 @@ export const caravanOutcomeText=Object.freeze({
 });
 const log=(s,text)=>({...s,events:[...s.events,{type:'council',day:s.day,text}]});
 export const completed=(s,key)=>s.facilities.some(site=>site.ownerId===s.playerId&&site.lifecycle==='established'&&site.definitionId===projects[key].id);
-export const capacity=s=>3+4*Number(knows(s,'charters'))+6*Number(completed(s,'councils'));
+const baseCapacity=s=>3+4*Number(Boolean(s.nations.find(nation=>nation.id===s.playerId)?.knowledge.includes('charters')))+6*Number(completed(s,'councils'));
+const seatBonus=seats=>regionalSeatRules.districts*seats.filter(seat=>seat.active).length;
+export const capacity=s=>baseCapacity(s)+seatBonus(regionalSeatStatuses(s));
+export function territorialAdministration(s){
+ const seats=regionalSeatStatuses(s),base=baseCapacity(s),bonus=seatBonus(seats),used=Object.keys(council(s).claims).length;
+ const limit=base+bonus;
+ return {base,bonus,limit,used,available:Math.max(0,limit-used),overCapacity:Math.max(0,used-limit),seats};
+}
 export function townReport(s,t,w){
  const facts=settlementRankFacts(s,t);
  const {jobs,people}=facts,types=Object.keys(jobs);
@@ -303,7 +311,7 @@ export function civicCommand(state,input,w,command){
    if(action==='outpost'){
     s=establishOutpost(s,w,{originId:t.id,cell,rangeM:reach(s),population:12,foodDays:7,name:'March '+cell},command);
    }else{
-    check(Object.keys(c.claims).length<capacity(s),'Administration at capacity. Research Town charters.');
+    check(Object.keys(c.claims).length<capacity(s),'Administration at capacity. Review Council halls and regional seats in Government.');
     check(free>=3,'Free three workers for the claim.');
     s=provision(s,t,days*6,command,w);
     s=pay(s,t,{stone},command,w);

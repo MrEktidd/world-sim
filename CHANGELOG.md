@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.32 · Regional Powers
+
+- Commission up to three developed, chartered settlements as regional seats. Each operational seat adds four districts to the existing administration limit.
+- Use a local Council hall, staffed Records Office and proven capital supply route. Review requirements in Government and see available district capacity in Frontier.
+- Keep existing claims when a seat stops operating or is revoked. Restore capacity before making another capacity-dependent claim.
+- Add simulation save format 27. Format 26 archives load with their current claims and institutions.
+
 ## 0.4.31 · The Connected Commonwealth
 
 - Authorize scoped Commonwealth Food Security, Industrial Development and Public Works with staffed civic offices, local workforce limits and physical supply, production and construction.
