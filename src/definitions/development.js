@@ -24,10 +24,13 @@ export function developmentBuildingBlocker(definition,nation){
 
 export const settlementCharters=Object.freeze({
  agriculture:{name:'Agricultural charter',requirement:'A local farm has delivered crops.',detail:'Food processing +20% labour rate. Manufacturing −15% labour rate.',
+  planning:'Retain seed and provisions. Approve grain or preserved food shipments from this town when its pantry has surplus.',
   factors:{food:1.2,manufacturing:.85}},
  industry:{name:'Industrial charter',requirement:'A local workshop has finished a manufacturing batch.',detail:'Manufacturing +20% labour rate. Food processing −15% labour rate.',
+  planning:'Set a local stock objective for a workshop output and commission an export buffer for tools or building materials.',
   factors:{manufacturing:1.2,food:.85}},
  territory:{name:'Frontier charter',requirement:'An owned outpost with at least 12 inhabitants.',detail:'Timber and surface stone +15%. Research −10%. May use a staffed Public Works Office in another settlement.',
+  planning:'Protect local construction stock and approve timber or stone deliveries to workshops. Use Public Works to bring finished materials back to placed plans.',
   factors:{'wood-gathering':1.15,'stone-gathering':1.15,research:.9}},
  learning:{name:'Learning charter',requirement:'A recognized village with its own staffed Records Office.',detail:'Deliberate research +15%. Manufacturing −15% labour rate.',
   factors:{research:1.15,manufacturing:.85}}

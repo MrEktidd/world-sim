@@ -461,5 +461,20 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   page=goodsPage=resourcePage=0;filter.value='all';resourceSelect.value='';
   recommendationList.replaceChildren();
  };
+ root.focusObjectives=(townId,resourceId)=>{
+  if(!report?.byId.has(townId))return;
+  selectTown(townId);
+  objectiveSelect.value=resourceId;
+  if(!objectiveSelect.value)objectiveSelect.selectedIndex=0;
+  loadGoal();
+  controls.scrollIntoView({block:'start'});
+  goal.focus({preventScroll:true});
+ };
+ root.focusSupply=townId=>{
+  if(!report?.byId.has(townId))return;
+  selectTown(townId);runPlans.click();
+  advisories.scrollIntoView({block:'start'});
+  runPlans.focus({preventScroll:true});
+ };
  return root;
 }

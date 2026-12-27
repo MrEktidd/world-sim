@@ -8,7 +8,7 @@ import {charterBlocker} from '../src/simulation/settlement-charters.js';
 import {civicHousingPlan,publicWorksAuthority} from '../src/simulation/administration.js';
 import {economicSeries} from '../src/simulation/economic-history.js';
 import {governancePlan} from '../src/simulation/governance-plan.js';
-import {frontier,frontierPlan} from '../src/simulation/council.js';
+import {exchangeTravel,frontier,frontierPlan} from '../src/simulation/council.js';
 import {economicIndex,localInventories,workforceSummary} from '../src/simulation/economy.js';
 import {settlementFood} from '../src/simulation/food.js';
 import {availableQuantity,inventoryId} from '../src/simulation/inventory.js';
@@ -18,18 +18,22 @@ import {logGoods,timberSpecies} from '../src/resources/timber.js';
 
 const {world,edits}=riverRecord;
 const plansByPath={
+ commerce:{studies:['fishing','pathfinding','pack-trains','guilds','record-keeping','charters','welcoming-customs','councils']},
  agriculture:{studies:['fishing','cultivation','record-keeping','charters','grain-processing','welcoming-customs','councils']},
  industry:{studies:['fishing','wedges','record-keeping','charters','permanent-storage','guilds','welcoming-customs','councils']},
  territory:{studies:['fishing','pathfinding','colonies','record-keeping','charters','welcoming-customs','councils']}
 };
-const scenario=plans[1];
 const option=name=>process.argv.slice(2).find(arg=>arg.startsWith('--'+name+'='))?.split('=')[1];
 
 async function play(path){
  const approach=plansByPath[path];
+ const siteName=option('geography')??(path==='commerce'?'generous':'ordinary');
+ const scenario=plans.find(plan=>plan.name===siteName);
+ assert.ok(scenario,'Choose a known starting geography.');
  let state=command(edits.simulation,{type:'found',nation:path[0].toUpperCase()+path.slice(1),capital:'Haven',
-  cell:scenario.cell,color:'#3e857d'},world);
+  cell:scenario.cell,color:'#3e857d',rivals:path==='commerce'?2:0},world);
  const capital=()=>state.settlements[0],nation=()=>state.nations[0];
+ const owned=()=>state.settlements.filter(town=>town.ownerId===state.playerId);
  const knows=id=>nation().knowledge.includes(id);
  const sites=town=>economicIndex(state).bySettlement.get(town.id)??[];
  const assigned=(town,workers)=>workforceSummary(state,town).unassigned>=workers;
@@ -39,7 +43,7 @@ async function play(path){
  const goods=(town,ids)=>ids.reduce((sum,id)=>sum+(stock(town)[id]??0),0);
  const transactions={constructionLogs:0,constructionStone:0,logsForShelters:0};
  let completedJobs=0,housingOrderDay,selectedCell,firstCharterDay,firstCharter,firstRecord,firstWorks,foodReviews=0;
- let hungryDays=0,researchCompleted=0,foodSitesAdded=0,directionApplied=false;
+ let hungryDays=0,researchCompleted=0,foodSitesAdded=0,directionApplied=false,firstExchangeDay;
  const act=input=>{state=command(state,input,world);};
  const tryAct=input=>{
   try{act(input);return true;}catch{return false;}
@@ -58,8 +62,9 @@ async function play(path){
    return site;
   }
  }
- function extraction(town,definitionId,ids,workers,distance=800,radiusM=500){
-  if(!assigned(town,workers)||sites(town).some(site=>site.definitionId===definitionId))return;
+ function extraction(town,definitionId,ids,workers,distance=800,radiusM=500,{allowOtherTargets=false}={}){
+  if(!assigned(town,workers)||sites(town).some(site=>site.definitionId===definitionId&&
+    (!allowOtherTargets||site.resourceTargets?.some(id=>ids.includes(id)))))return;
   const survey=world.geography.resources(state);
   const candidates=Array.from({length:12},(_,i)=>{
    const position=nearby(town,distance+(i%3)*190,i*2.4);
@@ -192,6 +197,32 @@ async function play(path){
   const hearth=sites(town).find(site=>site.definitionId==='communal-hearth'&&site.lifecycle==='established');
   if(hearth&&!town.economicPlan)act({type:'set-economic-plan',townId:town.id,foodDays:14,resourceId:'charcoal',amount:12});
  }
+ function commerce(){
+  const town=capital();
+  const foreign=state.settlements.filter(row=>row.ownerId!==state.playerId&&row.capital)
+   .sort((a,b)=>distanceM(a.position,town.position,world.radius)-distanceM(b.position,town.position,world.radius))[0];
+  if(!foreign)return;
+  const c=state.council,relation=c?.relations[foreign.ownerId];
+  if(!relation&&!c?.missions.some(mission=>mission.cell===foreign.cell))
+   tryAct({type:'council',action:'scout',cell:foreign.cell});
+  if(!knows('guilds'))return;
+  if(!sites(town).some(site=>site.definitionId==='marketplace')){
+   extraction(town,'food-gathering',['flax','cotton'],3,800+(state.day%11)*540,770,{allowOtherTargets:true});
+   placeBuilding(town,'loom-house',3,3);
+  }
+  const loom=sites(town).find(site=>site.definitionId==='loom-house'&&site.lifecycle==='established');
+  if(loom&&!loom.orders&&!loom.recipeId)
+   act({type:'production-order',action:'add',id:loom.id,recipeId:'weave-cloth',mode:'maintain',target:4});
+  if(knows('charters')&&onHand(town,'woven-cloth')>=2)
+   placeBuilding(town,'marketplace',3,6);
+  if(!knows('pack-trains')||!relation||!sites(town).some(site=>site.definitionId==='marketplace'&&site.lifecycle==='established')||
+    c?.missions.some(mission=>mission.negotiated)||state.day-(c?.tradeHistory?.at(-1)?.day??-360)<90)return;
+  if(!exchangeTravel(state,world,foreign.ownerId,town.id,foreign.id))return;
+  const base={type:'council',action:'exchange',key:foreign.ownerId,from:town.id,to:foreign.id};
+  for(const [give,q,get,k] of [['tools',3,'stone',2],['woven-cloth',2,'stone',2],['dried-apples',4,'stone',2]]){
+   if(tryAct({...base,give,q,get,k}))break;
+  }
+ }
  function frontierTown(){
   if(!knows('colonies'))return;
   if(state.settlements.length===1){
@@ -229,7 +260,7 @@ async function play(path){
   }
   if(day>=7&&day%7===0){
    fisheries();
-   if(day%14===0)for(const town of state.settlements)provision(town);
+   if(day%14===0)for(const town of owned())provision(town);
    staffingAndStores(capital(),3);
    if(!state.research[nation().id]?.project){
     const id=approach.studies.find(id=>!knows(id));
@@ -238,8 +269,9 @@ async function play(path){
    if(path==='agriculture')farm();
    if(path==='industry')workshop();
    if(path==='territory')frontierTown();
+   if(path==='commerce')commerce();
    if(!directionApplied&&(path!=='industry'||knows('guilds'))){
-    const direction=governancePlan(state,{agriculture:'stability',industry:'industry',territory:'frontier'}[path],
+    const direction=governancePlan(state,{agriculture:'stability',industry:'industry',territory:'frontier',commerce:'stability'}[path],
      path==='territory'?'national':capital().id);
     if(direction.changeCount){
      act({type:'council',action:'mandate',mandateId:direction.mandateId,scope:direction.scope,token:direction.token});
@@ -256,11 +288,12 @@ async function play(path){
     if(works)firstWorks??=day;
     if(knows('councils'))placeBuilding(capital(),'council-hall',5,12);
     const town=path==='territory'?state.settlements[1]:capital();
-    if(town&&!town.charter&&!charterBlocker(state,nation(),town,path)){
-     act({type:'set-charter',townId:town.id,charter:path});
-     firstCharterDay??=day;firstCharter??=path;
+    const charter=path==='commerce'?'industry':path;
+    if(town&&!town.charter&&!charterBlocker(state,nation(),town,charter)){
+     act({type:'set-charter',townId:town.id,charter});
+     firstCharterDay??=day;firstCharter??=charter;
     }
-    for(const [index,town] of state.settlements.entries()){
+    for(const [index,town] of owned().entries()){
      if(!publicWorksAuthority(state,town))continue;
      const population=workforceSummary(state,town).population;
      if(town.administration?.roles.includes('housing')&&(town.housing<town.administration.housingTarget||
@@ -276,6 +309,7 @@ async function play(path){
    }
   }
   const next=advanceCampaign(state,1,world);
+  firstExchangeDay??=next.council?.tradeHistory?.at(-1)?.day;
   for(const event of next.transactions){
    if(event.day!==next.day||event.operation!=='consume-reservation'||event.source?.nationId!==state.playerId)continue;
    if(event.purpose.startsWith('Construction of Primitive shelter'))transactions.logsForShelters+=event.amount;
@@ -284,7 +318,7 @@ async function play(path){
   }
   hungryDays+=Number(next.meals[capital().id]?.shortfall>0);
   researchCompleted+=next.nations[0].knowledge.length-nation().knowledge.length;
-  completedJobs+=next.settlements.reduce((n,town,index)=>n+Number(town.housing>(state.settlements[index]?.housing??Infinity)),0);
+  completedJobs+=next.settlements.reduce((n,town,index)=>n+Number(town.ownerId===state.playerId&&town.housing>(state.settlements[index]?.housing??Infinity)),0);
   state=next;
   if((day+1)%year===0){
    state=restore(JSON.parse(JSON.stringify(state)),world);
@@ -293,20 +327,21 @@ async function play(path){
   }
  }
  const production={};
- const track=new Set(['barley-crop','cooked-grain','housewares','charcoal']);
+ const track=new Set(['barley-crop','cooked-grain','housewares','charcoal','woven-cloth']);
  for(const period of economicSeries(state.economicHistory,'annual',{nationId:state.playerId,groupBy:'nation'}))
   for(const row of period.rows)if(row.category==='production'&&track.has(row.resourceId))
    production[row.resourceId]=(production[row.resourceId]??0)+row.amount;
  const report=developmentReport(state),out={
-  path,stage:report.stage,stageDay:nation().development?.stageDay??null,
+  path,geography:scenario.name,stage:report.stage,stageDay:nation().development?.stageDay??null,
   unlocks:report.paths.filter(row=>row.earnedDay!==undefined).map(row=>({path:row.id,day:row.earnedDay})),
   charter:firstCharter??null,firstCharterDay:firstCharterDay??null,recordsPlan:firstRecord??null,publicWorksPlan:firstWorks??null,
-  deliveries:state.transportRoutes.filter(route=>route.lastDelivery).map(route=>({resource:route.resourceId,latest:route.lastDelivery.day})),
-  residents:state.settlements.map(town=>({name:town.name,people:workforceSummary(state,town).population,housing:town.housing,
+  deliveries:state.transportRoutes.filter(route=>route.lastDelivery&&owned().some(town=>town.id===route.originId)).map(route=>({resource:route.resourceId,latest:route.lastDelivery.day})),
+  residents:owned().map(town=>({name:town.name,people:workforceSummary(state,town).population,housing:town.housing,
    charter:town.charter??null,foodDays:Math.round(settlementFood(state,town,world.radius).days),
    delegated:town.administration?.roles??[]})),
   completedShelters:completedJobs,...transactions,hungryDays,foodSitesAdded,researchCompleted,production,
-  establishments:state.facilities.filter(site=>site.lifecycle==='established').map(site=>site.definitionId),
+  playerExchanges:state.council.trades,firstExchangeDay:firstExchangeDay??null,
+  establishments:[...new Set(state.facilities.filter(site=>site.lifecycle==='established'&&site.ownerId===state.playerId).map(site=>site.definitionId))],
   research:nation().knowledge.slice(6)
  };
  console.log(JSON.stringify(out));
@@ -317,18 +352,22 @@ async function play(path){
   assert.ok(out.unlocks.some(row=>row.path===path),'Earn the planned path');
   assert.equal(out.unlocks.find(row=>row.path===path)?.day,Math.min(...out.unlocks.map(row=>row.day)),'Earn the selected path no later than any supporting specialization');
   assert.ok(out.establishments.includes('records-office')&&out.establishments.includes('public-works')&&out.establishments.includes('council-hall'),'Build the physical civic institutions');
-  assert.equal(out.charter,path);
+  assert.equal(out.charter,path==='commerce'?'industry':path);
   assert.ok(out.completedShelters>0&&out.logsForShelters>=2);
   assert.ok(out.residents.every(row=>row.people>0));
   assert.ok(out.residents.some(row=>row.delegated.includes('housing')));
   if(path==='agriculture')assert.ok(out.production['barley-crop']>0,'The fields need to yield crops');
+  if(path==='commerce'){
+   assert.ok(out.playerExchanges>0&&out.establishments.includes('marketplace'),'Trade from a finished Marketplace');
+   assert.ok(out.production['woven-cloth']>=2,'Weave cloth from collected fibre');
+  }
   if(path==='industry')assert.ok(out.production.housewares>0,'The workshop has to finish household goods');
   if(path==='territory')assert.ok(out.residents.length>1&&out.deliveries.some(row=>logGoods.includes(row.resource)),'The inhabited frontier needs a real timber delivery');
  }
 }
 
 const selected=option('path');
-for(const path of selected?[selected]:Object.keys(plansByPath)){
+for(const path of selected?[selected]:['agriculture','industry','territory']){
  assert.ok(Object.hasOwn(plansByPath,path),path);
  await play(path);
 }

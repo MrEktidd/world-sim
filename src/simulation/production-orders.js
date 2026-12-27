@@ -11,7 +11,9 @@ const eligible=order=>!order.paused&&!orderComplete(order);
 function validOrder(site,knowledge,order){
  const recipe=processingRecipes.get(order?.recipeId);
  if(!recipe||recipe.site!==site.definitionId||!knowledge?.includes(recipe.knowledge))return false;
- const good=primaryGood(recipe),{mode,priority,paused,target,produced,reserves,linkedStockTarget,commercialDemand}=order;
+ const good=primaryGood(recipe),{mode,priority,paused,target,produced,reserves,linkedStockTarget,commercialDemand,regionalProgram,regionalExportBuffer}=order;
+ if(regionalProgram!==undefined&&(regionalProgram!=='industry'||!linkedStockTarget))return false;
+ if(regionalExportBuffer!==undefined&&(!regionalProgram||!validInventoryQuantity(good,regionalExportBuffer)||regionalExportBuffer<=0))return false;
  if(linkedStockTarget!==undefined&&(linkedStockTarget!==true||mode!=='maintain'))return false;
  if(commercialDemand!==undefined&&(commercialDemand!==true||mode!=='maintain'||linkedStockTarget))return false;
  if(!modes.includes(mode)||![0,1,2].includes(priority)||typeof paused!=='boolean'||
@@ -59,7 +61,7 @@ export function editOrders(site,knowledge,input){
    [orders[to],orders[index]]=[orders[index],orders[to]];
   }else if(action==='pause'||action==='resume')orders[index]={...orders[index],paused:action==='pause'};
   else if(action==='unlink'&&(orders[index].linkedStockTarget||orders[index].commercialDemand)){
-   const {linkedStockTarget,commercialDemand,...manual}=orders[index];
+   const {linkedStockTarget,commercialDemand,regionalProgram,regionalExportBuffer,...manual}=orders[index];
    orders[index]=manual;
   }
   else throw Error('Unknown order action.');
@@ -88,8 +90,9 @@ export function syncLinkedStockOrders(site,knowledge,targets){
  for(let index=(site.orders?.length??0)-1;index>=0;index--){
   const order=next.orders[index];
   if(!order.linkedStockTarget)continue;
-  const recipe=processingRecipes.get(order.recipeId),target=targets[primaryGood(recipe)]??0;
-  if(!target){next=editOrders(next,knowledge,{action:'cancel',index});continue;}
+  const recipe=processingRecipes.get(order.recipeId),good=primaryGood(recipe),reserve=targets[good]??0;
+  if(!reserve){next=editOrders(next,knowledge,{action:'cancel',index});continue;}
+  const target=addQuantity(good,reserve,order.regionalExportBuffer??0);
   const reserves=Object.fromEntries(recipeInputGoods(recipe).filter(id=>targets[id]).map(id=>[id,targets[id]]));
   if(order.target===target&&Object.keys(reserves).length===Object.keys(order.reserves).length&&
    Object.entries(reserves).every(([id,value])=>order.reserves[id]===value))continue;

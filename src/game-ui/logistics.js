@@ -7,7 +7,7 @@ import {routeCrews,transportReport} from '../simulation/transport.js';
 import {catalogueLink} from './catalogue.js';
 import {button,element,metricTiles} from './ui.js';
 
-const labels={
+export const transportStatusLabels={
  ready:'Ready to dispatch',paused:'Paused',outbound:'On the trail',returning:'Returning empty',
  recalling:'Returning with cargo',blocked:'Waiting to unload','recall-blocked':'Waiting to unload at origin',
  'target-met':'Destination stock target covered','target-below-minimum':'Destination needs less than the minimum load',
@@ -16,6 +16,8 @@ const labels={
  'seed-reserve':'Stock held back for sowing',
  'construction-reserve':'Materials held for construction','origin-reserve':'Stock held at origin',
  'food-reserve':'Food held for residents',
+ 'program-paused':'Regional program paused','program-authority':'Waiting for staffed regional authority',
+ 'program-storage':'Waiting for compatible destination storage',
  'no-route':'No usable land trail',disconnected:'No usable land trail',
 };
 const travel=new Set(['outbound','returning','recalling']);
@@ -85,7 +87,7 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
    ['Loaded shipments',models.filter(({route})=>route.trip?.cargo>0).length]
   ];
   const key=JSON.stringify([metrics,matched.length,start,...visible.map(({route,origin,destination})=>[
-   route.id,route.status,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
+   route.id,route.status,route.regionalProgram,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
    route.etaDays,route.recallDays,route.returnDays,route.oneWayDays,route.trip?.phase,route.trip?.remainingHours,
    route.travelHours,route.lastDelivery,origin.name,destination.name,route.roadLevel,route.frames,route.frameHold,
    corridorFor(state,route)?.project,workforceSummary(state,origin).unassigned,
@@ -117,10 +119,11 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
   title.append(origin.name,element('span',' → '),destination.name);
   const stateText=route.status==='target-below-minimum'&&Number.isFinite(route.waitingQuantity)?
    'Destination needs '+formatScaledQuantity(route.resourceId,route.waitingQuantity)+'; minimum '+formatScaledQuantity(route.resourceId,route.minLoad):
-   labels[route.status]??route.status;
+   transportStatusLabels[route.status]??route.status;
   heading.append(title,element('span',stateText,'logistics-status'));
   const load=element('p',null,'logistics-load');
   load.append(catalogueLink(route.resourceId,null,'good'),' · '+count(route.workers)+(route.workers===1?' carrier':' carriers'));
+  if(route.regionalProgram==='food')load.append(' · Food Security');
   if(route.trip?.cargo>0)load.append(' · '+formatScaledQuantity(route.resourceId,route.trip.cargo)+' aboard');
   if(route.priority==='high'||route.priority==='low')load.append(' · '+(route.priority==='high'?'High':'Low')+' priority');
   const eta=route.etaDays!=null?'Arrival in '+days(route.etaDays):route.recallDays!=null?'Back at origin in '+days(route.recallDays):
@@ -180,6 +183,9 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
    actions.append(storage);
   }
   card.append(heading,load);
+  if(route.regionalProgram==='food')card.append(element('p',
+   'Managed by Food Security. Saving a manual edit at the origin takes this route out of the program; it does not remove the route or its cargo.',
+   'logistics-note'));
   if(journey)card.append(journey);
   card.append(travelDetail,actions);
   return card;

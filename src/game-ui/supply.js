@@ -26,6 +26,8 @@ const descriptions={
  outbound:'Cargo on the trail',blocked:'Waiting for space to unload',returning:'Carriers returning empty',
  'target-met':'Destination stock target covered','below-minimum':'Waiting for minimum load',
  recalling:'Cargo returning to origin','recall-blocked':'Origin is full · waiting to return cargo',
+ 'program-paused':'Food Security is paused','program-authority':'Waiting for staffed Food Security authority',
+ 'program-storage':'Waiting for compatible destination storage',
  'no-route':'No valid land route',disconnected:'No valid land route'
 };
 const crossingText=trail=>{
@@ -221,6 +223,11 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   workers.oninput=minimum.oninput=load.oninput=capacityHint;
   capacityHint();
   const crewNote=element('p','Carriers stay assigned until they return and unload.','supply-muted');
+  const detachNotice=element('p',
+   'Managed by Food Security. Saving takes manual control of this route: the route, cargo and existing obligations stay, but Food Security no longer manages its departures or applies program pause/revoke. The other program routes are unchanged.',
+   'geographic-warning');
+  detachNotice.setAttribute('role','status');
+  const save=submit(route?'Save route':'Create route');
   refreshEditor=()=>{
    const live=route&&state.transportRoutes.find(other=>other.id===route.id);
    const busy=Boolean(live?.trip);
@@ -232,6 +239,9 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
    }
    destination.disabled=resource.disabled=load.disabled=lon.disabled=lat.disabled=workers.disabled=busy;
    crewNote.hidden=!busy;
+   const managed=live?.regionalProgram==='food';
+   detachNotice.hidden=!managed;
+   save.textContent=managed?'Save route · take manual control':route?'Save route':'Create route';
    workers.min=0;
    workers.max=workforceSummary(state,town).unassigned+(live?.workers??0);
   };
@@ -243,9 +253,9 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
     showTrail?.(trail??null);
     hint.textContent=trail?numeric(trail.distanceM/1000)+' km trail · '+dayText(transportTrailDays(trail))+' one way, including terrain costs'+crossingText(trail):'No usable land trail found.';
    }catch(error){hint.textContent=error.message;}
-  }),submit(route?'Save route':'Create route'));
+  }),save);
   if(route)actions.append(button('Cancel',()=>editRoute(null)));
-  form.append(crewNote,rules,waypoint,capacityNote,hint,actions);
+  form.append(detachNotice,crewNote,rules,waypoint,capacityNote,hint,actions);
   form.onsubmit=event=>{
    event.preventDefault();
    try {
@@ -268,6 +278,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   const goods=element('p');
   goods.append(catalogueLink(report.resourceId,null,'good'),
    ' · '+formatScaledQuantity(report.resourceId,report.targetLoad)+' per trip · '+report.workers+(report.workers===1?' carrier':' carriers'));
+  if(report.regionalProgram==='food')goods.append(' · Food Security');
   const status=report.status==='minimum-over-capacity'&&Number.isFinite(report.capacity)?
    'Minimum load exceeds this crew’s '+formatScaledQuantity(report.resourceId,report.capacity)+' limit. Lower the minimum or add carriers.':
    report.status==='target-below-minimum'&&report.waitingQuantity!=null?
@@ -337,7 +348,7 @@ export function supplyPanel(state,town,{world,act,showTrail,previewTrail}){
   }
   refreshFounding?.();
   refreshEditor?.();
-  const signature=JSON.stringify(reports.map(report=>[report.id,report.status,report.paused,report.targetLoad,report.workers,report.resourceId,report.destinationId,report.originId,report.trip,report.etaDays,report.oneWayDays,report.returnDays,report.recallDays,report.capacity,report.minLoad,report.stockTarget,report.originReserve,report.priority,report.waitingQuantity,crossingText(report.trail),report.travelHours,report.waypoint, name(state,report.originId),name(state,report.destinationId)]));
+  const signature=JSON.stringify(reports.map(report=>[report.id,report.status,report.regionalProgram,report.paused,report.targetLoad,report.workers,report.resourceId,report.destinationId,report.originId,report.trip,report.etaDays,report.oneWayDays,report.returnDays,report.recallDays,report.capacity,report.minLoad,report.stockTarget,report.originReserve,report.priority,report.waitingQuantity,crossingText(report.trail),report.travelHours,report.waypoint, name(state,report.originId),name(state,report.destinationId)]));
   if(signature!==routeSignature){
    routeSignature=signature;
    const focused=document.activeElement;

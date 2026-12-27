@@ -5,6 +5,8 @@ import {issueDomesticGoods,validDomestic} from './domestic.js';
 import {militaryCommand,militaryDay,validMilitary} from './military.js';
 import {formations} from './military-state.js';
 import {administrationCommand,administrationDay,enactCivicHousing,validAdministration} from './administration.js';
+import {regionalProgramCommand,validRegionalPrograms} from './regional-programs.js';
+import {regionalWorksDay} from './regional-works.js';
 import {clearCorridorEntity,orderRoad,validCorridors} from './corridors.js';
 import {spoilStores,stampPerishables} from './perishables.js';
 import {rivalPlanning} from '../definitions/national-economy.js';
@@ -92,6 +94,7 @@ function applyCommand(state,input,world){
  if(state&&input?.type==='approve-distribution-plan')return approveDistributionPlan(state,world,input,command);
  if(state&&input?.type==='set-charter')return charterCommand(state,input);
  if(state&&input?.type==='apply-civic-housing')return enactCivicHousing(state,input);
+ if(state&&input?.type==='regional-program')return regionalProgramCommand(state,world,input,command);
  if(state&&input?.type==='set-administration')return administrationCommand(state,input);
  if(state&&input?.type==='order-road')return orderRoad(state,input,world,command);
  if(state&&['commerce-production-policy','commerce-export-target'].includes(input?.type))return commerceProductionCommand(state,input);
@@ -151,6 +154,8 @@ function applyCommand(state,input,world){
   if(['remove-entity','correct-entity'].includes(input.type)&&state.transportRoutes.some(route=>
    route.originId===input.id||route.destinationId===input.id))
    throw Error('Remove this settlement’s supply routes before moving or removing it.');
+  if(input.type==='remove-entity'&&state.regionalPrograms&&Object.values(state.regionalPrograms).some(program=>
+   program.scope.some(row=>row.townId===input.id)))throw Error('Revoke this settlement’s regional program before removing it.');
   const changed=input.type==='abandon-worksite'?abandonWorksite(state,input,world):input.type==='remove-entity'?removeEntity(releaseBuildingMaterials(state,input,world.radius),input,world):applyGeographicCommand(state,input,world,identity);
   const destinationChecked=input.type==='remove-entity'?clearRemovedImmigrationDestination(clearCorridorEntity(changed,input.id),input.id):changed;
   const next=reconcileLabour(state,reconcileWorksiteActivity(state,reconcileEconomy(state,destinationChecked),input.id),input);
@@ -189,15 +194,17 @@ function applyCommand(state,input,world){
 
 }
 
-export const SIMULATION_VERSION=25;
-export const supportedSimulationVersions=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,SIMULATION_VERSION];
+export const SIMULATION_VERSION=26;
+export const supportedSimulationVersions=Array.from({length:SIMULATION_VERSION},(_,index)=>index+1);
 const record=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const quantity=value=>Number.isSafeInteger(value)&&value>=0;
 export function restore(saved,world){
  const legacy=saved?.version===1||saved?.version===2;
  const upgrade=legacy||saved?.version===3;
  const fail=()=>{throw Error('Invalid campaign state, inventory or geography.');};
- let state=legacy?{...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks}:upgrade||[4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24].includes(saved?.version)?{...saved,version:SIMULATION_VERSION}:saved;
+ let state=saved;
+ if(legacy)state={...saved,version:SIMULATION_VERSION,facilities:[],stocks:saved.version===1?{}:saved.stocks};
+ else if(saved?.version!==SIMULATION_VERSION&&supportedSimulationVersions.includes(saved?.version))state={...saved,version:SIMULATION_VERSION};
  if(state?.version===SIMULATION_VERSION){
   state={ageOfExchange:true,foodOutlook:{},research:{},mapView:defaultMapView(),stockResolutionM:DEFAULT_STOCK_RESOLUTION_M,removedEntities:[],...state};
   if(saved.version<22)state={...state,stockModel:legacyStockModel};
@@ -282,16 +289,16 @@ export function restore(saved,world){
  if(!validTransport(state)||!validEconomy(state)||!validEquipment(state,world)||!validFacilityJobs(state)||!validFoodState(state)||!validFoodOutlook(state)||!validResearch(state)||!validFarmCycles(state)||!validStockRecovery(state.stockRecovery,state.stocks,state.day)||!validWorksiteActivity(state))fail();
  if(saved.version<13)state=initializePopulationDynamics({...state,populationDynamics:undefined});
  if(!validPopulationDynamics(state)||!validImmigration(state,world))fail();
- if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state)||!validDevelopment(state)||!validCharters(state))fail();
+ if(!validDomestic(state)||!validSettlementRanks(state)||!validEconomicPolicies(state)||!validCommercialProduction(state)||!validCorridors(state)||!validAdministration(state)||!validDevelopment(state)||!validCharters(state)||!validRegionalPrograms(state))fail();
  state=restoreSettlementRanks(state);
  if(saved.version<8)state=upgradeAquaticRecovery(state);
  return saved.version<14?upgradeFoodRecovery(state):state;
 }
 
-export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,profileStage,rivalPlanningInterval=rivalPlanning.interval}={}){
+export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscovery=true,profileStage,observeCivic,rivalPlanningInterval=rivalPlanning.interval}={}){
  const configured=Number.isSafeInteger(rivalPlanningInterval)&&rivalPlanningInterval>0?rivalPlanningInterval:rivalPlanning.interval;
  const interval=Math.max(configured,Math.ceil((state.nations.length-1)/rivalPlanning.maxTurnsPerDay));
- const settings={...rivalPlanning,interval};
+ const settings={...rivalPlanning,interval,observeCivic};
  return advance(state,days,{
   daily(next){
    const mark=profileStage?(()=>{let start=performance.now();return name=>{const now=performance.now();profileStage(name,now-start);start=now;};})():()=>{};
@@ -302,6 +309,7 @@ export function advanceCampaign(state,days,world,{stopAfterDay,practicalDiscover
    mark('rival-development');
    next=militaryDay(administrationDay(civicDay(next,world,command),world,command),world,command);
    next=commercialProductionDay(next,world,command);
+   next=regionalWorksDay(next,world,command);
    mark('civic-admin-military');
    const activity=practicalDiscovery?activityLog():null;
    const extracted=extractDay(next,world,activity?.record);mark('extraction');

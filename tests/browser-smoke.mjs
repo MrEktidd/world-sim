@@ -51,6 +51,10 @@ const suites=new Map([
  ['production',checkProduction],
  ['population',checkPopulation],
  ['logistics',checkSupply],
+ ['regional',async(browser,url)=>{
+  const {checkRegionalPrograms}=await import('./regional-programs-smoke.mjs');
+  await checkRegionalPrograms(browser,url);
+ }],
  ['cultivation',(browser,url)=>checkProduction(browser,url,{cultivation:true})]
 ]);
 const requested=process.argv.slice(2);

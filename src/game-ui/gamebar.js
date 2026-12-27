@@ -1,5 +1,6 @@
 import {developmentStage,developmentStages} from '../definitions/development.js';
-import {developmentReport} from '../simulation/development.js';
+import {developmentReport,regionalAuthorityBlocker} from '../simulation/development.js';
+import {regionalPrograms} from '../definitions/regional-programs.js';
 import {nationPantries,nationWorkforceDetail,nationFoodDetail} from './gamebar-data.js';
 import {foodDays} from './food-alert.js';
 import {researchGamebarCategory} from './gamebar-research.js';
@@ -46,6 +47,11 @@ function governmentDetail({state}){
    if(research)rows.push([{id:research.study,type:'knowledge'},'Research required']);
    else for(const check of path.checks.filter(row=>!row.met))rows.push([check.label,check.value+' / '+check.target]);
   }
+ }
+ for(const [id,program] of Object.entries(state.regionalPrograms??{})){
+  if(program.ownerId!==state.playerId)continue;
+  const status=program.paused?'Paused':regionalAuthorityBlocker(state,id,program.ownerId)??'Active';
+  rows.push([regionalPrograms[id].name,status+' · '+program.scope.length+(program.scope.length===1?' settlement':' settlements')]);
  }
  const rule=stage==='tribe'?' Earn one development path and satisfy both stage requirements.':stage==='settled'?' Complete a Council hall and meet either the population or path requirement.':'';
  return {rows,note:developmentStages[stage].detail+rule};
