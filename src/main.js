@@ -265,6 +265,7 @@ let projectedSimulation,activeSupplyTrail,trackedSupplyRoute;
 const journeyLayer=$('layer-logistics-journeys');
 const clearTrail=$('clear-supply-trail');
 $('living-sites').onchange=drawGeographicOverlay;
+$('living-towns').onchange=()=>drawPolitics(labelsVisible());
 const roads=new RoadOverlay($('roads-overlay'));
 const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
 const militaryOverlay=new MilitaryOverlay($('military-overlay'));
@@ -665,7 +666,7 @@ function drawPolitics(labels){
  const show=politicalOverlayVisible();
  politics.draw(view,show&&$('politics-borders').checked,labels,show,
   {scale:metresPerPixel(view,canvas.clientHeight,planet.radius),settlements:$('geographic-settlements').checked,
-   housingRevision:entityInspector.directory?.housingVisualRevision??0});
+   footprints:$('living-towns').checked,housingRevision:entityInspector.directory?.housingVisualRevision??0});
 }
 
 function labelsVisible() {

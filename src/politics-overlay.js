@@ -199,7 +199,7 @@ export class PoliticsOverlay {
     this.key = null;
   }
 
-  draw(view, borders, labels, interactive = true, {scale=0,settlements=true,housingRevision=0}={}) {
+  draw(view, borders, labels, interactive = true, {scale=0,settlements=true,footprints=true,housingRevision=0}={}) {
     const selected = interactive && (this.selected?.type === 'state' ? this.selected.record.id : this.selected?.record.stateId);
     const hovered = interactive && this.hovered?.id;
     this.canvas.hidden = !borders && !labels && !selected && !hovered;
@@ -211,9 +211,9 @@ export class PoliticsOverlay {
     const {clientWidth: width, clientHeight: height} = this.canvas;
     if (!width || !height) return;
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    const footprintOpacity=labels&&settlements?settlementFootprintOpacity(scale):0;
+    const footprintOpacity=labels&&settlements&&footprints?settlementFootprintOpacity(scale):0;
     const key = [width, height, dpr, view.yaw, view.pitch, view.distance, borders, labels,
-      this.selected?.type, this.selected?.record.id, selected, hovered, scale, settlements,footprintOpacity?housingRevision:0,markerRevision()].join(',');
+      this.selected?.type, this.selected?.record.id, selected, hovered, scale, settlements,footprints,footprintOpacity?housingRevision:0,markerRevision()].join(',');
     if (this.key === key) return;
     this.key = key;
     this.hits = [];

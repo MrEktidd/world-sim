@@ -186,9 +186,9 @@ export class RoadOverlay {
  draw(view,state,radius,enabled,burgs){
   const c=this.canvas,w=c.parentElement.clientWidth,h=c.parentElement.clientHeight;
   if(!enabled||!state?.playerId||!w||!h||view.distance>=1.25||metresPerPixel(view,h,radius)>220){
-   c.hidden=true;this.key=null;return;
+   if(!c.hidden)c.hidden=true;this.key=null;return;
   }
-  const d=Math.min(devicePixelRatio,2);
+  const d=Math.min(globalThis.devicePixelRatio||1,2);
   const key=[view.yaw,view.pitch,view.distance,w,h,d,state.playerId,state.corridors,burgs??state.facilities,burgs??state.settlements];
   if(this.key&&key.every((v,i)=>v===this.key[i]))return;
   this.key=key;
@@ -198,7 +198,7 @@ export class RoadOverlay {
   const ctx=c.getContext('2d');
   if(c.width!==Math.round(w*d))c.width=Math.round(w*d);
   if(c.height!==Math.round(h*d))c.height=Math.round(h*d);
-  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+  ctx.setTransform(d,0,0,d,0,0);
   ctx.lineCap='round';
   let count=0;
   for(const row of Object.values(state.corridors??{})){
@@ -219,6 +219,7 @@ export class RoadOverlay {
     last=p;
    }
    if(!visible)continue;
+   if(!count)ctx.clearRect(0,0,w,h);
    ctx.setLineDash(level===1?[5,3]:[]);
    ctx.strokeStyle='#231b14aa';ctx.lineWidth=level+2;ctx.stroke();
    ctx.strokeStyle=level===1?'#c49b67':'#ead3a0';ctx.lineWidth=level===1?1.3:2.6;ctx.stroke();

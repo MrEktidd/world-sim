@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createLogisticsJourneyModel,pointOnLogisticsTrail} from '../src/game-ui/logistics-journeys.js';
-import {LogisticsJourneyOverlay} from '../src/game-ui/logistics-journey-overlay.js';
+import {LogisticsJourneyOverlay,RoadOverlay} from '../src/game-ui/logistics-journey-overlay.js';
 
 const endpoints=[[0,0],[1,0],[1,3]];
 const route=(phase='outbound',remainingHours=24)=>({id:'food',originId:'a',destinationId:'b',resourceId:'dried-apples',
@@ -70,4 +70,35 @@ test('overlay renders one blocked badge, avoids redraw on unchanged frames, and 
  overlay.draw({...view,distance:3},snapshot,1200,options);
  assert.equal(canvas.hidden,true);
  assert.equal(canvas.dataset.journeyCount,'0');
+});
+
+const near={yaw:0,pitch:0,distance:1.01};
+function travelCanvas(){
+ const strokes=[],ctx={setTransform(){},clearRect(){},beginPath(){},moveTo(){},lineTo(){},
+  setLineDash(dash){this.dash=dash;},stroke(){strokes.push(this.dash);}};
+ return {strokes,dataset:{},parentElement:{clientWidth:900,clientHeight:600},getContext:()=>ctx};
+}
+
+test('idle tracks persist without a route and hide when ownership changes',()=>{
+ const canvas=travelCanvas(),roads=new RoadOverlay(canvas);
+ const row={from:'a',to:'b',level:1,path:'[[0,0],[0.01,0]]'};
+ const draw=(level,playerId='me')=>roads.draw(near,{...state([]),playerId,corridors:{'["a","b"]':{...row,level}}},1200,true);
+ draw(0);assert.equal(canvas.hidden,true);
+ draw(1);assert.deepEqual(canvas.strokes.at(-1),[5,3]);
+ draw(2);assert.deepEqual(canvas.strokes.at(-1),[]);
+ draw(2,'other');assert.equal(canvas.hidden,true);
+});
+
+test('crew interpolation stays behind the committed position and snaps on pause and phase changes',()=>{
+ const overlay=new LogisticsJourneyOverlay(travelCanvas()),trail={points:[[0,0],[.01,0]]};
+ let x;
+ overlay.marker=(_ctx,_journey,p)=>{x=p.x;};
+ const step=(snapshot,ms,duration=100)=>{overlay.draw(near,snapshot,1200,{showAll:true,ms,duration});return x;};
+ const a=state([{...route('outbound',40),trail}]),b=state([{...route('outbound',20),trail}]);
+ const start=step(a,100);
+ close(step(b,200),start);
+ const mid=step(b,250),end=step(b,260,0);
+ assert.ok(start<mid&&mid<end);
+ close(step(b,1000),end);
+ assert.ok(step(state([{...route('blocked',0),trail}]),1100)>end);
 });
