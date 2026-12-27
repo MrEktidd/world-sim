@@ -6,7 +6,9 @@ import {regionalFoodPlan,regionalFoodReport} from '../simulation/regional-progra
 import {regionalSeatPlan,regionalSeatRules} from '../simulation/regional-seats.js';
 import {regionalLimits,regionalPrograms} from '../definitions/regional-programs.js';
 import {transportStatusLabels} from './logistics.js';
-import {programSection,renderIndustryProgram,renderWorksProgram} from './regional-programs.js';
+import {routeCrews} from '../simulation/transport.js';
+import {programSection,renderIndustryProgram,renderWorksProgram,programProgress,programNotice,reviewProgramConsent} from './regional-programs.js';
+import {governmentProgramStatus} from './government-program-status.js';
 import {charterBlocker} from '../simulation/settlement-charters.js';
 import {developmentReport,regionalAuthorityBlocker} from '../simulation/development.js';
 import {governancePlan,priorityBlocker} from '../simulation/governance-plan.js';
@@ -347,7 +349,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
    const item=element('li',null,'civic-stage-point');
    item.dataset.state=i===index?'current':i<index?'earned':'locked';
    const symbol=element('img');symbol.src=new URL('../../assets/icons/map-nodes/'+iconIds[i]+'.svg',import.meta.url).href;symbol.alt='';
-   item.append(symbol,element('strong',developmentStages[id].name),element('small',i===index?'Current':i<index?'Earned':'Locked'));
+   const marker=element('span',null,'civic-stage-marker');marker.append(symbol);
+   item.append(marker,element('strong',developmentStages[id].name),element('small',i===index?'You are here':i<index?'✓ Earned':'Locked'));
    if(i===index)item.setAttribute('aria-current','step');
    route.append(item);
   }
@@ -363,6 +366,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
   if(administration.overCapacity)view.note(administration.overCapacity+' over capacity. Existing districts stay yours. Restore capacity before making new claims.','civic-warning');
  }
  function seatAction(action,townId,token,routeId){
+  if(action==='commission'){const fresh=regionalSeatPlan(app.state,townId,routeId);if(!fresh.ready||fresh.token!==token){context.regionalSeatQuotes.set(townId,{...fresh,reviewChanged:true});refresh();return;}}
   if(app.economic({type:'regional-seat',action,townId,token,routeId})===true){
    context.regionalSeatQuotes.delete(townId);refresh();
   }
@@ -455,7 +459,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
  }else if(page==='government-development'){
   const report=developmentReport(s);
   stageRibbon(content,report.stage);
-  const stageBox=card('stage','Next stage · '+(report.stage==='tribe'?'Settled communities':report.stage==='settled'?'Commonwealth':'Commonwealth earned'),null,'active');
+  const stageBox=card('stage',report.stage==='commonwealth'?'Commonwealth established':'Next stage · '+(report.stage==='tribe'?'Settled communities':'Commonwealth'),null,'active');
   const appendChecks=(host,checks)=>{
    const list=element('ul',null,'civic-rank-checks');
    for(const {label,value,target,met,study} of checks){
@@ -476,9 +480,9 @@ function render(app,{id:page,title,node:panel},context,refresh){
    appendChecks(stageBox.host,report.commonwealth);
    stageBox.note('And either of these two requirements:');appendChecks(stageBox.host,report.scale);
    stageBox.actions().link('Review Council halls','government-institutions');
-  }else stageBox.note('Coordinate regional programs and commission regional seats; all development paths remain optional.');
+  }else {stageBox.note('All development paths remain optional. Govern your growing nation through regional programs and seats.');const actions=stageBox.actions();actions.link('Manage programs','government-programs',null,true);actions.link('Review regional seats','civic-settlements');}
   const paths=card('development-paths','Development paths');
-  paths.note('Any one qualifying development path advances a Tribe with the required population and village recognition. You may earn several paths.');
+  paths.note(report.stage==='tribe'?'Any one qualifying development path advances a Tribe with the required population and village recognition. You may earn several paths.':'Optional milestones for your civilization’s historical development.');
   const pathIcons={agriculture:'dried-apples',industry:'pine-planks',territory:'stone',commerce:'pack-frame'};
   for(const path of report.paths){
    const row=keyNode(element('section',null,'civic-rank-promotion'),'path:'+path.id);
@@ -557,24 +561,27 @@ function render(app,{id:page,title,node:panel},context,refresh){
   const foodHeading=programSection('food',{app,context,refresh,content,keyNode});
   if(foodHeading){
    const foodProgram=regionalFoodReport(s,w);
-   const foodUi=ui(foodHeading);
+   const foodUi=ui(foodHeading),draft=context.regionalFood,projection=governmentProgramStatus(s,w,'food');
    const foodAction=(action,options={})=>{
+    if(action==='authorize'&&!reviewProgramConsent(app,draft,options,regionalFoodPlan,refresh))return;
     if(app.economic({type:'regional-program',id:'food',action,...options})!==true)return;
-    context.regionalFood.preview=null;
+    context.regionalFood.notice='';context.regionalFood.preview=null;
     refresh();
    };
    const reserveStatus=({food,reserve})=>(food.days??0).toFixed(1)+' / '+reserve+' days of food';
    if(foodProgram){
     const {program,rows,blocker}=foodProgram;
-    foodUi.note(program.paused?'Paused · carriers finish their current trips':blocker??'Active · '+program.target+'-day reserve goal',program.paused||blocker?'civic-warning':'civic-copy');
+    foodUi.note(program.paused?'Paused · carriers finish their current trips':projection?.label??blocker??'Authorized · '+program.target+'-day reserve goal',program.paused||blocker?'civic-warning':'civic-copy');
     for(const entry of rows){
      const line=keyNode(element('div',null,'civic-direction-row civic-program-entry'),'food-status:'+entry.townId);
      line.append(element('h4',entry.town.name));
      ui(line).note(reserveStatus(entry)+' · '+entry.carriersUsed+' / '+entry.carriers+' program carriers · '+entry.keepFree+' workers kept free');
+     programProgress(line,'Food reserve days',entry.food.days,entry.reserve);
+     const status=projection?.rows.find(row=>row.townId===entry.townId);if(status)ui(line).note(status.label+' · '+status.detail,'civic-program-status');
      for(const route of entry.routes){
       const source=own.find(town=>town.id===route.originId);
       const detail=element('p',null,'civic-copy');
-      detail.append(catalogueLink(route.resourceId,null,'good'),' from '+source.name+' · '+transportStatusLabels[route.status]);
+      detail.append(catalogueLink(route.resourceId,null,'good'),' from '+(source?.name??'Former settlement')+' · '+transportStatusLabels[route.status]);
       if(route.trip?.cargo)detail.append(' · '+formatQuantity(route.resourceId,route.trip.cargo)+' aboard');
       if(route.lastDelivery)detail.append(' · Last delivered '+formatQuantity(route.resourceId,route.lastDelivery.amount));
       line.append(detail);
@@ -597,7 +604,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
      const settings=element('div',null,'civic-direction-settings');
      const targetLabel=element('label','Target days of food','civic-picker'),target=element('select');
      for(const n of [7,14,21,30,45,60,90])target.append(new Option(String(n),String(n),false,draft.target===n));
-     target.onchange=event=>{draft.target=Number(event.currentTarget.value);draft.preview=null;refresh();};
+     target.onchange=event=>{draft.target=Number(event.currentTarget.value);draft.notice='';draft.preview=null;refresh();};
      targetLabel.append(target);settings.append(targetLabel);foodHeading.append(settings);
      for(const town of own.filter(town=>!town.placementWarning&&workforceSummary(s,town).population)){
       const line=keyNode(element('div',null,'civic-direction-row civic-program-scope'),'food-scope:'+town.id);
@@ -606,7 +613,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
       include.onchange=event=>{
        if(event.currentTarget.checked)draft.scope.set(town.id,{townId:town.id,carriers:2,keepFree:4});
        else draft.scope.delete(town.id);
-       draft.preview=null;refresh();
+       draft.notice='';draft.preview=null;refresh();
       };
       include.disabled=!selection&&draft.scope.size>=regionalLimits.towns;
       scopeLabel.append(include,town.name);line.append(scopeLabel);
@@ -615,7 +622,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
         const controlLabel=element('label',label,'civic-picker'),control=element('input');control.type='number';control.min=0;control.max=max;
         control.setAttribute('aria-label',town.name+' '+label.toLowerCase());control.value=selection[key];
         control.onchange=event=>{
-         selection[key]=Math.min(max,Math.max(0,Math.trunc(Number(event.currentTarget.value))));draft.preview=null;refresh();
+         selection[key]=Math.min(max,Math.max(0,Math.trunc(Number(event.currentTarget.value))));draft.notice='';draft.preview=null;refresh();
         };
         controlLabel.append(control);line.append(controlLabel);
        }
@@ -623,15 +630,17 @@ function render(app,{id:page,title,node:panel},context,refresh){
       foodHeading.append(line);
      }
      const options={scope:[...draft.scope.values()],target:draft.target};
+     foodUi.note(draft.target+'d target · '+draft.scope.size+' towns · '+options.scope.reduce((sum,row)=>sum+row.carriers,0)+' carrier caps','civic-program-status');
      foodUi.actions().addControl('food-preview','Review Food Security plan',()=>{
-      draft.preview=regionalFoodPlan(app.state,app.record.world,options);refresh();
+      draft.notice='';draft.preview=regionalFoodPlan(app.state,app.record.world,options);refresh();
      },draft.scope.size<2);
+     programNotice(foodUi,draft);
      if(draft.preview){
       const {rows,token,shipments,blocker}=draft.preview;
       if(blocker)foodUi.note(blocker,'civic-warning');
       for(const row of rows){
        const line=keyNode(element('div',null,'civic-direction-row civic-program-entry'),'food-proposal:'+row.town.id);
-       line.append(element('h4',row.town.name));ui(line).note(reserveStatus(row));
+       line.append(element('h4',row.town.name));ui(line).note(reserveStatus(row));programProgress(line,'Food reserve days',row.food.days,row.reserve);
        if(row.blocker)ui(line).note(row.blocker,'civic-warning');
        if(row.shipment){
         const {origin,id,load,workers,firstDeliveryDay,missedMeals}=row.shipment;
@@ -641,7 +650,7 @@ function render(app,{id:page,title,node:panel},context,refresh){
        }
        foodHeading.append(line);
       }
-      if(shipments.length)foodUi.actions().addControl('food-authorize','Authorize Food Security',()=>foodAction('authorize',{...options,token}),false,true);
+      if(!blocker&&shipments.length)foodUi.actions().addControl('food-authorize','Authorize Food Security',()=>foodAction('authorize',{...options,token}),false,true);
      }
     }
    }
@@ -967,6 +976,15 @@ function render(app,{id:page,title,node:panel},context,refresh){
       context.regionalSeatQuotes.set(town.id,regionalSeatPlan(app.state,town.id));refresh();
      });
      if(quote){
+      const {byOrigin,byDestination}=routeCrews(s);
+      const routes=[...(byOrigin.get(town.id)??[]),...(byDestination.get(town.id)??[])].filter(route=>route.originId===me.capitalId||route.destinationId===me.capitalId);
+      if(routes.length>1){
+       const label=element('label','Capital supply route','civic-picker'),select=element('select');
+       for(const route of routes)select.append(new Option(goodName(route.resourceId)+' · '+route.workers+' carriers · '+(route.lastDelivery?' delivered day '+(route.lastDelivery.day+1):'no delivery yet'),route.id,false,route.id===quote.route?.id));
+       select.onchange=event=>{context.regionalSeatQuotes.set(town.id,regionalSeatPlan(app.state,town.id,event.currentTarget.value));refresh();};
+       label.append(select);seatBox.append(label);
+      }
+      if(quote.reviewChanged)view.note('Conditions changed. Review the updated seat before commissioning.','civic-warning civic-review-notice');
       const list=element('ul',null,'civic-rank-checks civic-seat-checks');
       for(const {label,met,detail} of quote.checks){
        const line=element('li');line.dataset.met=String(met);line.append(element('span',(met?'✓ ':'○ ')+label),element('strong',detail));list.append(line);
@@ -995,8 +1013,13 @@ function render(app,{id:page,title,node:panel},context,refresh){
   top.row([['Capital supply range',reach(s)/1000+' km']]);
   if(developmentStage(me)==='commonwealth')top.actions().link('Review regional seats','civic-settlements');
   top.actions().link('View expeditions'+(missions.length?' · '+missions.length:''),'expeditions');
-  const cells=[...new Set([...Object.keys(c.claims).map(Number),...explorationFrontier(s,w)])];
-  if(!cells.length)top.note('No reachable frontier districts have been identified.');
+  const surveyed=new Set(c.surveyed),claimable=new Set(frontier(s,w)),inProgress=new Set(missions.map(m=>m.cell));
+  const allCells=[...new Set([...Object.keys(c.claims).map(Number),...explorationFrontier(s,w)])];
+  const filter=element('label','Show districts','civic-picker'),choices=element('select');
+  for(const [id,label] of [['all','All districts'],['survey','Needs survey'],['claim','Claimable'],['owned','Owned'],['busy','Surveys underway']])choices.append(new Option(label,id,false,(context.frontierFilter??'all')===id));
+  choices.onchange=event=>{context.frontierFilter=event.currentTarget.value;panel.dataset.offset=0;refresh();};filter.append(choices);content.append(filter);
+  const cells=allCells.filter(cell=>({survey:()=>!surveyed.has(cell)&&!inProgress.has(cell),claim:()=>surveyed.has(cell)&&claimable.has(cell)&&s.owners[cell]!==me.id&&!inProgress.has(cell),owned:()=>s.owners[cell]===me.id,busy:()=>inProgress.has(cell)}[context.frontierFilter]?.()??true));
+  if(!cells.length)top.note(allCells.length?'No districts match this filter.':'No reachable frontier districts have been identified.');
   const size=8,last=Math.max(0,Math.ceil(cells.length/size)-1),offset=Math.min(Number(panel.dataset.offset??0),last);
   if(last){
    const nav=top.actions();
@@ -1004,7 +1027,6 @@ function render(app,{id:page,title,node:panel},context,refresh){
    nav.addControl('next','Next districts',()=>{panel.dataset.offset=offset+1;refresh();},offset===last);
    top.note('Page '+(offset+1)+' of '+(last+1)+' · '+cells.length+' districts');
   }
-  const surveyed=new Set(c.surveyed),claimable=new Set(frontier(s,w)),inProgress=new Set(missions.map(m=>m.cell));
   for(const cell of cells.slice(offset*size,(offset+1)*size)){
    const ownerId=s.owners[cell],ownCell=ownerId===me.id,seen=surveyed.has(cell),busy=inProgress.has(cell);
    const host=seen&&contacts.find(n=>n.id===ownerId)?.name;
@@ -1034,7 +1056,8 @@ function render(app,{id:page,title,node:panel},context,refresh){
     const foreign=s.nations.find(n=>n.id===ownerId),protectedByPact=c.relations[ownerId]?.pact;
     const blocked=!administration.available||crew.unassigned<3||rations<travel*6||
      availableQuantity(s.inventories[inventoryId(t.id)],'stone')<stone||Boolean(foreign&&(!c.force||protectedByPact));
-    box.note(stone+' stone · 3 available workers · '+travel*6+' rations'+(foreign?' · Border strength '+borderStrength(s,foreign,w):''));
+    box.row([['Capital stone',availableQuantity(s.inventories[inventoryId(t.id)],'stone')+' / '+stone+' required'],['Free capital workers',crew.unassigned+' / 3 required'],['Capital rations',Math.floor(rations)+' / '+travel*6+' required']]);
+    if(foreign)box.note('Border strength '+borderStrength(s,foreign,w));
     actions.action(foreign?'Contest district':'Claim territory',foreign?'contest':'claim',{cell},blocked,true);
     if(blocked)box.note(!administration.available?'Administration at capacity. Review Council halls and regional seats.':protectedByPact?'A non-aggression pact protects this district.':foreign&&!c.force?'Recruit a militia to contest this district.':'Check capital workers and local supplies.','civic-warning');
    }

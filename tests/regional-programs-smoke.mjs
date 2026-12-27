@@ -72,6 +72,11 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await food.getByRole('checkbox',{name:'Ridge',exact:true}).check();
   await food.getByRole('button',{name:'Review Food Security plan'}).click();
   await food.getByText(/first delivery in/).waitFor();
+  await food.getByLabel('Target days of food').selectOption('30');
+  assert.equal(await food.getByRole('button',{name:'Authorize Food Security'}).count(),0,'Changing reserve target invalidates prior consent');
+  await food.getByLabel('Target days of food').selectOption('21');
+  await food.getByRole('button',{name:'Review Food Security plan'}).click();
+  await food.getByText(/first delivery in/).waitFor();
   if(screenshotDir)await page.screenshot({path:join(screenshotDir,'food-security.png')});
   await food.getByRole('button',{name:'Authorize Food Security'}).click();
   await food.getByRole('button',{name:'Pause program'}).click();
@@ -138,7 +143,7 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await page.setInputFiles('#world-archive-file',{name:'commonwealth-reload.world',mimeType:'application/zip',buffer:archive});
   await page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
   await showPrograms();
-  for(const id of ['food','industry','works'])await section(id).locator('summary').getByText('Active',{exact:true}).waitFor();
+  for(const id of ['food','industry','works'])await section(id).locator('summary [data-authorization=authorized]').waitFor();
   const restoredFood=await expand('food');
   await restoredFood.getByRole('button',{name:'Inspect shipment'}).click();
   await foodRoute.getByRole('button',{name:'Manage at origin'}).click();
@@ -150,7 +155,8 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await supply.locator('.supply-route').filter({has:page.getByRole('heading',{name:heading,exact:true})}).waitFor();
   assert.equal(await supply.locator('.supply-route').filter({hasText:'Food Security'}).count(),0,'Manual edit keeps route but removes program ownership');
   await showPrograms();
-  await section('food').locator('summary').getByText('Active',{exact:true}).waitFor();
+  await section('food').locator('summary [data-authorization=authorized]').waitFor();
+  await section('food').locator('summary').getByText('Needs attention',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }
