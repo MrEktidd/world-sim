@@ -2,6 +2,7 @@ import {EconomicMapOverlay} from './game-ui/economic-map-overlay.js';
 import {MilitaryOverlay} from './game-ui/military-overlay.js';
 import {firstContactHint,visibleCampaign} from './game-ui/contacts.js';
 import {RoadOverlay,LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
+import {pointOnLogisticsTrail} from './game-ui/logistics-journeys.js';
 import {routeCrews,supplyRouteTrail} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
 import {supplyPanel} from './game-ui/supply.js';
@@ -305,7 +306,7 @@ function showSupplyTrail(trail,routeId){
  clearTrail.hidden=!trail;
  dirty=true;
  if(!trail)return;
- const point=trail.points[Math.floor(trail.points.length/2)];
+ const point=pointOnLogisticsTrail(trail.points,.5)??trail.points[Math.floor(trail.points.length/2)];
  focusLocation(point,1+Math.max(1.8,trail.distanceM/550)/planet.radius);
 }
 

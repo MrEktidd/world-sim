@@ -3,13 +3,13 @@ import {assessNation} from './economic-assessment.js';
 import {localDepositPlan} from './economy.js';
 import {foodRations} from './food-outlook.js';
 import {measurement,quantityFromTicks,quantityTicks} from './quantity.js';
-import {routeCrews,supplyRouteTrail,transportCapacity,transportTrailDays} from './transport.js';
+import {distributionTrailLimits,routeCrews,supplyRouteTrail,transportCapacity,transportTrailDays} from './transport.js';
 import {regionalWorksNeed} from './regional-works.js';
 
 const candidateLimit=5,carrierLimit=12;
-const planningDistanceM=180000;
+const planningDistanceM=distributionTrailLimits.maxDistanceM;
 const urgentFoodDays=7;
-const approvalFields=['workers','targetLoad','stockTarget','originReserve','priority'];
+const approvalFields=['workers','targetLoad','stockTarget','originReserve','priority','surveyDays'];
 const toUnits=(id,amount,direction=Math.floor)=>quantityFromTicks(id,
  Math.min(Number.MAX_SAFE_INTEGER,direction(Math.max(0,amount)*10**measurement(id).precision+(direction===Math.ceil?-1e-8:1e-8))));
 const loadLimit=(network,id,value)=>localDepositPlan(network,id,quantityTicks(id,value)).accepted;
@@ -73,7 +73,7 @@ function planFor(state,world,destination,origin,row,request,existing,limit=carri
  const load=loadLimit(destination.network,id,Math.min(possible,desired));
  if(!load)return {kind:'storage',town:destination.town,id};
  const trail=existing?.trail??supplyRouteTrail(state,world,origin.town,destination.town,
-  {maxDistanceM:planningDistanceM,maxNodes:1000,maxSamples:12000});
+  distributionTrailLimits);
  const days=transportTrailDays(trail);
  if(!days)return null;
  let workers=1;
@@ -83,7 +83,7 @@ function planFor(state,world,destination,origin,row,request,existing,limit=carri
  const safetyReserve=nutrition?Math.max(0,origin.food.demand*urgentFoodDays-(origin.food.rations-row.available*nutrition))/nutrition:0;
  const originReserve=Math.max(existing?.originReserve??0,row.objective,toUnits(id,safetyReserve,Math.ceil));
  const cargo={...input,...(existing?{id:existing.id}:{}),workers,targetLoad:load,minLoad:0,stockTarget,
-  originReserve,priority:request.priority};
+  originReserve,priority:request.priority,surveyMode:'distribution',surveyDays:days};
  if(existing&&existing.workers===workers&&existing.targetLoad===load&&existing.stockTarget===stockTarget&&
     existing.originReserve===originReserve&&existing.minLoad===0&&existing.priority===cargo.priority)
   return {kind:'route',route:existing,reason:'Route already set to meet this need'};

@@ -12,7 +12,7 @@ import {foundation} from '../src/simulation/foundation.js';
 import {immigrationOutlook} from '../src/simulation/immigration.js';
 import {inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
-import {dispatchTransport,supplyRouteTrail} from '../src/simulation/transport.js';
+import {dispatchTransport,supplyRouteTrail,transportTrailDays} from '../src/simulation/transport.js';
 import {corridorLevel,roadWorkPlan} from '../src/simulation/corridors.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
@@ -889,4 +889,7 @@ test('natural supply geometry preserves paid roads and checks intermediate forei
  const retained=supplyRouteTrail(oldState,f.world,f.home,town);
  assert.deepEqual(retained.points,old.points);
  assert.deepEqual(supplyRouteTrail(oldState,f.world,town,f.home).points,old.points.toReversed());
+ // A legacy alternate route must not displace a paid road of the same pair.
+ assert.deepEqual(supplyRouteTrail({...oldState,transportRoutes:[route]},f.world,f.home,town).points,old.points);
+ assert.throws(()=>f.act('configure-route',{originId:f.home.id,destinationId:town.id,resourceId:'stone',targetLoad:1,workers:1,surveyMode:'distribution',surveyDays:transportTrailDays(route.trail)+1}),/journey has changed/);
 });

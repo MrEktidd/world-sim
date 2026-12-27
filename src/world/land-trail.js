@@ -229,14 +229,16 @@ function search(world,from,to,budget,maxDistanceM=Infinity,{refine=false,verifyP
   return result;
  }
  if(verifyPoints){
-  const legs=[];
+  // Linear accumulation avoids repeatedly copying a long inherited route.
+  const result={points:verifyPoints,distanceM:0,effortM:0,crossings:0,crossingEffortM:0};
   for(let i=1;i<verifyPoints.length;i++){
    const leg=checked(verifyPoints[i-1],verifyPoints[i],0);
    if(!leg)return null;
-   legs.push(leg);
+   result.distanceM+=leg.distanceM;result.effortM+=leg.effortM;
+   result.crossings+=leg.crossings;result.crossingEffortM+=leg.crossingEffortM;
+   if(result.distanceM>maxDistanceM+1e-7)return null;
   }
-  const result=legs.reduce(join);
-  return result.distanceM<=maxDistanceM+1e-7?result:null;
+  return result;
  }
 
  // Endpoints are distinct graph nodes even if they're within one cell.
