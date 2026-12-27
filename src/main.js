@@ -386,7 +386,11 @@ function projectCampaign(record){
  imported.bind(directory,{...Object.fromEntries(['routes','markers','zones'].map(id=>[id,layers['layer-'+id]])),
   group:state.mapView.routeGroup});
  if(previous?.settlements!==state.settlements||previous?.owners!==state.owners)refreshResolvedPolitics();
- else refreshPoliticalUI();
+ else {
+  // A completed or dismantled hall can change without a new settlement array.
+  for(const record of politics.burgs)if(!record.imported&&record.ownerId)record.councilHall=directory.burgs.get(record.id)?.councilHall;
+  refreshPoliticalUI();
+ }
  entityInspector.refreshSelection();
  if(cells.selected>=0)cells.render();
 }

@@ -87,13 +87,18 @@ export class LogisticsJourneyOverlay {
    const p=project(...(position||marker.position));
    return p&&p.x>=0&&p.x<w&&p.y>=0&&p.y<h?p:null;
   };
-  const selected=selectedId?journeys.find(journey=>journey.id===selectedId):null;
+  // Between commits only revisit the culled set. Recheck all candidates
+  // on camera changes and once at the final committed positions.
+  const candidates=fraction<1&&prev?.visible&&prev.journeys===journeys&&
+   prev.yaw===yaw&&prev.pitch===pitch&&prev.distance===distance&&prev.w===w&&prev.h===h&&
+   prev.selectedId===selectedId&&prev.showAll===showAll?prev.visible:journeys;
+  const selected=selectedId?candidates.find(journey=>journey.id===selectedId):null;
   const selectedPoint=selected&&visible(selected);
   const others=[];
   if(showAll){
    const slot=({x,y})=>Math.floor(x/28)+','+Math.floor(y/28);
    const occupied=new Set(selectedPoint?[slot(selectedPoint)]:[]);
-   for(const journey of journeys){
+   for(const journey of candidates){
     if(journey===selected)continue;
     const p=visible(journey);
     if(!p)continue;

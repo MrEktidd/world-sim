@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.36 · The Living World
+
+- Follow domestic crews between committed positions and see established tracks and graded roads between trips.
+- Read settlement growth, charter colours, planted fields and construction stages at local zoom. [Map controls and validation](docs/logistics-journeys.md#the-living-world-0436)
+
 ## 0.4.35 · Campaign Loading
 
 - Show the existing loading style from the moment a saved campaign is opened, including real geography, state-restoration and renderer stages. Keep it visible until the first globe frame is drawn, and return to the library on failure.
