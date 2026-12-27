@@ -234,7 +234,7 @@ export class LogisticsJourneyOverlay {
 // when owned physical geometry changes; never scan every road vertex on pan.
 export class RoadOverlay {
  constructor(canvas){this.canvas=canvas;this.reset();}
- reset(){this.canvas.hidden=true;this.key=null;this.rows=null;this.towns=null;this.player=null;this.geometry=null;this.drawn=EMPTY_ROADS;this.facilities=null;this.settlements=null;this.fallback=null;this.revision=0;}
+ reset(){this.canvas.hidden=true;this.key=null;this.rows=null;this.towns=null;this.player=null;this.geometry=null;this.chunks=[];this.routes=null;this.levels=null;this.bounds=null;this.index=null;this.drawn=EMPTY_ROADS;this.lastProjectedSegments=0;this.facilities=null;this.settlements=null;this.fallback=null;this.revision=0;}
  update(state,towns){
   if(this.rows===state.corridors&&this.towns===towns&&this.player===state.playerId&&this.facilities===state.facilities)return;
   this.rows=state.corridors;this.towns=towns;this.player=state.playerId;this.facilities=state.facilities;
@@ -271,29 +271,35 @@ export class RoadOverlay {
   if(c.width!==Math.round(w*d))c.width=Math.round(w*d);
   if(c.height!==Math.round(h*d))c.height=Math.round(h*d);
   ctx.setTransform(d,0,0,d,0,0);ctx.lineCap='round';
-  const drawn=new Set();
+  const drawn=new Set(),pending=new Map();
+  const candidates=cellsInView(this.index,view,w/h,maxSegments,this.bounds);
+  for(const i of candidates){const key=this.chunks[i].key;pending.set(key,(pending.get(key)??0)+1);}
   let segments=0;
-  for(const i of cellsInView(this.index,view,w/h,maxSegments,this.bounds)){
+  for(const i of candidates){
    if(segments>=maxSegments)break;
    const {key,route,start,end}=this.chunks[i];
    if(!drawn.has(key)&&drawn.size>=maxRoads)continue;
    const level=this.levels.get(key);if(!level)continue;
-   let last=project(...route.trail.points[start]),visible=false;
+   let last=project(...route.trail.points[start]),visible=false,examined=0;
    ctx.beginPath();
-   for(let j=start+1;j<=end&&segments<maxSegments;j++,segments++){
+   for(let j=start+1;j<=end&&segments<maxSegments;j++,segments++,examined++){
     const p=project(...route.trail.points[j]);
     if(p&&last&&Math.max(p.x,last.x)>=0&&Math.min(p.x,last.x)<=w&&Math.max(p.y,last.y)>=0&&Math.min(p.y,last.y)<=h){
      ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);visible=true;
     }
     last=p;
    }
+   if(examined===end-start)pending.set(key,pending.get(key)-1);
    if(!visible)continue;
    if(!drawn.size)ctx.clearRect(0,0,w,h);
    ctx.setLineDash(level===1?[5,3]:[]);
    ctx.strokeStyle='#231b14aa';ctx.lineWidth=level+2;ctx.stroke();
    ctx.strokeStyle=level===1?'#c49b67':'#ead3a0';ctx.lineWidth=level===1?1.3:2.6;ctx.stroke();drawn.add(key);
   }
-  this.drawn=drawn.size?drawn:EMPTY_ROADS;c.hidden=!drawn.size;
+  // Suppress a crew trace only if every candidate chunk for that corridor
+  // was examined; otherwise its own trace remains a fallback.
+  const complete=candidates.size>=maxSegments?[]:[...drawn].filter(key=>pending.get(key)===0);
+  this.drawn=complete.length?new Set(complete):EMPTY_ROADS;c.hidden=!drawn.size;
   this.lastProjectedSegments=segments;
  }
 }

@@ -26,6 +26,12 @@ export function settlementFootprintOpacity(scale){
 }
 
 export function settlementFootprintLayout(record){return (layouts[record.rank]??camp).slice(0,settlementFootprintTier(record.housing));}
+export function settlementFootprintBounds(record,{x,y}){
+ if(record.imported||!settlementFootprintTier(record.housing))return null;
+ const rank=record.rank,span=rank==='City'?44:rank==='Town'?40:rank==='Village'?36:35;
+ const depth=rank==='City'?65:rank==='Town'?57:rank==='Village'?51:50;
+ return {left:x-span,top:y+10,right:x+span,bottom:y+depth};
+}
 
 export function drawSettlementFootprint(context,record,{x,y},opacity){
  if(!opacity||record.imported)return;

@@ -1399,7 +1399,7 @@ $('projects-back').onclick=async()=>{
   geography.cancel();
   geography.overlay.bind([],1);
   clearSupplyTrail();
-  journeyLayer.checked=false;
+  roads.reset();
   journeyOverlay.hide();militaryOverlay.hide();economicOverlay.reset();
   projectedSimulation=null;
   game.close();imported.release();

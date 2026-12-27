@@ -1,5 +1,5 @@
 import {drawMapMarker,markerRevision} from './game-ui/content-icons.js';
-import {drawSettlementFootprint,settlementFootprintOpacity} from './game-ui/settlement-footprint.js';
+import {drawSettlementFootprint,settlementFootprintOpacity,settlementFootprintBounds} from './game-ui/settlement-footprint.js';
 import {nearLongitude,buildCellIndex,cellsInView} from './world/cell-index.js';
 import {project} from './geo.js';
 import {settlementId} from './world/settlements.js';
@@ -8,6 +8,15 @@ import {boundaryOwnerIds,labelKey} from './politics-model.js';
 
 const within = (x, y, box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+// The decorative town is optional; preserve the marker and label even when
+// adjacent settlements are too close to fit their full ornaments.
+function drawUnclutteredFootprint(ctx,record,point,opacity,boxes){
+ if(!opacity)return;
+ const box=settlementFootprintBounds(record,point);
+ if(!box||boxes.some(other=>overlaps(box,other)))return;
+ drawSettlementFootprint(ctx,record,point,opacity);boxes.push(box);
+}
+
 const labelFont = size => `600 ${size}px Spectral, Georgia, serif`;
 
 
@@ -237,7 +246,7 @@ export class PoliticsOverlay {
       const marker = type === 'burg' ? screen(record.position) : null;
       const independentMarker=marker&&(position||record.edit&&(!record.imported||Object.hasOwn(record.edit,'position')));
       if (independentMarker) {
-        drawSettlementFootprint(context,record,marker,footprintOpacity);
+        drawUnclutteredFootprint(context,record,marker,footprintOpacity,boxes);
         drawMarker(context, record, marker, this.selected?.record === record,this.stateById.get(record.stateId)?.color);
         this.hits.push({...place, marker});
         boxes.push({left: marker.x - 9, top: marker.y - 9, right: marker.x + 9, bottom: marker.y + 9});
@@ -288,7 +297,7 @@ export class PoliticsOverlay {
       boxes.push(box);
       if (marker) {
         boxes.push(marker);
-        drawSettlementFootprint(context,record,markerPoint,footprintOpacity);
+        drawUnclutteredFootprint(context,record,markerPoint,footprintOpacity,boxes);
         drawMarker(context, record, markerPoint, selected,this.stateById.get(record.stateId)?.color);
       }
       context.lineJoin = 'round';

@@ -143,3 +143,14 @@ test('interrupted crew tween is causal; new dispatch, changed path, speed and re
  overlay.canvas.parentElement.clientWidth=1000;
  assert.ok(draw(routeAt(5,2,changedTrail),420,100)[0]>switched[0]);
 });
+
+test('road overlay reset releases geometry and cleared campaign state',()=>{
+ const overlay=new RoadOverlay(travelCanvas());
+ const row={from:'a',to:'b',level:1,path:'[[0,0],[0.01,0]]'};
+ overlay.draw(near,{...state([]),corridors:{'["a","b"]':row}},1200,true);
+ assert.ok(overlay.index&&overlay.drawn.size);
+ overlay.reset();
+ assert.equal(overlay.index,null);assert.equal(overlay.routes,null);
+ assert.equal(overlay.chunks.length,0);assert.equal(overlay.drawn.size,0);
+ assert.equal(overlay.canvas.hidden,true);
+});

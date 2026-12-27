@@ -136,6 +136,15 @@ export async function checkSupply(browser,url){
   await journey(0);
   await $('layer-logistics-journeys').check();
   await journey(1);
+  // Ambient activity yields to specialist layers; switching back restores the
+  // same saved visibility preference without changing the active shipment.
+  await page.locator('[data-mode="3"]').evaluate(button=>button.click());
+  await journey(0);
+  assert.ok(await $('roads-overlay').isHidden());
+  await page.locator('[data-mode="0"]').evaluate(button=>button.click());
+  await journey(1);
+  if(!await $('studio-layers').isVisible())await click('show-layers');
+  assert.equal(await $('layer-logistics-journeys').isChecked(),true);
   await $('layer-logistics-journeys').uncheck();
   await journey(0);
   await click('show-layers');
