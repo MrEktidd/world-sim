@@ -78,7 +78,14 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await food.getByRole('button',{name:'Resume program'}).click();
   await food.getByRole('button',{name:'Inspect shipment'}).click();
   const logistics=page.locator('#logistics-page');
-  await logistics.getByText(/Food Security/).waitFor();
+  const foodRoute=logistics.locator('[data-logistics-route]').filter({hasText:'Managed by Food Security'});
+  await foodRoute.getByText(/Saving a manual edit/).waitFor();
+  await foodRoute.getByRole('button',{name:'Manage at origin'}).click();
+  const supply=page.locator('.supply-panel');
+  await supply.getByRole('button',{name:'Edit route',exact:true}).click();
+  await supply.getByText(/Saving takes manual control of this route/).waitFor();
+  await supply.getByRole('button',{name:'Save route · take manual control',exact:true}).waitFor();
+  await supply.getByRole('button',{name:'Cancel',exact:true}).click();
 
   await governing.click();
   const industry=await expand('industry');
@@ -107,7 +114,20 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await governing.click();
   const mobileWorks=await expand('works');
   assert.ok(await mobileWorks.evaluate(node=>node.scrollWidth<=node.clientWidth+2),'Public Works fits a 360 px view');
+  const readable=async section=>section.locator('.civic-program-entry').evaluateAll(rows=>rows.length>0&&rows.every(row=>{
+   const contentWidth=row.clientWidth-parseFloat(getComputedStyle(row).paddingLeft)-parseFloat(getComputedStyle(row).paddingRight);
+   const wide=[...row.children].filter(child=>child.matches('p,.civic-actions,.civic-project-cost,.civic-picker'));
+   return getComputedStyle(row).gridTemplateColumns.split(' ').length===1&&wide.every(child=>child.getBoundingClientRect().width>=contentWidth*.94);
+  }));
+  assert.ok(await readable(mobileWorks),'Public Works status, costs and actions use the full content width');
+  const cost=mobileWorks.locator('.civic-project-cost');
+  await cost.getByText('Any wooden planks',{exact:true}).waitFor();
+  assert.equal(await cost.getByText('Birch planks',{exact:true}).count(),0,'Compatible planks use a compact grouped link');
   if(screenshotDir)await mobileWorks.screenshot({path:join(screenshotDir,'public-works-mobile.png')});
+  const mobileIndustry=await expand('industry');
+  assert.ok(await readable(mobileIndustry),'Industry status, costs and actions use the full content width');
+  assert.equal(await mobileIndustry.locator('summary .civic-development-status').evaluate(node=>getComputedStyle(node).whiteSpace),'nowrap','Program status stays on one line at mobile width');
+  if(screenshotDir)await mobileIndustry.screenshot({path:join(screenshotDir,'industry-mobile.png')});
   await page.setViewportSize({width:1380,height:900});
   const download=page.waitForEvent('download');
   await campaignAction(page,'project-backup');
@@ -118,6 +138,18 @@ export async function checkRegionalPrograms(browser,baseUrl){
   await page.waitForSelector('#atlas-app:not([hidden]):not([inert])');
   await governing.click();
   for(const id of ['food','industry','works'])await section(id).locator('summary').getByText('Active',{exact:true}).waitFor();
+  const restoredFood=await expand('food');
+  await restoredFood.getByRole('button',{name:'Inspect shipment'}).click();
+  await foodRoute.getByRole('button',{name:'Manage at origin'}).click();
+  const manual=supply.locator('.supply-route').filter({hasText:'Food Security'});
+  const heading=await manual.locator('h4').textContent();
+  await manual.getByRole('button',{name:'Edit route',exact:true}).click();
+  const confirm=supply.getByRole('button',{name:'Save route · take manual control',exact:true});
+  await confirm.click();
+  await supply.locator('.supply-route').filter({has:page.getByRole('heading',{name:heading,exact:true})}).waitFor();
+  assert.equal(await supply.locator('.supply-route').filter({hasText:'Food Security'}).count(),0,'Manual edit keeps route but removes program ownership');
+  await governing.click();
+  await section('food').locator('summary').getByText('Active',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }

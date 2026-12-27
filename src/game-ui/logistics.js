@@ -87,7 +87,7 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
    ['Loaded shipments',models.filter(({route})=>route.trip?.cargo>0).length]
   ];
   const key=JSON.stringify([metrics,matched.length,start,...visible.map(({route,origin,destination})=>[
-   route.id,route.status,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
+   route.id,route.status,route.regionalProgram,route.resourceId,route.minLoad,route.waitingQuantity,route.workers,route.trip?.cargo,route.priority,
    route.etaDays,route.recallDays,route.returnDays,route.oneWayDays,route.trip?.phase,route.trip?.remainingHours,
    route.travelHours,route.lastDelivery,origin.name,destination.name,route.roadLevel,route.frames,route.frameHold,
    corridorFor(state,route)?.project,workforceSummary(state,origin).unassigned,
@@ -183,6 +183,9 @@ export function logisticsPanel({openOrigin,openFood,openCaravans,showTrail,submi
    actions.append(storage);
   }
   card.append(heading,load);
+  if(route.regionalProgram==='food')card.append(element('p',
+   'Managed by Food Security. Saving a manual edit at the origin takes this route out of the program; it does not remove the route or its cargo.',
+   'logistics-note'));
   if(journey)card.append(journey);
   card.append(travelDetail,actions);
   return card;

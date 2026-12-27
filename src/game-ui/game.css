@@ -778,7 +778,8 @@
 .civic-program {min-width:0;border-top:1px solid var(--line);padding-block:6px}
 .civic-program > summary {cursor:pointer;padding:5px 2px;color:var(--secondary)}
 .civic-program-heading {display:inline-flex;align-items:center;justify-content:space-between;gap:8px;width:calc(100% - 1.1em);vertical-align:middle}
-.civic-program-heading .illustrated-label {color:var(--text);font-weight:600}
+.civic-program-heading .illustrated-label {color:var(--text);font-weight:600;min-width:0}
+.civic-program-heading .civic-development-status {flex:none;white-space:nowrap}
 .civic-program-heading [data-status="Active"] {color:var(--accent)}
 .civic-program-heading :is([data-status="Paused"],[data-status="Awaiting authority"]) {color:var(--warning)}
 .civic-program-body {display:grid;gap:7px;margin-top:6px}
@@ -787,7 +788,13 @@
 .civic-program-check input[type=checkbox] {width:15px;height:15px;min-height:0;margin:0;flex:none}
 .civic-program-body label input:is([type=number],[type=checkbox]) {max-width:100%;min-width:0;accent-color:var(--accent)}
 .civic-program-body input[type=number] {width:100%;padding:4px;border:1px solid var(--line);background:var(--panel-2);color:var(--text)}
-.civic-project-summary > :is(p,.civic-actions,.civic-project-cost) {grid-column:1 / -1}
+/* The management sidebar is narrow even on desktop. These records mix
+   headings, controls and notes; don't force each child into law-table columns. */
+.civic-program-body .civic-program-entry {grid-template-columns:minmax(0,1fr);gap:6px}
+.civic-program-entry > * {grid-column:1 / -1;min-width:0}
+.civic-program-entry > .catalogue-inline {justify-self:start;text-align:left;max-width:100%;white-space:normal}
+.civic-program-entry .civic-project-cost {padding-top:4px;border-top:1px solid var(--line);font-size:.76rem;overflow-wrap:anywhere}
+.civic-program-entry .civic-project-cost .catalogue-inline {max-width:100%;white-space:normal;text-align:left}
 .civic-rank-promotion[data-development-status=earned] .civic-development-status,
 .civic-rank-promotion[data-development-status=ready] .civic-development-status {color:var(--accent)}
 .civic-institution-heading {display:flex;align-items:center;gap:8px}

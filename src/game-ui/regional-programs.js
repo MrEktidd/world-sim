@@ -6,9 +6,26 @@ import {regionalAuthorityBlocker} from '../simulation/development.js';
 import {industrialOptions,regionalIndustryPlan,regionalIndustryReport} from '../simulation/regional-industry.js';
 import {regionalRoadOptions,regionalWorksPlan,regionalWorksReport} from '../simulation/regional-works.js';
 import {primaryGood} from '../simulation/production-orders.js';
-import {formatQuantity,measurement} from '../simulation/quantity.js';
+import {addQuantity,formatQuantity,measurement} from '../simulation/quantity.js';
 import {catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
 import {element} from './ui.js';
+
+// Keep compatible choices and their real catalogue tooltips together, with
+// one requirement per line instead of long repeated lists at narrow widths.
+function compactMaterials(materials,heading){
+ const list=element('div',null,'civic-project-cost civic-material-list');
+ if(heading)list.append(element('small',heading));
+ const compact=({goods,amount,label,alternative})=>({goods,amount,
+  ...(goods.length>1?{label:label??'Compatible materials'}:{}),
+  ...(alternative?{alternative:compact(alternative)}:{})});
+ for(const material of materials)list.append(catalogueMaterials([compact(material)]));
+ return list;
+}
+function combinedAllocation(commitment){
+ const totals=new Map();
+ for(const {id,amount} of commitment)totals.set(id,addQuantity(id,totals.get(id)??0,amount));
+ return [...totals].map(([id,amount])=>({goods:[id],amount}));
+}
 
 export function programSection(id,{app,context,refresh,content,keyNode}){
  const definition=regionalPrograms[id],program=app.state.regionalPrograms?.[id];
@@ -54,7 +71,7 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
   app.industry.focusRecipe(app.state,world.radius,town.id,recipe.id,site.id);
  };
  const line=(town,key)=>{
-  const row=keyNode(element('div',null,'civic-direction-row'),key+':'+town.id);
+  const row=keyNode(element('div',null,'civic-direction-row civic-program-entry'),key+':'+town.id);
   row.append(element('h4',town.name));host.append(row);
   return row;
  };
@@ -67,7 +84,7 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
    if(order){
     item.note(formatQuantity(good,quote.stock)+' / '+formatQuantity(good,order.target)+' on hand · '+quote.status+
      ' · '+quote.workers+' / '+policy.workers+' approved workers');
-    if(quote.missing.length)row.append(catalogueMaterials(quote.missing));
+    if(quote.missing.length)row.append(compactMaterials(quote.missing,'Unmet material requirements'));
     item.actions().addControl('industrial-workshop:'+site.id,'Inspect production order',inspect(town,site,recipe));
    }else item.note('The workshop has no program order.','civic-warning');
    item.actions().addControl('industrial-target:'+town.id,'Inspect stock objective',objectives(town,recipe));
@@ -123,8 +140,8 @@ export function renderIndustryProgram({app,own,context,refresh,ui,content,keyNod
    (quote.expectedDays?' · '+quote.expectedDays+' days per batch':''));
   if(policy.exportBuffer)item.note(formatQuantity(good,reserve)+' protected locally · '+formatQuantity(good,policy.exportBuffer)+' for export');
   const materials=quote.missing.length?quote.missing:quote.materials.length?
-   quote.materials.map(({id,amount})=>({goods:[id],amount})):recipeMaterials(recipe);
-  row.append(catalogueMaterials(materials));
+   combinedAllocation(quote.materials):recipeMaterials(recipe);
+  row.append(compactMaterials(materials,quote.missing.length?'Unmet material requirements':'Estimated material requirements'));
  }
  if(rows.length&&!rows.some(row=>row.blocker))view.actions().addControl('industrial-authorize','Authorize Industrial Development',
   ()=>dispatch('authorize',{scope,token}),false,true);
@@ -141,7 +158,7 @@ export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode})
   draft.preview=null;refresh();
  };
  const line=(town,key)=>{
-  const row=keyNode(element('div',null,'civic-direction-row'),key+':'+town.id);
+  const row=keyNode(element('div',null,'civic-direction-row civic-program-entry'),key+':'+town.id);
   row.append(element('h4',town.name));host.append(row);
   return row;
  };
@@ -159,8 +176,8 @@ export function renderWorksProgram({app,own,context,refresh,ui,content,keyNode})
   if(quote){
    item.note(quote.hours+' labour-hours per project · '+workers+' / '+policy.workers+' builders · '+policy.keepFree+' workers kept free');
    const materials=quote.missing?.length?quote.materials:quote.commitment?.length?
-    quote.commitment.map(({id,amount})=>({goods:[id],amount})):quote.materials;
-   const cost=catalogueMaterials(materials);cost.classList.add('civic-project-cost');node.append(cost);
+    combinedAllocation(quote.commitment):quote.materials;
+   node.append(compactMaterials(materials,quote.missing?.length?'Total project material requirements':'Estimated materials per project'));
   }
   if(shelter||site)item.actions().addControl('works-site:'+town.id,'Inspect '+(shelter?'housing':'plan'),()=>{
    if(shelter)app.api.selectSettlement(town,'housing');else app.api.selectFacility(site);
