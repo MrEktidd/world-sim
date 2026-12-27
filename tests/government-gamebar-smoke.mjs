@@ -134,25 +134,31 @@ export async function checkGovernmentHeaderFit(browser,url,{captureDir}={}){
    const bar=campaignGamebar(document.querySelector('#gamebar-stats'),document.querySelector('#gamebar-tooltip'),()=>{},()=>{});
    bar.update(state,{radius},nationalEconomy(state),false,'header-fixture');
   },{state,radius:world.radius});
+  // CI and desktop platforms resolve system-ui to different font metrics.
+  // Exercise a wider sans-serif fallback as well as the actual theme.
+  for(const font of [null,"DejaVu Sans, sans-serif"]){
+  if(font)await page.addStyleTag({content:`:root {--font:${font}}`});
   for(const width of [1280,1600]){
    await page.setViewportSize({width,height:900});
    const layout=await page.locator('#gamebar-stats').evaluate(host=>{
     host.scrollLeft=0;const bounds=host.getBoundingClientRect();
     return {width:bounds.width,scrollWidth:host.scrollWidth,tabs:[...host.querySelectorAll('.gamebar-tab:not([hidden])')].map(tab=>{
-     const r=tab.getBoundingClientRect(),value=tab.querySelector('.gamebar-value');
-     return {id:tab.dataset.stat,fits:r.left>=bounds.left-1&&r.right<=bounds.right+1,value:value.textContent,valueFits:value.scrollWidth<=value.clientWidth+1};
+     const r=tab.getBoundingClientRect(),value=tab.querySelector('.gamebar-value'),label=tab.querySelector('.gamebar-label');
+     return {id:tab.dataset.stat,fits:r.left>=bounds.left-1&&r.right<=bounds.right+1,value:value.textContent,valueFits:value.scrollWidth<=value.clientWidth+1,labelFits:label.scrollWidth<=label.clientWidth+1};
     })};
    });
    assert.equal(layout.tabs.length,7);
    assert.ok(layout.tabs.every(tab=>tab.fits),'Seven complete tabs at '+width+'px '+JSON.stringify(layout));
-   assert.ok(layout.tabs.every(tab=>tab.valueFits),'Actual metric values, including Welcoming Customs, untruncated '+JSON.stringify(layout));
+   assert.ok(layout.tabs.every(tab=>tab.valueFits),'Actual metric values, including Welcoming Customs, untruncated '+(font||'theme font')+' '+JSON.stringify(layout));
+   assert.ok(layout.tabs.every(tab=>tab.labelFits),'All statistic labels untruncated '+(font||'theme font')+' '+JSON.stringify(layout));
    // A deliberate layout-only stress for the longest government stage
    // label, without changing the fixture's actual development state.
    const longest=await page.locator('.gamebar-tab[data-stat=government] .gamebar-value').evaluate(value=>{
     const old=value.textContent;value.textContent='Commonwealth';const sizes={fits:value.scrollWidth<=value.clientWidth+1,width:value.clientWidth,scroll:value.scrollWidth};value.textContent=old;return sizes;
    });
    assert.ok(longest.fits,'Commonwealth text fits alongside seven tabs at '+width+'px '+JSON.stringify(longest));
-   if(captureDir)await page.locator('.gamebar').screenshot({path:join(captureDir,'0433-seven-tab-header-'+width+'.png')});
+   if(captureDir)await page.locator('.gamebar').screenshot({path:join(captureDir,'0433-seven-tab-header-'+width+(font?'-wide-font':'')+'.png')});
+  }
   }
   assert.deepEqual(errors,[]);
  }finally{await page.close();}

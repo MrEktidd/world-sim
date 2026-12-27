@@ -91,7 +91,7 @@
 #atlas-app .gamebar-tab[data-stat=workforce]{--stat-color:#dcc69e}
 
 /* Keep government values compact and action-oriented without another tab. */
-#atlas-app .gamebar-tab[data-stat=government]{flex-basis:136px}
+#atlas-app .gamebar-tab[data-stat=government]{flex-basis:148px}
 #atlas-app .gamebar-tab[data-stat=government] .gamebar-value{font-size:12px}
 #atlas-app .gamebar-tab[data-tone=government]{--stat-color:#b9c8da}
 #gamebar-tooltip[data-kind=government]{width:min(410px,calc(100vw - 16px))}
@@ -114,12 +114,14 @@
 @media(min-width:1180px) and (max-width:1599px){
  #atlas-app .gamebar{grid-template-columns:minmax(80px,14ch) minmax(0,1fr) auto;gap:9px;padding-inline:10px}
  #gamebar-stats{gap:3px}
- #atlas-app .gamebar-tab{flex:1 1 96px;min-width:84px;padding-inline:5px;column-gap:4px;grid-template-columns:18px minmax(0,1fr)}
+ #atlas-app .gamebar-tab{flex:1 1 86px;min-width:86px;padding-inline:4px;column-gap:3px;grid-template-columns:18px minmax(0,1fr)}
+ #atlas-app .gamebar-label{letter-spacing:.1px}
  #atlas-app .gamebar-tab:not([data-stat=research]) .gamebar-icon{width:18px;height:18px}
  #atlas-app .gamebar-tab:not([data-stat=research]) .gamebar-value{font-size:13px;overflow:hidden;text-overflow:ellipsis}
- #atlas-app .gamebar-tab[data-stat=government]{flex:1.15 1 138px;min-width:122px}
+ #atlas-app .gamebar-tab[data-stat=government]{flex:1.15 0 145px;min-width:145px}
  #atlas-app .gamebar-tab[data-stat=government] .gamebar-value{font-size:12px}
- #atlas-app .gamebar-tab[data-stat=research]{flex:1.55 1 168px;min-width:154px;padding-inline:5px;grid-template-columns:18px minmax(0,1fr) auto}
+ #atlas-app .gamebar-tab[data-stat=commerce]{flex:1 0 125px;min-width:125px}
+ #atlas-app .gamebar-tab[data-stat=research]{flex:1.55 0 190px;min-width:190px;padding-inline:5px;grid-template-columns:18px minmax(0,1fr) auto}
  #atlas-app .gamebar-tab[data-stat=research] .gamebar-icon{width:18px;height:18px}
  #gamebar-clock{gap:5px}
  #gamebar-clock time{min-width:19ch}
