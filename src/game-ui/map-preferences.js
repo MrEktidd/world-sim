@@ -1,5 +1,5 @@
 export const mapLayers=['clouds','atmosphere','sunlight','grid','rivers','cell-boundaries',
- 'geographic-buildings','geographic-worksites','geographic-settlements','politics-borders','politics-labels',
+ 'layer-logistics-journeys','living-towns','living-sites','living-roads','living-motion','geographic-buildings','geographic-worksites','geographic-settlements','politics-borders','politics-labels',
  'politics-colors','layer-routes','layer-markers','layer-zones'];
 export const defaultMapView=()=>({mode:0,layers:{},overlayOpacity:100});
 const validIds=ids=>Array.isArray(ids)&&ids.length<=256&&new Set(ids).size===ids.length&&

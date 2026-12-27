@@ -1,11 +1,11 @@
 import {EconomicMapOverlay} from './game-ui/economic-map-overlay.js';
 import {MilitaryOverlay} from './game-ui/military-overlay.js';
 import {firstContactHint,visibleCampaign} from './game-ui/contacts.js';
-import {LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
-import {routeCrews} from './simulation/transport.js';
+import {RoadOverlay,LogisticsJourneyOverlay} from './game-ui/logistics-journey-overlay.js';
+import {pointOnLogisticsTrail} from './game-ui/logistics-journeys.js';
+import {routeCrews,supplyRouteTrail} from './simulation/transport.js';
 import {worksiteFoodForecast} from './simulation/extraction.js';
 import {supplyPanel} from './game-ui/supply.js';
-import {landTrail} from './world/land-trail.js';
 import {localInventories} from './simulation/economy.js';
 import {Catalogue,illustratedLabel,bindCatalogueReference} from './game-ui/catalogue.js';
 import {preloadMapMarkers} from './game-ui/content-icons.js';
@@ -59,10 +59,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.35'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.36'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.35'){
-  current.searchParams.set('release','0.4.35');
+ if(current.searchParams.get('release')!=='0.4.36'){
+  current.searchParams.set('release','0.4.36');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -154,7 +154,7 @@ const entityInspector = new WorldInspector({
    previewTrail(originId,destinationId,waypoint){
     const origin=game.state.settlements.find(town=>town.id===originId);
     const destination=game.state.settlements.find(town=>town.id===destinationId);
-    return origin&&destination?landTrail(game.record.world,origin.position,destination.position,{waypoint}):null;
+    return origin&&destination?supplyRouteTrail(game.state,game.record.world,origin,destination,{waypoint}):null;
    },
    showTrail:showSupplyTrail
   }):tab==='housing'?housingPanel(game.state,game.state.settlements.find(town=>town.id===record.id),
@@ -264,6 +264,9 @@ function inspectEntry(entry){
 let projectedSimulation,activeSupplyTrail,trackedSupplyRoute;
 const journeyLayer=$('layer-logistics-journeys');
 const clearTrail=$('clear-supply-trail');
+$('living-sites').onchange=drawGeographicOverlay;
+$('living-towns').onchange=()=>drawPolitics(labelsVisible());
+const roads=new RoadOverlay($('roads-overlay'));
 const journeyOverlay=new LogisticsJourneyOverlay($('logistics-journey-overlay'));
 const militaryOverlay=new MilitaryOverlay($('military-overlay'));
 const economicOverlay=new EconomicMapOverlay({
@@ -273,11 +276,13 @@ const economicOverlay=new EconomicMapOverlay({
  focus:position=>{layout.popover();focusLocation(position);},
  openRoute:route=>{if(layout.openPage('logistics')!==false){game.refreshLogistics();game.logistics.focusRoute(route.id);}}
 });
+$('economic-map-enabled').addEventListener('change',()=>{dirty=true;});
 $('economic-map-open').onclick=()=>{
  const opening=$('economic-map-controls').hidden;
  if(opening&&!economicOverlay.active){
   economicOverlay.enabled.checked=true;
   economicOverlay.sync();
+  dirty=true;
  }
  layout.popover(opening?'economic-map-open':null);
 };
@@ -301,7 +306,7 @@ function showSupplyTrail(trail,routeId){
  clearTrail.hidden=!trail;
  dirty=true;
  if(!trail)return;
- const point=trail.points[Math.floor(trail.points.length/2)];
+ const point=pointOnLogisticsTrail(trail.points,.5)??trail.points[Math.floor(trail.points.length/2)];
  focusLocation(point,1+Math.max(1.8,trail.distanceM/550)/planet.radius);
 }
 
@@ -309,7 +314,7 @@ function supplyTrailAccent(){
  const tint=document.getElementById('ui-highlight');
  return tint?.value??'#a5e4c0';
 }
-const settlementGeometryKeys=['id','name','position','stateId','ownerId','cell','jurisdictionId','capital',
+const settlementGeometryKeys=["rank","charter",'id','name','position','stateId','ownerId','cell','jurisdictionId','capital',
  'placementWarning','extraterritorial','definitionId','establishedDay','lifecycle'];
 const sameSettlementGeography=(before,after)=>before===after||Boolean(before&&before.length===after.length&&
  before.every((town,i)=>town===after[i]||settlementGeometryKeys.every(key=>town[key]===after[i][key])));
@@ -320,8 +325,9 @@ function projectCampaign(record){
  economicOverlay.setAvailable(Boolean(state.playerId));
  geography.bind(record.edits.simulation,record.world,state);
  refreshRivalHint(record.edits.simulation,state);
- $('geographic-layers').hidden=!state.playerId;
+ $('geographic-layers').hidden=$('living-world-layers').hidden=!state.playerId;
  projectedSimulation=state;
+ if(geography.overlay.updateCrops(state))drawGeographicOverlay();
  if(trackedSupplyRoute&&previous?.transportRoutes!==state.transportRoutes){
   const trail=state.transportRoutes.find(route=>route.id===trackedSupplyRoute)?.trail;
   if(!trail)clearSupplyTrail();
@@ -373,11 +379,21 @@ function projectCampaign(record){
   return;
  }
  directory.update(surface,projection(state,record.project.keepCultures),renderer.resourceView.byId,record.mapLayers,record.edits.generation);
+ for(const site of state.facilities){
+  if(site.lifecycle!=="established"||site.definitionId!=="council-hall")continue;
+  const town=directory.burgs.get(site.settlementId);
+  if(town&&town.ownerId===site.ownerId)town.councilHall=true;
+ }
  const layers=state.mapView.layers;
  imported.bind(directory,{...Object.fromEntries(['routes','markers','zones'].map(id=>[id,layers['layer-'+id]])),
   group:state.mapView.routeGroup});
  if(previous?.settlements!==state.settlements||previous?.owners!==state.owners)refreshResolvedPolitics();
- else refreshPoliticalUI();
+ else {
+  // A completed or dismantled hall can change without a new settlement array.
+  for(const record of politics.burgs)if(!record.imported&&record.ownerId)record.councilHall=directory.burgs.get(record.id)?.councilHall;
+  politics.key=null;
+  refreshPoliticalUI();
+ }
  entityInspector.refreshSelection();
  if(cells.selected>=0)cells.render();
 }
@@ -657,7 +673,7 @@ function drawPolitics(labels){
  const show=politicalOverlayVisible();
  politics.draw(view,show&&$('politics-borders').checked,labels,show,
   {scale:metresPerPixel(view,canvas.clientHeight,planet.radius),settlements:$('geographic-settlements').checked,
-   housingRevision:entityInspector.directory?.housingVisualRevision??0});
+   footprints:livingWorldVisible()&&$('living-towns').checked,housingRevision:entityInspector.directory?.housingVisualRevision??0});
 }
 
 function labelsVisible() {
@@ -1034,7 +1050,7 @@ overlayOpacity.onchange=()=>game.preferences({...game.state.mapView,overlayOpaci
 function applyCampaignMap(state){
  const view=state.mapView??defaultMapView();
  for(const id of mapLayers){
-  const fallback=id.startsWith('layer-')?!$(id).disabled:layerDefaults[id];
+  const fallback=id.startsWith('layer-')&&id!=='layer-logistics-journeys'?!$(id).disabled:layerDefaults[id];
   $(id).checked=id==='cell-boundaries'?foundingBoundaries(view,state.playerId):view.layers[id]??fallback;
   if(Object.hasOwn(options,id))options[id]=$(id).checked;
  }
@@ -1206,17 +1222,22 @@ function frame(ms,opening=false){
   lastDraw=ms;dirty=false;
   $('scale').textContent=(view.distance<1.035?'LOCAL VIEW':view.distance<1.25?'REGIONAL VIEW':view.distance<2?'NEAR ORBIT':'ORBIT')+(moving&&scale<1?' · ADAPTIVE':'');
  }
+ const ambient=livingWorldVisible();
+ roads.draw(view,projectedSimulation,planet.radius,ambient&&$('living-roads').checked,entityInspector.directory?.burgs);
  if(journeyLayer.checked||trackedSupplyRoute||!journeyOverlay.canvas.hidden)
   journeyOverlay.draw(view,projectedSimulation,planet.radius,{selectedId:trackedSupplyRoute,
-   showAll:journeyLayer.checked,accent:supplyTrailAccent()});
+   drawnRoads:roads.drawn,ms,duration:game.clock?.last!=null&&quality!=="performance"&&!document.hidden&&!reducedMotion.matches&&$('living-motion').checked?
+    Math.max(100,game.clock.duration/game.clock.speed):0,
+   showAll:ambient&&journeyLayer.checked,accent:supplyTrailAccent()});
  militaryOverlay.draw(view,projectedSimulation,supplyTrailAccent());
  if(economicOverlay.active)economicOverlay.draw(view,game.state,game.record?.world,ms);
 }
 
+function livingWorldVisible(){return options.mode===0&&!economicOverlay.active;}
 function drawGeographicOverlay(){
  const selected=entityInspector.selection;
  geography.overlay.draw(view,{selected:['building','worksite'].includes(selected?.type)?selected.record:null,
-  editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
+  details:livingWorldVisible()&&$('living-sites').checked,editor:geography.overlayState(),trail:activeSupplyTrail,accent:supplyTrailAccent(),buildings:$('geographic-buildings').checked,worksites:$('geographic-worksites').checked});
 }
 
 function initializeRenderer(){
@@ -1378,7 +1399,7 @@ $('projects-back').onclick=async()=>{
   geography.cancel();
   geography.overlay.bind([],1);
   clearSupplyTrail();
-  journeyLayer.checked=false;
+  roads.reset();
   journeyOverlay.hide();militaryOverlay.hide();economicOverlay.reset();
   projectedSimulation=null;
   game.close();imported.release();

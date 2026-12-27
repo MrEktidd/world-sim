@@ -12,10 +12,11 @@ import {foundation} from '../src/simulation/foundation.js';
 import {immigrationOutlook} from '../src/simulation/immigration.js';
 import {inventoryId,inventoryUsage} from '../src/simulation/inventory.js';
 import {quantityTicks} from '../src/simulation/quantity.js';
-import {dispatchTransport} from '../src/simulation/transport.js';
-import {corridorLevel} from '../src/simulation/corridors.js';
+import {dispatchTransport,supplyRouteTrail,transportTrailDays} from '../src/simulation/transport.js';
+import {corridorLevel,roadWorkPlan} from '../src/simulation/corridors.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
+import {landTrail,trailCellIds} from '../src/world/land-trail.js';
 import {withRemainingResearch} from './research-fixture.js';
 
 function fixture({rivals=0,population=60,latitude=0,height=6}={}){
@@ -870,4 +871,25 @@ test('format 25 loads without creating regional authorizations or altering manua
  const older=restore({...saved,version:25},f.world);
  assert.deepEqual(older,saved);
  assert.equal(older.regionalPrograms,undefined);
+});
+
+test('natural supply geometry preserves paid roads and checks intermediate foreign districts',()=>{
+ const f=fixture(),town=f.settle('Road End',13000,Math.PI/2,12);
+ f.act('configure-route',{originId:f.home.id,destinationId:town.id,resourceId:'pine-logs',targetLoad:2,workers:1});
+ const route=f.state.transportRoutes[0],points=route.trail.points;
+ const endpointIds=new Set([f.home.position,town.position].map(p=>f.world.cells.data.ids[f.world.cells.pick(...p)]));
+ const intermediate=trailCellIds(f.world,points).find(id=>!endpointIds.has(id));
+ assert.notEqual(intermediate,undefined);
+ assert.equal(route.trail.points.length,2,'fixture direct road skips the old centers');
+ const foreign={...f.state,owners:{...f.state.owners,[intermediate]:'foreign'}};
+ assert.match(roadWorkPlan(foreign,{routeId:route.id,workers:1},f.world).blocker,/outside foreign territory/);
+ const old=landTrail(f.world,f.home.position,town.position),pair=[f.home.id,town.id].sort();
+ const oldPoints=f.home.id===pair[0]?old.points:old.points.toReversed();
+ const oldState={...f.state,transportRoutes:[],corridors:{[JSON.stringify(pair)]:{from:pair[0],to:pair[1],path:JSON.stringify(oldPoints),level:2,visits:20}}};
+ const retained=supplyRouteTrail(oldState,f.world,f.home,town);
+ assert.deepEqual(retained.points,old.points);
+ assert.deepEqual(supplyRouteTrail(oldState,f.world,town,f.home).points,old.points.toReversed());
+ // A legacy alternate route must not displace a paid road of the same pair.
+ assert.deepEqual(supplyRouteTrail({...oldState,transportRoutes:[route]},f.world,f.home,town).points,old.points);
+ assert.throws(()=>f.act('configure-route',{originId:f.home.id,destinationId:town.id,resourceId:'stone',targetLoad:1,workers:1,surveyMode:'distribution',surveyDays:transportTrailDays(route.trail)+1}),/journey has changed/);
 });

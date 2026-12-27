@@ -1,4 +1,5 @@
-import {corridorLevel,recordCorridorTraffic} from './corridors.js';
+import {supplyTrail,verifySupplyTrail} from '../world/land-trail.js';
+import {corridorFor,corridorLevel,recordCorridorTraffic} from './corridors.js';
 import {roadLevels} from '../definitions/exchange.js';
 import {arrivingQuantity,combineAges,splitAges,validAges} from './stock-age.js';
 import {spoilCargo} from './perishables.js';
@@ -13,6 +14,7 @@ import {recordEconomicTransactions} from './economic-history.js';
 import {inventoryId,availableQuantity,movedParcelAges,withdrawParcel,depositParcel,splitCondition,mergeCondition,validCondition} from './inventory.js';
 import {addQuantity,measurement,quantityTicks,quantityFromTicks,validInventoryQuantity} from './quantity.js';
 
+export const distributionTrailLimits=Object.freeze({maxDistanceM:180000,maxNodes:1000,maxSamples:12000});
 export const transportActions=new Set(['configure-route','pause-route','remove-route','recall-route']);
 const HOURS_PER_DAY=8, PACE_M_PER_HOUR=3000, KG_PER_CARRIER=25, M3_PER_CARRIER=.12;
 const noRoutes=Object.freeze([]);
@@ -145,6 +147,44 @@ export function equipRouteFrames(state,{id,equipped},world){
  return {...next,transportRoutes:routes(next).map(row=>row.id===id?updated:row)};
 }
 
+// Preview, approval and route creation use a common physical trail. Existing
+// trips and corridors are not silently reshaped; multiple goods moving along
+// the same connection should continue to share the same actual road.
+const corridorTrailCache=new WeakMap();
+export function supplyRouteTrail(state,world,origin,destination,options={},findTrail=supplyTrail){
+ const waypoint=options.waypoint??null,limit=options.maxDistanceM??Infinity;
+ const sameConnection=row=>row.originId===origin.id&&row.destinationId===destination.id||
+  row.originId===destination.id&&row.destinationId===origin.id;
+ const index=routeCrews(state).byOrigin;
+ const compatible=[...(index.get(origin.id)??[]),...(index.get(destination.id)??[])].filter(row=>sameConnection(row)&&equals(row.waypoint??null,waypoint)&&
+  validPath(row.trail)&&row.trail.distanceM<=limit);
+ const savedTrail=saved=>saved.originId===origin.id?saved.trail:{...saved.trail,points:saved.trail.points.toReversed()};
+ const paid=compatible.find(route=>corridorFor(state,route));
+ if(paid)return savedTrail(paid);
+ // An old corridor can outlive all its cargo routes. Preserve the road
+ // instead of losing the invested level when a new commodity uses it.
+ if(waypoint===null){
+  const pair=[origin.id,destination.id].sort(),row=state.corridors?.[JSON.stringify(pair)];
+  if(row?.path)try{
+   const reverse=origin.id!==row.from;
+   let prior=corridorTrailCache.get(row);
+   if(prior?.cells!==world.cells||prior?.surface!==world.cells.placementSurface||prior?.hydrology!==world.cells.hydrology||prior?.radius!==world.radius){
+    const trail=verifySupplyTrail(world,JSON.parse(row.path),options);
+    if(trail){prior={cells:world.cells,surface:world.cells.placementSurface,hydrology:world.cells.hydrology,radius:world.radius,trail};corridorTrailCache.set(row,prior);}
+    else prior=null;
+   }
+   const retained=prior?.trail;
+   if(retained&&retained.distanceM<=limit){
+    const points=reverse?retained.points.toReversed():retained.points;
+    if(equals(points[0],origin.position)&&equals(points.at(-1),destination.position))
+     return reverse?{...retained,points}:retained;
+   }
+  }catch{/* An invalid or inaccessible old trail is not authoritative for a new trip. */}
+ }
+ if(compatible.length)return savedTrail(compatible[0]);
+ return findTrail(world,origin.position,destination.position,options);
+}
+
 export function transportCommand(state,input,world,identify,findTrail){
  const prior=routes(state).find(r=>r.id===input.id);
  if(input.id&&!prior)throw Error('Select an existing supply route.');
@@ -199,8 +239,10 @@ export function transportCommand(state,input,world,identify,findTrail){
   throw Error('Carriers stay assigned until they return and unload.');
  if(prior?.trip&&(pathChanged||prior.resourceId!==resourceId||prior.targetLoad!==targetLoad))
   throw Error('Wait for the carriers to return before changing the route or its cargo.');
- const trail=pathChanged?findTrail(world,origin.position,destination.position,{waypoint}):prior.trail;
+ const surveyOptions=input.surveyMode==='distribution'?{...distributionTrailLimits,waypoint}:{waypoint};
+ const trail=pathChanged?supplyRouteTrail(state,world,origin,destination,surveyOptions,findTrail):prior.trail;
  if(!validPath(trail))throw Error('No usable land trail between these settlements.');
+ if(input.surveyMode==='distribution'&&input.surveyDays!==transportTrailDays(trail))throw Error('This supply journey has changed. Review the proposal again.');
  const [id,random]=prior?[prior.id,state.random]:identify(state.random);
  const route={...(prior?.frameHold?{frameHold:prior.frameHold}:{}),...(prior?.retention?{retention:prior.retention}:{}),id,originId,destinationId,resourceId,targetLoad,minLoad,stockTarget,originReserve,priority,workers,waypoint,trail,travelHours:travelHours(trail),
   paused:prior?.paused??false,lastDispatchDay:prior?.lastDispatchDay??null,trip:prior?.trip??null,lastDelivery:!pathChanged&&prior?.resourceId===resourceId?prior.lastDelivery:null};

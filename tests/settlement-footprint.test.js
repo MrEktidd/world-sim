@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {drawSettlementFootprint,settlementFootprintOpacity,settlementFootprintTier} from '../src/game-ui/settlement-footprint.js';
+import {drawSettlementFootprint,settlementFootprintOpacity,settlementFootprintTier,settlementFootprintLayout} from '../src/game-ui/settlement-footprint.js';
 import {PoliticsOverlay} from '../src/politics-overlay.js';
 import {WorldEntities} from '../src/world-entities.js';
 
@@ -72,4 +72,30 @@ test('near map refreshes the drawing on new housing without opening a second map
  draw(10,4,false);
  assert.equal(context.calls.rect,11);
  assert.equal(overlay.markerHit(500,320),null);
+});
+
+test('rank silhouettes differ with equal completed housing, deterministic and bounded',()=>{
+ const ranks=['Encampment','Village','Town','City'];
+ const patterns=ranks.map(rank=>settlementFootprintLayout({...town,housing:320,rank}));
+ assert.ok(patterns.every(pattern=>pattern.length===14));
+ assert.equal(new Set(patterns.map(JSON.stringify)).size,4);
+ assert.deepEqual(settlementFootprintLayout({...town,housing:320,rank:'Town'}),patterns[2]);
+ assert.equal(settlementFootprintLayout({...town,housing:20,rank:'City'}).length,2);
+});
+
+test('nearby authored towns cull overlapping ornaments without hiding the independent marker',t=>{
+ const dpr=Object.getOwnPropertyDescriptor(globalThis,'devicePixelRatio');
+ globalThis.devicePixelRatio=1;
+ t.after(()=>{if(dpr)Object.defineProperty(globalThis,'devicePixelRatio',dpr);else delete globalThis.devicePixelRatio;});
+ const context=fakeContext(),canvas={getContext:()=>context,clientWidth:1000,clientHeight:640};
+ const overlay=new PoliticsOverlay(canvas);
+ const first={...town,edit:{position:town.position},rank:'City'};
+ const second={...first,id:'wb-neighbor',name:'Near',position:[.001,0],edit:{position:[.001,0]}};
+ overlay.setSettlements([first,second]);
+ overlay.draw({yaw:0,pitch:0,distance:1.0005},false,true,true,{scale:10,housingRevision:1,settlements:true});
+ assert.equal(context.calls.rect,5,'only one roof cluster fits');
+ assert.ok(overlay.hits.some(hit=>hit.record===second&&hit.marker),'authored neighbor marker remains');
+ const hits=overlay.hits.map(({record,box,marker})=>({id:record.id,box,marker}));
+ overlay.draw({yaw:0,pitch:0,distance:1.0005},false,true,true,{scale:10,housingRevision:1,settlements:true,footprints:false});
+ assert.deepEqual(overlay.hits.map(({record,box,marker})=>({id:record.id,box,marker})),hits,'decoration cannot change any marker or label placement');
 });

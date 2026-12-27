@@ -1,3 +1,4 @@
+import {farmStage} from '../simulation/cultivation.js';
 import {drawMapMarker,markerRevision} from './content-icons.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {viewportProjector} from '../geo.js';
@@ -16,6 +17,26 @@ export const sameFacilityPresentation=(before,after)=>sameFacilityGeometry(befor
   entity.extraterritorial===next.extraterritorial&&entity.definitionId===next.definitionId&&
   entity.construction?.phase===next.construction?.phase;
 });
+
+const crops={
+ fallow:['#63432d66','#c09e7666',9],planting:['#76452688','#e2ba88aa',6],
+ growing:['#51753499','#a9cd73bb',5],harvest:['#bf882ba6','#ffdf84ca',4]
+};
+function field(ctx,shape,point,stage,seed,extent){
+ const [soil,row,baseSpacing]=crops[stage];
+ const range=Math.max(12,Math.ceil(extent)+3),spacing=Math.max(baseSpacing,Math.ceil(range/30));
+ ctx.save();ctx.clip(shape);
+ ctx.fillStyle=soil;ctx.fill(shape);
+ ctx.translate(point.x,point.y);ctx.rotate((seed%5-2)*.24+.12);
+ ctx.fillStyle=row;
+ const width=Math.max(1.25,spacing*.19);
+ for(let x=-range;x<=range;x+=spacing){
+  ctx.fillRect(x,-range,width,range-2);
+  ctx.fillRect(x,2,width,range-2);
+ }
+ ctx.fillStyle='#c19e6566';ctx.fillRect(-range,-1.5,range*2,3);
+ ctx.restore();
+}
 
 const within=(p,w,h)=>p&&p.x>=-10&&p.y>=-10&&p.x<=w+10&&p.y<=h+10;
 
@@ -59,11 +80,22 @@ export class GeographicOverlay {
   this.key=null;
  }
 
- draw(view,{selected,editor,buildings,worksites,trail,accent}){
+ updateCrops(state){
+  this.crops=state.farmCycles;
+  this.day=state.day;
+  for(const [id,stage] of this.visibleFields??[]){
+   if(stage!==farmStage(this.crops?.[id],this.day)){
+    this.key=null;return true;
+   }
+  }
+  return false;
+ }
+
+ draw(view,{selected,editor,buildings,worksites,trail,accent,details=true}){
   const {canvas,context}=this,{clientWidth:w,clientHeight:h}=canvas;
   if(!w||!h)return;
   const dpr=Math.min(devicePixelRatio||1,2);
-  const key=[w,h,dpr,view.yaw,view.pitch,view.distance,selected?.id,editor?.revision,buildings,worksites,this.hovered?.id,markerRevision(),accent].join(',');
+  const key=[details,w,h,dpr,view.yaw,view.pitch,view.distance,selected?.id,editor?.revision,buildings,worksites,this.hovered?.id,markerRevision(),accent].join(',');
   if(this.key===key&&this.trail===trail)return;
   this.key=key;
   this.trail=trail;
@@ -73,6 +105,7 @@ export class GeographicOverlay {
   context.clearRect(0,0,w,h);
   const project=viewportProjector(w,h,view);
   const mpp=metresPerPixel(view,h,this.radius);
+  this.visibleFields=new Map();
   this.hits=[];
   this.handles=[];
   this.dpr=dpr;
@@ -145,8 +178,27 @@ export class GeographicOverlay {
    const slot=point&&box(point.x,point.y);
    const visible=within(point,w,h)&&(active||!occupied.has(slot));
    const shape=outline&&(active||mpp<135&&(visible||!within(point,w,h)))&&path(outline,true,color);
+   if(details&&shape&&visible&&mpp<90&&entity.definitionId==='farm'&&entity.lifecycle==='established'&&this.visibleFields.size<48){
+    const stage=farmStage(this.crops?.[entity.id],this.day);
+    const extent=outline.reduce((max,vertex)=>{const p=project(...vertex,true);return p?Math.max(max,Math.hypot(p.x-point.x,p.y-point.y)):max;},0);
+    field(context,shape,point,stage,String(entity.id).at(-1).charCodeAt(0),Math.min(Math.hypot(w,h),extent));
+    this.visibleFields.set(entity.id,stage);
+   }
    if(visible)occupied.add(slot);
    if(visible){
+    const phase=entity.construction?.phase;
+    if(details&&mpp<100&&entity.lifecycle==='planned'){
+     context.save();context.translate(point.x,point.y);
+     context.strokeStyle=phase==='building'?'#ffbd68':'#ffe9be';
+     context.lineWidth=phase==='building'?2:1;
+     context.setLineDash(phase==='plan'?[3,4]:phase==='waiting'?[1,2]:[]);
+     context.strokeRect(-13,-13,26,26);
+     if(phase==='building'){
+      context.beginPath();context.moveTo(-13,13);context.lineTo(-6,6);
+      context.moveTo(13,-13);context.lineTo(6,-6);context.stroke();
+     }
+     context.restore();
+    }
     const svg=drawMapMarker(context,entity.definitionId,point,color,{selected:active,hovered,planned:entity.lifecycle==='planned'});
     if(!svg)marker(point,color,worksite?'worksite':'building',entity.lifecycle==='planned',active?entity.name:null);
     else if(active){

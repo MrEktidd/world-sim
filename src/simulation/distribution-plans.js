@@ -1,16 +1,15 @@
-import {landTrail} from '../world/land-trail.js';
 import {distanceM} from '../world/operating-region.js';
 import {assessNation} from './economic-assessment.js';
 import {localDepositPlan} from './economy.js';
 import {foodRations} from './food-outlook.js';
 import {measurement,quantityFromTicks,quantityTicks} from './quantity.js';
-import {routeCrews,transportCapacity,transportTrailDays} from './transport.js';
+import {distributionTrailLimits,routeCrews,supplyRouteTrail,transportCapacity,transportTrailDays} from './transport.js';
 import {regionalWorksNeed} from './regional-works.js';
 
 const candidateLimit=5,carrierLimit=12;
-const planningDistanceM=180000;
+const planningDistanceM=distributionTrailLimits.maxDistanceM;
 const urgentFoodDays=7;
-const approvalFields=['workers','targetLoad','stockTarget','originReserve','priority'];
+const approvalFields=['workers','targetLoad','stockTarget','originReserve','priority','surveyDays'];
 const toUnits=(id,amount,direction=Math.floor)=>quantityFromTicks(id,
  Math.min(Number.MAX_SAFE_INTEGER,direction(Math.max(0,amount)*10**measurement(id).precision+(direction===Math.ceil?-1e-8:1e-8))));
 const loadLimit=(network,id,value)=>localDepositPlan(network,id,quantityTicks(id,value)).accepted;
@@ -55,7 +54,7 @@ function proposalsFor(report,town,radius,approved=[]){
  return requests;
 }
 
-function planFor(world,destination,origin,row,request,existing,limit=carrierLimit,reserveDays=urgentFoodDays){
+function planFor(state,world,destination,origin,row,request,existing,limit=carrierLimit,reserveDays=urgentFoodDays){
  const id=row.id;
  if(existing?.trip||existing?.paused)return {kind:'route',route:existing,reason:existing.paused?'Route is paused':'Wait for the current trip'};
  const input={type:'configure-route',originId:origin.town.id,destinationId:destination.town.id,resourceId:id};
@@ -73,8 +72,8 @@ function planFor(world,destination,origin,row,request,existing,limit=carrierLimi
  const desired=toUnits(id,request.wanted,Math.ceil);
  const load=loadLimit(destination.network,id,Math.min(possible,desired));
  if(!load)return {kind:'storage',town:destination.town,id};
- const trail=existing?.trail??landTrail(world,origin.town.position,destination.town.position,
-  {maxDistanceM:planningDistanceM,maxNodes:1000,maxSamples:12000});
+ const trail=existing?.trail??supplyRouteTrail(state,world,origin.town,destination.town,
+  distributionTrailLimits);
  const days=transportTrailDays(trail);
  if(!days)return null;
  let workers=1;
@@ -84,7 +83,7 @@ function planFor(world,destination,origin,row,request,existing,limit=carrierLimi
  const safetyReserve=nutrition?Math.max(0,origin.food.demand*urgentFoodDays-(origin.food.rations-row.available*nutrition))/nutrition:0;
  const originReserve=Math.max(existing?.originReserve??0,row.objective,toUnits(id,safetyReserve,Math.ceil));
  const cargo={...input,...(existing?{id:existing.id}:{}),workers,targetLoad:load,minLoad:0,stockTarget,
-  originReserve,priority:request.priority};
+  originReserve,priority:request.priority,surveyMode:'distribution',surveyDays:days};
  if(existing&&existing.workers===workers&&existing.targetLoad===load&&existing.stockTarget===stockTarget&&
     existing.originReserve===originReserve&&existing.minLoad===0&&existing.priority===cargo.priority)
   return {kind:'route',route:existing,reason:'Route already set to meet this need'};
@@ -136,7 +135,7 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
    const choices=[];
    for(const {origin,row,existing,cap} of candidates){
     const available=foodProgram?foodProgram.limitStock(origin,row):row.exportable;
-    const plan=planFor(world,town,origin,foodProgram?{...row,exportable:available}:row,request,existing,cap,foodProgram?.days);
+    const plan=planFor(state,world,town,origin,foodProgram?{...row,exportable:available}:row,request,existing,cap,foodProgram?.days);
     if(plan)choices.push(plan);
    }
    const actionable=choices.filter(plan=>plan.cargo).sort(compare)[0];

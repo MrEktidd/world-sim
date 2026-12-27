@@ -23,3 +23,14 @@ test('job progress updates live records without rebuilding facility geometry',()
  overlay.bind([{...completed[0],position:[1,1]}],1180,nations);
  assert.notEqual(overlay.index,index);
 });
+
+test('only a visible farm stage transition invalidates the field drawing',()=>{
+ const overlay=new GeographicOverlay({getContext:()=>({})});
+ overlay.visibleFields=new Map([['field','growing']]);
+ overlay.key='cached';
+ const farmCycles={field:{maturesDay:20},other:{maturesDay:19}};
+ assert.equal(overlay.updateCrops({day:19,farmCycles}),false);
+ assert.equal(overlay.key,'cached');
+ assert.equal(overlay.updateCrops({day:20,farmCycles}),true);
+ assert.equal(overlay.key,null);
+});
