@@ -918,3 +918,4 @@
 #starting-sites section div {display:flex;gap:6px;align-items:center;margin-top:5px}
 .patch-present {color:var(--accent)}
 .patch-muted {color:var(--secondary)}
+#nearby-grounds select {width:100%;padding:7px;background:var(--field);color:var(--text);border:1px solid var(--line)}

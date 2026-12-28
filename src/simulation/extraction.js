@@ -473,7 +473,22 @@ function foodRecipesAt(site){
 // Replay only this site's stock, field inventory and crew; no world ticks,
 // transactions, construction, demographic churn or simulation-state writes.
 // Fixed crew and room at town are explicit assumptions, not guaranteed supply.
-function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{settled=false}={}){
+// Explicit survey only. The caller owns the iterator so cancelled surveys
+// can drop it without evicting any live inspector forecasts.
+export function* surveyDelivery(state,world,site,town,crew,good){
+ const route=worksiteDeliveryPlan(state,world,site,town);
+ const resources=world.geography?.resources?.(state);
+ if(!resources||!route.hours)return null;
+ const geometry=productionGeometry(state,world,site,town,resources);
+ const measure=good?output=>output[good]??0:rationsIn;
+ const replay=settled=>forecastReplay(state,world,site,town,crew,route,geometry,resources,{settled,measure});
+ const timing=yield* replay(false);
+ if(!timing.firstDeliveryDays)return null;
+ const baseline=yield* replay(true);
+ return {hours:route.hours,first:timing.firstDeliveryDays,rate:baseline.settled};
+}
+
+function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{settled=false,measure=rationsIn}={}){
  // Start timing from the available next-shift snapshot. Subsequent days
  // remain a conditional replay with the selected crew alone.
  const firstShift=!settled&&crew===state.assignments[site.id]?.workers?
@@ -542,7 +557,7 @@ function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{se
   progress=work.progress;
   const after=haul(site,town,ledger,Math.max(0,available-work.hours),route,before.trip);
   trip=after.trip;
-  const delivered=rationsIn(before.output)+rationsIn(after.output);
+  const delivered=measure(before.output)+measure(after.output);
   if(delivered>EPS){
    firstDeliveryDays??=elapsed;
    if(!settled)break;

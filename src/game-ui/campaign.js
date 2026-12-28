@@ -1,3 +1,4 @@
+import {nearbyPanel} from './nearby-grounds.js';
 import {startingSites,compareSites} from './starting-sites.js';
 import {commerceWorkspace,commercePages} from './commerce.js';
 import {industryPanel} from "./industry.js";
@@ -34,6 +35,7 @@ function date(day){
 export class Campaign {
  constructor(api){
   this.api=api;
+  this.nearby=nearbyPanel($('nearby-grounds'),this);
   this.gamebar=campaignGamebar($('gamebar-stats'),$('gamebar-tooltip'),id=>api.layout.openPage(id),town=>{if(api.layout.mobile())api.layout.collapse();api.selectSettlement(town,'storage');},id=>this.inspectSupply(id));
   const trendsHost=$('settlement-trends-page');
   this.updateTrends=settlementTrendsPanel(trendsHost);
@@ -151,6 +153,7 @@ export class Campaign {
   $('simulation-pacing-current').textContent='Requested: '+this.clock.duration/1000+' s/day at 1× · '+this.clock.duration/10000+' s/day at 10×';
  }
  mount(record){
+  this.nearby.clear();
   this.economicPaint=null;
   this.commerce.reset();
   this.gamebar.reset();
@@ -179,7 +182,7 @@ export class Campaign {
   this.render();
   if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
- close(){this.gamebar.reset();this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
+ close(){this.nearby.clear();this.gamebar.reset();this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
  pause(){
   clearInterval(this.timer);
   this.clock?.pause();
@@ -364,6 +367,7 @@ export class Campaign {
   renderStats($('holding-stats'),[['Territory (km²)',stats.area],['Settlements',stats.count]]);
  }
  refreshOutlook(){
+  this.nearby.current();
   const state=this.state;
   const onOverview=!$('nation-page').hidden;
   const onOutlook=!$('capital-outlook-page').hidden;

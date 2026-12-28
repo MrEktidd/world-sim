@@ -436,6 +436,8 @@ const game=new Campaign({
  founded(){
   applyCampaignMap(game.state);
  },
+ focusGround:position=>focusLocation(position,1.003),
+ reviewGround:(input,workers)=>geography.start(input.definitionId,input.position,null,undefined,{input,workers}),
  focusSite:position=>focusLocation(position,1.65)
 });
 const thematic=new ThematicMap(()=>{dirty=true;},key=>inspectEntry(entityInspector.directory.entry(key)));
