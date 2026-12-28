@@ -28,14 +28,23 @@ export function* nearbyGrounds(state,world,town,definitionId){
    const recipe=extractionRecipes.get(definitionId).get(row.id);
    if(!recipe||!(row.quantity>0)||!knowledge.includes(recipe.knowledge)||food&&!edibleRecipe(recipe))continue;
    const good=food?null:Object.keys(recipe.outputs)[0];
-   const score=row.quantity/(1+metres/3000)*(overlap?.25:1);
+   const score=row.quantity/(1+metres/3000)*(overlap ? .25 : 1);
    candidates.push({row,position,metres,score,good,overlap});
   }
  }
+ // Retain contrasting targets when uniform terrain would otherwise
+ // fill every slot with the same species at the same distance.
+ candidates.sort((a,b)=>b.score-a.score);
+ const species=new Set(),diverse=[],rest=[];
+ for(const candidate of candidates){
+  if(species.has(candidate.row.id)||diverse.some(c=>c.position===candidate.position))rest.push(candidate);
+  else{species.add(candidate.row.id);diverse.push(candidate);}
+ }
  const choices=[],seen=new Set();
- for(const candidate of candidates.sort((a,b)=>b.score-a.score)){
+ for(const candidate of [...diverse,...rest]){
   if(seen.size===5||choices.length===3)break;
   const {position,row,good}=candidate;
+  if(choices.some(c=>distanceM(c.position,position,world.radius)<1580))continue;
   if(seen.has(position))continue;
   seen.add(position);
   yield;
@@ -105,7 +114,7 @@ export function nearbyPanel(root,game){
    const unit=good?registry.definitions.get(good).name:'rations';
    const focus=()=>{if(current())game.api.focusGround(position);};
    output.append(title,element('small',position.map(v=>v.toFixed(4)+'°').join(', ')+' · '+hours.toFixed(1)+' h round trip'),
-    element('p',workers+' workers ('+free+' free) · first arrival ~day +'+first+' · long-run ~'+Number(rate.toPrecision(3))+' '+unit+'/day'),
+    element('p',workers+' workers ('+free+' free'+(workers>free?', reassignment needed':'')+') · first arrival ~day +'+first+' · long-run ~'+Number(rate.toPrecision(3))+' '+unit+'/day'),
     element('small',row.status+' · '+Number(row.quantity.toPrecision(3))+' '+row.unit+(overlap?' · Possible overlap':'')+(rate===0?' · Finite supply':'')),
     button('Focus '+row.name,focus),button('Review '+row.name,()=>{
      if(!current())return;
