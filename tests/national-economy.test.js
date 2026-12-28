@@ -893,3 +893,25 @@ test('natural supply geometry preserves paid roads and checks intermediate forei
  assert.deepEqual(supplyRouteTrail({...oldState,transportRoutes:[route]},f.world,f.home,town).points,old.points);
  assert.throws(()=>f.act('configure-route',{originId:f.home.id,destinationId:town.id,resourceId:'stone',targetLoad:1,workers:1,surveyMode:'distribution',surveyDays:transportTrailDays(route.trail)+1}),/journey has changed/);
 });
+
+test('Inspect supply finds an isolated plank target despite surplus and only previews a route',async()=>{
+ const {supplyTown}=await import('../src/game-ui/national-economy.js');
+ const f=fixture({population:90}),ridge=f.settle('Ridge',4000,0,20),resourceId='pine-planks';
+ f.tick(2);
+ f.put(f.home,resourceId,24);
+ f.put(ridge,resourceId,6);
+ f.act('reserve-goods',{inventoryId:inventoryId(ridge.id),resourceId,amount:6,
+  requester:{type:'project',id:'manual-planks'},purpose:'Construction'});
+ f.act('set-economic-plan',{townId:ridge.id,resourceId,amount:8});
+ for(const reload of [false,true]){
+  if(reload)f.reload();
+  const before=JSON.stringify(f.state),report=f.report();
+  const townId=supplyTown(report.resources.get(resourceId));
+  assert.equal(townId,ridge.id);
+  const row=report.byId.get(townId).goods.get(resourceId);
+  assert.deepEqual([row.stored,row.reserved,row.available,row.exportable],[6,6,0,0]);
+  const plans=distributionPlans(f.state,f.world,{townId,resourceId});
+  assert.ok(plans.some(p=>p.origin?.id===f.home.id&&p.destination?.id===ridge.id&&p.id===resourceId));
+  assert.equal(JSON.stringify(f.state),before);
+ }
+});

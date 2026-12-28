@@ -80,3 +80,17 @@ test('globe dispatch prioritizes placement, measuring and inspector state over c
  const pointerup=main.slice(main.indexOf("canvas.addEventListener('pointerup'"),main.indexOf("canvas.addEventListener('pointercancel'"));
  assert.match(pointerup,/if\(geography\.current\)geography\.click\(p\);\s*else if\(measure\.active\)measure\.add\(p\);\s*else if\(entityInspector\.pinned\|\|cells\.active\|\|!economicOverlay\.pick\(e\.offsetX,e\.offsetY\)\)inspectAtlas\(e,p\);/);
 });
+
+test('goods markers open only the player settlement and preserve the selected good',()=>{
+ const opened=[];
+ const view={active:true,layer:{value:'production'},good:{value:'stone'},lastSource:state(),
+  readout:[{town:a,p:{x:20,y:20}},{town:b,p:{x:50,y:20}}],
+  inspectSupply:(...args)=>opened.push(args)};
+ const pick=x=>EconomicMapOverlay.prototype.pick.call(view,x,20);
+ assert.equal(pick(20),true);
+ assert.equal(pick(50),false);
+ assert.equal(pick(100),false);
+ view.layer.value='activity';
+ assert.equal(pick(20),false);
+ assert.deepEqual(opened,[['stone','a']]);
+});
