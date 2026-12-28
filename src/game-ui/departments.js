@@ -10,9 +10,6 @@ export const departments = [
   {id:'overview', width:465, label:'Overview', component:'nation-page', keywords:'capital founding settlement'},
   {id:'capital-outlook', width:465, label:'Capital outlook', component:'capital-outlook-page',
    keywords:'capital settlement food plan reserves supply arrivals first settlement guide', available:founded},
-  {id:'industry',width:675,label:'Production & Industry',component:'industry-page',keywords:'manufacturing workshop orders domestic needs chains',available:founded},
-  {id:'national-economy',width:675,label:'National economy',component:'national-economy-page',
-   keywords:'specialization settlements economic planning supply demand imports exports agriculture reserves',available:founded},
   {id:'places', label:'Find places', component:'places-page', keywords:'focus nation settlement map', available:founded}
  ]},
  {id:'population', label:'Population', order:20, pages:[
@@ -22,6 +19,9 @@ export const departments = [
    keywords:'population history births deaths workforce census records growth',available:founded,requires:['settlement-records']}
  ]},
  {id:'economy', label:'Economy', order:30, pages:[
+  {id:'industry',width:675,label:'Production & Industry',component:'industry-page',keywords:'manufacturing workshop orders domestic needs chains',available:founded},
+  {id:'national-economy',width:675,label:'National economy',component:'national-economy-page',
+   keywords:'specialization settlements economic planning supply demand imports exports agriculture reserves',available:founded},
   {id:'stockpile', width:410, label:'Stockpile', component:'economy-page', keywords:'capital inventory goods food wood logs stone tools', available:founded},
   {id:'food-overview',width:510,label:'Food outlook',component:'food-overview-page',keywords:'food rations pantry requirements production settlements',available:founded}
  ]},
