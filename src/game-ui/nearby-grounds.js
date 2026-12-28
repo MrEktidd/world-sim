@@ -1,5 +1,6 @@
 import {sampleRegion,edibleRecipe} from './starting-sites.js';
 import {command} from '../simulation/engine.js';
+import {inventoryId,inventoryUsage} from '../simulation/inventory.js';
 import {workforceSummary} from '../simulation/economy.js';
 import {worksiteResources} from '../simulation/geographic.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
@@ -107,7 +108,11 @@ export function nearbyPanel(root,game){
  }
  function render(rows){
   if(!rows.length){clear('No delivery found in this sample. Check storage, depleted reserves and trails, or try another resource or location.');return;}
+  const town=snapshot.nations.find(n=>n.id===snapshot.playerId).capitalId;
+  const usage=inventoryUsage(snapshot.inventories[inventoryId(town)]);
+  const fill=Math.max(usage.massKg/(usage.capacity.massKg??Infinity),usage.volumeM3/(usage.capacity.volumeM3??Infinity));
   output.replaceChildren(element('p','Estimates assume one crew. Long-run rates use fresh reserves, regrowth and room in storage. Overlapping crews can reduce yields.'));
+  if(fill>0)output.append(element('small','Capital store · '+Math.round(fill*100)+'% of limiting capacity used. '+(fill>=.8?'Make room before increasing deliveries.':''),fill>=.8?'geographic-warning':'muted'));
   for(const {row,good,workers,free,first,rate,metres,position,hours,input,overlap} of rows){
    const title=element('h3',row.name+' · '+metres+' m');
    title.prepend(contentIcon(registry.definitions.get(row.id)));

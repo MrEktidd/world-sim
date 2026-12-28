@@ -1,5 +1,5 @@
 import {strategicIssues} from '../simulation/advisories.js';
-import {projectedResearch} from '../simulation/research.js';
+import {projectedResearch,projectedResearchForCrew} from '../simulation/research.js';
 import {learnedKnowledge} from '../definitions/scenarios.js';
 import {crops,farmCrop} from '../definitions/cultivation.js';
 import {processingRecipes} from '../definitions/production.js';
@@ -12,7 +12,8 @@ import {farmWindow} from '../simulation/farm-calendar.js';
 import {economicIndex,researchId,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {townDevelopmentFacts} from '../simulation/development.js';
-import {developmentPaths} from '../definitions/development.js';
+import {developmentPaths,developmentRequirements} from '../definitions/development.js';
+import {geographicDefinitions} from '../definitions/geographic.js';
 import {logGoods} from '../resources/timber.js';
 import {inventoryId,availableQuantity} from '../simulation/inventory.js';
 import {facilityReport,housingReport} from '../simulation/production.js';
@@ -191,7 +192,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
  const stone=store?availableQuantity(store,'stone'):0;
  const achievements=[
   food.everDelivered&&'Food delivered',
-  learned.length&&learned.length+' discoveries',
+  learned.length&&(learned.length===1?learnedKnowledge.get(learned[0]).name+' learned':learned.length+' discoveries'),
   facts.agriculture&&'Harvest delivered',
   facts.industry&&'Manufacturing batch completed',
   contacts&&'Neighbour contacted',
@@ -200,20 +201,32 @@ export function settlementOutlook(state,world,town,provisioning=null){
  ].filter(Boolean);
  const directions=[];
  if(buffered){
+  const {materials,hours}=geographicDefinitions.get('woodworking-shelter').construction;
+  const workshopAdvice=workshop?.lifecycle!=='established'?'Finish construction and assign a worker before funding a batch.':
+   'Fund a manufacturing order and assign a worker. Finished goods can meet household needs.';
   const options=[
-   ['industry',workshop?'Fund a manufacturing order and assign a worker. Finished goods can meet household needs.':
-    'Woodworking Shelter · 2 logs, 4 stone, 24 work hours. Free in town · '+fmt(logs)+' logs, '+fmt(stone)+' stone. Reserve a worker to process timber.',
+   ['industry',workshop?workshopAdvice:
+    'Woodworking Shelter · '+materials[0].amount+' logs, '+materials[1].amount+' stone, '+hours+' work hours. Free in town · '+fmt(logs)+' logs, '+fmt(stone)+' stone. Reserve a worker to process timber.',
     workshop?{type:'site',id:workshop.id,label:'Inspect shelter'}:{type:'build',label:'Open construction'}],
    ['agriculture',cultivationNext?.detail??'Keep gathering until your first harvest. Check seed and the planting window.',cultivationNext?.action??{type:'build-worksites',label:'Review plots'}],
    contacts?['commerce','Compare offers after contact. Keep enough food for the return trip.',{type:'trade-opportunities',label:'Check offers'}]:
-    ['territory','Budget provisions for scouting. An owned outpost needs at least 12 residents to count.',{type:'frontier',label:'Inspect frontier'}]
+    ['territory','Budget provisions for scouting. An owned outpost needs at least '+developmentRequirements.frontierResidents+' residents to count.',{type:'frontier',label:'Inspect frontier'}]
   ];
   for(const [key,detail,action] of options){
-   if(nation.development?.paths?.[key]!==undefined||facts[key]>0)continue;
+   if(nation.development?.paths?.[key]!==undefined)continue;
    const {study,name}=developmentPaths[key],tech=learnedKnowledge.get(study);
    const studyNeeded=!nation.knowledge.includes(study);
-   directions.push({title:name,detail:detail+(studyNeeded?' Recognition also needs '+tech.name+' ('+tech.rp+' RP).':''),action,
-    study:studyNeeded?{type:'research',id:study,label:'Review '+tech.name}:null});
+   if(facts[key]>0&&!studyNeeded)continue;
+   const prerequisite=tech.prerequisites.find(id=>!nation.knowledge.includes(id));
+   const target=prerequisite??study,subject=learnedKnowledge.get(target);
+   const remaining=subject.rp-(research?.progress?.[target]?.rp??0);
+   const crew=Math.min(3,workforce.unassigned);
+   const estimate=crew>0?' About '+days(Math.ceil(remaining/projectedResearchForCrew(nation,crew,town)))+' with '+crew+' free workers.':' Reassign labour to start.';
+   const requirement=studyNeeded?' Recognition needs '+tech.name+'. '+(prerequisite?'First study '+subject.name+'. ':'')+fmt(remaining)+' RP remaining.'+estimate:'';
+   const evidence=facts[key]>0;
+   directions.push({title:name,detail:(evidence?'Local production requirement met.':detail)+requirement,
+    action:evidence?{type:'government-development',label:'Check recognition'}:action,
+    study:studyNeeded?{type:'research',id:target,label:'Review '+subject.name}:null});
   }
  }
  const guide=[
@@ -390,6 +403,7 @@ export function settlementOutlookPanel(open){
   guideTitle.textContent='First Settlement guide · '+completed+'/'+steps.length;
   const firstIncomplete=steps.findIndex(step=>!step.done);
   const next=firstIncomplete===0||firstIncomplete===1?steps[firstIncomplete]:cultivationNext??steps[firstIncomplete];
+  const focused=guideBody.contains(document.activeElement)?document.activeElement.textContent:null;
   const expanded=new Set([...guideBody.querySelectorAll('details[open] summary')].map(node=>node.textContent));
   guideBody.replaceChildren();
   if(next)guideBody.append(element('strong',next.title),element('p',next.detail),actionLink(next.action));
@@ -410,6 +424,7 @@ export function settlementOutlookPanel(open){
    }
    guideBody.append(actionLink({type:'government-development',label:'Review development evidence'}));
   }
+  if(focused)([...guideBody.querySelectorAll('summary,button')].find(node=>node.textContent===focused)??guideTitle).focus({preventScroll:true});
  }
  return {root,update};
 }

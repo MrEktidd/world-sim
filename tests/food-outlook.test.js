@@ -115,3 +115,13 @@ test('Outlook waits for the harvest window rather than prompting crews to harves
  assert.equal(open.waitingSeason,null);
  assert.equal(open.cultivationNext.title,'Assign a harvest crew');
 });
+
+test('selecting research never completes a First Settlement step',()=>{
+ const f=fixture();
+ f.run('start-research',{id:'fishing',workers:4});
+ assert.equal(f.report().guide[2].done,false);
+ assert.deepEqual(f.report().achievements,[]);
+ f.step(90);
+ assert.equal(f.report().guide[2].done,true);
+ assert.ok(f.report().achievements.some(item=>item.includes('Fishing')));
+});

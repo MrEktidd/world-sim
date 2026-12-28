@@ -367,7 +367,7 @@
  background:linear-gradient(110deg,var(--highlight-wash),transparent 75%),var(--surface-inset);
 }
 .settlement-outlook .settlement-outlook-runway {font:600 20px/1.2 "Spectral",Georgia,serif;margin:4px 0}
-.settlement-outlook-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:4px}
+.settlement-outlook-metrics, .campaign-panel .settlement-outlook-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:4px}
 .settlement-outlook-metric,.settlement-outlook-issue {
  padding:6px 8px;min-width:0;border:1px solid var(--line);background:var(--surface-inset);
  overflow-wrap:anywhere;
@@ -919,3 +919,7 @@
 .patch-present {color:var(--accent)}
 .patch-muted {color:var(--secondary)}
 #nearby-grounds select {width:100%;padding:7px;background:var(--field);color:var(--text);border:1px solid var(--line)}
+#nearby-grounds h3 {display:flex;align-items:center;gap:6px;margin-bottom:3px}
+#nearby-grounds div p {margin:6px 0}
+#nearby-grounds small {color:var(--secondary)}
+.settlement-outlook-guide details summary {padding:8px 0;cursor:pointer;color:var(--accent)}
