@@ -59,3 +59,11 @@ test('only active routes without crews prompt carrier assignment',()=>{
  assert.deepEqual(decisions(true),[]);
  assert.equal(decisions(false)[0].kind,'carriers');
 });
+
+test('food route storage limits identify the receiver without claiming cargo is blocked',()=>{
+ const route={originId:'a',destinationId:'b',resourceId:'dried-apples',workers:1,status:'program-storage'};
+ const [decision]=nextEconomicDecisions({towns:[town('a'),town('b')]},state({transportRoutes:[route]}));
+ assert.equal(decision.kind,'storage');
+ assert.equal(decision.town.id,'b');
+ assert.equal(decision.route,route);
+});

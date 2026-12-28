@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.37 · Economic Clarity
+
+- Choose **Inspect supply** in a stockpile preview or click an owned goods marker on the Economic atlas. Compare local stores, reservations, workshop needs and deliveries before reviewing supply proposals.
+- Find National economy and Production & Industry under Economy. Filter settlements by food pressure, material gaps, staffing, blocked deliveries or missing carriers.
+- Stockpile rates cover up to seven completed days across owned inventories. The local breakdown uses up to 30 days of observations and shows recent daily activity on demand. Projections exclude future production.
+
 ## 0.4.36 · The Living World
 
 - Follow domestic crews between committed positions and see established tracks and graded roads between trips.

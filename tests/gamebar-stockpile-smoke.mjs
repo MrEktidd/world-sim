@@ -60,7 +60,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await page.locator('#campaign-setup[open]').waitFor();
   await $('setup-lakes-enabled').uncheck();
   for(let i=0;i<4;i++)await click('setup-next');
-  await ready();
+  await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor({timeout:180000});
   await $('quality').evaluate(c=>{c.value='performance';c.dispatchEvent(new Event('change'));});
   await click('found-suggest');await $('nation').fill('Ektonia');await $('capital').fill('Tyr');await click('found');
   assert.deepEqual(await page.locator('#gamebar-stats .gamebar-tab').evaluateAll(tabs=>tabs.filter(tab=>!tab.hidden).map(tab=>tab.dataset.stat)),['population','workforce','food','research','stockpile','government']);
@@ -398,6 +398,15 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
    if(width===390){const scroll=await panel.locator('.stockpile-view-full').evaluate(el=>{el.scrollLeft=el.scrollWidth;return el.scrollLeft;});assert.ok(scroll>0,'eight fields retain a horizontal scroll fallback on mobile');}
    await closeStock();
   }
+  await page.setViewportSize({width:1440,height:900});
+  await stock.click();await panel.waitFor();
+  const item=panel.locator("button[data-catalogue-ref]").first();
+  const good=(await item.getAttribute("data-catalogue-ref")).split("/")[1];
+  await item.hover();await secondary.waitFor({state:"visible"});
+  await secondary.getByRole("button",{name:"Inspect supply"}).click();
+  const economy=$("national-economy-page");await economy.waitFor();
+  assert.equal(await economy.getByRole("combobox",{name:"Compare a resource"}).inputValue(),good);
+  await capture("0437-supply");
   assert.deepEqual(errors,[]);
   console.log('Gamebar smoke passed: starter and '+filled.count+' goods, multi-column density, all eight fields, favorites, reusable presets across different saves, nested catalogue previews with exact metrics, pointer/keyboard transit, focus/dismissal and responsive layout.');
  }finally{await page.close();}
