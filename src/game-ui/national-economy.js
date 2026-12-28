@@ -3,10 +3,11 @@ import {foodDays as displayFoodDays} from './food-alert.js';
 import {button,dataTable,element,metricTiles,stats,status} from './ui.js';
 import {contentIcon} from './content-icons.js';
 import {economicDays} from '../simulation/economic-history.js';
+import {routeCrews} from '../simulation/transport.js';
 import {facilityReport} from '../simulation/production.js';
 import {catalogueMaterials,catalogueLink} from './catalogue.js';
 import {registry} from '../resources/registry.js';
-import {processingRecipes} from '../definitions/production.js';
+import {processingRecipes,recipeInputGoods} from '../definitions/production.js';
 import {economicIndex} from '../simulation/economy.js';
 import {foodObjective,planningDays,specializations,stockObjectives} from '../definitions/national-economy.js';
 import {assessNation} from '../simulation/economic-assessment.js';
@@ -64,9 +65,13 @@ for(const recipe of processingRecipes.values())for(const id of Object.keys(recip
 
 // Use the assessment already computed for this panel. These signals are
 // reasons to review a real option, not new forecasts or automatic orders.
-export function nextEconomicDecisions(report,state){
+const foodPressure=row=>row.food.meal?.shortfall>0||Number.isFinite(row.food.forecast.firstShortage);
+const missingMaterials=row=>row.jobs?.find(job=>job.kind==='materials');
+const noCarriers=routes=>routes?.find(route=>!route.paused&&!route.trip&&route.status==='no-crew');
+
+export function nextEconomicDecisions(report,state,radius){
  const towns=report.towns,decisions=[];
- const food=towns.filter(row=>row.food.meal?.shortfall>0||Number.isFinite(row.food.forecast.firstShortage))
+ const food=towns.filter(foodPressure)
   .sort((a,b)=>Number(Boolean(b.food.meal?.shortfall))-Number(Boolean(a.food.meal?.shortfall))||
    (a.food.forecast.firstShortage??Infinity)-(b.food.forecast.firstShortage??Infinity))[0];
  if(food){
@@ -80,9 +85,23 @@ export function nextEconomicDecisions(report,state){
  const blocked=towns.find(row=>row.blocked.some(route=>route.trip?.phase==='blocked'));
  if(blocked){
   const route=blocked.blocked.find(route=>route.trip?.phase==='blocked');
-  decisions.push({kind:'blocked',town:blocked.town,route,title:'Blocked delivery · '+blocked.town.name,
-   detail:qty(route.resourceId,route.trip.cargo)+' '+name(route.resourceId)+' waiting to unload.',
+  const town=report.byId?.get(route.destinationId)?.town??towns.find(t=>t.town.id===route.destinationId)?.town??blocked.town;
+  decisions.push({kind:'blocked',town,route,title:'Blocked delivery · '+town.name,
+   detail:qty(route.resourceId,route.trip.cargo)+' '+name(route.resourceId)+' waiting to unload. Check receiving capacity.',
    action:'Inspect route'});
+ }
+ const routes=routeCrews(state);
+ const carrierTown=towns.find(({town})=>noCarriers(routes.byOrigin.get(town.id)));
+ if(carrierTown&&!blocked){
+  const {town}=carrierTown,route=noCarriers(routes.byOrigin.get(town.id));
+  decisions.push({kind:'carriers',town,route,title:'No carriers · '+town.name,
+   detail:name(route.resourceId)+' route has no assigned crew.',action:'Inspect route'});
+ }
+ const build=towns.find(missingMaterials);
+ if(build){
+  const {id,site,amount}=missingMaterials(build);
+  decisions.push({kind:'materials',town:build.town,id,site,title:'Construction · '+build.town.name,
+   detail:site.name+' needs '+qty(id,amount)+' more '+name(id)+'.',action:'Inspect supply'});
  }
  const staff=towns.filter(row=>row.workforce.unassigned>0&&row.vacantJobs>0)
   .sort((a,b)=>Math.min(b.workforce.unassigned,b.vacantJobs)-Math.min(a.workforce.unassigned,a.vacantJobs))[0];
@@ -108,14 +127,22 @@ export function nextEconomicDecisions(report,state){
     const site=sites.get(town.id+'/'+recipe.site);
     if(!site||!workforce.unassigned&&!state.assignments[site.id]?.workers)continue;
     const candidate={kind:'production',town,site,recipe,id:row.id,day:row.forecast?.firstShortage??Infinity,
-     title:'Production gap · '+town.name,detail:qty(row.id,row.shortage)+' '+name(row.id)+' still needed for recorded demand and stock targets. Check workshop inputs before ordering.',
+     title:'Production gap · '+town.name,detail:qty(row.id,row.shortage)+' '+name(row.id)+' still needed for recorded demand and stock targets.',
      action:'Review recipe'};
     if(!production||candidate.day<production.day)production=candidate;
     break;
    }
   }
  }
- if(production)decisions.push(production);
+ if(production){
+  const {site,recipe}=production;
+  const crew=state.assignments[site.id]?.workers??0;
+  const current=radius&&site.recipeId===recipe.id?facilityReport(state,site,radius):null;
+  const reason=current?current.status+(current.missing.length?' · '+current.missing.map(req=>req.goods.map(name).join(' or ')).join(', '):''):
+   !crew?'No crew assigned':'Known recipe · check local inputs and storage';
+  production.detail+=' '+reason+'.';
+  decisions.push(production);
+ }
  if(!staff&&!production){
   const free=towns.filter(row=>row.workforce.unassigned>0).sort((a,b)=>b.workforce.unassigned-a.workforce.unassigned)[0];
   if(free)decisions.push({kind:'free',town:free.town,title:'Available labour · '+free.town.name,
@@ -135,7 +162,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
  const root=element('div',null,'logistics-panel national-economy-panel');
  const townSelect=element('select'),resourceSelect=element('select'),objectiveSelect=element('select');
  const filter=element('select');
- filter.append(new Option('All settlements','all'),new Option('Food pressure','food'),new Option('Understaffed','workers'),new Option('Sort by population','population'),new Option('Sort by food runway','runway'));
+ filter.append(new Option('All settlements','all'),new Option('Food pressure','food'),new Option('Missing materials','materials'),new Option('Blocked unloads','blocked'),new Option('No carriers','carriers'),new Option('Understaffed','workers'),new Option('Sort by population','population'),new Option('Sort by food runway','runway'));
  const townsGrid=grid('Settlement comparison'),goodsGrid=grid('Resource balances'),detailGrid=grid('Resource activity by settlement');
  const compare=element('section',null,'logistics-card');
  const summary=element('dl',null,'logistics-overview');
@@ -244,16 +271,30 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   loadGoal();
  }
  function paintComparison(){
-  const towns=report.towns.filter(t=>!['food','workers'].includes(filter.value)||(filter.value==='food'?
-   t.food.meal?.shortfall||t.food.days!==null&&t.food.days<Math.max(7,t.food.targetDays):t.vacantJobs>t.workforce.unassigned));
+  const routes=routeCrews(state);
+  const towns=report.towns.filter(t=>{
+   switch(filter.value){
+    case 'food':return foodPressure(t);
+    case 'workers':return t.vacantJobs>0;
+    case 'materials':return missingMaterials(t);
+    case 'blocked':return routes.byDestination.get(t.town.id)?.some(r=>r.trip?.phase==='blocked');
+    case 'carriers':return noCarriers(routes.byOrigin.get(t.town.id));
+    default:return true;
+   }
+  });
   if(filter.value==='population')towns.sort((a,b)=>b.workforce.population-a.workforce.population);
   if(filter.value==='runway')towns.sort((a,b)=>(a.food.days??Infinity)-(b.food.days??Infinity));
   page=Math.min(page,Math.max(0,Math.ceil(towns.length/pageSize)-1));
   const start=page*pageSize;
-  dataTable(townsGrid.table,['Settlement','Residents','Free / eligible','Actual role','Food days'],towns.slice(start,start+pageSize)
-   .map(({town,workforce,specialization,food})=>[
+  dataTable(townsGrid.table,['Settlement','Residents','Free / eligible','Actual role','Food days','Review'],towns.slice(start,start+pageSize)
+   .map(({town,workforce,specialization,food,vacantJobs,jobs})=>[
     button(town.name,()=>selectTown(town.id)),workforce.population,workforce.unassigned+' / '+workforce.eligible,
-    specialization.definition.name,format(food.days)
+    specialization.definition.name,format(food.days),
+    filter.value==='materials'?name(missingMaterials({jobs}).id):
+    filter.value==='blocked'?'Unload blocked':filter.value==='carriers'?'No carriers':
+    filter.value==='workers'?vacantJobs+' vacancies':
+    food.meal?.shortfall?format(food.meal.shortfall)+' rations short':
+    Number.isFinite(food.forecast.firstShortage)?'Modeled gap · day +'+food.forecast.firstShortage:'—'
    ]));
   updatePages(townPrevious,townNext,townPage,page,towns.length);
  }
@@ -288,10 +329,10 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   const {town,observedDays}=selected();
   const heading=actions(catalogueLink(id,null,'good'),element('strong',town.name));
   const icon=contentIcon(registry.definitions.get(id));
-  if(icon){icon.width=28;icon.height=28;heading.prepend(icon);}
+  heading.prepend(icon);
   options.append(heading,
    element('p',qty(id,available)+' available across town stores · '+qty(id,loaded)+' loaded for domestic delivery','logistics-note'),
-   actions(button('Find supply options',()=>root.focusSupply(town.id)),
+   actions(button('Review supply proposals',()=>root.focusSupply(town.id)),
     button('Storage',()=>openTown(town,'storage')),button('Workforce',()=>openTown(town,'workforce')),
     button('Industry',()=>openPage('industry')),button('Routes',()=>openTown(town,'supply'))));
   if(!item){options.append(status('No local stock or recorded activity for this good.'));return;}
@@ -304,12 +345,17 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
    options.append(button(job.site.name,()=>job.site.id.startsWith('housing:')?openTown(town,'housing'):openSite(job.site)));
   for(const site of economicIndex(state).jobs.get(town.id)??[]){
    if(!site.recipeId||site.lifecycle!=='established')continue;
+   if(!recipeInputGoods(processingRecipes.get(site.recipeId)).includes(id))continue;
    const report=facilityReport(state,site,world.radius);
    if(report.missing.some(req=>req.goods.includes(id)))
     options.append(actions(button(site.name,()=>openSite(site)),status(report.status),catalogueMaterials(report.missing)));
   }
   options.append(element('p','Usable inbound '+qty(id,item.inbound)+' · at risk '+qty(id,item.inboundAtRisk??0)+' · blocked '+qty(id,item.blocked)+' · recalled '+qty(id,item.recall),'logistics-note'),
    element('p',observedDays?'Observed over '+observedDays+' days · made '+daily(id,item.history.production)+' · used '+daily(id,item.history.consumption):'Awaiting first completed day.','logistics-note'));
+  for(const route of routeCrews(state).byDestination.get(town.id)??[]){
+   if(route.resourceId===id&&route.trip?.phase==='blocked')
+    options.append(button('Inspect blocked delivery',()=>openRoute(route)));
+  }
   const trend=element('details',null,'catalogue-group');
   trend.append(element('summary','Recent daily production and use'));
   const showTrend=()=>{
@@ -466,7 +512,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   delegation.replaceChildren(element('p','Review every 12 days at ordinary scale. Supply needs permission at both towns, uses the lower carrier limit, and protects the shipping town’s free workers. Linked workshop orders follow local stock targets until unlinked; deleting a target stops future batches. Existing routes and equipment targets stay in place when authority ends.','logistics-note'),form);
  }
  function paintDecisions(){
-  const rows=nextEconomicDecisions(report,state);
+  const rows=nextEconomicDecisions(report,state,world.radius);
   const signature=JSON.stringify(rows.map(row=>[row.kind,row.town.id,row.route?.id,row.site?.id,row.recipe?.id,row.detail]));
   if(signature===decisionSignature)return;
   decisionSignature=signature;
@@ -480,7 +526,8 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
    const control=button(row.action,()=>{
     if(row.kind==='food'){
      selectTown(row.town.id);runPlans.click();advisories.scrollIntoView({block:'start'});runPlans.focus({preventScroll:true});
-    }else if(row.kind==='blocked')openRoute(row.route);
+    }else if(row.route)openRoute(row.route);
+    else if(row.kind==='materials')root.focusResource(row.id,row.town.id);
     else if(row.kind==='production')openProduction(row.town,row.recipe,row.site);
     else openTown(row.town,'workforce');
    });
@@ -495,7 +542,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   const {town,workforce:people,housing,food,specialization:role,vacantJobs}=selected();
   const current=immigrationOutlook(state,world);
   metricTiles(summary,[['Settlements',report.towns.length],['Residents',report.towns.reduce((sum,t)=>sum+t.workforce.population,0)],
-   ['Food pressure',report.towns.filter(t=>t.food.days!==null&&t.food.days<Math.max(7,t.food.targetDays)).length]]);
+   ['Food pressure',report.towns.filter(foodPressure).length]]);
   paintComparison();paintGoods();paintResource();syncControls(town);paintDelegation(town);
   stats(workforce,[['Recognized rank',town.rank],['Designated / actual role',specializations.get(role.designated).name+' / '+role.definition.name],
    ['Population / eligible workforce',people.population+' / '+people.eligible],['Free / assigned workers',people.unassigned+' / '+people.assigned],
@@ -527,7 +574,7 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   ));
   if(full.length)localWarnings.append(actions(element('span',full.length+' local stores are nearly full.','logistics-note'),
    button('Inspect storage',()=>openTown(town,'storage'))));
-  if(blocked.length)localWarnings.append(actions(element('span',blocked.length+' outbound shipments are waiting to unload.','logistics-note'),
+  if(blocked.length)localWarnings.append(actions(element('span',blocked.length+' outbound shipments are waiting to unload. Check receiving capacity.','logistics-note'),
    button('Inspect shipment',()=>openRoute(blocked[0]))));
   for(const crop of cropsUnderway.slice(0,3)){
    localWarnings.append(actions(element('span',qty(crop.crop.harvestGood,crop.remaining)+' '+crop.crop.name+

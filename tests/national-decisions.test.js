@@ -35,3 +35,27 @@ test('omit speculative production or false blocked claims; free workers remain v
  assert.deepEqual(nextEconomicDecisions(report,state({facilities:[site]})).map(row=>row.kind),['free']);
  assert.deepEqual(nextEconomicDecisions({towns:[town('empty')]},state()),[]);
 });
+
+test('blocked unload points to receiving storage and keeps the source route',()=>{
+ const route={resourceId:'stone',destinationId:'receiver',trip:{phase:'blocked',cargo:3}};
+ const report={towns:[town('origin',{blocked:[route]}),town('receiver')]};
+ const [action]=nextEconomicDecisions(report,state());
+ assert.equal(action.town.id,'receiver');
+ assert.equal(action.route,route);
+});
+
+test('local construction gaps outrank remote surplus in the stockpile link',async()=>{
+ const {supplyTown}=await import('../src/game-ui/national-economy.js');
+ const surplus={town:town('exporter'),row:{stored:500,available:500}};
+ const gap={town:town('isolated'),row:{stored:10,available:0,reserved:10,constructionMissing:8}};
+ assert.equal(supplyTown([surplus,gap]),'isolated');
+ assert.equal(supplyTown([gap,surplus]),'isolated');
+});
+
+test('only active routes without crews prompt carrier assignment',()=>{
+ const route={resourceId:'stone',originId:'source',workers:0,status:'no-crew'};
+ const report={towns:[town('source')]};
+ const decisions=paused=>nextEconomicDecisions(report,state({transportRoutes:[{...route,paused}]}));
+ assert.deepEqual(decisions(true),[]);
+ assert.equal(decisions(false)[0].kind,'carriers');
+});

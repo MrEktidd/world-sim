@@ -274,6 +274,7 @@ const economicOverlay=new EconomicMapOverlay({
  layer:$('economic-map-layer'),good:$('economic-map-good'),routes:$('economic-map-routes'),
  summary:$('economic-map-caption'),legend:$('economic-map-legend'),routeList:$('economic-map-active-routes'),
  focus:position=>{layout.popover();focusLocation(position);},
+ inspectSupply:(id,townId)=>{layout.popover();game.inspectSupply(id,townId);},
  openRoute:route=>{if(layout.openPage('logistics')!==false){game.refreshLogistics();game.logistics.focusRoute(route.id);}}
 });
 $('economic-map-enabled').addEventListener('change',()=>{dirty=true;});

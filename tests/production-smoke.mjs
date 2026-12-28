@@ -677,7 +677,7 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   assert.match(contested.resolved,/Estimated first delivery[\s\S]*Nearby crews can change shared reserves/);
   assert.ok(contested.firstDeliveryDays===null||contested.firstDeliveryDays>1);
   assert.doesNotMatch(contested.resolved,/guaranteed|will feed/i);
-  await department('atlas');
+  await department('economy');
   await activate(page.locator('[data-management-page="industry"]'));
   const mill=$('industry-page');
   await mill.getByLabel('Workshop',{exact:true}).selectOption(building(await read(),'woodworking-shelter').id);
