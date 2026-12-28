@@ -76,7 +76,7 @@ export class Campaign {
    else api.layout.openPage(action.type==='build'?'development':action.type);
   };
   this.outlook=settlementOutlookPanel(openOutlookAction);
-  this.outlook.root.insertBefore($('nearby-grounds'),this.outlook.root.children[2]);
+  this.outlook.root.querySelector('.provisioning-plan').after($('nearby-grounds'));
   this.outlookSummary=capitalOutlookSummary(openOutlookAction,()=>api.layout.openPage('capital-outlook'));
   $('capital-outlook').append(this.outlook.root);
   $('capital-summary').append(this.outlookSummary.root);
