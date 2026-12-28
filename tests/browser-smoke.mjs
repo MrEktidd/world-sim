@@ -44,6 +44,7 @@ const suites=new Map([
   await checkGamebarStockpile(browser,url,{captureDir});
  }],
  ['council',async(browser,url)=>{await checkCouncil(browser,url);await checkCommerceUI(browser,url); }],
+ ['first-generation',async(browser,url)=>{const {checkGeneration}=await import('./first-generation-smoke.mjs');await checkGeneration(browser,url);}],
  ['geography',async(browser,url)=>{
   await checkGeographic(browser,url);
   await checkWorksiteRecovery(browser,url);

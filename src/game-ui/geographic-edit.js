@@ -189,7 +189,7 @@ export class GeographicEdit {
   $('geographic-area-over').hidden=!oversized;
  }
 
- start(definitionId,position,existing=null,action){
+ start(definitionId,position,existing=null,action,survey){
   if(!this.state?.playerId)return;
   const definition=geographicDefinitions.get(definitionId);
   if(!definition||definition.upcoming)return;
@@ -206,13 +206,13 @@ export class GeographicEdit {
   clearTimeout(this.surveyTimer);
   this.surveyTimer=null;
   const type=action??(existing?'correct-entity':'place-entity');
-  const region=existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:this.defaultRadius(definitionId,existing)}:undefined;
+  const region=survey?structuredClone(survey.input.region):existing?.region?structuredClone(existing.region):definition.category==='worksite'?{type:'circle',radiusM:this.defaultRadius(definitionId,existing)}:undefined;
   $('geographic-resource-list').replaceChildren();
   $('geographic-resources').open=false;
   $('geographic-position-details').open=false;
   this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
    name:existing?.name??definition.name,position:position??existing?.position,region,
-   settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null,resourceTargets:[...(existing?.resourceTargets??[])]},
+   settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null,resourceTargets:[...(survey?.input.resourceTargets??existing?.resourceTargets??[])]},
    original:existing,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null,
    materials:!existing&&definition.construction?catalogueMaterials(definition.construction.materials):null};
   if(type==='associate-entity'){
@@ -220,7 +220,7 @@ export class GeographicEdit {
    delete this.current.input.region;
   }
   this.foodCrew.max=definition.staffing?.maximum??0;
-  this.foodCrew.value=existing?this.state.assignments[existing.id]?.workers??definition.staffing?.required??0:definition.staffing?.required??0;
+  this.foodCrew.value=survey?survey.workers:existing?this.state.assignments[existing.id]?.workers??definition.staffing?.required??0:definition.staffing?.required??0;
   this.positionPicking=type==='correct-entity'||!this.current.input.position&&type!=='associate-entity';
   this.panel.hidden=false;
   this.panel.scrollTop=0;

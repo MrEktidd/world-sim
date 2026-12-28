@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.38 · The First Generation
+
+- Start on The Amber Sound or bring your own world. Compare sampled founding sites and preview delivery trails before designating grounds.
+- Capital outlook connects completed discoveries, delivered harvests and workshop production to optional development choices. No new save fields or automatic assignments.
+
 ## 0.4.37 · Economic Clarity
 
 - Choose **Inspect supply** in a stockpile preview or click an owned goods marker on the Economic atlas. Compare local stores, reservations, workshop needs and deliveries before reviewing supply proposals.

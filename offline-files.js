@@ -3,6 +3,7 @@ import {researchImageFiles} from './src/definitions/research-images.js';
 
 // Keep the offline shell in sync when adding a module or stylesheet.
 export const OFFLINE_FILES = [
+ "./assets/amber-sound.json",
  "./src/projects/release-updates.js",
  "./src/definitions/item-art.js",
  ...pixelItemIconIds.map(id=>`./assets/icons/items/${id}.png`),
@@ -280,6 +281,8 @@ export const OFFLINE_FILES = [
  "./src/environment.js",
  "./src/forest-textures.js",
  "./src/game-ui/campaign.js",
+ "./src/game-ui/starting-sites.js",
+ "./src/game-ui/nearby-grounds.js",
  "./src/game-ui/gamebar.js",
  "./src/game-ui/gamebar-research.js",
  "./src/game-ui/gamebar-stockpile.js",

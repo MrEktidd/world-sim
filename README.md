@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.37 — Economic Clarity
+# World Sim — Alpha 0.4.38 — The First Generation
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -7,6 +7,16 @@
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## The First Generation
+
+Choose **Quick Start · The Amber Sound** for a fresh paused campaign, or **Customize sample** for full setup. This original 530-cell island map ships with the offline files. You can also import Azgaar Full JSON or a saved .world archive.
+
+In Nation setup, **Find a suitable starting cell** compares up to four sites. Select one to focus it, or choose your own land on the globe. Patch quantities describe sampled natural stock. They do not predict what will reach the pantry.
+
+In **Capital outlook**, pause and **Survey nearby grounds**. Review a location, confirm placement, then assign workers from your capital. Compare first delivery with pantry days. Long-run estimates assume a single crew, natural recovery and space to deliver. Recheck after new crews begin sharing reserves. Hide or reopen the First Settlement guide independently of your saved progress.
+
+[First generation validation and limits](docs/first-generation.md)
 
 ## Safe Release Updates
 

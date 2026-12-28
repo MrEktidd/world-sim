@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-world-sim-release="0.4.37"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.37 — Economic Clarity</title><link rel="stylesheet" href="./src/theme.css?v=0.4.37"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/commerce.css?v=0.4.37"><link rel="stylesheet" href="./src/game-ui/gamebar-commerce.css?v=0.4.37"></head>
+<html lang="en" data-world-sim-release="0.4.38"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#161617"><title>World Sim — Alpha 0.4.38 — The First Generation</title><link rel="stylesheet" href="./src/theme.css?v=0.4.38"><link rel="stylesheet" href="./src/studio/studio.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/game.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/identity.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/navigation.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/catalogue.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/cell-inspector.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/help-tooltip.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/chart.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/supply.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/logistics.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/research-workspace.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/slider-motion.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/gamebar.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/progress-indicator.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/gamebar-research.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/gamebar-stockpile.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/commerce.css?v=0.4.38"><link rel="stylesheet" href="./src/game-ui/gamebar-commerce.css?v=0.4.38"></head>
 <body class="launcher-open">
 <div id="campaign-loading" class="loading" role="status" aria-live="polite" hidden><span class="loader" aria-hidden="true"></span><strong id="campaign-loading-title">World Sim · Opening campaign</strong><small id="campaign-loading-detail">Reading saved campaign…</small></div>
 <main id="project-launcher" aria-label="World Sim campaign launcher">
  <header class="project-header">
   <div class="brand"><span class="logo" aria-hidden="true">◉</span><span>World <span class="accent">Sim</span><small>CAMPAIGNS</small></span></div>
-  <p>Local library <span>·</span> Alpha 0.4.37</p>
+  <p>Local library <span>·</span> Alpha 0.4.38</p>
   <button id="launcher-update" class="release-update" type="button" hidden title="Save and restart into the downloaded update" aria-label="Update ready: save and restart">Update ready</button>
  </header>
  <div class="project-shell">
@@ -13,6 +13,8 @@
    <section class="project-intro" aria-labelledby="projects-title">
     <h1 id="projects-title">Your campaigns</h1>
     <div class="project-start">
+     <button id="quick-start" type="button" class="primary">Quick Start · The Amber Sound</button>
+     <button id="sample-setup" type="button">Customize sample</button>
      <button id="create-world" type="button" class="primary">New campaign from Azgaar</button>
      <button id="open-world-file" type="button">Import .world</button>
     </div>
@@ -264,6 +266,7 @@
    <output id="site"></output>
    <button class="primary" id="found" disabled>Found nation</button>
    <button id="found-suggest" type="button">Find a suitable starting cell</button>
+   <p id="starting-sites-status" role="status"></p><div id="starting-sites"></div>
    <p>Return to Campaigns and reopen an unfounded campaign to adjust world scale and resources.</p>
   </form>
   <section id="overview" class="campaign-panel" hidden>
@@ -275,7 +278,7 @@
   </section>
  </section>
  <section id="capital-outlook-page" class="management-page campaign-panel" hidden>
-  <h2 id="outlook-capital-name"></h2><div id="capital-outlook"></div>
+  <h2 id="outlook-capital-name"></h2><div id="nearby-grounds"></div><div id="capital-outlook"></div>
  </section>
  <section id="industry-page" class="management-page campaign-panel" hidden></section>
  <section id="national-economy-page" class="management-page campaign-panel" hidden></section>
@@ -539,4 +542,4 @@
  </section>
 </aside>
 <div id="toast" role="status" hidden></div>
-<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.37</span><button id="game-update" class="release-update" type="button" hidden title="Save and restart into the downloaded update" aria-label="Update ready: save and restart">Update ready</button><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>
+<footer><span><span id="game-version" title="World Sim release">ALPHA 0.4.38</span><button id="game-update" class="release-update" type="button" hidden title="Save and restart into the downloaded update" aria-label="Update ready: save and restart">Update ready</button><i class="live"></i> <span id="status">Initializing renderer</span><span id="project-save-state" role="status"></span></span><span id="coordinates">LAT — &nbsp; LON —</span><span id="scale">ORBIT</span><span id="studio-active-tool">SELECT</span></footer></div><script type="module" src="./src/main.js"></script></body></html>

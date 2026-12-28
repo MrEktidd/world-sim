@@ -135,7 +135,7 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   const enabled=$('setup-lakes-enabled').checked;
   for(const id of ['setup-lakes-abundance','setup-lakes-size','setup-lakes-seed'])$(id).disabled=!enabled;
  }
- open(record,launch){
+ open(record,launch,quick=false){
   if(this.resolve)throw Error('A campaign setup is already open.');
   this.record=record;
   this.launch=launch;
@@ -164,8 +164,9 @@ const palette=[[36,59,75],[190,155,95],[161,142,119],[163,160,90],[124,156,91],[
   this.demographicInputs.forEach((input,i)=>{input.value=starting.weights[i];});
   this.ageBiasInputs.forEach((input,i)=>{input.value=starting.ageBias[i];});
   this.selections={};
-  this.show(1);
+  this.show(quick?4:1);
   this.dialog.showModal();
+  if(quick)queueMicrotask(()=>$('setup-form').requestSubmit());
   return new Promise(resolve=>{this.resolve=resolve;});
  }
  async start(config){
