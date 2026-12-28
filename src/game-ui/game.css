@@ -914,3 +914,7 @@
 .living-harvest {background:repeating-linear-gradient(105deg,#e8c36a 0 2px,#9b6b31 2px 4px);}
 .living-phase,.living-warning {display:inline-block;font-weight:700;color:#f5ecd9;text-align:center;min-width:14px;}
 .living-warning {color:#f1bb82;}
+#starting-sites section {border-top:1px solid var(--line);padding:8px 0;font-size:13px}
+#starting-sites section div {display:flex;gap:6px;align-items:center;margin-top:5px}
+.patch-present {color:var(--accent)}
+.patch-muted {color:var(--secondary)}

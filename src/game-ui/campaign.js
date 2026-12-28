@@ -1,3 +1,4 @@
+import {startingSites,compareSites} from './starting-sites.js';
 import {commerceWorkspace,commercePages} from './commerce.js';
 import {industryPanel} from "./industry.js";
 import {campaignGamebar} from './gamebar.js';
@@ -166,6 +167,7 @@ export class Campaign {
   $('speed').value='1';
   syncButtonSelect($('speed'));
   $('founding').reset();
+  $('starting-sites').replaceChildren();
   $('developer').checked=false;
   this.cell=this.sitePosition=null;
   $('site').textContent='Select an unoccupied land cell on the globe.';
@@ -242,19 +244,14 @@ export class Campaign {
  }
  suggest(){
   if(!this.state||this.state.playerId)return;
-  const {cells}=this.record.world,{data}=cells;
-  let best=-1,score=-Infinity;
-  for(let row=0;row<data.ids.length;row++){
-   if(data.kinds[row]!==1||Object.hasOwn(this.state.owners,data.ids[row]))continue;
-   const suitability=cells.value(row,'suitability')??0;
-   const lat=data.centers[row*2+1];
-   const value=suitability-(Number.isFinite(lat)?Math.abs(lat)/90:1);
-   if(value<=score)continue;
-   try{settlementPosition(cells,data.ids[row]);best=row;score=value;}catch{}
-  }
-  if(best<0){this.api.toast('No eligible settlement site was found.');return;}
-  this.cell=data.ids[best];this.sitePosition=null;this.preview();
-  this.api.focusSite(settlementPosition(cells,this.cell));
+  const sites=startingSites(this.state,this.record.world);
+  const select=id=>{
+   this.cell=id;this.sitePosition=null;this.preview();
+   if(this.resolvedPosition)this.api.focusSite(this.resolvedPosition);
+  };
+  compareSites($('starting-sites'),sites,select);
+  if(sites.length)select(sites[0].id);
+  else this.api.toast('No eligible settlement site was found.');
  }
  preview(){
   try{
