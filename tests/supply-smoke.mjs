@@ -287,6 +287,8 @@ export async function checkSupply(browser,url){
   await economy.waitFor();
   assert.equal(await economy.getByRole('combobox',{name:'Compare a resource'}).inputValue(),'stone');
   assert.equal(await economy.getByRole('combobox',{name:'Inspect settlement'}).inputValue(),outpost.id);
+  await economy.getByText(/Stock target · 8 blocks/).waitFor();
+  await economy.getByText('Quantities in blocks · flows per observed day (up to 30)',{exact:true}).waitFor();
   if(process.env.WORLDSIM_ECONOMIC_SCREENSHOT)await page.screenshot({path:process.env.WORLDSIM_ECONOMIC_SCREENSHOT,animations:'disabled'});
   // The resource shortcut should retain the settlement rather than open
   // Industry with its default or previously selected town.

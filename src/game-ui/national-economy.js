@@ -452,9 +452,12 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
   const id=goodId,rows=report.resources.get(id)??[];
   detailGrid.wrap.hidden=!rows.length;
   resourcePage=Math.min(resourcePage,Math.max(0,Math.ceil(rows.length/pageSize)-1));
+  const compactNumber=new Intl.NumberFormat(undefined,{maximumSignificantDigits:5});
+  const tableNumber=value=>value==null?'—':compactNumber.format(value);
   dataTable(detailGrid.table,['Settlement','Produced','Used','Received','Sent','Local unreserved'],rows.slice(resourcePage*pageSize,(resourcePage+1)*pageSize)
-   .map(({town,row})=>[button(town.town.name,()=>selectTown(town.town.id)),daily(id,row.history.production),daily(id,row.history.consumption),
-    daily(id,row.history.imported),daily(id,row.history.exported),qty(id,row.available)]));
+   .map(({town,row})=>[button(town.town.name,()=>selectTown(town.town.id)),tableNumber(row.history.production),tableNumber(row.history.consumption),
+    tableNumber(row.history.imported),tableNumber(row.history.exported),tableNumber(row.available)]));
+  if(id)detailGrid.table.prepend(element('caption','Quantities in '+measurement(id).unit+' · flows per observed day (up to 30)'));
   updatePages(resourcePrevious,resourceNext,resourcePageLabel,resourcePage,rows.length);
   const item=selected().goods.get(id),{town,observedDays}=selected();
   const identity=town.id+'|'+id;
@@ -486,6 +489,11 @@ export function nationalEconomyPanel({openTown,openSite,openRoute,openPage,openP
    const bar=element('progress',null,'resource-stock-bar');bar.max=item.stored||1;bar.value=item.available;
    bar.setAttribute('aria-label','Unreserved share of local stored stock');add('stock-bar',bar);
    add('stock-note',element('p','Unreserved stock may still be needed by local jobs, seed, households or reserve targets. Candidate surplus remains subject to loading and transport checks.','logistics-note'));
+   if(item.objective>0){
+    const missing=Math.max(0,item.objective-item.available);
+    const target=element('p','Stock target · '+qty(id,item.objective)+' · '+(missing>0?qty(id,missing)+' below target now (incoming excluded)':'met by local unreserved stock'),'resource-objective');
+    target.dataset.attention=String(missing>0);add('stock-target',target);
+   }
   }
   const materialJobs=selected().jobs.filter(job=>job.kind==='materials'&&(job.id===id||job.alternates?.some(option=>option.id===id))).slice(0,3);
   for(const job of materialJobs){
