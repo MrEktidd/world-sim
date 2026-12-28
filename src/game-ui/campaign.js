@@ -33,7 +33,7 @@ function date(day){
 export class Campaign {
  constructor(api){
   this.api=api;
-  this.gamebar=campaignGamebar($('gamebar-stats'),$('gamebar-tooltip'),id=>api.layout.openPage(id),town=>{if(api.layout.mobile())api.layout.collapse();api.selectSettlement(town,'storage');});
+  this.gamebar=campaignGamebar($('gamebar-stats'),$('gamebar-tooltip'),id=>api.layout.openPage(id),town=>{if(api.layout.mobile())api.layout.collapse();api.selectSettlement(town,'storage');},id=>this.inspectSupply(id));
   const trendsHost=$('settlement-trends-page');
   this.updateTrends=settlementTrendsPanel(trendsHost);
   new MutationObserver(()=>{if(!trendsHost.hidden)this.updateTrends(this.state);})
@@ -52,6 +52,7 @@ export class Campaign {
    openSite:site=>{if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);},
    openRoute:route=>{api.layout.openPage('logistics');this.refreshLogistics();this.logistics.focusRoute(route.id);},
    openProduction:(town,recipe,site)=>{if(api.layout.openPage('industry')!==false)this.industry.focusRecipe(this.state,this.record.world.radius,town.id,recipe.id,site.id);},
+   openIndustry:town=>{if(api.layout.openPage('industry')!==false)this.industry.focusTown(this.state,this.record.world.radius,town.id);},
    openPage:id=>api.layout.openPage(id),
    submit:input=>this.economic(input)
   });
@@ -422,6 +423,11 @@ export class Campaign {
  refreshCommerce(fromClock=false){
   if(this.state?.playerId&&this.api.layout.expanded?.()!==false)
    this.commerce.update(this.state,this.record.world,this.record.project.id,fromClock);
+ }
+ inspectSupply(id,townId){
+  if(this.api.layout.openPage('national-economy')===false)return;
+  this.refreshNationalPlanning();
+  this.nationalPlanning.focusResource(id,townId);
  }
  refreshNationalPlanning(fromClock=false){
   this.refreshCommerce(fromClock);

@@ -1,6 +1,6 @@
 # The Age of Industry · 0.4.1
 
-Open **Nation → Production & Industry**. Pick a settlement, then a workshop. Browse all recipes lets you plan before building. Select **Trace** beside a household good to find a producer. Follow the upstream and downstream menus to switch stages. Underlined goods, buildings and knowledge open their World Catalogue entries.
+Open **Economy → Production & Industry**. Pick a settlement, then a workshop. Browse all recipes lets you plan before building. Select **Trace** beside a household good to find a producer. Follow the upstream and downstream menus to switch stages. Underlined goods, buildings and knowledge open their World Catalogue entries.
 
 ## First orders
 

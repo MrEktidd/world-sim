@@ -23,8 +23,8 @@ export function selectEconomicMarkers(rows,limit=maxMarkers){
 }
 
 export class EconomicMapOverlay{
- constructor({canvas,toggle,enabled,layer,good,routes,summary,legend,routeList,focus,openRoute}){
-  Object.assign(this,{canvas,toggle,enabled,layer,good,routes,summary,legend,routeList,focus,openRoute});
+ constructor({canvas,toggle,enabled,layer,good,routes,summary,legend,routeList,focus,openRoute,inspectSupply}){
+  Object.assign(this,{canvas,toggle,enabled,layer,good,routes,summary,legend,routeList,focus,openRoute,inspectSupply});
   this.choicesPending=true;
   for(const [id,layerData] of Object.entries(economicMapLayers))layer.add(new Option(layerData.name,id));
   for(const d of goods)good.add(new Option(d.name,d.id));
@@ -52,7 +52,7 @@ export class EconomicMapOverlay{
   const controls=this.routeList.parentElement,heading=controls?.querySelector('.section-title'),note=controls?.querySelector('.quality-note');
   if(heading)heading.textContent=governance?'GOVERNANCE ATLAS':'ECONOMIC MAP';
   if(note)note.textContent=governance?'Owned civic settlements and institutions only. Lines follow actual authorized supply trails; dashed links are paused or blocked. Click a marker to locate it.':
-   'Marker size compares the selected figure. Known settlements only. Dashed links are schematic, not navigable trails.';
+   'Marker size compares the selected figure. Click an owned marker to inspect supply. Known settlements only. Dashed links are schematic, not navigable trails.';
 
   this.readout=[];this.caption=null;
   this.previous=null;
@@ -270,10 +270,13 @@ export class EconomicMapOverlay{
  }
 
  pick(x,y){
-  if(!this.active||this.layer.value!=='governance')return false;
+  if(!this.active||this.layer.value==='activity')return false;
   const item=(this.readout??[]).find(row=>Math.hypot(row.p.x-x,row.p.y-y)<=13);
   if(!item)return false;
-  this.focus(item.position);return true;
+  if(this.layer.value==='governance'){this.focus(item.position);return true;}
+  if(!this.inspectSupply||!item.town||item.town.ownerId!==this.lastSource?.playerId)return false;
+  this.inspectSupply(this.good.value,item.town.id);
+  return true;
  }
 
  hover(x,y){

@@ -319,6 +319,7 @@ export async function checkGeographic(browser,url){
   assert.match(await $('entity-content').innerText(),/Planned/);
 
   await department('economy');
+  await $('management-pages').getByRole('button',{name:'Stockpile',exact:true}).click();
   await action('Designate gathering ground').click();
   assert.match(await $('geographic-area-limit').innerText(),/Max radius:.*m · Max area: 2 km²/);
   const startRadius=Number(await $('geographic-radius').inputValue());

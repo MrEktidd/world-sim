@@ -893,3 +893,98 @@ test('natural supply geometry preserves paid roads and checks intermediate forei
  assert.deepEqual(supplyRouteTrail({...oldState,transportRoutes:[route]},f.world,f.home,town).points,old.points);
  assert.throws(()=>f.act('configure-route',{originId:f.home.id,destinationId:town.id,resourceId:'stone',targetLoad:1,workers:1,surveyMode:'distribution',surveyDays:transportTrailDays(route.trail)+1}),/journey has changed/);
 });
+
+test('Inspect supply finds an isolated plank target despite surplus and only previews a route',async()=>{
+ const {supplyTown}=await import('../src/game-ui/national-economy.js');
+ const f=fixture({population:90}),ridge=f.settle('Ridge',4000,0,20),resourceId='pine-planks';
+ f.tick(2);
+ f.put(f.home,resourceId,24);
+ f.put(ridge,resourceId,6);
+ f.act('reserve-goods',{inventoryId:inventoryId(ridge.id),resourceId,amount:6,
+  requester:{type:'project',id:'manual-planks'},purpose:'Construction'});
+ f.act('set-economic-plan',{townId:ridge.id,resourceId,amount:8});
+ for(const reload of [false,true]){
+  if(reload)f.reload();
+  const before=JSON.stringify(f.state),report=f.report();
+  const townId=supplyTown(report.resources.get(resourceId));
+  assert.equal(townId,ridge.id);
+  const row=report.byId.get(townId).goods.get(resourceId);
+  assert.deepEqual([row.stored,row.reserved,row.available,row.exportable],[6,6,0,0]);
+  const plans=distributionPlans(f.state,f.world,{townId,resourceId});
+  assert.ok(plans.some(p=>p.origin?.id===f.home.id&&p.destination?.id===ridge.id&&p.id===resourceId));
+  assert.equal(JSON.stringify(f.state),before);
+ }
+});
+
+test('focused supply advice is not displaced by six blocked shipments for another good',()=>{
+ const f=fixture({population:120}),ridge=f.settle('Ridge',4000,0,20,0);
+ f.put(ridge,'stone',8);
+ for(let i=0;i<6;i++)f.act('configure-route',{originId:f.home.id,destinationId:ridge.id,
+  resourceId:'stone',workers:1,targetLoad:1});
+ f.tick();
+ assert.equal(f.state.transportRoutes.filter(route=>route.trip?.phase==='outbound').length,6);
+ f.resizeStorage(ridge,{massKg:inventoryUsage(f.state.inventories[inventoryId(ridge.id)]).massKg});
+ f.tick(transportTrailDays(f.state.transportRoutes[0].trail));
+ assert.equal(f.state.transportRoutes.filter(route=>route.trip?.phase==='blocked').length,6);
+ // The player restores compatible space. Old loads remain blocked until
+ // the next committed simulation step; planning must still be possible.
+ f.resizeStorage(ridge,{});
+ f.put(f.home,'pine-planks',24);
+ f.act('set-economic-plan',{townId:ridge.id,resourceId:'pine-planks',amount:8});
+ const before=JSON.stringify(f.state);
+ const plans=distributionPlans(f.state,f.world,{townId:ridge.id,resourceId:'pine-planks'});
+ assert.ok(plans.length>0);
+ assert.ok(plans.every(plan=>(plan.id??plan.route?.resourceId)==='pine-planks'));
+ const plan=plans.find(plan=>plan.cargo);
+ assert.ok(plan);
+ assert.deepEqual([plan.origin.id,plan.destination.id,plan.load],[f.home.id,ridge.id,8]);
+ assert.equal(distributionPlans(f.state,f.world,{townId:ridge.id,resourceId:'stone'}).length,6);
+ assert.equal(JSON.stringify(f.state),before);
+ approve(f,plan);
+ assert.equal(f.state.transportRoutes.at(-1).resourceId,'pine-planks');
+});
+
+test('focused construction advice honors a valid alternate even when general advice prefers another',()=>{
+ const f=fixture(),town=f.settle('Ridge',4000,0,12);
+ f.put(town,'pine-logs',2);
+ f.put(f.home,'limestone-raw',1);
+ const workshop=f.place('woodworking-shelter',town,190,0);
+ f.build(workshop,0);
+ const selected=f.report().byId.get(town.id);
+ const gap=selected.jobs.find(job=>job.kind==='materials'&&job.site.id===workshop.id&&job.id==='stone');
+ assert.ok(gap?.alternates.some(option=>option.id==='limestone-raw'));
+ const before=JSON.stringify(f.state);
+ assert.ok(distributionPlans(f.state,f.world,{townId:town.id}).some(plan=>plan.cargo?.resourceId==='stone'));
+ const plans=distributionPlans(f.state,f.world,{townId:town.id,resourceId:'limestone-raw'});
+ const plan=plans.find(plan=>plan.cargo?.resourceId==='limestone-raw');
+ assert.ok(plan);
+ assert.equal(plan.load,.04);
+ assert.ok(plans.every(item=>(item.id??item.route?.resourceId)==='limestone-raw'));
+ assert.equal(JSON.stringify(f.state),before);
+ approve(f,plan);
+ f.assign(workshop,1);
+ f.tick(6);
+ assert.equal(f.state.facilities.find(site=>site.id===workshop.id).lifecycle,'established');
+ audit(f.state,'limestone-raw');
+});
+
+test('general and focused construction quotes both require an exact current approval',()=>{
+ const f=fixture({population:90}),town=f.settle('Ridge',4000,0,12);
+ f.put(town,'pine-logs',3);
+ f.put(f.home,'limestone-raw',1);
+ f.act('withdraw-goods',{inventoryId:inventoryId(f.home.id),resourceId:'stone',amount:f.stock(f.home,'stone')-4,reason:'loss'});
+ f.build(f.place('woodworking-shelter',town,190,0),0);
+ f.build(f.place('communal-hearth',town,190,2),0);
+ const general=distributionPlans(f.state,f.world,{townId:town.id}).find(plan=>plan.cargo?.resourceId==='limestone-raw');
+ const focused=distributionPlans(f.state,f.world,{townId:town.id,resourceId:'limestone-raw'}).find(plan=>plan.cargo);
+ assert.equal(general?.load,.08);
+ assert.equal(focused?.load,.12);
+ // Do not accept a quote altered by the caller, or one with a different good.
+ const approval=expected=>f.act('approve-distribution-plan',{townId:town.id,resourceId:general.id,
+  originId:general.origin.id,routeId:general.cargo.id,expected});
+ assert.throws(()=>approval({...general.cargo,targetLoad:.09}),/proposal has changed/);
+ assert.throws(()=>approval({...general.cargo,resourceId:'stone'}),/proposal has changed/);
+ approve(f,general);
+ assert.equal(f.state.transportRoutes.at(-1).targetLoad,.08);
+ assert.throws(()=>approve(f,general),/proposal has changed/);
+});

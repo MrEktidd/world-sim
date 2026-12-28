@@ -49,7 +49,7 @@ export const gamebarCategories=[
   ariaLabel:({governmentSummary})=>governmentSummary.label}
 ];
 
-export function campaignGamebar(root,tooltip,openPage,openTown){
+export function campaignGamebar(root,tooltip,openPage,openTown,inspectSupply){
  let context,active,signature='',closeTimer,detailPaintAt=0,suppressFocus=false;
  const panel=document.getElementById('food-overview-page');
  const national=element('dl',null,'gamebar-food-summary');
@@ -116,7 +116,7 @@ export function campaignGamebar(root,tooltip,openPage,openTown){
   if(select&&select.value!==governmentHeadline)select.value=governmentHeadline;
  });
  tooltip.dataset.helpSurface='';tooltip.setAttribute('role','region');tooltip.setAttribute('aria-label','National statistics details');
- const stockpile=createStockpileGamebar({hoverHost:stockpileHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide});
+ const stockpile=createStockpileGamebar({hoverHost:stockpileHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide,inspectSupply});
  const commerce=createCommerceGamebar({hoverHost:commerceHover,panelHost:document.getElementById('atlas-app'),onNavigate:hide,openPage});
  const overlayFor=id=>id==='stockpile'?stockpile:id==='commerce'?commerce:null;
  const tabs=gamebarCategories.map(def=>{

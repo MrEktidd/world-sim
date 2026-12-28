@@ -94,7 +94,7 @@ export function stockpileStorageLocations(state,report,id,limit=5){
  const remaining=rows.slice(limit);
  return {shown,remaining:remaining.length,remainingStored:quantityFromTicks(id,remaining.reduce((n,r)=>n+r.ticks,0))};
 }
-function previewStockpileGood(context,snapshot,id){
+function previewStockpileGood(context,snapshot,id,inspect){
  const row=snapshot.entries.get(id);
  if(!row)return {};
  const extra=element('div',null,'stockpile-preview-details'),metrics=element('dl',null,'stockpile-preview-metrics');
@@ -104,7 +104,7 @@ function previewStockpileGood(context,snapshot,id){
   dd.dataset.stockpileField=field.id;dd.dataset.active=String(Boolean(value));dd.dataset.sign=value>0?'positive':value<0?'negative':'neutral';
   metrics.append(element('dt',field.label),dd);
  }
- extra.append(metrics);
+ extra.append(button('Inspect supply',inspect),metrics);
  const locations=stockpileStorageLocations(context.state,context.report,id);
  if(locations.shown.length){
   const local=element('dl',null,'stockpile-preview-locations');local.setAttribute('aria-label','Stock by settlement or storage site');
@@ -158,7 +158,7 @@ function columnHead(display,configurable){
  return row;
 }
 function categoryLabel(label,count){const row=element('div',null,'stockpile-group-label');row.append(element('strong',label),element('small',count));return row;}
-export function createStockpileGamebar({hoverHost,panelHost,onNavigate}){
+export function createStockpileGamebar({hoverHost,panelHost,onNavigate,inspectSupply}){
  let context,campaignKey,watch=null,favorites=new Set(),display=defaults(),snapshot,summaryCount=0,summaryInventories,summaryOwner,lastPaint=-Infinity,
  balanceRef,balanceOwner,balances,historyRef,historyOwner,historyDay,rates,routeRef,missionRef,transit,hoverActive=false,anchor,hoverLimit=0,observer;
  let presets=loadStockpilePresets(catalogIds);
@@ -248,7 +248,9 @@ export function createStockpileGamebar({hoverHost,panelHost,onNavigate}){
   if(next!==signature){
    signature=next;observer?.disconnect();dismissHelpTipWithin(container);container.replaceChildren();views.clear();
    function appendRows(body,items){
-    const currentSelection=tracked();for(const resource of items){const row=createRow(resource,display,{configurable,onWatch:setWatch,onFavorite:setFavorite,onCatalogue:()=>{close();hideHover();onNavigate?.();},onPreview:id=>context?previewStockpileGood(context,ensureSnapshot(),id):{}});row.update(snapshot.entries.get(resource.id),currentSelection.has(resource.id),favorites.has(resource.id));views.set(resource.id,row);body.append(row.row);}
+    const currentSelection=tracked();for(const resource of items){const row=createRow(resource,display,{configurable,onWatch:setWatch,onFavorite:setFavorite,onCatalogue:()=>{close();hideHover();onNavigate?.();},onPreview:id=>context?previewStockpileGood(context,ensureSnapshot(),id,()=>{
+     close();hideHover();onNavigate?.();inspectSupply(id);
+    }):{}});row.update(snapshot.entries.get(resource.id),currentSelection.has(resource.id),favorites.has(resource.id));views.set(resource.id,row);body.append(row.row);}
    }
    if(configurable){
     for(const [group,items,allResources] of groupsShown){
