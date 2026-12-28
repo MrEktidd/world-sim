@@ -18,6 +18,12 @@ export class ProjectLauncher {
  constructor(actions){
   this.actions=actions;
   this.urls=[];
+  for(const id of ['quick-start','sample-setup'])$(id).onclick=()=>this.run('Opening The Amber Sound…',async()=>{
+   const response=await fetch(new URL('../../assets/amber-sound.json',import.meta.url));
+   if(!response.ok)throw Error('Sample geography unavailable. Reconnect to download the offline files.');
+   const file=new File([await response.blob()],'Amber Sound.json',{type:'application/json'});
+   await actions.create([file],message=>this.message(message),null,id==='quick-start');
+  });
   $('create-world').onclick=()=>{this.upgradeId=null;$('create-world-files').click();};
   $('open-world-file').onclick=()=>$('world-archive-file').click();
   $('create-world-files').onchange=event=>{

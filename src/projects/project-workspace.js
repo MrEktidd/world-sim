@@ -50,7 +50,7 @@ export class ProjectWorkspace {
   planet.hydrology={...settings,features};
   record.surface={...record.surface,hydrology,cellData:{...cellData,lakeArea}};
  }
- async initialize(record,progress,save,beforeSetup){
+ async initialize(record,progress,save,beforeSetup,quick=false){
   if(record.edits.simulation?.playerId){
    await this.applyPlacement(record,progress);
    await this.applyHydrology(record,progress);
@@ -71,7 +71,7 @@ export class ProjectWorkspace {
    reportStage('Preparing the campaign…');
    prepareCampaign(attempt);
    await this.mount(attempt,()=>save(attempt));
-  });
+  },quick);
  }
  async open(id,progress,beforeSetup){
   progress('Reading saved campaign…');
@@ -118,7 +118,7 @@ export class ProjectWorkspace {
    }
   },beforeSetup);
  }
- async create(files,progress,previous){
+ async create(files,progress,previous,quick=false){
   validateSourceFiles(files);
   const {surface,sourceFiles,layers,layerFiles}=await importGeography(files,progress);
   validateRaster(surface);
@@ -149,7 +149,7 @@ export class ProjectWorkspace {
    progress('Saving the new campaign…');
    await store.createProject(attempt);
    store.cacheSurface(foundation.id,surface).catch(()=>{});
-  });
+  },null,quick);
  }
  async import(file,progress){
   const restored=await readArchive(file,fraction=>progress('Checking archive · '+Math.round(fraction*100)+'%'));

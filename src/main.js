@@ -1366,7 +1366,7 @@ const launcher=new ProjectLauncher({
    },dismissCampaignLoading);
   }finally{dismissCampaignLoading();}
  },
- create:(files,progress,previous)=>workspace.create(files,progress,previous),
+ create:(...args)=>workspace.create(...args),
  import:(file,progress)=>workspace.import(file,progress),
  export:(id,progress)=>workspace.export(id,progress)
 });
