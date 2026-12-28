@@ -253,7 +253,7 @@ export class Campaign {
    if(this.resolvedPosition)this.api.focusSite(this.resolvedPosition);
   };
   compareSites($('starting-sites'),sites,select);
-  if(sites.length)select(sites[0].id);
+  if(sites.length){select(sites[0].id);$('starting-sites').scrollIntoView({block:'nearest'});}
   else this.api.toast('No eligible settlement site was found.');
  }
  preview(){

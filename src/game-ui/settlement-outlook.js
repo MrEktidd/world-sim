@@ -11,7 +11,10 @@ import {farmStage,canCultivate} from '../simulation/cultivation.js';
 import {farmWindow} from '../simulation/farm-calendar.js';
 import {economicIndex,researchId,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
-import {inventoryId} from '../simulation/inventory.js';
+import {townDevelopmentFacts} from '../simulation/development.js';
+import {developmentPaths} from '../definitions/development.js';
+import {logGoods} from '../resources/timber.js';
+import {inventoryId,availableQuantity} from '../simulation/inventory.js';
 import {facilityReport,housingReport} from '../simulation/production.js';
 import {growthHeadroom} from '../simulation/growth-headroom.js';
 import {growthHeadroomCard} from './growth-headroom.js';
@@ -179,7 +182,40 @@ export function settlementOutlook(state,world,town,provisioning=null){
  const reliable=measuredFoodCoversMeals(food);
  const buffered=food.everDelivered&&food.days!==null&&food.days>=shortageDays&&
   (!provisioning||provisioning.limited||reliable||(provisioning.coverage>=1&&!provisioning.warning));
- const fishingKnown=nation?.knowledge.includes('fishing');
+ const learned=nation.knowledge.filter(id=>learnedKnowledge.has(id));
+ const facts=townDevelopmentFacts(state,town,sites);
+ const contacts=Object.keys(state.council?.relations??{}).length;
+ const workshop=sites.find(s=>s.definitionId==='woodworking-shelter');
+ const store=state.inventories[inventoryId(town.id)];
+ const logs=store?logGoods.reduce((n,id)=>n+availableQuantity(store,id),0):0;
+ const stone=store?availableQuantity(store,'stone'):0;
+ const achievements=[
+  food.everDelivered&&'Food delivered',
+  learned.length&&learned.length+' discoveries',
+  facts.agriculture&&'Harvest delivered',
+  facts.industry&&'Manufacturing batch completed',
+  contacts&&'Neighbour contacted',
+  state.council?.foreignHistory?.length&&'Foreign exchange completed',
+  ...Object.keys(nation.development?.paths??{}).map(id=>developmentPaths[id].name+' recognized')
+ ].filter(Boolean);
+ const directions=[];
+ if(buffered){
+  const options=[
+   ['industry',workshop?'Fund a manufacturing order and assign a worker. Finished goods can meet household needs.':
+    'Woodworking Shelter · 2 logs, 4 stone, 24 work hours. Free in town · '+fmt(logs)+' logs, '+fmt(stone)+' stone. Reserve a worker to process timber.',
+    workshop?{type:'site',id:workshop.id,label:'Inspect shelter'}:{type:'build',label:'Open construction'}],
+   ['agriculture',cultivationNext?.detail??'Keep gathering until your first harvest. Check seed and the planting window.',cultivationNext?.action??{type:'build-worksites',label:'Review plots'}],
+   contacts?['commerce','Compare offers after contact. Keep enough food for the return trip.',{type:'trade-opportunities',label:'Check offers'}]:
+    ['territory','Budget provisions for scouting. An owned outpost needs at least 12 residents to count.',{type:'frontier',label:'Inspect frontier'}]
+  ];
+  for(const [key,detail,action] of options){
+   if(nation.development?.paths?.[key]!==undefined||facts[key]>0)continue;
+   const {study,name}=developmentPaths[key],tech=learnedKnowledge.get(study);
+   const studyNeeded=!nation.knowledge.includes(study);
+   directions.push({title:name,detail:detail+(studyNeeded?' Recognition also needs '+tech.name+' ('+tech.rp+' RP).':''),action,
+    study:studyNeeded?{type:'research',id:study,label:'Review '+tech.name}:null});
+  }
+ }
  const guide=[
   {done:food.everDelivered,title:'Find a reliable food source',
    detail:firstFoodSite?(!foodSites.length?'Open '+firstFoodSite.name+' and choose an edible harvest target.':
@@ -190,13 +226,13 @@ export function settlementOutlook(state,world,town,provisioning=null){
   {done:buffered,title:'Build a dependable food supply',
    detail:guideAdvice?.detail??'Aim for at least seven days of edible reserves, with ongoing deliveries that cover meals. Field stock and unprocessed crops do not count.',
    action:guideAdvice?.action??{type:'inventory',label:'Open food stores'}},
-  {done:Boolean(project||fishingKnown||canCultivate(nation)),title:'Choose your first research',
+  {done:learned.length>0,title:'Complete your first research',
    detail:'Fishing opens a new food source. Cultivation is a separate branch for a slower, more predictable harvest. Both are optional.',
    action:researchAction}
  ];
  const shelter=housingReport(state,town,world.radius);
  return {food,workforce,headroom:growthHeadroom({shelter,workforce,food,provisioning}),population:populationOutlook(state,town),growing:growing[0]??null,ready:ready??null,waitingSeason:waitingSeason??null,stored,nextDelivery,blocked:blocked.length,
-  issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide,cultivationNext,provisioning};
+  issues:issues.sort((a,b)=>a.rank-b.rank||a.key.localeCompare(b.key)),guide,cultivationNext,provisioning,directions,achievements};
 }
 
 function metric(label,value){
@@ -347,19 +383,33 @@ export function settlementOutlookPanel(open){
    if(notes.length)population.append(element('h4','Population and workforce'),
     ...notes.map(note=>element('p',note,'muted')),actionLink({type:'population',label:'Open population'}));
   }
-  const guideState=JSON.stringify([steps,cultivationNext]);
+  const guideState=JSON.stringify([steps,cultivationNext,report.achievements,report.directions,workforce.unassigned]);
   if(lastGuide===guideState)return;
   lastGuide=guideState;
   const completed=steps.filter(step=>step.done).length;
   guideTitle.textContent='First Settlement guide · '+completed+'/'+steps.length;
   const firstIncomplete=steps.findIndex(step=>!step.done);
   const next=firstIncomplete===0||firstIncomplete===1?steps[firstIncomplete]:cultivationNext??steps[firstIncomplete];
+  const expanded=new Set([...guideBody.querySelectorAll('details[open] summary')].map(node=>node.textContent));
   guideBody.replaceChildren();
   if(next)guideBody.append(element('strong',next.title),element('p',next.detail),actionLink(next.action));
   else guideBody.append(element('p','Keep an eye on your reserves as the settlement grows.'),actionLink({type:'research',label:'Open Research'}));
   const checklist=element('ol');
   steps.forEach(step=>checklist.append(element('li',step.title+(step.done?' · Done':''))));
   guideBody.append(checklist);
+  if(report.achievements.length)guideBody.append(element('p','✓ '+report.achievements.join(' · '),'patch-present'));
+  if(report.directions.length){
+   guideBody.append(element('h3','First generation · '+workforce.unassigned+' free workers'),
+    element('p','Researchers and builders draw from the same workforce as food crews. Choose any direction.'));
+   for(const choice of report.directions){
+    const card=element('details');
+    card.open=expanded.has(choice.title);
+    card.append(element('summary',choice.title),element('p',choice.detail),actionLink(choice.action));
+    if(choice.study)card.append(actionLink(choice.study));
+    guideBody.append(card);
+   }
+   guideBody.append(actionLink({type:'government-development',label:'Review development evidence'}));
+  }
  }
  return {root,update};
 }
