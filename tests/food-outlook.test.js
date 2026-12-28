@@ -5,6 +5,7 @@ import {settlementOutlook} from '../src/game-ui/settlement-outlook.js';
 import {foodOutlook,sampleFoodOutlook} from '../src/simulation/food-outlook.js';
 import {advanceCampaign,command,restore} from '../src/simulation/engine.js';
 import {foundation} from '../src/simulation/foundation.js';
+import {council} from '../src/simulation/council.js';
 import {inventoryId} from '../src/simulation/inventory.js';
 import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
@@ -36,7 +37,7 @@ test('outlook reports baseline food runway and a bounded end-of-day net trend',(
  assert.equal(f.report().food.days,13);
  assert.equal(f.report().issues[0].key,'falling-food');
  const advice=f.report().issues.find(issue=>issue.key==='available-food-labour');
- assert.equal(advice.action.type,'build-worksites');
+ assert.equal(advice.action.type,'survey-food');
  assert.match(advice.detail,/separate reserve/);
  assert.equal(f.state.foodOutlook[f.town.id].samples.length,7);
  assert.deepEqual(restore(structuredClone(f.state),f.world),f.state);
@@ -124,4 +125,28 @@ test('selecting research never completes a First Settlement step',()=>{
  f.step(90);
  assert.equal(f.report().guide[2].done,true);
  assert.ok(f.report().achievements.some(item=>item.includes('Fishing')));
+});
+
+test('first generation achievements distinguish player exchange from rival barter',()=>{
+ const f=fixture(),state=f.state;
+ const c={...council(state),foreignHistory:[{actorId:'rival-a',key:'rival-b'}]};
+ assert.ok(!settlementOutlook({...state,council:c},f.world,f.town).achievements.includes('Foreign exchange completed'));
+ assert.ok(settlementOutlook({...state,council:{...c,trades:1}},f.world,f.town).achievements.includes('Foreign exchange completed'));
+});
+
+test('first generation offers a direct survey and independent national development paths',()=>{
+ const f=fixture(),state=f.state;
+ assert.equal(f.report().guide[0].action.type,'survey-food');
+ assert.equal(f.report().guide[0].alternate.type,'build-worksites');
+ const buffered={...state,foodOutlook:{...state.foodOutlook,[f.town.id]:{everDelivered:true,samples:[]}}};
+ const titles=report=>report.directions.map(row=>row.title);
+ const before=settlementOutlook(buffered,f.world,f.town);
+ assert.ok(titles(before).includes('Territory')&&titles(before).includes('Commerce'));
+ const outpost={...f.town,id:'frontier-projection',capital:false,cell:1};
+ const contact={...buffered,council:{...council(state),relations:{neighbor:{standing:0,access:false,pact:false}}},
+  settlements:[...state.settlements,outpost],owners:{...state.owners,1:state.playerId}};
+ const after=settlementOutlook(contact,f.world,f.town);
+ assert.ok(titles(after).includes('Territory')&&titles(after).includes('Commerce'));
+ assert.match(after.directions.find(row=>row.title==='Territory').detail,/National development evidence met/);
+ assert.equal(after.directions.find(row=>row.title==='Territory').action.type,'government-development');
 });

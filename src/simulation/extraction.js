@@ -573,26 +573,59 @@ function* forecastReplay(state,world,site,town,crew,route,geometry,resources,{se
 // synchronously. A superseded draft/state does not replace current numbers.
 const projectionQueue=[], projectionSubscriptions=new WeakMap();
 let projectionTimer=null;
+function discardProjection(job,reason){
+ if(job.cancelled)return;
+ const index=projectionQueue.indexOf(job);
+ if(index!==-1)projectionQueue.splice(index,1);
+ job.cancelled=true;job.listeners.clear();job.iterator=null;job.current=null;
+ const notify=job.onDiscard;
+ job.onDiscard=null;
+ if(!projectionQueue.length&&projectionTimer!==null){
+  clearTimeout(projectionTimer);projectionTimer=null;
+ }
+ if(reason)notify?.(reason);
+}
+function enqueueProjection(job){
+ if(projectionQueue.length>=16)discardProjection(projectionQueue[0],'busy');
+ // Timing previews first, explicit surveys next, long-run background forecasts last.
+ // Preserve newest-first ordering within each priority.
+ const firstHigher=projectionQueue.findIndex(candidate=>candidate.priority>job.priority);
+ projectionQueue.splice(firstHigher===-1?projectionQueue.length:firstHigher,0,job);
+ projectionTimer??=setTimeout(runProjectionQueue,0);
+}
 function runProjectionQueue(){
  projectionTimer=null;
  const deadline=performance.now()+6;
  while(projectionQueue.length&&performance.now()<deadline){
   const job=projectionQueue.at(-1);
   if(!job.listeners.size||!job.current()){
-   projectionQueue.pop();job.cancelled=true;job.listeners.clear();continue;
+   discardProjection(job,'stale');continue;
   }
-  const next=job.iterator.next();
+  let next;
+  try{next=job.iterator.next();}
+  catch(error){
+   if(!job.onDiscard)throw error;
+   discardProjection(job,'error');continue;
+  }
   if(!next.done)continue;
   projectionQueue.pop();
-  job.value=next.value;job.iterator=null;job.current=null;
+  job.value=next.value;job.iterator=null;job.current=null;job.onDiscard=null;
   for(const notify of job.listeners)notify();
   job.listeners.clear();
  }
  if(projectionQueue.length&&projectionTimer===null)projectionTimer=setTimeout(runProjectionQueue,12);
 }
+// Explicit surveys use the same capped queue/deadline as inspector forecasts.
+// The panel owns cancellation; no result survives a changed campaign snapshot.
+export function queueSurveyProjection(iterator,{current,onComplete,onDiscard}){
+ const job={iterator,current,listeners:new Set(),priority:1,onDiscard};
+ job.listeners.add(()=>onComplete(job.value));
+ enqueueProjection(job);
+ return ()=>discardProjection(job);
+}
 function projectedReplay(values,key,create,{onUpdate,current=()=>true,slot='settled'}={}){
  let job=values.get(key);
- const priority=slot==='timing';
+ const priority=slot==='timing'?2:0;
  let subscriptions;
  if(onUpdate){
   subscriptions=projectionSubscriptions.get(onUpdate);
@@ -605,23 +638,14 @@ function projectedReplay(values,key,create,{onUpdate,current=()=>true,slot='sett
   const iterator=create();
   let step;
   do{step=iterator.next();}while(!step.done);
-  if(job){job.cancelled=true;job.listeners.clear();}
+  if(job)discardProjection(job);
   values.set(key,{value:step.value});
   return step.value;
  }
  if(!job||job.cancelled){
-  if(projectionQueue.length>=16){
-   const discarded=projectionQueue.shift();
-   discarded.cancelled=true;discarded.listeners.clear();
-  }
   job={iterator:create(),current:()=>!job.cancelled&&current(),listeners:new Set(),priority};
   values.set(key,job);
-  if(priority)projectionQueue.push(job);
-  else {
-   const firstTiming=projectionQueue.findIndex(candidate=>candidate.priority);
-   projectionQueue.splice(firstTiming===-1?projectionQueue.length:firstTiming,0,job);
-  }
-  projectionTimer??=setTimeout(runProjectionQueue,0);
+  enqueueProjection(job);
  }
  job.listeners.add(onUpdate);
  subscriptions.set(slot,job);

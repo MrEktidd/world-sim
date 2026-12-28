@@ -11,7 +11,7 @@ import {farmStage,canCultivate} from '../simulation/cultivation.js';
 import {farmWindow} from '../simulation/farm-calendar.js';
 import {economicIndex,researchId,workforceSummary} from '../simulation/economy.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
-import {townDevelopmentFacts} from '../simulation/development.js';
+import {townDevelopmentFacts,developmentReport} from '../simulation/development.js';
 import {developmentPaths,developmentRequirements} from '../definitions/development.js';
 import {geographicDefinitions} from '../definitions/geographic.js';
 import {logGoods} from '../resources/timber.js';
@@ -80,12 +80,12 @@ export function settlementOutlook(state,world,town,provisioning=null){
  if(food.meal?.shortfall) add(0,'shortfall','People went hungry',
   fmt(food.meal.shortfall)+' rations short at the last meal. Only edible goods already in local storage can feed this town.',{type:'inventory',label:'Open food stores'});
  if(low&&!food.meal?.shortfall)add(1,'low-food','Food reserves are low',
-  'You have '+days(food.days)+' of food at current demand, without new deliveries.',  {type:'build-worksites',label:'Find food worksites'});
+  'You have '+days(food.days)+' of food at current demand, without new deliveries.',  {type:'survey-food',label:'Survey nearby food grounds'});
  const drawdown=food.net<0?food.rations/-food.net:Infinity;
  if(workforce.unassigned>0&&(low||food.meal?.shortfall||drawdown<=30))add(3,'available-food-labour',
   fmt(workforce.unassigned)+' available workers can help secure food',
   'Compare nearby food grounds with a separate reserve and a short delivery trail. Use the first-haul and ration forecasts before assigning more workers; expanding the same depleted ground may not improve output. Provisions focus can also improve food delivery at the expense of materials.',
-  {type:'build-worksites',label:'Compare food worksites'});
+  {type:'survey-food',label:'Survey nearby food grounds'});
  if(!low&&drawdown<=14)add(1,'falling-food','Food stores are trending down',
   'At the recent rate, your stores would last about '+days(Math.ceil(drawdown))+'. A delivery or demand change can move that estimate.',
   {type:'inventory',label:'Open food stores'});
@@ -185,7 +185,7 @@ export function settlementOutlook(state,world,town,provisioning=null){
   (!provisioning||provisioning.limited||reliable||(provisioning.coverage>=1&&!provisioning.warning));
  const learned=nation.knowledge.filter(id=>learnedKnowledge.has(id));
  const facts=townDevelopmentFacts(state,town,sites);
- const contacts=Object.keys(state.council?.relations??{}).length;
+ const contacts=nation.id===state.playerId?Object.keys(state.council?.relations??{}).length:0;
  const workshop=sites.find(s=>s.definitionId==='woodworking-shelter');
  const store=state.inventories[inventoryId(town.id)];
  const logs=store?logGoods.reduce((n,id)=>n+availableQuantity(store,id),0):0;
@@ -196,11 +196,12 @@ export function settlementOutlook(state,world,town,provisioning=null){
   facts.agriculture&&'Harvest delivered',
   facts.industry&&'Manufacturing batch completed',
   contacts&&'Neighbour contacted',
-  state.council?.foreignHistory?.length&&'Foreign exchange completed',
+  nation.id===state.playerId&&((state.council?.trades??0)>0||Boolean(state.council?.tradeHistory?.length))&&'Foreign exchange completed',
   ...Object.keys(nation.development?.paths??{}).map(id=>developmentPaths[id].name+' recognized')
  ].filter(Boolean);
  const directions=[];
  if(buffered){
+  const national=developmentReport(state,nation.id);
   const {materials,hours}=geographicDefinitions.get('woodworking-shelter').construction;
   const workshopAdvice=workshop?.lifecycle!=='established'?'Finish construction and assign a worker before funding a batch.':
    'Fund a manufacturing order and assign a worker. Finished goods can meet household needs.';
@@ -209,22 +210,22 @@ export function settlementOutlook(state,world,town,provisioning=null){
     'Woodworking Shelter · '+materials[0].amount+' logs, '+materials[1].amount+' stone, '+hours+' work hours. Free in town · '+fmt(logs)+' logs, '+fmt(stone)+' stone. Reserve a worker to process timber.',
     workshop?{type:'site',id:workshop.id,label:'Inspect shelter'}:{type:'build',label:'Open construction'}],
    ['agriculture',cultivationNext?.detail??'Keep gathering until your first harvest. Check seed and the planting window.',cultivationNext?.action??{type:'build-worksites',label:'Review plots'}],
-   contacts?['commerce','Compare offers after contact. Keep enough food for the return trip.',{type:'trade-opportunities',label:'Check offers'}]:
-    ['territory','Budget provisions for scouting. An owned outpost needs at least '+developmentRequirements.frontierResidents+' residents to count.',{type:'frontier',label:'Inspect frontier'}]
+   ['territory','Budget provisions for scouting. An owned outpost needs at least '+developmentRequirements.frontierResidents+' residents to count.',{type:'frontier',label:'Inspect frontier'}],
+   contacts?['commerce','Compare offers after contact. Keep enough food for the return trip. Recognition also requires an established marketplace and completed foreign exchange.',{type:'trade-opportunities',label:'Check offers'}]:
+    ['commerce','First make contact with a neighbouring nation. Recognition requires a marketplace and a completed foreign exchange.',{type:'frontier',label:'Find neighbours'}]
   ];
   for(const [key,detail,action] of options){
    if(nation.development?.paths?.[key]!==undefined)continue;
    const {study,name}=developmentPaths[key],tech=learnedKnowledge.get(study);
    const studyNeeded=!nation.knowledge.includes(study);
-   if(facts[key]>0&&!studyNeeded)continue;
    const prerequisite=tech.prerequisites.find(id=>!nation.knowledge.includes(id));
    const target=prerequisite??study,subject=learnedKnowledge.get(target);
    const remaining=subject.rp-(research?.progress?.[target]?.rp??0);
    const crew=Math.min(3,workforce.unassigned);
    const estimate=crew>0?' About '+days(Math.ceil(remaining/projectedResearchForCrew(nation,crew,town)))+' with '+crew+' free workers.':' Reassign labour to start.';
    const requirement=studyNeeded?' Recognition needs '+tech.name+'. '+(prerequisite?'First study '+subject.name+'. ':'')+fmt(remaining)+' RP remaining.'+estimate:'';
-   const evidence=facts[key]>0;
-   directions.push({title:name,detail:(evidence?'Local production requirement met.':detail)+requirement,
+   const evidence=national.paths.find(path=>path.id===key)?.checks[1]?.met;
+   directions.push({title:name,detail:(evidence?'National development evidence met.':detail)+requirement,
     action:evidence?{type:'government-development',label:'Check recognition'}:action,
     study:studyNeeded?{type:'research',id:target,label:'Review '+subject.name}:null});
   }
@@ -235,10 +236,12 @@ export function settlementOutlook(state,world,town,provisioning=null){
     !(state.assignments[firstFoodSite.id]?.workers>0)?'Assign a crew to '+firstFoodSite.name+' so it can harvest and deliver food.':
     'Compare the first arrival with the pantry. A nearby gathering ground can bring in food while a hunt gets underway.'):
     'Hunt or gather to start. This step completes when edible goods actually reach town.',
-   action:{type:firstFoodSite?'site':'build-worksites',id:firstFoodSite?.id,label:firstFoodSite?'Inspect food worksite':'Open construction'}},
+   action:firstFoodSite?{type:'site',id:firstFoodSite.id,label:'Inspect food worksite'}:{type:'survey-food',label:'Survey nearby food grounds'},
+   alternate:firstFoodSite?{type:'survey-food',label:'Survey nearby food grounds'}:{type:'build-worksites',label:'Open construction'}},
   {done:buffered,title:'Build a dependable food supply',
    detail:guideAdvice?.detail??'Aim for at least seven days of edible reserves, with ongoing deliveries that cover meals. Field stock and unprocessed crops do not count.',
-   action:guideAdvice?.action??{type:'inventory',label:'Open food stores'}},
+   action:guideAdvice?.action?.type==='build-worksites'?{type:'survey-food',label:'Survey nearby food grounds'}:guideAdvice?.action??{type:'inventory',label:'Open food stores'},
+   alternate:guideAdvice?.action?.type==='build-worksites'?guideAdvice.action:!buffered?{type:'survey-food',label:'Survey nearby food grounds'}:null},
   {done:learned.length>0,title:'Complete your first research',
    detail:'Fishing opens a new food source. Cultivation is a separate branch for a slower, more predictable harvest. Both are optional.',
    action:researchAction}
@@ -408,6 +411,7 @@ export function settlementOutlookPanel(open){
   guideBody.replaceChildren();
   if(next)guideBody.append(element('strong',next.title),element('p',next.detail),actionLink(next.action));
   else guideBody.append(element('p','Keep an eye on your reserves as the settlement grows.'),actionLink({type:'research',label:'Open Research'}));
+  if(next?.alternate)guideBody.append(actionLink(next.alternate));
   const checklist=element('ol');
   steps.forEach(step=>checklist.append(element('li',step.title+(step.done?' · Done':''))));
   guideBody.append(checklist);

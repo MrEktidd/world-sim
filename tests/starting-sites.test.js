@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {landRecord,found} from '../scripts/benchmark-food-labour.mjs';
-import {startingSites} from '../src/game-ui/starting-sites.js';
+import {startingSites,startingSiteSteps} from '../src/game-ui/starting-sites.js';
 
 test('starting sites are legal, distinct, repeatable and advisory',()=>{
  const {world,edits:{simulation:state}}=landRecord;
  const before=structuredClone(state);
+ const pending=startingSiteSteps(state,world);
+ assert.equal(pending.next().done,false);
+ pending.return();
+ assert.equal(pending.next().done,true);
+ assert.deepEqual(state,before);
  const sites=startingSites(state,world);
  assert.equal(sites.length,4);
  assert.equal(new Set(sites.map(site=>site.id)).size,4);

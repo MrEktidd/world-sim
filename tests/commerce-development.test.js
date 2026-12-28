@@ -7,6 +7,7 @@ import {buildCellData} from '../src/world/cell-data.js';
 import {destination} from '../src/world/operating-region.js';
 import {frontierPlan,exchangeTravel} from '../src/simulation/council.js';
 import {developmentReport} from '../src/simulation/development.js';
+import {settlementOutlook} from '../src/game-ui/settlement-outlook.js';
 import {publicWorksAuthority} from '../src/simulation/administration.js';
 
 test('completed physical commerce earns recognition without agriculture or industry qualification',()=>{
@@ -70,11 +71,13 @@ test('completed physical commerce earns recognition without agriculture or indus
  assert.equal(stock('tools'),outbound-terms.q);
  assert.equal(stock('stone',foreign),foreignStone-terms.k);
  assert.equal(developmentReport(state).paths.find(row=>row.id==='commerce').met,false);
+ assert.ok(!settlementOutlook(state,world,home()).achievements.includes('Foreign exchange completed'));
  state=restore(JSON.parse(JSON.stringify(state)),world);
  tick(travel);
  const receipt=state.council.tradeHistory.at(-1);
  assert.equal(receipt.give,terms.give);
  assert.equal(receipt.get,terms.get);
+ assert.ok(settlementOutlook(state,world,home()).achievements.includes('Foreign exchange completed'));
  assert.equal(stock('stone'),incoming+terms.k);
  assert.ok(developmentReport(state).paths.find(row=>row.id==='commerce').met);
  tick(30-state.day%30);

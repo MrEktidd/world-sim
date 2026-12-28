@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [rendering, campaign, gamebar, council, geography, production, logistics, regional, regional-seats, government-gamebar, delegation-draft, cultivation, population, release-updates]
+        suite: [rendering, campaign, gamebar, council, geography, production, logistics, regional, regional-seats, government-gamebar, delegation-draft, cultivation, population, release-updates, first-generation]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,10 +42,18 @@ jobs:
       - run: bash scripts/test-browser-ci.sh "$BROWSER_SUITE"
         env:
           BROWSER_SUITE: ${{ matrix.suite }}
+          WORLD_SIM_SCREENSHOTS: ${{ matrix.suite == 'first-generation' && 'test-results/first-generation' || '' }}
           WORLDSIM_GAMEBAR_SCREENSHOTS: ${{ matrix.suite == 'gamebar' && 'test-results/gamebar' || '' }}
           WORLDSIM_GOVERNMENT_SCREENSHOTS: ${{ matrix.suite == 'government-gamebar' && 'test-results/government-gamebar' || '' }}
           WORLDSIM_GOVERNING_SCREENSHOTS: ${{ matrix.suite == 'regional-seats' && 'test-results/governance-atlas' || '' }}
           WORLDSIM_PROGRAM_SCREENSHOTS: ${{ matrix.suite == 'regional' && 'test-results/governance-programs' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.suite == 'first-generation'
+        with:
+          name: first-generation-previews
+          path: test-results/first-generation/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always() && matrix.suite == 'rendering'
         with:

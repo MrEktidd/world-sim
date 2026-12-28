@@ -1,5 +1,5 @@
 import {nearbyPanel} from './nearby-grounds.js';
-import {startingSites,compareSites} from './starting-sites.js';
+import {startingSiteSteps,compareSites,selectStartingSite} from './starting-sites.js';
 import {commerceWorkspace,commercePages} from './commerce.js';
 import {industryPanel} from "./industry.js";
 import {campaignGamebar} from './gamebar.js';
@@ -67,10 +67,16 @@ export class Campaign {
     if(site){if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);}
    }else if(action.type==='inventory'||action.type==='workforce'||action.type==='population'||action.type==='housing'){
     openSettlement(town,action.type==='inventory'?'storage':action.type);
+   }else if(action.type==='survey-food'){
+    if(api.layout.openPage('capital-outlook')!==false){
+     this.nearby.startFood();
+     $('nearby-grounds').scrollIntoView({block:'nearest'});
+    }
    }else if(action.type==='research'&&action.id&&api.openResearch?.(action.id))return;
    else api.layout.openPage(action.type==='build'?'development':action.type);
   };
   this.outlook=settlementOutlookPanel(openOutlookAction);
+  this.outlook.root.insertBefore($('nearby-grounds'),this.outlook.root.children[2]);
   this.outlookSummary=capitalOutlookSummary(openOutlookAction,()=>api.layout.openPage('capital-outlook'));
   $('capital-outlook').append(this.outlook.root);
   $('capital-summary').append(this.outlookSummary.root);
@@ -153,6 +159,7 @@ export class Campaign {
   $('simulation-pacing-current').textContent='Requested: '+this.clock.duration/1000+' s/day at 1× · '+this.clock.duration/10000+' s/day at 10×';
  }
  mount(record){
+  this.cancelFoundingSearch();
   this.nearby.clear();
   this.economicPaint=null;
   this.commerce.reset();
@@ -182,7 +189,7 @@ export class Campaign {
   this.render();
   if(!this.state.playerId) this.api.toast('Select land or use Nation setup to find a starting cell.');
  }
- close(){this.nearby.clear();this.gamebar.reset();this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
+ close(){this.cancelFoundingSearch();this.nearby.clear();this.gamebar.reset();this.foodAlert.close();this.pause();this.record=this.state=this.clock=this.economicPaint=null;}
  pause(){
   clearInterval(this.timer);
   this.clock?.pause();
@@ -227,16 +234,22 @@ export class Campaign {
   $('snapshot').textContent=$('developer').checked?JSON.stringify(this.state,null,2):'';
  }
  radius(radius){
+  this.cancelFoundingSearch();
+  $('starting-sites').replaceChildren();
+  $('starting-sites-status').textContent='';
   this.record.world.radius=radius;
   this.record.world.cells.radius=radius;
   if(this.cell!=null)this.preview();
  }
  pick(location){
   if(!this.state||this.state.playerId)return;
+  this.cancelFoundingSearch();
   const {cells}=this.record.world;
   if(location&&lakeAt(cells.hydrology,location.lon,location.lat)){
    this.cell=this.sitePosition=null;
    $('found').disabled=true;
+   this.resolvedPosition=null;
+   this.syncStartingSelection();
    $('founding-guide-status').textContent=$('site').textContent='Select dry land to found a settlement.';
    return;
   }
@@ -245,16 +258,49 @@ export class Campaign {
   this.sitePosition=location?[location.lon,location.lat]:null;
   this.preview();
  }
+ cancelFoundingSearch(message=''){
+  if(this.foundingSearch){clearTimeout(this.foundingSearch.timer);this.foundingSearch=null;}
+  $('found-suggest').textContent='Find a suitable starting cell';
+  $('starting-sites-status').textContent=message;
+ }
+ syncStartingSelection(){
+  const root=$('starting-sites');
+  const selected=selectStartingSite(root,this.sitePosition===null&&this.resolvedPosition?this.cell:null);
+  if(root.querySelector('[data-starting-site]'))$('starting-sites-status').textContent=selected?'Selected recommended site · Confirm with Found nation.':this.cell!=null?'Manual map selection · Compared sites remain below.':'No recommended site selected.';
+ }
  suggest(){
   if(!this.state||this.state.playerId)return;
-  const sites=startingSites(this.state,this.record.world);
+  if(this.foundingSearch){this.cancelFoundingSearch('Comparison cancelled. Choose land or try again.');return;}
+  const {state,record}=this,world=record.world,radius=world.radius;
+  const iterator=startingSiteSteps(state,world),search={};
+  this.foundingSearch=search;
+  $('starting-sites').replaceChildren();
+  $('starting-sites-status').textContent='Comparing suitable locations and nearby stocks…';
+  $('found-suggest').textContent='Cancel comparison';
   const select=id=>{
+   if(this.record!==record||this.state?.playerId||world.radius!==radius)return;
    this.cell=id;this.sitePosition=null;this.preview();
    if(this.resolvedPosition)this.api.focusSite(this.resolvedPosition);
   };
-  compareSites($('starting-sites'),sites,select);
-  if(sites.length){select(sites[0].id);$('starting-sites').scrollIntoView({block:'nearest'});}
-  else this.api.toast('No eligible settlement site was found.');
+  const step=()=>{
+   if(this.foundingSearch!==search)return;
+   if(this.state!==state||this.record!==record||world.radius!==radius){this.cancelFoundingSearch('Map changed; compare again.');return;}
+   try{
+    const until=performance.now()+6;
+    do{
+     const result=iterator.next();
+     if(result.done){
+      this.cancelFoundingSearch();
+      compareSites($('starting-sites'),result.value,select);
+      if(result.value.length){select(result.value[0].id);$('starting-sites').scrollIntoView({block:'nearest'});}
+      else $('starting-sites-status').textContent='No eligible sites in the shortlist. Choose other land on the map.';
+      return;
+     }
+    }while(performance.now()<until);
+    search.timer=setTimeout(step,8);
+   }catch(error){this.cancelFoundingSearch('Could not compare sites. You can still choose land on the map.');this.api.toast(error.message);}
+  };
+  search.timer=setTimeout(step,0);
  }
  preview(){
   try{
@@ -270,6 +316,7 @@ export class Campaign {
    $('found').disabled=true;
   }
   $('founding-guide-status').textContent=$('site').textContent;
+  this.syncStartingSelection();
  }
  refreshRivals(){
   const amount=$('rivals').valueAsNumber;
@@ -282,6 +329,7 @@ export class Campaign {
    this.state=command(this.state,{type:'found',rivalArea:Number($('rival-area').value),rivals:Number($('rivals').value),cell:this.cell,nation:$('nation').value,
     capital:$('capital').value,color:$('color').value,position:this.sitePosition??undefined},this.record.world);
   }catch(error){this.api.toast(error.message);return;}
+  this.cancelFoundingSearch();
   this.api.projects.update({simulation:this.state});
   this.render();
   this.api.founded();

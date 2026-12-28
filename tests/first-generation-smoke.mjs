@@ -17,10 +17,15 @@ export async function checkGeneration(browser,url){
   await page.locator('#project-library[aria-busy=false]').waitFor();
   await click('quick-start');
   await page.locator('#atlas-app:not([hidden]):not([inert])').waitFor();
+  await page.locator('#found-suggest').evaluate(button=>{button.click();button.click();});
+  assert.match(await page.locator('#starting-sites-status').textContent(),/Comparison cancelled/);
   await click('found-suggest');
-  const sites=page.locator('#starting-sites button');
+  const sites=page.locator('#starting-sites [data-starting-site]');
+  await sites.nth(3).waitFor();
   assert.equal(await sites.count(),4);
   await sites.nth(1).click();
+  assert.equal(await sites.nth(1).getAttribute('aria-pressed'),'true');
+  assert.equal(await sites.first().getAttribute('aria-pressed'),'false');
   await capture('founding');
   await sites.first().click();
   await page.fill('#nation','Soundfolk');
@@ -28,7 +33,7 @@ export async function checkGeneration(browser,url){
   await click('found');
   await page.getByRole('button',{name:'Open capital outlook'}).click();
   const survey=page.getByRole('button',{name:'Survey nearby grounds'});
-  await survey.click();
+  await page.getByRole('button',{name:'Survey nearby food grounds',exact:true}).first().click();
   await page.getByRole('button',{name:'Clear survey'}).click();
   assert.equal(await page.locator('#nearby-grounds h3').count(),0);
   await survey.click();

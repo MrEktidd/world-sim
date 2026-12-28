@@ -77,6 +77,7 @@ for(const plan of plans){
  }
  assert.equal(state.day,year);
  assert.equal(hunger,0);
+ assert.equal(town().rank,'Village');
  assert.ok(first&&nation().knowledge.includes(study));
  assert.ok(townDevelopmentFacts(state,town())[agriculture?'agriculture':'industry']>0);
  if(!agriculture)assert.ok(stoneDelivered>0);
