@@ -3,8 +3,8 @@
 ## 0.4.37 · Economic Clarity
 
 - Choose **Inspect supply** in a stockpile preview or click an owned goods marker on the Economic atlas. Compare local stores, reservations, workshop needs and deliveries before reviewing supply proposals.
-- Find National economy and Production & Industry under Economy. Filter settlements by food pressure, material gaps, staffing, blocked deliveries or missing carriers.
-- Stockpile rates cover up to seven completed days across owned inventories. The local breakdown uses up to 30 days of observations and shows recent daily activity on demand. Projections exclude future production.
+- Find National economy and Production & Industry under Economy. Stockpile remains the default. Filter settlements by food outlook, material gaps, staffing, blocked deliveries or missing carriers. Actual food needs are distinct from modeled gaps.
+- Stockpile rates cover up to seven completed days across owned inventories. The local breakdown uses up to 30 days of observations and shows recent daily activity on demand. Projections exclude future production. Focused proposals respect compatible construction materials and cannot be displaced by blocked cargo of unrelated goods; approvals still revalidate the current quote. Resource controls retain focus across live updates.
 
 ## 0.4.36 · The Living World
 

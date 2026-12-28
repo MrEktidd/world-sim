@@ -44,7 +44,9 @@ export async function checkDelegationDraft(browser,baseUrl){
    window.delegationFixture={
     unstaff(){act({type:'assign-workers',holderId:office,workers:0});panel.update(state,world);},
     external(){act({type:'set-administration',townId,policy:{...policy,keepFree:9}});panel.update(state,world);},
-    policy(){return state.settlements[0].administration;}
+    policy(){return state.settlements[0].administration;},
+    focusGood(id){panel.focusResource(id,townId);},
+    tick(){state=advanceCampaign(state,1,world);panel.update(state,world);}
    };
   },baseUrl);
   await page.getByText('Local administration',{exact:true}).click();
@@ -70,6 +72,21 @@ export async function checkDelegationDraft(browser,baseUrl){
   assert.equal(applied.keepFree,7);assert.equal(applied.housingTarget,60);
   await page.getByText(/Housing authority is unavailable\. No new delegated housing/).waitFor();
   assert.equal(await page.getByRole('button',{name:'Discard draft',exact:true}).count(),0,'Successful save clears the draft');
+  // The focused goods actions and expanded data must survive live day updates.
+  await page.evaluate(()=>window.delegationFixture.focusGood('dried-apples'));
+  const good=page.getByRole('combobox',{name:'Compare a resource'});
+  const review=page.getByRole('button',{name:'Review supply proposals',exact:true});
+  await review.focus();
+  await page.evaluate(()=>window.delegationFixture.tick());
+  assert.equal(await review.evaluate(node=>node===document.activeElement),true,'Focused supply action survives a live day');
+  await page.keyboard.press('Enter');
+  await page.getByText(/Dried apples · Options assessed on campaign day/).waitFor();
+  await good.selectOption('stone');
+  assert.equal(await page.getByText(/Dried apples · Options assessed on campaign day/).count(),0,'Changing good clears the old proposal');
+  const ledger=page.getByText('Technical ledger',{exact:true});
+  await ledger.click();await ledger.focus();
+  await page.evaluate(()=>window.delegationFixture.tick());
+  assert.equal(await ledger.evaluate(node=>node.parentElement.open&&node===document.activeElement),true,'Expanded ledger and focused summary survive live day');
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }

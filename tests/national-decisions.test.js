@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nextEconomicDecisions} from '../src/game-ui/national-economy.js';
+import {nextEconomicDecisions,foodReview} from '../src/game-ui/national-economy.js';
 import {processingRecipes} from '../src/definitions/production.js';
 const recipe=processingRecipes.get('carve-housewares');
 const town=(id,detail={})=>({
@@ -66,4 +66,65 @@ test('food route storage limits identify the receiver without claiming cargo is 
  assert.equal(decision.kind,'storage');
  assert.equal(decision.town.id,'b');
  assert.equal(decision.route,route);
+});
+
+
+test('food review separates actual shortage, reserve target and no-production scenario',()=>{
+ assert.equal(foodReview({days:50,targetDays:7,forecast:{firstShortage:null}}),null);
+ const scenario=foodReview({days:20,targetDays:7,forecast:{firstShortage:21}});
+ assert.equal(scenario.priority,1);assert.match(scenario.detail,/Modeled.*no new production/);
+ const reserve=foodReview({days:40,targetDays:60,forecast:{firstShortage:null}});
+ assert.equal(reserve.priority,2);assert.match(reserve.detail,/60-day reserve/);
+ const actual=foodReview({days:40,meal:{shortfall:4},targetDays:30,forecast:{firstShortage:null}});
+ assert.equal(actual.priority,3);assert.match(actual.detail,/last meal/);
+ const report={towns:[town('scenario',{food:{days:20,targetDays:7,forecast:{firstShortage:21}}}),
+  town('reserve',{food:{days:40,targetDays:60,forecast:{firstShortage:null}}})]};
+ const [decision]=nextEconomicDecisions(report,state());
+ assert.equal(decision.town.id,'reserve');assert.equal(decision.tone,'review');
+});
+
+test('paused program or missing current authority does not advertise crew and storage issues',()=>{
+ const routes=[{resourceId:'dried-apples',originId:'a',destinationId:'b',workers:0,status:'no-crew',regionalProgram:'food'},
+  {resourceId:'dried-apples',originId:'b',destinationId:'a',workers:1,status:'program-storage',regionalProgram:'food'}];
+ const report={towns:[town('a'),town('b')]};
+ for(const paused of [true,false]){
+  const campaign=state({transportRoutes:routes,regionalPrograms:{food:{ownerId:'p',paused}}});
+  assert.deepEqual(nextEconomicDecisions(report,campaign),[]);
+ }
+});
+
+test('review bypasses paused producer and an actually completed order to find another usable workshop',async()=>{
+ const {buildCellData}=await import('../src/world/cell-data.js');
+ const {foundation}=await import('../src/simulation/foundation.js');
+ const {command,advanceCampaign}=await import('../src/simulation/engine.js');
+ const {inventoryId}=await import('../src/simulation/inventory.js');
+ const {destination}=await import('../src/world/operating-region.js');
+ const {orderReport}=await import('../src/simulation/production.js');
+ const world=foundation(buildCellData({features:[0,1].map(id=>({
+  properties:{id,type:'land',neighbors:[1-id]},geometry:{type:'Polygon',coordinates:[[[id,0],[id+1,0],[id+1,1],[id,1],[id,0]]]}
+ }))}),1180);
+ let campaign=command(null,{type:'initialize',id:'review',seed:12},world);
+ const run=(type,args={})=>campaign=command(campaign,{type,...args},world);
+ run('configure-scenario',{scenario:{...campaign.scenario,population:100,foodDays:365,logs:40,stone:85,shelterPercent:200}});
+ run('found',{cell:0,nation:'North',capital:'Vale',color:'#79ac91'});
+ const home=campaign.settlements[0];
+ const shops=[];
+ for(const bearing of [0,Math.PI/2,Math.PI]){
+  run('place-entity',{definitionId:recipe.site,position:destination(home.position,150,bearing,world.radius)});
+  const id=campaign.facilities.at(-1).id;shops.push(id);
+  run('queue-construction',{id});run('assign-workers',{holderId:id,workers:1});
+ }
+ campaign=advanceCampaign(campaign,4,world);
+ run('deposit-goods',{inventoryId:inventoryId(home.id),resourceId:'pine-planks',amount:1});
+ run('production-order',{id:shops[0],action:'add',mode:'quantity',recipeId:recipe.id,target:4,priority:1});
+ campaign=advanceCampaign(campaign,4,world);
+ const first=campaign.facilities.find(site=>site.id===shops[0]);
+ assert.equal(orderReport(campaign,first,0,world.radius).status,'Complete');
+ run('production-order',{id:shops[1],action:'add',mode:'quantity',recipeId:recipe.id,target:4,priority:1});
+ run('production-order',{id:shops[2],action:'add',mode:'quantity',recipeId:recipe.id,target:4,priority:1});
+ // A paused second order shouldn't hide the third real candidate.
+ campaign={...campaign,facilities:campaign.facilities.map(site=>site.id===shops[1]?{...site,orders:site.orders.map(order=>({...order,paused:true}))}:site)};
+ const report={towns:[town(home.id,{town:home,workforce:{unassigned:2},goods:new Map([['housewares',{id:'housewares',shortage:12,domestic:12,outputCapacity:0,forecast:{firstShortage:1}}]])})]};
+ const chosen=nextEconomicDecisions(report,campaign,world.radius).find(row=>row.kind==='production');
+ assert.equal(chosen.site.id,shops[2]);assert.match(chosen.detail,/Order check/);
 });

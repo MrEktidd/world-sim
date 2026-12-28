@@ -52,6 +52,7 @@ export class Campaign {
    openSite:site=>{if(api.layout.mobile())api.layout.collapse();api.selectFacility(site);},
    openRoute:route=>{api.layout.openPage('logistics');this.refreshLogistics();this.logistics.focusRoute(route.id);},
    openProduction:(town,recipe,site)=>{if(api.layout.openPage('industry')!==false)this.industry.focusRecipe(this.state,this.record.world.radius,town.id,recipe.id,site.id);},
+   openIndustry:town=>{if(api.layout.openPage('industry')!==false)this.industry.focusTown(this.state,this.record.world.radius,town.id);},
    openPage:id=>api.layout.openPage(id),
    submit:input=>this.economic(input)
   });

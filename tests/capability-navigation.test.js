@@ -17,6 +17,10 @@ test('research unlocks a usable report at completion, with no duplicate unlock s
  const ctx=()=>({founded:true,nation:state.nations[0]});
  const before=availableDepartments(ctx()).map(d=>d.id);
  assert.deepEqual(before.filter(id=>['trade','government','military','diplomacy'].includes(id)).sort(),['diplomacy','government','military','trade']);
+ const economy=availableDepartments(ctx()).find(d=>d.id==='economy');
+ assert.deepEqual(economy.pages.map(p=>p.id),['stockpile','food-overview','national-economy','industry'],
+  'Economy retains the stockpile landing page while grouping the relocated pages');
+ assert.ok(!availableDepartments(ctx()).find(d=>d.id==='atlas').pages.some(p=>['national-economy','industry'].includes(p.id)));
  for(const page of ['overview','logistics','workforce','demographics','research'])assert.ok(pageIds(ctx()).includes(page));
  assert.ok(!pageIds(ctx()).includes('settlement-trends'));
  state=command(state,{type:'start-research',id:'record-keeping',workers:5},world);

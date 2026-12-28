@@ -24,13 +24,17 @@ function foodNeed(food){
  return Math.max(0,floor-food.rations-food.incoming,near?food.demand:0);
 }
 
-function proposalsFor(report,town,radius,approved=[]){
+function proposalsFor(report,town,radius,approved=[],resourceId){
  const requests=[],materials=new Map();
  for(const job of approved.length?town.jobs.concat(approved):town.jobs){
   if(job.kind!=='materials')continue;
-  const match=job.alternates.find(option=>report.resources.get(option.id)?.some(({town:origin,row})=>
-   origin!==town&&row.exportable>=option.amount&&distanceM(origin.town.position,town.town.position,radius)<=planningDistanceM));
-  const {id,amount}=match??job;
+  // A focused request must honour the selected valid construction material,
+  // even if the general review would recommend a different substitute.
+  const match=resourceId?job.alternates.find(option=>option.id===resourceId)??(job.id===resourceId?job:null):
+   job.alternates.find(option=>report.resources.get(option.id)?.some(({town:origin,row})=>
+    origin!==town&&row.exportable>=option.amount&&distanceM(origin.town.position,town.town.position,radius)<=planningDistanceM))??job;
+  if(!match)continue;
+  const {id,amount}=match;
   materials.set(id,(materials.get(id)??0)+amount);
  }
  for(const [id,amount] of materials){
@@ -103,7 +107,8 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
  for(const town of destinations){
   const selected=[],loading=new Map();
   for(const route of routes.byDestination.get(town.town.id)??[]){
-   if(!newRouteWorkerLimit&&route.trip?.phase==='blocked')selected.push({kind:'route',route,reason:'Cargo is waiting for compatible storage'});
+   if(!newRouteWorkerLimit&&route.trip?.phase==='blocked'&&(!resourceId||route.resourceId===resourceId))
+    selected.push({kind:'route',route,reason:'Cargo is waiting for compatible storage'});
    const key=route.originId+'|'+route.resourceId;
    if(!loading.has(key)||loading.get(key).paused&&!route.paused)loading.set(key,route);
   }
@@ -111,7 +116,7 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
   const requests=(foodProgram?[...report.resources.keys()].flatMap(id=>{
    const nutrition=foodRations(id,1),wanted=nutrition&&(destinationFood.target-destinationFood.rations-destinationFood.incoming)/nutrition;
    return wanted>0?[{id,wanted,priority:'high',food:true}]:[];
-  }):proposalsFor(report,town,world.radius,regionalWorksNeed(state,world,town.town))).filter(row=>!resourceId||resourceId===row.id);
+  }):proposalsFor(report,town,world.radius,regionalWorksNeed(state,world,town.town),resourceId)).filter(row=>!resourceId||resourceId===row.id);
   const unique=new Map();
   for(const request of requests){
    const old=unique.get(request.id);
@@ -156,9 +161,16 @@ export function distributionPlans(state,world,{ownerId=state.playerId,townId,res
 }
 
 export function approveDistributionPlan(state,world,{townId,resourceId,originId,routeId,expected},command){
- const plan=distributionPlans(state,world,{townId,resourceId,limit:6}).find(item=>
-  item.cargo&&item.origin.id===originId&&(item.cargo.id??null)===(routeId??null));
- if(!plan||approvalFields.some(key=>expected?.[key]!==plan.cargo[key]))
+ const exact=item=>item.cargo&&item.origin.id===originId&&item.destination.id===townId&&item.id===resourceId&&
+  (item.cargo.id??null)===(routeId??null)&&expected?.originId===originId&&expected.destinationId===townId&&
+  expected.resourceId===resourceId&&(expected.id??null)===(routeId??null)&&
+  approvalFields.every(key=>expected[key]===item.cargo[key]);
+ // The focused review can include more construction needs for one material
+ // than the general review, which distributes them among valid substitutes.
+ // Either current view can be approved, but the complete quote must match.
+ const plan=distributionPlans(state,world,{townId,resourceId,limit:6}).find(exact)??
+  distributionPlans(state,world,{townId,limit:6}).find(exact);
+ if(!plan)
   throw Error('This proposal has changed. Find supply options again.');
  return command(state,plan.cargo,world);
 }

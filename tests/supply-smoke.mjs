@@ -158,6 +158,7 @@ export async function checkSupply(browser,url){
   await page.getByText('Carriers stay assigned until they return and unload.').waitFor();
   await button('Cancel').click();
   await dept('economy');
+  await button('Stockpile').click();
   const apples=$('inventory').getByRole('row').filter({hasText:'Dried apples'});
   assert.match(await apples.locator('[data-field=transit]').innerText(),/20\s*kg/);
   await campaignAction(page,'project-save');
@@ -274,6 +275,27 @@ export async function checkSupply(browser,url){
    {specialization:'extraction',foodDays:14,goods:{stone:8}});
   await economy.getByRole('combobox',{name:'Compare a resource'}).selectOption('dried-apples');
   await economy.getByRole('table',{name:'Resource activity by settlement'}).getByRole('columnheader',{name:'Received'}).waitFor();
+  // Inspect Supply should find the town with the stone objective rather than
+  // leave the currently selected, stocked origin selected.
+  await economy.getByRole('combobox',{name:'Inspect settlement'}).selectOption(origin.id);
+  await page.locator('#gamebar-stats [data-stat=stockpile]').click();
+  const stockpile=$('gamebar-stockpile-panel');
+  await stockpile.waitFor();
+  await stockpile.getByRole('searchbox',{name:'Search stockpile goods'}).fill('stone');
+  await stockpile.locator('[data-resource-id="stone"] button[data-catalogue-ref]').hover();
+  await page.locator('.help-tooltip-preview:visible').getByRole('button',{name:'Inspect supply',exact:true}).click();
+  await economy.waitFor();
+  assert.equal(await economy.getByRole('combobox',{name:'Compare a resource'}).inputValue(),'stone');
+  assert.equal(await economy.getByRole('combobox',{name:'Inspect settlement'}).inputValue(),outpost.id);
+  if(process.env.WORLDSIM_ECONOMIC_SCREENSHOT)await page.screenshot({path:process.env.WORLDSIM_ECONOMIC_SCREENSHOT,animations:'disabled'});
+  // The resource shortcut should retain the settlement rather than open
+  // Industry with its default or previously selected town.
+  await economy.getByRole('button',{name:'Industry',exact:true}).click();
+  const industry=$('industry-page');
+  await industry.waitFor();
+  assert.equal(await industry.getByRole('combobox',{name:'Settlement',exact:true}).inputValue(),outpost.id);
+  await page.locator('[data-management-page="national-economy"]').click();
+  assert.equal(await economy.getByRole('combobox',{name:'Inspect settlement'}).inputValue(),outpost.id);
   const foodDecision=economy.locator('.national-decision[data-kind="food"]');
   await foodDecision.waitFor();
   const decisionTitle=await foodDecision.locator('strong').textContent();
