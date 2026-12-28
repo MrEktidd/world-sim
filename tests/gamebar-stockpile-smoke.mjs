@@ -214,8 +214,10 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   // stale data floating over a different row.
   await page.mouse.move(1900,905);await hover(stock);
   await appleRef.hover();await expectPreview('Dried apples');
+  const priorPreview=await secondary.getAttribute('id');
   await tip.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-  await secondary.waitFor({state:'hidden'});
+  // A different good can enter under a stationary pointer during scrolling.
+  await page.locator('#'+priorPreview).waitFor({state:'hidden'});
   assert.equal(await tip.isVisible(),true);
   await tip.evaluate(el=>{el.scrollTop=0;});
   // A direct click from the hover ledger opens the correct explicit catalogue
