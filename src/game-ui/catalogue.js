@@ -12,7 +12,7 @@ import {starterFood} from '../resources/goods.js';
 import {logGoods,billetGoods} from '../resources/timber.js';
 import {storageProfiles} from '../simulation/inventory.js';
 import {button,element,stats,revealWorkspace} from './ui.js';
-import {contentIcon,mapIconManifest} from './content-icons.js';
+import {contentIcon,mapIconManifest,resolveItemIcon} from './content-icons.js';
 import {addHelpPreview} from './help-tooltip.js';
 
 const categories=['Items and goods','Geology and resources','Flora and fauna','Buildings and worksites',
@@ -132,14 +132,104 @@ const itemRelationships=[
  ['used-in-recipes','Used in recipes',usedIn],
  ['used-in-construction','Used in construction',builtWith]
 ];
+const recipeMakesMeal=entry=>entry.type==='recipe'&&entry.processing&&
+ Object.keys(entry.definition.outputs).some(id=>registry.definitions.get(id)?.components.food);
+
+/** Food-group goods are not necessarily meals. Consult the same food component
+ * the simulator consumes, then the indexed, implemented cooking pathways. */
+export function catalogueFoodUse(id){
+ const def=registry.definitions.get(id);
+ if(!def||!['Food','Seafood'].includes(def.group))return null;
+ if(def.components.food)return {kind:'edible',text:'Feeds residents directly when delivered to local storage.'};
+ const methods=(usedIn.get(id)??[]).filter(recipeMakesMeal);
+ if(methods.length)return {kind:'preparation',text:'Does not feed residents as stored. Requires preparation.'};
+ return {kind:'unavailable',text:'Does not feed residents as stored. No playable meal recipe for this good yet.'};
+}
+
+function relationshipRecord(entry,nation){
+ const {definition:def,type}=entry;
+ const site=type==='recipe'&&geographicDefinitions.get(def.site);
+ const planned=type==='recipe'&&!entry.active;
+ const knowledge=type==='recipe'&&entry.active&&def.knowledge?def.knowledge:null;
+ const locked=Boolean(nation&&knowledge&&!nation.knowledge.includes(knowledge));
+ const researchStatus=planned?'planned':locked?'locked':nation&&knowledge?'known':'neutral';
+ return {id:def.id,type,name:entryName(entry),siteId:site?.id??null,siteName:site?.name??null,
+  planned,knowledge,locked,researchStatus};
+}
+function relationshipRecords(index,key,id,nation){
+ const group=(index.get(id)??[]).map(entry=>relationshipRecord(entry,nation));
+ // In a live campaign, show usable methods first, without implying a building
+ // exists, a crew is assigned, or ingredients are available.
+ const rank=row=>row.planned?2:row.locked?1:0;
+ if(key==='used-in-recipes'&&catalogueFoodUse(id)?.kind==='preparation'){
+  const preparation=new Set((usedIn.get(id)??[]).filter(recipeMakesMeal).map(entry=>entry.definition.id));
+  return group.sort((a,b)=>Number(preparation.has(b.id))-Number(preparation.has(a.id))||rank(a)-rank(b));
+ }
+ return group.sort((a,b)=>rank(a)-rank(b));
+}
 /** Bounded, read-only summaries for compact item previews. Uses the same
  * definitions as the full Catalogue and never advances the simulation. */
-export function catalogueGoodRelationships(id){
+export function catalogueGoodRelationships(id,nation,{limit=2}={}){
  return itemRelationships.flatMap(([key,label,index])=>{
-  const group=index.get(id);
-  return group?.length?[{key,label,names:group.slice(0,2).map(entry=>entryName(entry)+
-   (entry.type==='recipe'&&!entry.active?' (planned)':'')),more:Math.max(0,group.length-2)}]:[];
+  const group=relationshipRecords(index,key,id,nation),rows=group.slice(0,limit);
+  return group.length?[{key,label,rows,names:rows.map(row=>row.name+(row.planned?' (planned)':'')),more:group.length-rows.length}]:[];
  });
+}
+function researchMarker(status){
+ const marker=element('span',null,'catalogue-research-marker');
+ marker.dataset.researchStatus=status;marker.setAttribute('aria-hidden','true');
+ return marker;
+}
+function relationshipResearchLegend(){
+ const legend=element('span',null,'catalogue-research-legend');
+ legend.title='Research status only. Actual production still requires appropriate facilities, workers and inputs.';
+ legend.append(researchMarker('known'),' Known · ',researchMarker('locked'),' Needed');
+ return legend;
+}
+function relationshipReferences(row,beforeOpen){
+ const span=element('span',null,'catalogue-relationship-ref'),status=row.researchStatus;
+ span.dataset.researchStatus=status;
+ const knowledgeName=row.knowledge?cataloguePreview(row.knowledge,'knowledge')?.title??pretty(row.knowledge):null;
+ const description=status==='locked'?'Research required: '+knowledgeName:
+  status==='known'?'Research learned: '+knowledgeName+'. Production still requires appropriate facilities, workers and inputs.':
+   status==='planned'?'Planned method; not implemented yet.':null;
+ const reference=(id,name,type)=>{
+  const link=catalogueLink(id,name,type,beforeOpen);
+  if(description){
+   link.title=description;
+   link.setAttribute('aria-description',description);
+  }
+  return link;
+ };
+ if(status==='locked'||status==='known')span.append(researchMarker(status),' ');
+ span.append(reference(row.id,row.name,row.type));
+ if(row.siteId)span.append(' · ',reference(row.siteId,row.siteName,'place'));
+ if(row.locked)span.append(' · ',reference(row.knowledge,knowledgeName,'knowledge'));
+ return span;
+}
+/** Create only the selected good's bounded content; usable in every item
+ * preview, including the national stockpile's more detailed snapshot. */
+export function catalogueGoodRelationshipPreview(id,nation,beforeOpen){
+ const relationships=catalogueGoodRelationships(id,nation);
+ if(!relationships.length)return null;
+ const uses=element('dl',null,'stockpile-preview-relationships');
+ uses.setAttribute('aria-label','Production and uses');
+ for(const {key,label,rows,more} of relationships){
+  const value=element('dd');
+  value.dataset.relationship=key;
+  rows.forEach((row,index)=>{
+   if(index)value.append(element('br'));
+   value.append(relationshipReferences(row,beforeOpen));
+   if(row.planned)value.append(' (planned)');
+  });
+  if(more)value.append(element('br'),element('span','+'+more+' more in Catalogue','catalogue-relationship-status'));
+  uses.append(element('dt',label),value);
+ }
+ if(relationships.some(group=>group.rows.some(row=>['known','locked'].includes(row.researchStatus)))){
+  const key=element('div',null,'catalogue-research-key'),legend=element('dd');
+  legend.append(relationshipResearchLegend());key.append(element('dt','Research:'),legend);uses.append(key);
+ }
+ return uses;
 }
 function relationshipSection(id,label,group){
  const section=element('details',undefined,'catalogue-group catalogue-relationship');
@@ -153,10 +243,8 @@ function relationshipSection(id,label,group){
  const list=element('ul',undefined,'catalogue-relationship-list');
  for(const entry of group){
   const row=element('li');
-  row.append(catalogueLink(entry.definition.id,null,entry.type));
-  if(entry.type==='recipe'&&!entry.active){
-   row.append(element('span','Planned','catalogue-relationship-status'));
-  }
+  row.append(relationshipReferences(entry));
+  if(entry.planned)row.append(element('span','Planned','catalogue-relationship-status'));
   list.append(row);
  }
  section.append(summary,list);
@@ -200,10 +288,36 @@ export function catalogueKey(id){
 }
 
 const typeOrder=['good','natural','place','knowledge','recipe','scenario','specialization','objective'];
-const naturalOutputs=new Map(),previewCache=new Map();
-for(const recipe of activeRecipes)for(const id of Object.keys(recipe.outputs)){
- if(!naturalOutputs.has(id))naturalOutputs.set(id,new Set());
- naturalOutputs.get(id).add(recipe.resourceId);
+const naturalOutputs=new Map(),naturalRecipes=new Map(),harvestedGoods=new Map(),previewCache=new Map();
+for(const recipe of activeRecipes){
+ if(!naturalRecipes.has(recipe.resourceId))naturalRecipes.set(recipe.resourceId,[]);
+ naturalRecipes.get(recipe.resourceId).push(recipe);
+ if(!harvestedGoods.has(recipe.resourceId))harvestedGoods.set(recipe.resourceId,new Map());
+ const products=harvestedGoods.get(recipe.resourceId);
+ for(const id of Object.keys(recipe.outputs)){
+  if(!naturalOutputs.has(id))naturalOutputs.set(id,new Set());
+  naturalOutputs.get(id).add(recipe.resourceId);
+  if(!entries.has(key('good',id))||!registry.definitions.get(id)?.components.storage)continue;
+  // Keep the primary harvest first; incidental goods such as hides and seed
+  // may be stocked independently and must never be summed with it.
+  const priority=Object.hasOwn(recipe.incidental??{},id)?1:0;
+  products.set(id,Math.min(priority,products.get(id)??Infinity));
+ }
+}
+const naturalGoodIds=new Map([...harvestedGoods].map(([id,products])=>[
+ id,Object.freeze([...products.keys()].sort((a,b)=>products.get(a)-products.get(b)))
+]));
+const noHarvestGoods=Object.freeze([]);
+/** Inventory goods only, derived from implemented extraction, never mapped abundance. */
+export const catalogueHarvestGoods=id=>naturalGoodIds.get(id)??noHarvestGoods;
+/** A mapped but unextractable deposit may still have a real associated inventory
+ * commodity (e.g. existing/starting/imported goods). Never imply a producer. */
+export function catalogueDepositGood(id){
+ const source=entries.get(key('natural',id))?.definition;
+ if(source?.kind!=='deposit')return null;
+ const commodity=id+(source.group==='Metals'?'-ore':'-raw');
+ const good=entries.get(key('good',commodity))?.definition;
+ return good?.kind==='harvest'&&good.components.storage?commodity:null;
 }
 
 export function cataloguePreview(id,type){
@@ -221,7 +335,7 @@ export function cataloguePreview(id,type){
  if(!copy||copy.toLowerCase()===title.toLowerCase()){
   if(entry.type==='natural'){
    const habitat={sea:'coastal and marine waters',fresh:'freshwater',land:'suitable land habitats'}[def.components.habitat?.medium];
-   const sites=[...new Set(activeRecipes.filter(r=>r.resourceId===id).map(r=>geographicDefinitions.get(r.site)?.name).filter(Boolean))];
+   const sites=[...new Set((naturalRecipes.get(id)??[]).map(r=>geographicDefinitions.get(r.site)?.name).filter(Boolean))];
    copy=habitat?'A wild resource found in '+habitat+'.':
     'A natural '+(def.group==='Metals'?'metal deposit':def.group==='Gemstones'?'gemstone deposit':'geological deposit')+' mapped in the resource view.';
    if(sites.length)copy+=' Gathered at: '+sites.join(', ')+'.';
@@ -245,16 +359,50 @@ export function cataloguePreview(id,type){
   else if(entry.type==='objective')copy='Set this local reserve in Nation → National economy.';
   else copy='A starting scenario for a new campaign.';
  }
+ if(entry.type==='natural'){
+  copy+=' '+(catalogueHarvestGoods(id).length?
+   'Stockpile figures refer to harvested goods, not map abundance.':
+   'No playable extraction method produces an inventory good from this mapped resource yet.');
+  if(!catalogueHarvestGoods(id).length&&catalogueDepositGood(id))copy+=' Stockpile figures refer to the associated raw commodity, not map abundance.';
+ }
  if(entry.type==='good'){
+  const use=catalogueFoodUse(id);
+  if(use&&use.kind!=='edible')copy+=' '+use.text;
   const production=catalogueProductionStatus(id);
   if(production)copy+=' '+production.text;
  }
- const preview={ref:entry.key,title,text:copy,color,sourceId:source?.id};
+ const preview={ref:entry.key,title,text:copy,color,sourceId:source?.id,
+  artSrc:['good','natural'].includes(entry.type)?resolveItemIcon(def).src:null};
  previewCache.set(entry.key,preview);
  return preview;
 }
 
-let openEntry;
+let openEntry,previewNation,itemPreviewProvider;
+/** One gamebar-owned lazy provider; no dependency on its simulation/UI module. */
+export function setCatalogueItemPreviewProvider(provider){itemPreviewProvider=provider;}
+
+function itemPreviewContent(id,natural){
+ const harvest=natural?catalogueHarvestGoods(id):[];
+ const mapped=natural&&!harvest.length?catalogueDepositGood(id):null;
+ const [good,...otherGoods]=natural?(mapped?[mapped]:harvest):[id];
+ if(!good)return {};
+ const live=itemPreviewProvider?.(good,{natural,otherGoods});
+ if(live)return live;
+ const relationships=catalogueGoodRelationshipPreview(good,previewNation?.());
+ if(!natural)return relationships?{extra:relationships}:{};
+ // With no active campaign, the natural reference still explains what it
+ // harvests, without creating a fictitious inventory or displayed zeroes.
+ const extra=element('div');
+ const heading=element('p');
+ heading.append(mapped?'Associated inventory good: ':'Harvested good: ',catalogueLink(good,null,'good'));
+ if(otherGoods.length){
+  heading.append(' · Other products: ');
+  otherGoods.forEach((item,i)=>{if(i)heading.append(', ');heading.append(catalogueLink(item,null,'good'));});
+ }
+ extra.append(heading);
+ if(relationships)extra.append(relationships);
+ return {extra};
+}
 /** Style and connect a control with custom markup to an explicit Catalogue ID. */
 export function bindCatalogueReference(control,id,type,activate,previewOptions={}){
  const preview=cataloguePreview(id,type);
@@ -262,7 +410,9 @@ export function bindCatalogueReference(control,id,type,activate,previewOptions={
  control.classList.add('catalogue-reference');
  control.dataset.catalogueRef=preview.ref;
  if(preview.color)control.style.setProperty('--catalogue-resource-color',preview.color);
- addHelpPreview(control,{...preview,hint:'Open in World Catalogue',...previewOptions});
+ const natural=preview.ref.startsWith('natural/');
+ const content=natural||preview.ref.startsWith('good/')?()=>itemPreviewContent(id,natural):undefined;
+ addHelpPreview(control,{...preview,hint:'Open in World Catalogue',content,side:content?'near':undefined,...previewOptions});
  control.addEventListener('click',event=>{
   event.preventDefault();event.stopPropagation();
   if(activate)activate(preview.ref);
@@ -272,7 +422,7 @@ export function bindCatalogueReference(control,id,type,activate,previewOptions={
 }
 
 /** Inline reference: only known entries are interactive. Never match arbitrary prose. */
-export function catalogueLink(id,label,type){
+export function catalogueLink(id,label,type,beforeOpen){
  const preview=cataloguePreview(id,type);
  const name=label??preview?.title??pretty(id);
  const term=element('span',name,'catalogue-term');
@@ -281,7 +431,7 @@ export function catalogueLink(id,label,type){
  control.type='button';
  if(['About','Method'].includes(label))control.setAttribute('aria-label',label+': '+preview.title);
  control.append(term);
- return bindCatalogueReference(control,id,type);
+ return bindCatalogueReference(control,id,type,beforeOpen?ref=>{beforeOpen();openEntry?.(ref);}:undefined);
 }
 
 export function illustratedLabel(id,label){
@@ -327,7 +477,7 @@ function subhead(label,count,description){
 
 export class Catalogue {
  constructor(root,open,world){
-  this.open=open;this.world=world;
+  this.open=open;this.world=world;previewNation=()=>this.world().nation;
   this.expanded=new Set();
   this.matchesExpanded=new Set();
   this.browse=element('section',undefined,'catalogue-browse');
@@ -527,12 +677,14 @@ export class Catalogue {
     rows.unshift(['Food value',text(food.hunger)+(food.hunger===1?' ration per ':' rations per ')+(def.unit==='rations'?'ration':def.unit)],
      ['Food groups',food.groups.map(group=>group[0].toUpperCase()+group.slice(1)).join(', ')||'Unclassified']);
    }
+   const use=catalogueFoodUse(def.id);
+   if(use&&use.kind!=='edible')rows.push(['Food use',use.text]);
    const production=catalogueProductionStatus(def.id,nation);
    if(production)rows.push(['Production availability',production.text]);
    const source=cataloguePreview(def.id,type)?.sourceId;
    if(source)add(source,null,'natural');
    for(const entry of [...(madeBy.get(def.id)??[]),...(usedIn.get(def.id)??[])]){
-    if(entry.processing||entry.cultivation)add(entry.definition.site,null,'place');
+    if(entry.active&&geographicDefinitions.has(entry.definition.site))add(entry.definition.site,null,'place');
    }
   }
   if(type==='place'){
@@ -618,13 +770,17 @@ export class Catalogue {
   if(def.description&&def.description!==def.name)hero.append(element('p',def.description,'catalogue-record-description'));
   this.detail.replaceChildren(hero,element('h3','Details','catalogue-record-label'),list);
   if(type==='good'){
-   const groups=itemRelationships.flatMap(([id,label,index])=>{
-    const group=index.get(def.id);
-    return group?.length?[relationshipSection(id,label,group)]:[];
+   const sections=itemRelationships.flatMap(([id,label,index])=>{
+    const group=relationshipRecords(index,id,def.id,nation);
+    return group.length?[{id,label,group}]:[];
    });
-   if(groups.length){
+   if(sections.length){
     const container=element('div',undefined,'catalogue-relationships');
-    container.append(...groups);
+    if(sections.some(({group})=>group.some(row=>['known','locked'].includes(row.researchStatus)))){
+     const legend=element('p','Research: ','catalogue-research-key');
+     legend.append(relationshipResearchLegend());container.append(legend);
+    }
+    container.append(...sections.map(({id,label,group})=>relationshipSection(id,label,group)));
     this.detail.append(element('h3','Production & uses','catalogue-record-label'),container);
    }
   }

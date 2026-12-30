@@ -28,6 +28,23 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   const b=await secondary.boundingBox(),{width,height}=page.viewportSize();
   assert.ok(b&&b.x>=-1&&b.y>=-1&&b.x+b.width<=width+1&&b.y+b.height<=height+1,'secondary preview fits viewport');
  };
+ const expectWatermark=async(asset,{generic=false}={})=>{
+  assert.equal(await secondary.evaluate(el=>el.classList.contains('help-tooltip-item-art')),true,'good preview uses the shared artwork');
+  const target=generic?secondary:secondary.locator('.stockpile-preview-metrics');
+  assert.equal(await target.count(),1,'one decorative art surface');
+  const paint=await target.evaluate(el=>{
+   const layer=getComputedStyle(el,'::before');
+   return {image:layer.backgroundImage,opacity:Number(layer.opacity),display:layer.display,
+    pointer:layer.pointerEvents,readable:getComputedStyle(el).opacity,
+    suppressed:matchMedia('(forced-colors:active)').matches||matchMedia('(prefers-contrast:more)').matches};
+  });
+  if(asset)assert.ok(paint.image.endsWith('/'+asset+'.png")'),'the actual authored artwork is reused: '+paint.image);
+  else assert.match(paint.image,/^url\(/,'item preview has resolved image art');
+  assert.equal(paint.pointer,'none','decoration never takes pointer input');
+  assert.equal(paint.readable,'1','text and controls stay fully opaque');
+  if(paint.suppressed)assert.equal(paint.display,'none','high-contrast users can suppress decoration');
+  else assert.ok(paint.display!=='none'&&paint.opacity>0&&paint.opacity<=.2,'watermark remains subtle');
+ };
  const capture=async name=>{if(captureDir)await page.screenshot({path:join(captureDir,name+'.png')});};
  const hover=async tab=>{await tab.scrollIntoViewIfNeeded();await tab.hover();await tip.waitFor({state:'visible'});};
  const closeStock=async()=>{if(await panel.isVisible())await page.keyboard.press('Escape');await panel.waitFor({state:'hidden'});};
@@ -78,6 +95,15 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.equal(await starterFoodIcon.evaluate(img=>img.complete&&img.naturalWidth===32&&img.naturalHeight===32&&img.src.endsWith('/assets/icons/items/dried-apples.png')),true,'starter stockpile displays decoded authored food icon');
 
   await capture('0404-starter-stockpile-hover');
+  // A hover elsewhere in the game must expose exactly the same live inventory
+  // snapshot, not a second simplified (or fabricated) set of item facts.
+  await tip.locator('[data-resource-id=dried-apples] button[data-catalogue-ref]').hover();
+  await expectPreview('Dried apples');
+  const starterMetrics=await secondary.locator('[data-stockpile-field]').evaluateAll(fields=>
+   Object.fromEntries(fields.map(el=>[el.dataset.stockpileField,el.textContent])));
+  assert.equal(Object.keys(starterMetrics).length,8);
+  assert.ok(parseFloat(starterMetrics.stored)>0,'starter food really has stock');
+  await page.keyboard.press('Escape');await secondary.waitFor({state:'hidden'});
   await stock.click();await panel.waitFor();
   assert.equal(await stock.getAttribute('aria-expanded'),'true');
   await capture('0404-starter-stockpile-window');
@@ -86,6 +112,12 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await hover(food);
   const foodRef=tip.locator('dl:visible button[data-catalogue-ref="good/dried-apples"]');
   await foodRef.hover();await expectPreview('Dried apples');
+  await expectWatermark('dried-apples');
+  assert.equal(await secondary.locator('.stockpile-preview-details').getAttribute('data-stockpile-good'),'dried-apples');
+  for(const [field,value] of Object.entries(starterMetrics)){
+   assert.equal(await secondary.locator('[data-stockpile-field="'+field+'"]').innerText(),value,'food-bar live preview metric '+field);
+  }
+  await capture('0439-food-reference-watermark');
   await page.keyboard.press('Escape');await secondary.waitFor({state:'hidden'});
   assert.equal(await tip.isVisible(),true);
   await page.keyboard.press('Escape');await tip.waitFor({state:'hidden'});
@@ -104,6 +136,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   const prereqTip=page.locator('.help-tooltip-preview:visible').filter({has:page.locator('.help-tooltip-title',{hasText:'Cultivation'})});
   await prereqTip.waitFor({state:'visible'});
   assert.equal(await secondary.count(),2,'ordinary help retains its parent and one child');
+  assert.equal(await prereqTip.evaluate(el=>el.classList.contains('help-tooltip-item-art')),false,'technology help is not painted with item artwork');
   await prereqTip.hover({position:{x:10,y:10}});await page.waitForTimeout(450);
   assert.equal(await techParent.isVisible(),true);
   assert.equal(await prereqTip.isVisible(),true);
@@ -181,6 +214,7 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   const appleRef=tip.locator('[data-resource-id=dried-apples] button[data-catalogue-ref]');
   assert.equal(await appleRef.getAttribute('data-catalogue-ref'),'good/dried-apples');
   await appleRef.hover();await expectPreview('Dried apples');await expectPreviewClamped();
+  await expectWatermark('dried-apples');
   for(const [field,value] of Object.entries(filled.expected)){
    assert.equal(await secondary.locator('[data-stockpile-field="'+field+'"]').innerText(),value,'live preview metric '+field);
   }
@@ -286,6 +320,21 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   }
 
   await capture('0404-full-stockpile-window');
+  // Recreate Jake's maize preview with the real icon behind its live stockpile
+  // data, then dismiss without disturbing the parent inventory or preferences.
+  const maizeSearch=panel.getByRole('searchbox',{name:'Search stockpile goods'});
+  await maizeSearch.fill('maize');
+  const maizeRef=panel.locator('[data-resource-id="maize-crop"] button.stockpile-item-link');
+  await maizeRef.hover();await expectPreview(await maizeRef.getAttribute('aria-label'));
+  await expectPreviewClamped();await expectWatermark('maize-crop');
+  await capture('0439-maize-watermark');
+  // The action remains directly reachable inside the real secondary popover.
+  const maizeInspect=secondary.getByRole('button',{name:'Inspect supply'});
+  await maizeInspect.click({trial:true});
+  await secondary.hover({position:{x:10,y:10}});await page.waitForTimeout(450);
+  assert.equal(await panel.isVisible(),true,'watermark does not affect pointer transit into item previews');
+  await page.keyboard.press('Escape');await secondary.waitFor({state:'hidden'});
+  await maizeSearch.clear();
   await applyPreset('builtin:inventory');
   assert.equal(await metric('On hand').isChecked(),true);
   assert.equal(await metric('Produced/day').isChecked(),false);
@@ -396,6 +445,8 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
    assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=760+1,'stockpile fits '+width+'px');
    const firstRef=panel.locator('button[data-catalogue-ref]').first();
    await firstRef.hover();await secondary.waitFor({state:'visible'});await expectPreviewClamped();
+   await expectWatermark();
+   if(width===390)await capture('0439-compact-watermark');
    await page.keyboard.press('Escape');await secondary.waitFor({state:'hidden'});
    if(width===390){const scroll=await panel.locator('.stockpile-view-full').evaluate(el=>{el.scrollLeft=el.scrollWidth;return el.scrollLeft;});assert.ok(scroll>0,'eight fields retain a horizontal scroll fallback on mobile');}
    await closeStock();
@@ -405,10 +456,26 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   const item=panel.locator("button[data-catalogue-ref]").first();
   const good=(await item.getAttribute("data-catalogue-ref")).split("/")[1];
   await item.hover();await secondary.waitFor({state:"visible"});
+  await expectWatermark();
   await secondary.getByRole("button",{name:"Inspect supply"}).click();
   const economy=$("national-economy-page");await economy.waitFor();
   assert.equal(await economy.getByRole("combobox",{name:"Compare a resource"}).inputValue(),good);
   await capture("0437-supply");
+  // The shared relationship links navigate without keeping the inventory overlay open.
+  await stock.click();await panel.waitFor();
+  const maizeAgain=panel.getByRole('searchbox',{name:'Search stockpile goods'});
+  await maizeAgain.fill('maize');
+  await panel.locator('[data-resource-id="maize-crop"] button.stockpile-item-link').hover();
+  await expectPreview('maize crop');
+  const use=secondary.locator('[data-relationship="used-in-recipes"]');
+  assert.match(await use.innerText(),/Communal Hearth/);
+  assert.match(await use.innerText(),/Grain Kitchen/);
+  await use.locator('button[data-catalogue-ref="recipe/cook-maize"]').click();
+  await panel.waitFor({state:'hidden'});await secondary.waitFor({state:'hidden'});
+  await $('catalogue-page').waitFor();
+  assert.match(await $('catalogue-page').locator('.catalogue-detail h2').innerText(),/Cook maize/);
+  await $('catalogue-page').locator('.catalogue-facts button[data-catalogue-ref="place/communal-hearth"]').click();
+  assert.match(await $('catalogue-page').locator('.catalogue-detail h2').innerText(),/Communal Hearth/);
   assert.deepEqual(errors,[]);
   console.log('Gamebar smoke passed: starter and '+filled.count+' goods, multi-column density, all eight fields, favorites, reusable presets across different saves, nested catalogue previews with exact metrics, pointer/keyboard transit, focus/dismissal and responsive layout.');
  }finally{await page.close();}

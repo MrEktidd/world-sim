@@ -2,7 +2,7 @@
 // Add a PNG and its ID here; the resolver and offline shell share this manifest.
 export const pixelItemIconIds=Object.freeze([
  'food','dried-apples','cooked-fish','cooked-game','barley-porridge',
- 'wheat-crop','barley-crop','rice-crop','maize-crop','potatoes-crop',
+ 'wheat-crop','barley-crop','rice-crop','maize-crop','potatoes-crop','cooked-potatoes',
  'tomatoes-crop','blueberries-crop','strawberries-crop','apples-crop','grapes-crop',
  'dates-crop','olives-crop','carrots-crop','cattle-milk','sheep-milk',
  'goats-milk','flour','bread','wild-cattle-meat','wild-goats-meat',

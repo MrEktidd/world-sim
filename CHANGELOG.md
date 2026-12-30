@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.39 · From Harvest to Hearth
+
+- Make staple crop preparation accessible at the Communal Hearth, preserving the Grain Kitchen as the larger-scale upgrade.
+- Show recipe and facility relationships in the catalogue and item previews, with preparation and research requirements.
+- Reuse item artwork as a subtle decorative tooltip watermark.
+
 ## 0.4.38 · The First Generation
 
 - Start on The Amber Sound or bring your own world. Compare sampled founding sites and preview delivery trails before designating grounds.

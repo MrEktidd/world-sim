@@ -181,6 +181,12 @@ function createBubble(tip,host){
   className:'help-tooltip-hint',textContent:tip.hint,
  }));
  if(tip.color)bubble.style.setProperty('--tip-reference-color',tip.color);
+ // Reuse the catalogue's resolved item art. CSS paints it behind the data,
+ // without adding an interactive or accessible element to the preview.
+ if(tip.artSrc){
+  bubble.classList.add('help-tooltip-item-art');
+  bubble.style.setProperty('--tip-item-art',`url(${JSON.stringify(tip.artSrc)})`);
+ }
  if(bubble.querySelector('button,a[href],input,select,[tabindex="0"]')){
   bubble.setAttribute('role','region');bubble.setAttribute('aria-label',tip.title+' details');
  }
@@ -225,8 +231,8 @@ function bindTip(tip){
 }
 
 /** Hover or keyboard-focus explanation for an existing action. Lazily mounted. */
-export function addHelpPreview(trigger,{title,text,hint,color,content,side,inspect=false}){
- bindTip({trigger,title,text,hint,color,content,side,inspect,preview:true,pinned:false});
+export function addHelpPreview(trigger,{title,text,hint,color,content,side,artSrc,inspect=false}){
+ bindTip({trigger,title,text,hint,color,content,side,artSrc,inspect,preview:true,pinned:false});
 }
 
 /** The shared compact help control. Set a meaningful accessible name. */

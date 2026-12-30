@@ -378,6 +378,14 @@ export async function checkGeographic(browser,url){
   await page.locator('#geographic-resources summary').click();
   await page.getByText(/Blueberries ·/).locator('input').check();
   await page.getByText(/Apples ·/).locator('input').check();
+  const placementTarget=$('geographic-resources').locator('button[data-catalogue-ref="natural/blueberries"]').first();
+  await placementTarget.hover();
+  const placementTip=page.locator('.help-tooltip-preview:visible').filter({has:page.locator('.help-tooltip-title',{hasText:/^Blueberries$/})});
+  await placementTip.locator('[data-stockpile-good="blueberries-crop"] .stockpile-preview-metrics').waitFor();
+  assert.equal(await placementTip.locator('[data-stockpile-field]').count(),8,'placing a site reuses full national stockpile metrics');
+  if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/0439-placement-resource-preview.png'});
+  await page.keyboard.press('Escape');await placementTip.waitFor({state:'hidden'});
+  assert.ok(await $('geographic-editor').isVisible(),'closing tooltip preserves placement');
   const placementForecast=$('geographic-editor').locator('.worksite-food-forecast');
   const previewCrew=placementForecast.getByRole('spinbutton',{name:'Preview crew (not assigned)'});
   await placementForecast.getByText('Food forecast',{exact:true}).waitFor();
@@ -542,6 +550,35 @@ export async function checkGeographic(browser,url){
   await page.locator('.worksite-production').getByText('Last work day',{exact:true}).waitFor();
   await click('pause');
   if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/worksite.jpg'});
+  // A real harvest target references the living resource, but its national
+  // inventory metrics must refer to the actual harvested, storable output.
+  // The ordinary natural-resource click must still navigate to that resource.
+  await save();
+  const expectedHarvest=await page.evaluate(async()=>{
+   const [store,{stockpileSnapshot},{STOCKPILE_FIELDS,formatStockpileField}]=await Promise.all([
+    import('/src/projects/project-store.js'),import('/src/game-ui/gamebar-stockpile.js'),import('/src/game-ui/stockpile-display.js')
+   ]);
+   const [record]=await store.listProjects();
+   const state=(await store.openProject(record.id)).edits.simulation;
+   const row=stockpileSnapshot(state).entries.get('blueberries-crop');
+   return Object.fromEntries(STOCKPILE_FIELDS.map(({id})=>[id,formatStockpileField(row,id)]));
+  });
+  const target=$('entity-content').locator('.worksite-production button[data-catalogue-ref="natural/blueberries"]').first();
+  await target.hover();
+  const resourceTip=page.locator('.help-tooltip-preview:visible').filter({has:page.locator('.help-tooltip-title',{hasText:/^Blueberries$/})});
+  await resourceTip.waitFor();
+  const stockDetails=resourceTip.locator('.stockpile-preview-details[data-stockpile-good="blueberries-crop"]');
+  await stockDetails.waitFor();
+  assert.match(await stockDetails.innerText(),/National stockpile · blueberries crop/i);
+  for(const [field,value] of Object.entries(expectedHarvest)){
+   assert.equal(await stockDetails.locator('[data-stockpile-field="'+field+'"]').innerText(),value,'worksite target shows real national '+field);
+  }
+  assert.equal(await stockDetails.getByRole('button',{name:'Inspect supply'}).isVisible(),true);
+  if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/0439-worksite-resource-preview.png'});
+  await target.click();
+  await resourceTip.waitFor({state:'hidden'});
+  await catalogue.locator('.catalogue-detail h2').getByText('Blueberries',{exact:true}).waitFor();
+  assert.match(await catalogue.locator('.catalogue-facts').innerText(),/Current world/,'click still opens the natural resource, not its harvested good');
   assert.deepEqual(errors,[]);
   console.log('Geographic catalogue, department and context placement, polygon editing, correction and reload passed.');
  }finally{await page.close();}

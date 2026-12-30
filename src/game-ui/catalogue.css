@@ -165,3 +165,42 @@
 .resource-filter label {display:inline-flex;flex:none;align-items:center;gap:5px;cursor:pointer}
 .resource-filter .catalogue-term {overflow-wrap:anywhere}
 .geographic-resource-row>span {min-width:0;overflow-wrap:anywhere}
+
+/* Research readiness belongs to the recipe and its linked method, not to
+ * the resource's own colour or a guarantee that the building is staffed. */
+.catalogue-relationship-ref[data-research-status=known],.catalogue-research-marker[data-research-status=known] {
+ --recipe-research-color:color-mix(in srgb,#a7c79b 85%,var(--text));color:var(--recipe-research-color);
+}
+.catalogue-relationship-ref[data-research-status=locked],.catalogue-research-marker[data-research-status=locked] {
+ --recipe-research-color:color-mix(in srgb,var(--danger,#e3958a) 78%,var(--text));color:var(--recipe-research-color);
+}
+.catalogue-relationship-ref[data-research-status=planned] {
+ --recipe-research-color:var(--muted);color:var(--recipe-research-color);
+}
+:is(#catalogue-page,.help-tooltip) .catalogue-relationship-ref:is([data-research-status=known],[data-research-status=locked],[data-research-status=planned]) :is(.catalogue-reference,.catalogue-term) {
+ color:var(--recipe-research-color);
+}
+:is(#catalogue-page,.help-tooltip) .catalogue-relationship-ref .catalogue-reference:is(:hover,:focus-visible) .catalogue-term {
+ text-decoration-style:solid;text-decoration-color:currentColor;
+}
+.catalogue-research-marker {
+ position:relative;display:inline-block;width:.8em;height:.8em;vertical-align:-.06em;box-sizing:border-box;
+}
+.catalogue-research-marker[data-research-status=known]::before {
+ content:"";position:absolute;inset:-.03em .2em .11em .32em;
+ border-inline-end:1.5px solid currentColor;border-block-end:1.5px solid currentColor;
+ transform:rotate(42deg);
+}
+.catalogue-research-marker[data-research-status=locked]::before {
+ content:"";position:absolute;left:.2em;right:.2em;top:0;height:.48em;
+ border:1px solid currentColor;border-radius:.3em .3em 0 0;
+}
+.catalogue-research-marker[data-research-status=locked]::after {
+ content:"";position:absolute;left:.08em;right:.08em;bottom:0;height:.47em;
+ border:1px solid currentColor;background:var(--panel);border-radius:1px;
+}
+.catalogue-research-key {
+ display:flex;align-items:baseline;flex-wrap:wrap;gap:.35em;color:var(--muted);font-size:10px;
+}
+.catalogue-research-key dd {margin:0}
+.catalogue-research-legend {white-space:nowrap}
