@@ -12,7 +12,7 @@ const formatPopulation = population => Math.round(population).toLocaleString();
 const preferenceKey='world-sim.inspector.v1';
 
 export class WorldInspector {
-  constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity, geographicDetails, settlementDetails}) {
+  constructor({onSelect, onFocus, renderLocation, onFocusLocation, managementLink, siteDetails, planetSettings, resourceReport, importedGoods, onResource, authored, openEntity, geographicDetails, geographicTabs, settlementDetails}) {
     this.panel = $('world-inspector');
     this.body = $('entity-content');
     this.toolbar = $('entity-toolbar');
@@ -20,7 +20,33 @@ export class WorldInspector {
     this.back = $('entity-back');
     this.focus = $('entity-focus');
     this.fold = $('entity-fold');
-    this.tabs = [...$('entity-tabs').querySelectorAll('[role="tab"]')];
+    this.tabList=$('entity-tabs');
+    for(const [id,label] of [['edit','Edit'],['advisor','Advisor']]){
+      const tabId='entity-'+id+'-tab';
+      if($(tabId))continue;
+      const tab=make('button',label);
+      tab.id=tabId;tab.type='button';tab.dataset.tab=id;tab.hidden=true;tab.tabIndex=-1;
+      tab.setAttribute('role','tab');tab.setAttribute('aria-controls','entity-content');
+      tab.setAttribute('aria-selected','false');
+      this.tabList.append(tab);
+    }
+    this.tabs = [...this.tabList.querySelectorAll('[role="tab"]')];
+    const name=$('entity-name');
+    this.rename=$('entity-rename');
+    if(!this.rename){
+      const row=make('div',undefined,'entity-name-row');
+      name.before(row);row.append(name);
+      this.rename=make('button');this.rename.id='entity-rename';this.rename.type='button';
+      this.rename.setAttribute('aria-label','Rename this node');this.rename.title='Rename';
+      this.rename.hidden=true;
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 20 20');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');
+      svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.6');svg.setAttribute('stroke-linejoin','round');
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d','M3 17l1-4.4L14.6 2a1.3 1.3 0 0 1 1.8 0l1.6 1.6a1.3 1.3 0 0 1 0 1.8L7.4 16 3 17zm10-13.4 3.4 3.4M4 12.6l3.4 3.4');
+      svg.append(path);this.rename.append(svg);row.append(this.rename);
+    }
+    this.rename.onclick=()=>this.openEdit('name');
     this.onSelect = onSelect;
     this.onFocus = onFocus;
     this.renderLocation = renderLocation;
@@ -39,6 +65,7 @@ export class WorldInspector {
     this.authored = authored;
     this.openEntity = openEntity;
     this.geographicDetails = geographicDetails;
+    this.geographicTabs = geographicTabs;
     this.settlementDetails = settlementDetails;
     this.history = [];
     this.back.onclick = () => this.goBack();
@@ -97,14 +124,25 @@ export class WorldInspector {
     if (remember){this.preferences.collapsed=collapsed;this.remember();}
   }
 
-  select(place, fromPanel = false, tab = 'overview') {
+  select(place, fromPanel = false, tab = null) {
     const key = this.directory.key(place);
     if (this.entry?.key === key) {
       this.setCollapsed(false);
-      if (tab !== this.entry.tab && tab !== 'overview') this.openTab(tab);
+      if (tab && tab !== this.entry.tab) this.openTab(tab);
       return;
     }
-    this.pushEntry({key,tab,query:'',sort:'population',limit:pageSize,scroll:0},fromPanel);
+    this.pushEntry({key,tab:tab??'overview',query:'',sort:'population',limit:pageSize,scroll:0},fromPanel);
+  }
+
+  allowedTabs(place) {
+    if(!place)return [];
+    if(place.type==='state')return ['overview','geography','settlements','resources'];
+    const extra=this.geographicTabs?.(place.record,place.type)??[];
+    if(place.type==='burg'&&place.record.cohorts)return [
+      'overview','population','housing','workforce','storage','supply','buildings','worksites',
+      ...(extra.includes('edit')?['edit']:[])
+    ];
+    return ['overview',...(['building','worksite'].includes(place.type)?extra:[])];
   }
 
   selectLocation(location, focusTitle=false) {
@@ -180,10 +218,24 @@ export class WorldInspector {
     const place=this.directory.get(this.entry.key);
     if(!place){this.close();return;}
     const scroll=this.body.scrollTop;
+    // The simulation can refresh a selected facility while the player types.
+    // Keep the active edit control and caret, while the edit controller holds
+    // the draft keyed by entity ID rather than a disposable DOM node.
+    const active=this.entry.tab==='edit'&&this.body.contains(document.activeElement)?document.activeElement:null;
+    const focusKey=active?.dataset.inspectorFocus??active?.id;
+    const selection=active&&typeof active.selectionStart==='number'?
+      [active.selectionStart,active.selectionEnd,active.selectionDirection]:null;
     this.selection=place;
     this.focus.disabled=!place.record.position;
     this.render();
     this.body.scrollTop=scroll;
+    if(focusKey&&this.entry.tab==='edit'){
+      const replacement=[...this.body.querySelectorAll('[data-inspector-focus],[id]')].find(el=>(el.dataset.inspectorFocus??el.id)===focusKey);
+      if(replacement&&!replacement.disabled){
+        replacement.focus({preventScroll:true});
+        if(selection&&typeof replacement.setSelectionRange==='function')replacement.setSelectionRange(...selection);
+      }
+    }
   }
 
   refreshMeasurements() {
@@ -197,7 +249,27 @@ export class WorldInspector {
     if (!this.panel.hidden && (this.entry?.tab === 'resources' || this.entry?.tab === 'overview' && this.selection?.type === 'burg')) this.render();
   }
 
+  openEdit(focus='name') {
+    if(!this.allowedTabs(this.selection).includes('edit'))return;
+    this.setCollapsed(false);
+    this.openTab('edit');
+    if(focus==='targets'){
+      const chooser=this.body.querySelector('.geographic-target-editor');
+      if(!chooser)return;
+      chooser.open=true;
+      const summary=chooser.querySelector('summary');
+      summary?.scrollIntoView({block:'nearest'});
+      summary?.focus({preventScroll:true});
+    }else{
+      const name=this.body.querySelector('[data-inspector-focus="entity-name"]');
+      name?.scrollIntoView({block:'nearest'});
+      name?.focus({preventScroll:true});
+      name?.select();
+    }
+  }
+
   openTab(tab) {
+    if(!this.entry||!this.allowedTabs(this.selection).includes(tab))return;
     const changed=this.entry.tab!==tab;
     this.entry.tab = tab;
     this.render();
@@ -213,26 +285,30 @@ export class WorldInspector {
     $('entity-name').title = $('entity-name').textContent = this.directory.name(place);
     const color = record.source?.color ?? this.directory.states.get(record.ownerId??record.stateId)?.source.color;
     $('entity-color').style.backgroundColor = /^#[0-9a-f]{6}$/i.test(color ?? '') ? color : '';
-    $('entity-tabs').setAttribute('aria-label',state?'Nation information':kind+' information');
+    const allowed=this.allowedTabs(place);
+    if(!allowed.includes(this.entry.tab))this.entry.tab='overview';
+    this.tabList.hidden=allowed.length<=1;
+    this.rename.hidden=!allowed.includes('edit');
+    this.tabList.setAttribute('aria-label',state?'Nation information':kind+' information');
+    this.panel.dataset.facilityTabs=String(['building','worksite'].includes(place.type)&&allowed.length>1);
     for (const tab of this.tabs) {
-      const allowed=state?['overview','geography','settlements','resources']:place.type==='burg'&&record.cohorts?
-        ['overview','population','housing','workforce','storage','supply','buildings','worksites']:['overview'];
       tab.hidden = !allowed.includes(tab.dataset.tab);
       const active = tab.dataset.tab === this.entry.tab;
       tab.setAttribute('aria-selected', String(active));
       tab.tabIndex = active ? 0 : -1;
     }
     const activeTab = this.tabs.find(tab => tab.dataset.tab === this.entry.tab);
-    this.body.setAttribute('role','tabpanel');
-    this.body.setAttribute('aria-labelledby',activeTab.id);
+    this.body.setAttribute('role',this.tabList.hidden?'region':'tabpanel');
+    this.body.setAttribute('aria-labelledby',this.tabList.hidden?'entity-name':activeTab.id);
     this.body.tabIndex = 0;
     let content;
     if (this.entry.tab === 'settlements') content = this.settlementList(record);
     else if (this.entry.tab === 'geography') content = this.nationGeography(record);
     else if (this.entry.tab === 'resources') content = this.nationResources(record);
     else if (state) content = this.nationOverview(place);
+    else if (['edit','advisor'].includes(this.entry.tab)) content = this.geographicDetails?.(record,this.entry.tab);
     else if (place.type==='burg') content = this.entry.tab==='overview'?this.settlementOverview(place):this.settlementDetails(record,this.entry.tab);
-    else content = this.geographicDetails?.(record);
+    else content = this.geographicDetails?.(record,this.entry.tab);
     this.body.replaceChildren(content);
     const link=this.managementLink?.(place,this.entry.tab);
     if(link)this.body.append(button(link.label,link.open,'entity-action management-context-link'));

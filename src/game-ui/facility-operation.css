@@ -1,0 +1,88 @@
+/* Shared production visual language: compact ledger facts and the actual
+   recipe as a flow, rather than an inferred throughput dashboard. */
+.facility-operation {
+ display:grid;gap:8px;min-width:0;container:facility-operation / inline-size;
+}
+.facility-operation .ledger-heading {margin:0;font-size:17px}
+.facility-operation .facility-status {
+ margin:0;padding:7px 9px;border-inline-start:3px solid var(--highlight-rule);
+ background:var(--surface-inset);font-size:13px;font-weight:600;color:var(--text);
+}
+.facility-operation .facility-status[data-blocked=true] {
+ border-inline-start-color:var(--warning,#dbac86);color:var(--warning,#dbac86);
+}
+.facility-operation .facility-facts {
+ display:grid;grid-template-columns:minmax(68px,.7fr) minmax(0,1.3fr);gap:0;
+ min-width:0;margin:0;background:var(--surface-inset);border:1px solid var(--line);
+}
+.facility-operation .facility-facts>* {margin:0;padding:5px 8px;min-width:0;overflow-wrap:anywhere}
+.facility-operation .facility-facts>:nth-child(n+3) {border-top:1px solid var(--line)}
+.facility-operation .facility-facts dt {color:var(--muted);font-size:11px}
+.facility-operation .facility-facts dd {font-size:12px;color:var(--text);font-weight:550}
+.facility-operation .facility-recipe-form {
+ display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin:0;padding:7px 8px;
+ border:1px solid var(--line);background:var(--surface-inset);
+}
+.facility-operation .facility-recipe-form label {display:grid;gap:4px;flex:1 1 130px;min-width:0;font-size:11px;color:var(--muted)}
+.facility-operation .facility-recipe-form select {
+ width:100%;min-width:0;max-width:100%;min-height:32px;color:var(--text);background:var(--panel-2);
+ border:1px solid var(--edge);font:inherit;font-size:12px;padding:4px;
+}
+.facility-operation .facility-recipe-form button {width:auto;min-height:32px;margin:0;padding:5px 9px;flex:none}
+.facility-operation .facility-recipe-lock {flex-basis:100%;color:var(--muted);font-size:11px}
+.facility-operation .facility-flow[hidden],.facility-operation .facility-recipe-lock[hidden] {display:none}
+.facility-flow {
+ display:grid;gap:7px;min-width:0;padding:8px;border:1px solid var(--line);
+ background:linear-gradient(105deg,var(--highlight-wash),transparent 90%),var(--surface-inset);
+}
+.facility-flow-heading {display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 8px;font-size:13px;font-weight:650}
+.facility-flow-kicker,.facility-flow h4 {color:var(--muted);font-size:10px;font-weight:650;letter-spacing:.065em;text-transform:uppercase}
+.facility-flow-body {display:grid;grid-template-columns:minmax(0,1fr) 10px minmax(0,.82fr) 10px minmax(0,1fr);align-items:stretch;gap:4px;min-width:0}
+.facility-flow-body>section {display:grid;align-content:start;gap:6px;min-width:0;border:1px solid var(--line);padding:7px;background:var(--surface-inset)}
+.facility-flow-body>section>h4 {margin:0;overflow-wrap:anywhere}
+.facility-flow-arrow {align-self:center;text-align:center;font-size:19px;color:var(--muted);font-weight:650}
+.facility-flow-process {text-align:center}
+.facility-flow-process>.content-icon {justify-self:center;width:30px;height:30px}
+.facility-flow-process>strong {font-size:11px;overflow-wrap:anywhere}
+.facility-flow-list {display:grid;gap:4px;margin:0;padding:0;list-style:none;min-width:0}
+.facility-flow-material {
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 5px;
+ min-width:0;padding:5px;border:1px solid var(--line);background:var(--field);font-size:11px;
+}
+.facility-flow-material:has(>.content-icon) {grid-template-columns:auto minmax(0,1fr)}
+.facility-flow-material .catalogue-inline {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:inherit}
+.facility-flow-material .illustrated-label {min-width:0;max-width:100%;align-items:center;gap:4px}
+.facility-flow-material .content-icon--item {width:26px;height:26px}
+.facility-flow-material .content-icon--item img {width:20px;height:20px}
+.facility-flow-material .catalogue-term {min-width:0;overflow-wrap:anywhere;line-height:1.22}
+.facility-flow-material .facility-flow-quantity {color:var(--text);font-size:11px;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+.facility-flow-material[data-blocked=true] {border-inline-start:2px solid var(--warning,#dbac86);background:color-mix(in srgb,var(--warning,#dbac86) 7%,var(--field))}
+.facility-flow-material .facility-flow-short {grid-column:1/-1;font-size:10px;color:var(--warning,#dbac86);font-weight:650;letter-spacing:.03em;text-transform:uppercase}
+.facility-progress {display:grid;gap:3px;text-align:start;min-width:0}
+.facility-progress-head {display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 4px;color:var(--muted);font-size:10px}
+.facility-progress-head span:last-child {color:var(--text);font-variant-numeric:tabular-nums}
+.facility-progress progress {appearance:none;display:block;width:100%;height:5px;margin:0;border:none;background:var(--line);border-radius:0;accent-color:var(--accent)}
+.facility-progress progress::-webkit-progress-bar {background:var(--line)}
+.facility-progress progress::-webkit-progress-value {background:var(--accent)}
+.facility-progress progress::-moz-progress-bar {background:var(--accent)}
+.facility-advice-list {display:grid;gap:7px;min-width:0}
+.facility-advice-card {display:grid;gap:4px;min-width:0;padding:8px 10px;background:var(--surface-inset);border:1px solid var(--line);border-inline-start:2px solid var(--highlight-rule)}
+.facility-advice-card[data-tone=warning] {border-inline-start-color:var(--warning,#dbac86)}
+.facility-advice-card>strong {font-size:12px;color:var(--text)}
+.facility-advice-card>p {font-size:12px;margin:0;color:var(--secondary);overflow-wrap:anywhere}
+.facility-operation .facility-workforce-link {justify-self:start;width:auto;margin:0}
+.worksite-primary-metrics>[data-metric="harvest-targets"],
+.worksite-primary-metrics>[data-metric="shared-reserves"],
+.worksite-primary-metrics>[data-metric="use-after-harvest"] {grid-column:1/-1}
+.worksite-target-links {display:flex;flex-wrap:wrap;gap:4px 9px}
+.worksite-target-links .catalogue-inline {width:auto;min-width:0;margin:0;padding:0;text-align:start}
+.worksite-target-actions {display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 3px}
+.worksite-target-actions .entity-action {width:auto;margin:0;padding:5px 9px}
+@container facility-operation (max-width:470px) {
+ .facility-flow-body {grid-template-columns:minmax(0,1fr)}
+ .facility-flow-arrow {transform:rotate(90deg);line-height:1;justify-self:center}
+ .facility-flow-process {grid-template-columns:auto minmax(0,1fr);align-items:center;text-align:start}
+ .facility-flow-process>.content-icon {justify-self:start;grid-row:1/2}
+ .facility-flow-process>.facility-progress {grid-column:1/-1}
+ .facility-flow-material {grid-template-columns:minmax(0,1fr) auto}
+}

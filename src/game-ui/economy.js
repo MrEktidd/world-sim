@@ -2,7 +2,7 @@ import {foodForecastCard,selectsFoodWorksite} from './worksite-food.js';
 import {foodOutlook} from '../simulation/food-outlook.js';
 import {incomingFood} from '../simulation/food-security.js';
 import {foodDays,foodFlowText,rationCount} from './food-alert.js';
-import {bindCatalogueReference,catalogueLink,catalogueMaterials} from './catalogue.js';
+import {bindCatalogueReference,catalogueLink,catalogueMaterials,illustratedLabel} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {dataChart} from './chart.js';
 import {populationPanel} from './population-panel.js';
@@ -14,7 +14,7 @@ import {isPlayerResource,registry} from '../resources/registry.js';
 import {cohortTotal,demographicBreakdown,MAX_AGE} from '../simulation/demographics.js';
 import {economicIndex,inventoryTotals,localInventories,nationalEconomy,workforceReport,workforceSummary,workplaceReport} from '../simulation/economy.js';
 import {inventoryId,inventoryUsage} from '../simulation/inventory.js';
-import {formatScaledQuantity} from '../simulation/quantity.js';
+import {formatQuantity,formatScaledQuantity} from '../simulation/quantity.js';
 import {button,dataTable,element,stats} from './ui.js';
 
 const numeric=value=>value.toLocaleString(undefined,{maximumFractionDigits:2});
@@ -463,58 +463,154 @@ export function nationalPanels(state,{select},changed,report=nationalEconomy(sta
 
 export const facilityPhase={plan:'Plan',waiting:'Waiting for materials',building:'Building',operational:'Operational'};
 
-export function facilityProduction(state,site,radius,command){
- const root=element('section',undefined,'entity-section');
+// A small flow diagram shows the exact recipe and its actual input blockers.
+// The recipe's alternative requirements are kept intact: a representative icon
+// is decorative, not a promise that one particular eligible good is required.
+function recipeMaterialRow(requirement,failed=false){
+ const row=element('li',undefined,'facility-flow-material');
+ row.dataset.blocked=String(failed);
+ const id=requirement.goods[0];
+ if(requirement.goods.length===1&&!requirement.alternative){
+  const link=button(null,null,'catalogue-inline');
+  link.append(illustratedLabel(id));
+  bindCatalogueReference(link,id,'good');
+  row.append(link,element('strong',formatQuantity(id,requirement.amount),'facility-flow-quantity'));
+ }else{
+  const icon=contentIcon(registry.definitions.get(id)??{id},{item:true});
+  icon.title='Example compatible material';
+  row.append(icon,catalogueMaterials([requirement]));
+ }
+ if(failed)row.append(element('small','Not covered','facility-flow-short'));
+ return row;
+}
+
+function facilityProgress(label,unit){
+ const root=element('div',undefined,'facility-progress'),head=element('div',undefined,'facility-progress-head');
+ const value=element('span'),bar=element('progress');
+ bar.max=1;bar.value=0;bar.setAttribute('aria-label',label);
+ head.append(element('span',label),value);root.append(head,bar);
+ return {root,update(current,total){
+  value.textContent=numeric(current)+' / '+numeric(total)+' '+unit;
+  bar.max=Math.max(total,1);bar.value=Math.max(0,Math.min(current,total));
+  bar.setAttribute('aria-valuetext',value.textContent);
+ }};
+}
+
+function facilityAdvisorReadout(report,live){
+ const {status,workers,recipe,missing,workLoss,workersForFastestBatch}=report;
+ const advice=[];
+ if(missing.length)advice.push(['warning','Supply first',
+  'These requirements are not fully covered by usable local stock. Nearby goods may be reserved or earmarked; secure enough for '+
+  (live.construction.phase==='operational'?'the complete batch.':'the construction cost.')]);
+ else if(status==='Output storage is full')advice.push(['warning','Make room for production','Free local storage or arrange delivery to another settlement so the next output can be stored.']);
+ else if(status==='Outside the settlement storage network')advice.push(['warning','Reconnect this workplace','It needs a valid connection to its supporting settlement before materials can move.']);
+ else if(status==='Missing recipe knowledge')advice.push(['warning','Research is required','Choose a known recipe or complete the research needed for this one.']);
+ else if(status==='Choose a recipe')advice.push(['neutral','Choose a recipe','Compare the recipe inputs and outputs, then explicitly assign the recipe that serves local demand.']);
+ else if(status==='No crew assigned'||status==='No builders assigned')advice.push(['warning','Assign labour','Move available workers here using the supporting settlement workforce controls.']);
+ else if(status==='Ready to queue construction')advice.push(['neutral','Queue the plan','Authorize construction when the settlement has materials and workers to spare.']);
+ else if(status==='All orders paused or complete'||status==='Complete'||status==='Stock target met'||status==='Paused')
+  advice.push(['neutral','No active work required','Review the active production orders if you want this workplace to continue making goods.']);
+ if(recipe&&Number.isFinite(workersForFastestBatch)&&workersForFastestBatch>0&&workers>workersForFastestBatch){
+  const excess=workers-workersForFastestBatch;
+  advice.push(['neutral','Possible labour reallocation',workersForFastestBatch+' '+(workersForFastestBatch===1?'worker reaches':'workers reach')+
+   ' the fastest batch time. Consider reassigning '+excess+' '+(excess===1?'worker':'workers')+' if needed elsewhere.']);
+ }
+ if(workLoss)advice.push(['warning','Hunger is reducing productivity',numeric(workLoss*100)+'% fewer workshop hours. Improve local food supply to restore pace.']);
+ if(!advice.length)advice.push(['neutral',live.batch?'Batch underway':'No immediate intervention','Monitor supply, labour and demand before commissioning more production.']);
+ return advice;
+}
+
+export function facilityProduction(state,site,radius,command,{advisorOnly=false,openWorkforce}={}){
+ const root=element('section',undefined,'entity-section facility-operation');
  const def=geographicDefinitions.get(site.definitionId);
  const {construction:job}=site,owned=site.ownerId===state.playerId;
  const building=job.phase!=='operational',recipes=siteRecipes.get(site.definitionId);
- const report=element('dl');
- const statusLine=element('p',null,'supply-runway');
- let refreshForm;
+ const report=element('dl',undefined,'facility-facts');
+ const statusLine=element('p',null,'supply-runway facility-status');
+ const flow=element('div',undefined,'facility-flow');
+ const flowHeading=element('div',undefined,'facility-flow-heading');
+ const flowBody=element('div',undefined,'facility-flow-body');
+ const input=element('section',undefined,'facility-flow-input'),inputRows=element('ul',undefined,'facility-flow-list');
+ const process=element('section',undefined,'facility-flow-process'),processTitle=element('strong'),work=facilityProgress('Work done','worker-hours'),elapsed=facilityProgress('Elapsed time','days minimum');
+ const output=element('section',undefined,'facility-flow-output'),outputRows=element('ul',undefined,'facility-flow-list');
+ const inputHeading=element('h4','Inputs per batch'),outputHeading=element('h4','Outputs per batch');
+ input.append(inputHeading,inputRows);
+ const processIcon=contentIcon(def,{item:false});
+ process.append(processIcon,processTitle,work.root,elapsed.root);
+ output.append(outputHeading,outputRows);
+ const arrow=()=>{const span=element('span','›','facility-flow-arrow');span.setAttribute('aria-hidden','true');return span;};
+ flowBody.append(input,arrow(),process,arrow(),output);flow.append(flowHeading,flowBody);
+ const advisor=element('section',undefined,'facility-advice');
+ advisor.append(element('h3','Advisor','ledger-heading'));
+ const advisorRows=element('div',undefined,'facility-advice-list');advisor.append(advisorRows);
+ let refreshForm,flowKey,adviceKey,reportKey;
  root.dataset.facilityProduction=site.id;
- root.append(element('h3',!building&&recipes?'Processing':'Construction','ledger-heading'),statusLine,report);
- if(owned&&job.phase==='plan')root.append(button('Queue construction',()=>command({type:'queue-construction',id:site.id}),'entity-action'));
- if(owned&&!building&&recipes){
-  const form=element('form',undefined,'staffing-form'),label=element('label','Assigned recipe'),select=element('select');
+ root.append(element('h3',advisorOnly?(building?'Construction advice':'Production advice'):!building&&recipes?'Processing':'Construction','ledger-heading'),statusLine);
+ if(!advisorOnly&&owned&&job.phase==='plan')root.append(button('Queue construction',()=>command({type:'queue-construction',id:site.id}),'entity-action'));
+ if(!advisorOnly&&owned&&!building&&recipes){
+  const form=element('form',undefined,'staffing-form facility-recipe-form'),label=element('label','Assigned recipe'),select=element('select');
   const nation=state.nations.find(nation=>nation.id===site.ownerId);
   select.append(new Option('No recipe',''));
   const groups=new Map();
   for(const recipe of recipes.filter(row=>nation.knowledge.includes(row.knowledge))){
    if(recipe.family&&!groups.has(recipe.family)){
     const group=element('optgroup');
-    group.label=recipe.family;
-    groups.set(recipe.family,group);
-    select.append(group);
+    group.label=recipe.family;groups.set(recipe.family,group);select.append(group);
    }
    (groups.get(recipe.family)??select).append(new Option(recipe.name,recipe.id));
   }
   select.value=site.recipeId??'';
-  select.disabled=Boolean(site.batch);
-  const submit=element('button','Set recipe');
-  submit.type='submit';submit.disabled=select.disabled;
+  const submit=element('button','Set recipe'),lock=element('small',undefined,'facility-recipe-lock');
+  const refreshSelectionNote=()=>{
+   const pending=!select.disabled&&select.value!==(displayedRecipe??'');
+   lock.hidden=!select.disabled&&!pending;
+   if(pending)lock.textContent='Selection not applied. The current recipe is shown below until Set recipe is pressed.';
+  };
+  select.onchange=refreshSelectionNote;
+  submit.type='submit';
   form.onsubmit=event=>{
    event.preventDefault();
    command({type:'set-facility-recipe',id:site.id,recipeId:select.value||null});
   };
   let displayedRecipe=site.recipeId;
   refreshForm=live=>{
-   if(displayedRecipe!==live.recipeId){
-    displayedRecipe=live.recipeId;
-    select.value=live.recipeId??'';
-   }
+   if(displayedRecipe!==live.recipeId){displayedRecipe=live.recipeId;select.value=live.recipeId??'';}
    select.disabled=submit.disabled=Boolean(live.batch||live.orders?.length);
+   lock.textContent=live.batch?'Recipe locked until the current batch finishes.':live.orders?.length?'Manage queued recipes in the Industry orders panel.':'';
+   refreshSelectionNote();
   };
-  label.append(select);form.append(label,submit);root.append(form);
+  label.append(select);form.append(label,submit,lock);root.append(form);
  }
+ if(!advisorOnly)root.append(report,flow);
+ if(advisorOnly){advisor.querySelector('h3').hidden=true;root.append(advisor);}
+ // Keep local workforce action visible without requiring an unrelated tab.
+ if(owned&&openWorkforce)root.append(button('Manage workforce',openWorkforce,'entity-action facility-workforce-link'));
  root.refresh=current=>{
   const live=economicIndex(current).holders.get(site.id);
   if(!live?.construction)return;
   const job=live.construction;
   refreshForm?.(live);
-  const {status,workers,recipe,missing,workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch,requiredHours,capacityLots}=facilityReport(current,live,radius);
+  const result=facilityReport(current,live,radius);
+  const {status,workers,recipe,missing,workLoss,minimumDays,crewHours,expectedDays,workersForFastestBatch,requiredHours,capacityLots}=result;
   statusLine.textContent=status;
-  statusLine.classList.toggle('geographic-warning',Boolean(missing.length||status==='Output storage is full'));
+  const blocked=Boolean(missing.length||status==='Output storage is full'||status==='Outside the settlement storage network'||status.startsWith('No ')||status==='Missing recipe knowledge');
+  statusLine.classList.toggle('geographic-warning',blocked);
+  statusLine.dataset.blocked=String(blocked);
+  if(advisorOnly){
+   const notes=facilityAdvisorReadout(result,live),key=JSON.stringify([notes,missing]);
+   if(key!==adviceKey){
+    adviceKey=key;
+    advisorRows.replaceChildren(...notes.map(([tone,title,copy])=>{
+     const card=element('article',undefined,'facility-advice-card');card.dataset.tone=tone;
+     card.append(element('strong',title),element('p',copy));
+     if(title==='Supply first'&&missing.length){const needs=element('p');needs.append('Requirements not covered: ',catalogueMaterials(missing));card.append(needs);}
+     return card;
+    }));
+   }
+   return;
+  }
   const rows=[['Stage',facilityPhase[job.phase]]];
+  flow.hidden=building||!recipe;
   if(building){
    rows.push(['Materials',catalogueMaterials(def.construction.materials)],
     ['Funding',job.phase==='building'?'Materials consumed':job.holds.length?'Materials reserved':'Awaiting reservation'],
@@ -523,19 +619,32 @@ export function facilityProduction(state,site,radius,command){
    rows.push(['Crew',workers+(recipe?' · '+numeric(crewHours)+' effective work hours/day':'')]);
    if(workLoss)rows.push(['Hunger effect',numeric(workLoss*100)+'% fewer workshop hours'+(recipe&&minimumDays>recipe.days?' · at least '+minimumDays+' days per batch':'')]);
    if(recipe){
-    const requirements=goods=>catalogueMaterials(Object.entries(goods).map(([id,amount])=>({goods:[id],amount})));
-    rows.push(['Recipe',catalogueLink(recipe.id,null,'recipe')],['Inputs per batch',catalogueMaterials(recipeMaterials(recipe))],
-     ['Outputs per batch',requirements(recipe.outputs)],
-     ['Processing pace',expectedDays?('About '+expectedDays+(expectedDays===1?' day':' days')+' per batch · one batch at a time'):'One batch at a time · assign workers to begin'],
-     ['Work done',numeric(live.batch?.hours??0)+' / '+requiredHours+' worker-hours'],
-     ['Elapsed time',Math.min(live.batch?current.day-live.batch.startedDay+1:0,minimumDays)+' / '+minimumDays+' days minimum']);
+    rows.push(['Processing pace',expectedDays?('About '+expectedDays+(expectedDays===1?' day':' days')+' per batch · one batch at a time'):'One batch at a time · assign workers to begin']);
     if(capacityLots>1)rows.push(['Batch capacity',numeric(capacityLots)+' lots · '+numeric(live.batch?.lots??0)+' underway']);
-    if(workers>workersForFastestBatch)rows.push(['Staffing tip',workersForFastestBatch+' '+(workersForFastestBatch===1?'worker reaches':'workers reach')+' the fastest batch time']);
+    if(Number.isFinite(workersForFastestBatch)&&workersForFastestBatch>0&&workers>workersForFastestBatch)rows.push(['Staffing tip',workersForFastestBatch+' '+(workersForFastestBatch===1?'worker reaches':'workers reach')+' the fastest batch time']);
     if(live.lastBatchDay!==undefined)rows.push(['Last batch','Campaign day '+(live.lastBatchDay+1)]);
+    const materials=recipeMaterials(recipe);
+    // Missing rows are canonical cached requirements, not a count of missing
+    // units. Mark an uncovered requirement and show its full recipe quantity.
+    const key=JSON.stringify([recipe.id,missing,Boolean(live.batch)]);
+    if(flowKey!==key){
+     flowKey=key;
+     flowHeading.replaceChildren(element('span','Recipe','facility-flow-kicker'),catalogueLink(recipe.id,null,'recipe'));
+     inputRows.replaceChildren(...materials.map(req=>recipeMaterialRow(req,missing.includes(req))));
+     outputRows.replaceChildren(...Object.entries(recipe.outputs).map(([id,amount])=>recipeMaterialRow({goods:[id],amount})));
+    }
+    inputHeading.textContent=capacityLots>1?'Inputs per lot':'Inputs per batch';
+    outputHeading.textContent=capacityLots>1?'Outputs per lot':'Outputs per batch';
+    processTitle.textContent=live.batch?'Batch in progress'+(live.batch.lots>1?' · '+live.batch.lots+' lots':''):def.name;
+    work.update(live.batch?.hours??0,requiredHours);
+    elapsed.update(Math.min(live.batch?current.day-live.batch.startedDay+1:0,minimumDays),minimumDays);
    }
   }
-  if(missing.length)rows.push(['Needed',catalogueMaterials(missing)]);
-  stats(report,rows);
+  if(missing.length)rows.push([building?'Construction requirements not covered':'Needed for batch',catalogueMaterials(missing)]);
+  // Refresh only when values visibly change so catalogue hovers stay anchored.
+  const probe=element('dl');stats(probe,rows);
+  const key=JSON.stringify([recipe?.id,probe.textContent,[...probe.querySelectorAll('[data-catalogue-ref]')].map(el=>el.dataset.catalogueRef)]);
+  if(key!==reportKey){reportKey=key;report.replaceChildren(...probe.childNodes);}
  };
  root.refresh(state);
  return root;

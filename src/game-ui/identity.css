@@ -134,3 +134,29 @@ button:disabled {cursor:default;opacity:.54}
   --perimeter:rgba(25,25,26,var(--bar-alpha));
  }
 }
+
+/* A facility's working views are navigation, not primary actions. A read-only
+   one-view inspector hides its tab strip entirely. */
+#atlas-app #world-inspector[data-facility-tabs=true] #entity-tabs {
+ display:flex;gap:4px;margin:0 16px;border-bottom:1px solid var(--line);
+}
+#atlas-app #world-inspector[data-facility-tabs=true] #entity-tabs button {
+ flex:1 1 0;min-width:0;width:auto;padding:6px 8px;min-height:30px;
+ background:none;box-shadow:none;border:1px solid transparent;border-bottom:2px solid transparent;
+ color:var(--muted);font-size:11px;line-height:1.25;text-align:center;
+}
+#atlas-app #world-inspector[data-facility-tabs=true] #entity-tabs button[aria-selected=true] {
+ background:var(--highlight-wash);border-color:transparent;
+ border-bottom-color:var(--highlight-rule);color:var(--text);font-weight:650;
+}
+#atlas-app #world-inspector[data-facility-tabs=true] #entity-tabs button:not([aria-selected=true]):hover {
+ background:var(--hover);color:var(--text);
+}
+#atlas-app #world-inspector[data-collapsed=true][data-facility-tabs=true] #entity-tabs {display:none}
+
+#entity-toolbar .entity-name-row {display:flex;align-items:center;gap:4px;min-width:0}
+#entity-toolbar .entity-name-row #entity-name {flex:0 1 auto}
+#atlas-app #entity-toolbar #entity-rename {width:25px;height:25px;min-width:25px;flex:none;padding:4px;display:grid;place-items:center;color:var(--muted);border:1px solid transparent;background:none}
+#atlas-app #entity-toolbar #entity-rename:hover {color:var(--text);background:var(--hover);border-color:var(--selected-edge)}
+#atlas-app #entity-toolbar #entity-rename svg {width:15px;height:15px;pointer-events:none}
+#atlas-app #entity-toolbar.is-collapsed #entity-rename {display:none}

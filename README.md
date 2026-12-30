@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.39 — From Harvest to Hearth
+# World Sim — Alpha 0.4.391 — The Workplace Inspector
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -7,6 +7,10 @@
 World Sim is a local-first ancient civilization strategy game built on the WorldBuilder globe. In **Dawn of Civilization** you survey an Azgaar world, pick a site and found a nation. You can inspect your territory, establish settlements, plan buildings and designate operating regions for worksites. The calendar, settlement labour pools, and physical inventories are available in every founded campaign.
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
+
+## The Workplace Inspector
+
+Select an existing workplace on the map to inspect production, check its inputs and output, or edit its name and operating settings. Contextual advice draws on the same underlying production and supply reports. See [workplace inspector design and validation](docs/workplace-inspector.md).
 
 ## From Harvest to Hearth
 

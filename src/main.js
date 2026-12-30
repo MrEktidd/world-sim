@@ -14,6 +14,7 @@ import {inventoryId} from './simulation/inventory.js';
 import {facilityInventory,facilityProduction,facilityWorkforce,settlementPanel} from './game-ui/economy.js';
 import {housingPanel} from './game-ui/settlement-housing.js';
 import {removalLabel} from './simulation/geographic.js';
+import {geographicDefinitions} from './definitions/geographic.js';
 import {defaultMapView,foundingBoundaries,mapLayers} from './game-ui/map-preferences.js';
 import {restore as restoreSimulation} from './simulation/engine.js';
 import {GeographicEdit} from './game-ui/geographic-edit.js';
@@ -59,10 +60,10 @@ import {ThematicMap} from './world/thematic-map.js';
 import {NationResources} from './nation-resources.js';
 import {renderScale,adjustScale} from './render-quality.js';import {GlobeRenderer} from './renderer.js';import {BIOMES,DEFAULT_VIEW,clamp,wrap,pick,sample} from './geo.js';
 // An older service worker can still deliver the previous HTML during activation.
-if(document.documentElement.dataset.worldSimRelease!=='0.4.39'){
+if(document.documentElement.dataset.worldSimRelease!=='0.4.391'){
  const current=new URL(location.href);
- if(current.searchParams.get('release')!=='0.4.39'){
-  current.searchParams.set('release','0.4.39');
+ if(current.searchParams.get('release')!=='0.4.391'){
+  current.searchParams.set('release','0.4.391');
   location.replace(current);
  }else document.getElementById('project-message').textContent='Reload World Sim after its update finishes.';
  await new Promise(()=>{});
@@ -114,18 +115,37 @@ const politicalTooltip=$('political-tooltip');
 const nationResources=new NationResources();
 const entityInspector = new WorldInspector({
  openEntity:inspectEntry,
- geographicDetails(entity){
-  const content=geography.inspect(entity);
+ geographicTabs(entity){
+  if(!game.state?.playerId||entity.ownerId!==game.state.playerId||!geographicDefinitions.has(entity.definitionId))return [];
+  return ['edit',...(!entity.cohorts&&(entity.region||entity.construction)?['advisor']:[])];
+ },
+ geographicDetails(entity,tab='overview'){
+  if(tab==='edit')return geography.editorDetails(entity);
+  const advisorOnly=tab==='advisor',content=advisorOnly?null:geography.inspect(entity);
+  const openWorkforce=advisorOnly&&entity.ownerId===game.state.playerId?()=>{
+   const current=game.state.facilities.find(site=>site.id===entity.id);
+   const town=game.state.settlements.find(row=>row.id===current?.settlementId);
+   if(town)game.api.selectSettlement(town,'workforce');
+  }:undefined;
   if(!entity.cohorts){
-   const staffing=facilityWorkforce(game.state,entity,game.api.selectSettlement);
+   const staffing=advisorOnly?null:facilityWorkforce(game.state,entity,game.api.selectSettlement);
    if(entity.region){
+    const definition=geographicDefinitions.get(entity.definitionId);
+    const owned=entity.ownerId===game.state.playerId;
     const production=worksiteProduction(entity,()=>game.state,game.record.world,
      ()=>game.economic({type:'haul-worksite-goods',id:entity.id}),
      ()=>game.economic({type:'abandon-worksite',id:entity.id}),
      input=>game.economic(input),{
       openStorage:town=>{if(town)game.api.selectSettlement(town,'storage');},
-      openSupply:town=>{if(town)game.api.selectSettlement(town,'supply');}
+      openSupply:town=>{if(town)game.api.selectSettlement(town,'supply');},
+      advisorOnly,openWorkforce,
+      editTargets:owned&&definition?.resourceGroups&&!definition.cultivation?()=>entityInspector.openEdit('targets'):undefined,
+      editRegion:owned?()=>{
+       const current=game.state.facilities.find(site=>site.id===entity.id);
+       if(current?.ownerId===game.state.playerId)geography.change(current,'edit-worksite','edit');
+      }:undefined
      });
+    if(advisorOnly)return production;
     if(staffing)production.append(staffing.querySelector('button'));
     const panel=document.createDocumentFragment();
     panel.append(production,content);
@@ -134,8 +154,10 @@ const entityInspector = new WorldInspector({
     return panel;
    }
    if(entity.construction){
+    const production=facilityProduction(game.state,entity,game.record.world.radius,input=>game.economic(input),{advisorOnly,openWorkforce});
+    if(advisorOnly)return production;
     const panel=document.createDocumentFragment();
-    panel.append(facilityProduction(game.state,entity,game.record.world.radius,input=>game.economic(input)));
+    panel.append(production);
     if(staffing)panel.append(staffing);
     panel.append(content);
     const inventory=facilityInventory(game.state,entity,game.record.world.radius);
@@ -482,13 +504,13 @@ const geography=new GeographicEdit({
   layout.popover();
  },
  release:()=>mapTools.release('geography'),
- select(entity,focus=false){
+ select(entity,focus=false,tab=null){
   if(!entity)return;
   const key=(entity.definitionId==='settlement'?'burg':entity.region?'worksite':'building')+':'+entity.id;
   const place=entityInspector.directory.get(key);
   if(!place)return;
   if(focus)focusPlace(place);
-  entityInspector.select(place);
+  entityInspector.select(place,false,tab);
  },
  notify:toast,
  redraw:()=>{dirty=true;},

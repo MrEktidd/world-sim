@@ -9,8 +9,8 @@ import {extractionRecipes} from '../definitions/extraction.js';
 import {catalogueLink,catalogueMaterials,cataloguePreview,illustratedLabel,bindCatalogueReference} from './catalogue.js';
 import {eligibleResources,geographicDefinitions} from '../definitions/geographic.js';
 import {facilityPhase} from './economy.js';
-import {borderReportingRangeM,distanceOutsideTerritory,geographicEntities,inspectPlacement,operatingLimits,removalLabel,worksiteResources} from '../simulation/geographic.js';
-import {circleRadiusForArea,distanceM,localChart,MAX_VERTICES,validPosition} from '../world/operating-region.js';
+import {borderReportingRangeM,distanceOutsideTerritory,geographicEntities,geographicEntity,inspectPlacement,operatingLimits,removalLabel,worksiteResources} from '../simulation/geographic.js';
+import {circleRadiusForArea,distanceM,localChart,MAX_VERTICES,regionGeometry,validPosition} from '../world/operating-region.js';
 import {button,element} from './ui.js';
 import {renderBuildCatalogue} from './build-catalogue.js';
 import {worksiteFoodForecast} from '../simulation/extraction.js';
@@ -151,6 +151,7 @@ export class GeographicEdit {
  }
 
  bind(state,world,visible=state){
+  if(this.state?.id!==state.id||this.state?.playerId!==state.playerId||this.world!==world){this.editDraft=null;this.inspectDetails=null;}
   const changed=this.world!==world||this.state?.settlements!==state.settlements||!sameFacilityPresentation(this.state?.facilities,state.facilities);
   const changedKnowledge=this.state?.nations!==state.nations;
   this.state=state;this.world=world;
@@ -189,7 +190,7 @@ export class GeographicEdit {
   $('geographic-area-over').hidden=!oversized;
  }
 
- start(definitionId,position,existing=null,action,survey){
+ start(definitionId,position,existing=null,action,survey,returnTab){
   if(!this.state?.playerId)return;
   const definition=geographicDefinitions.get(definitionId);
   if(!definition||definition.upcoming)return;
@@ -213,7 +214,7 @@ export class GeographicEdit {
   this.current={input:{type,definitionId,...(existing?{id:existing.id}:{}),
    name:existing?.name??definition.name,position:position??existing?.position,region,
    settlementId:existing?.settlementId,associationMode:existing?.associationMode??'automatic',supportId:existing?.supportId??null,resourceTargets:[...(survey?.input.resourceTargets??existing?.resourceTargets??[])]},
-   original:existing,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null,
+   original:existing,returnTab,history:[],closed:Boolean(existing?.region?.type==='polygon'),initialRadius:region?.radiusM,activeVertex:null,
    materials:!existing&&definition.construction?catalogueMaterials(definition.construction.materials):null};
   if(type==='associate-entity'){
    delete this.current.input.position;
@@ -233,13 +234,16 @@ export class GeographicEdit {
   this.api.mapFocus();
  }
 
- change(entity,type){
-  this.start(entity.definitionId,entity.position,entity,type);
+ change(entity,type,returnTab='edit'){
+  if(!entity)return;
+  const live=geographicEntity(this.state,entity.id);
+  if(live?.ownerId!==this.state.playerId)return;
+  this.start(live.definitionId,live.position,live,type,undefined,returnTab);
  }
 
  cancel(restore=false){
   if(!this.current)return;
-  const original=this.current.original;
+  const {original,returnTab}=this.current;
   clearTimeout(this.foodPreviewTimer);
   this.foodPreview.update(null);
   this.clearSurveyHover();
@@ -251,7 +255,7 @@ export class GeographicEdit {
   this.panel.hidden=true;
   this.api.release();
   this.api.redraw();
-  if(restore&&original)this.api.select(original);
+  if(restore&&original)this.api.select(geographicEntity(this.state,original.id),false,returnTab);
  }
 
  controls(){
@@ -268,7 +272,12 @@ export class GeographicEdit {
   }else if(check.parentElement.firstElementChild!==check)check.parentElement.prepend(check);
   $('geographic-title').textContent=association?'Reassign facility':original?
    (region?'Edit operating region':'Correct position'):'Place '+definition.name.toLowerCase();
-  $('geographic-name').disabled=association;
+  // Existing nodes are named directly in their Edit tab. Hand the player off
+  // only for geographic changes, never back to the creation form.
+  $('geographic-definition').parentElement.hidden=Boolean(original);
+  $('geographic-name').parentElement.hidden=Boolean(original);
+  $('geographic-name').disabled=Boolean(original);
+  $('geographic-cancel').setAttribute('aria-label',original?'Cancel geographic edit':'Cancel placement');
   $('geographic-pick').hidden=association;
   $('geographic-pick').textContent=this.positionPicking?'Picking map position':region?'Pick new centre':'Pick position';
   $('geographic-pick').setAttribute('aria-pressed',this.positionPicking);
@@ -303,9 +312,9 @@ export class GeographicEdit {
   $('geographic-support-label').hidden=definition.category!=='worksite'||!supports.length;
   $('geographic-support').replaceChildren(option('','Associated settlement'),...supports.map(entity=>option(entity.id,entity.name+(entity.lifecycle==='planned'?' · planned':''))));
   $('geographic-support').value=input.supportId??'';
-  $('geographic-resources').hidden=!definition.resourceGroups||definition.cultivation||association;
-  $('geographic-survey').hidden=$('geographic-resources').hidden;
-  $('geographic-confirm').textContent=association?'Save association':original?'Save changes':
+  $('geographic-resources').hidden=!definition.resourceGroups||definition.cultivation||association||Boolean(original);
+  $('geographic-survey').hidden=!definition.resourceGroups||definition.cultivation||association;
+  $('geographic-confirm').textContent=association?'Save association':original?(region?'Save operating area':'Save position'):
    definition.category==='building'?(definition.activation==='immediate'?'Place storage':'Save building plan'):definition.category==='worksite'?'Designate worksite':'Establish settlement';
   $('geographic-hint').textContent=association?'':this.canHoverSurvey()?
    'Hover and pause to survey. Click to select a spot.':this.positionPicking?'Click the globe to set the position.':
@@ -655,9 +664,13 @@ export class GeographicEdit {
   if(this.result?.deliveryPlan&&!this.result.deliveryPlan.hours&&
     !window.confirm(this.result.warnings.join(' ')+' Continue anyway?'))return;
   try{
-   const id=this.api.commit(this.current.input);
+   const {input,original,returnTab}=this.current;
+   // A map edit updates geometry/association, not metadata or harvest targets.
+   const proposal={...input};
+   if(original){delete proposal.name;delete proposal.resourceTargets;}
+   const id=this.api.commit(proposal);
    this.cancel();
-   this.api.select(geographicEntities(this.state).find(entity=>entity.id===id));
+   this.api.select(geographicEntities(this.state).find(entity=>entity.id===id),false,returnTab);
   }catch(error){this.api.notify(error.message);this.preview();}
  }
 
@@ -671,7 +684,7 @@ export class GeographicEdit {
   return input;
  }
 
- resourceList(root,rows,selected,change,definitionId){
+ resourceList(root,rows,selected,change,definitionId,{inspector=false}={}){
   const key=JSON.stringify([rows,selected]);
   if(root.dataset.survey===key&&root.firstChild)return;
   root.dataset.survey=key;
@@ -684,6 +697,7 @@ export class GeographicEdit {
     input.type='checkbox';
     input.checked=selected.includes(row.id);
     input.setAttribute('aria-label',row.name);
+    if(inspector)input.dataset.inspectorFocus='target-'+row.id;
     input.onchange=()=>change(row.id);
     label.append(input);
    }
@@ -691,7 +705,7 @@ export class GeographicEdit {
    const term=button(null,null,'catalogue-inline');
    term.append(illustratedLabel(row.id,row.name));
    bindCatalogueReference(term,row.id,'natural');
-   label.append(term,' · '+row.status+(!change&&row.quantity>0?' · '+surveyAmount(row):''));
+   label.append(term,' · '+row.status+((!change||inspector)&&row.quantity>0?' · '+surveyAmount(row):''));
    if(recipe&&!recipe.has(row.id))label.append(' · No harvest recipe');
    entry.append(label);
    if(row.status!=='Absent'&&row.status!=='Unsuitable')entry.append(button('Layer',()=>this.api.resource(row.id),'entity-action'));
@@ -710,10 +724,131 @@ export class GeographicEdit {
  }
 
  remove(entity){
+  if(!entity)return;
   const label=removalLabel(entity);
   if(!label||!window.confirm(label+' “'+entity.name+'”?'))return;
   try{this.api.commit({type:'remove-entity',id:entity.id});}
   catch(error){this.api.notify(error.message);}
+ }
+
+ /** The selected node owns its editable metadata and staged harvest targets.
+  * Keep one draft across inspector refreshes, and only survey on explicit open.
+  * Map geometry still uses the validated globe editor and returns to Edit. */
+ editorDetails(entity){
+  const root=element('section',undefined,'entity-section geographic-inspector-edit');
+  root.dataset.entityEdit=entity.id;
+  const current=()=>geographicEntity(this.state,entity.id);
+  const live=current();
+  if(!live||live.ownerId!==this.state.playerId){root.append(element('p','Only your own settlements and facilities can be edited.','muted'));return root;}
+  const definition=geographicDefinitions.get(live.definitionId);
+  const targets=live.resourceTargets??[];
+  const sameTargets=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id));
+  let draft=this.editDraft;
+  if(!draft||draft.id!==live.id){
+   draft=this.editDraft={id:live.id,name:live.name,baseName:live.name,targets:[...targets],baseTargets:[...targets],surveyOpen:false};
+  }else{
+   if(draft.name===draft.baseName)draft.name=draft.baseName=live.name;
+   if(sameTargets(draft.targets,draft.baseTargets))draft.targets=draft.baseTargets=[...targets];
+  }
+  if(draft.position!==live.position||draft.region!==live.region){
+   // Compare actual geometry as some commands replace equivalent references.
+   if(JSON.stringify([draft.position,draft.region])!==JSON.stringify([live.position,live.region]))draft.rows=null;
+   draft.position=live.position;draft.region=live.region;
+  }
+  const nameBlock=element('div',undefined,'geographic-edit-block');
+  nameBlock.append(element('h3','Name','ledger-heading'));
+  const form=element('form',undefined,'staffing-form'),label=element('label','Display name');
+  const input=element('input');input.type='text';input.maxLength=60;input.required=true;input.value=draft.name;
+  input.id='geographic-inspector-name';input.dataset.inspectorFocus='entity-name';
+  const saveName=element('button','Save name','primary');saveName.type='submit';
+  const resetName=button('Cancel',()=>{draft.name=draft.baseName=current()?.name??draft.baseName;input.value=draft.name;refresh();},'entity-action');
+  label.append(input);form.append(label,saveName,resetName);nameBlock.append(form);root.append(nameBlock);
+  const actions=element('div',undefined,'geographic-actions');
+  const mapEdit=button(live.region?'Edit operating region':'Correct position',()=>this.change(current(),live.region?'edit-worksite':'correct-entity','edit'),'entity-action');
+  actions.append(mapEdit);
+  const reassign=definition.category!=='settlement'?button('Reassign',()=>this.change(current(),'associate-entity','edit'),'entity-action'):null;
+  if(reassign)actions.append(reassign);
+  const remove=removalLabel(live),removeButton=remove?button(remove,()=>this.remove(current()),'entity-action'):null;
+  const geometry=element('div',undefined,'geographic-edit-block');
+  geometry.append(element('h3',live.region?'Operating area':'Location','ledger-heading'),
+   element('p',live.region?'Edit the circle or polygon on the globe, then return here.':'Correct the marker position on the globe, then return here.','muted'),actions);
+  if(this.state.farmCycles?.[live.id])geometry.append(element('p','Harvest or clear the active crop before editing the operating area.','geographic-warning'));
+  if(live.region)stats(geometry,[['Centre',coordinate(live.position)],['Designated area',area(regionGeometry(live.position,live.region,this.world.radius).areaM2)]]);
+  else stats(geometry,[['Coordinates',coordinate(live.position)]]);
+  root.append(geometry);
+  let applyTargets,cancelTargets,count;
+  const nameChanged=()=>draft.name!==draft.baseName;
+  const targetsChanged=()=>!sameTargets(draft.targets,draft.baseTargets);
+  const refresh=()=>{
+   const edited=nameChanged(),retargeted=targetsChanged(),pending=edited||retargeted;
+   saveName.disabled=!edited||!input.value.trim()||input.value.trim()===draft.baseName;
+   resetName.disabled=!edited;
+   if(applyTargets)applyTargets.disabled=!retargeted;
+   if(cancelTargets)cancelTargets.disabled=!retargeted;
+   if(count)count.textContent=draft.targets.length+' selected'+(retargeted?' · Unsaved':'')+(!draft.targets.length?' · No harvesting':'');
+   // Don't silently carry unapplied edits into another map tool.
+   mapEdit.disabled=pending||Boolean(this.state.farmCycles?.[live.id]);
+   if(reassign)reassign.disabled=pending;
+   if(removeButton)removeButton.disabled=pending;
+   mapEdit.title=this.state.farmCycles?.[live.id]?'Harvest or clear the active crop before changing the area.':pending?'Save or cancel the pending edits first.':'';
+   if(reassign)reassign.title=pending?'Save or cancel the pending edits first.':'';
+  };
+  input.oninput=()=>{draft.name=input.value;refresh();};
+  form.onsubmit=event=>{
+   event.preventDefault();
+   const next=current();
+   if(!next||next.ownerId!==this.state.playerId)return;
+   if(next.name!==draft.baseName){this.api.notify('Name changed while editing; cancel this draft and review the current name.');return;}
+   try{
+    // Mark clean before the authoritative command refreshes this inspector.
+    const previous=draft.name,base=draft.baseName;
+    draft.name=draft.baseName=input.value.trim();
+    try{this.api.commit({type:'rename-entity',id:next.id,name:input.value});}
+    catch(error){draft.name=previous;draft.baseName=base;throw error;}
+    input.value=draft.name;refresh();
+   }catch(error){this.api.notify(error.message);}
+  };
+  if(live.region&&definition.resourceGroups&&!definition.cultivation){
+   const block=element('div',undefined,'geographic-edit-block');
+   const disclosure=element('details',undefined,'geographic-target-editor');disclosure.open=draft.surveyOpen;
+   count=element('p',null,'muted');
+   const list=element('div'),summary=element('summary','Choose harvest targets');
+   const syncRows=()=>{
+    const entity=current();if(!entity)return;
+    if(!draft.rows){
+     const surveyed=worksiteResources(this.state,this.world,definition,entity.position,entity.region);
+     draft.rows=surveyed.length?surveyed:eligibleResources(definition).map(resource=>({id:resource.id,name:resource.name,status:'Not surveyed',quantity:0,unit:resource.components.quantity?.unit??resource.unit}));
+    }
+    this.resourceList(list,draft.rows,draft.targets,id=>{
+     const next=new Set(draft.targets);if(next.has(id))next.delete(id);else next.add(id);draft.targets=[...next];refresh();
+    },definition.id,{inspector:true});
+   };
+   disclosure.append(summary,list);
+   disclosure.ontoggle=()=>{draft.surveyOpen=disclosure.open;if(disclosure.open)syncRows();};
+   if(disclosure.open)syncRows();
+   applyTargets=button('Apply targets',()=>{
+    const next=current();
+    if(!next||next.ownerId!==this.state.playerId)return;
+    if(!sameTargets(draft.baseTargets,next.resourceTargets??[])){this.api.notify('Targets changed while editing; cancel this draft and review the current targets.');return;}
+    const previous=[...draft.baseTargets],chosen=[...draft.targets];
+    draft.baseTargets=chosen;
+    try{
+     // Keep the current geometry and associations; the existing worksite
+     // command validates the selection and reconciles actual harvest activity.
+     this.api.commit({type:'edit-worksite',id:next.id,resourceTargets:chosen,associationMode:next.associationMode,settlementId:next.settlementId,supportId:next.supportId??null});
+     refresh();
+    }catch(error){draft.baseTargets=previous;this.api.notify(error.message);refresh();}
+   },'primary');
+   cancelTargets=button('Cancel',()=>{draft.targets=draft.baseTargets=[...(current()?.resourceTargets??draft.baseTargets)];delete list.dataset.survey;if(disclosure.open)syncRows();refresh();},'entity-action');
+   const resurvey=button('Refresh survey',()=>{draft.rows=null;delete list.dataset.survey;disclosure.open=true;syncRows();},'entity-action');
+   const controls=element('div',undefined,'geographic-actions');controls.append(applyTargets,cancelTargets,resurvey);
+   block.append(element('h3','Harvest targets','ledger-heading'),count,
+    element('p','Changing targets resets unfinished harvest and haul progress. Goods already gathered remain in storage. Survey estimates reflect the last refresh.','muted'),disclosure,controls);
+   root.insertBefore(block,geometry);
+  }
+  if(removeButton){const removal=element('div',undefined,'geographic-edit-block');removal.append(element('h3','Remove','ledger-heading'),removeButton);root.append(removal);}
+  refresh();
+  return root;
  }
 
  inspect(entity){
@@ -723,61 +858,48 @@ export class GeographicEdit {
   const owner=state.nations.find(nation=>nation.id===entity.ownerId);
   const jurisdiction=state.nations.find(nation=>nation.id===entity.jurisdictionId);
   const town=state.settlements.find(record=>record.id===entity.settlementId);
-  const rows=[['Status',definition.planningOnly?'Planned only · no production yet':entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?'Planned':'Established'],['Owner',owner?.name],
-   ['Jurisdiction',jurisdiction?.name??'Unclaimed'],['Coordinates',coordinate(entity.position)],
-   ['World cell',entity.cell?.toString()??'Unmapped']];
-  if(entity.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);
-  if(entity.establishedDay!==null)rows.push(['Established','Campaign day '+(entity.establishedDay+1)]);
-  if(entity.region&&entity.extraterritorial)rows.push(['Territory',borderLabel(
-   distanceOutsideTerritory(this.state,this.world,entity.ownerId,entity.position))]);
-  if(town)rows.push(['Associated settlement',button(town.name,()=>this.api.select(town),'entity-action')],
-   ['Association',entity.associationMode],['Distance to settlement',length(distanceM(entity.position,town.position,this.world.radius))]);
   const support=state.facilities.find(record=>record.id===entity.supportId);
+  const rows=[['Owner',owner?.name]];
+  if(town)rows.push(['Associated settlement',button(town.name,()=>this.api.select(town),'entity-action')]);
   if(support)rows.push(['Supporting building',button(support.name,()=>this.api.select(support),'entity-action')]);
-  if(entity.region){
-   const report=inspectPlacement(state,{type:'edit-worksite',id:entity.id},this.world);
-   rows.push(['Designated area',area(report.areaM2)],['Productive area estimate',area(report.productiveM2)],
-    ['Intersected cells',report.intersections?.length.toString()]);
-   if(report.errors.length)section.append(element('p',report.errors.join(' '),'geographic-warning'));
-  }
+  if(entity.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);
   stats(section,rows);
   if(entity.placementWarning)section.append(element('p',entity.placementWarning,'geographic-warning'));
   const type=element('p',undefined,'muted');
   type.append(catalogueLink(entity.definitionId,null,'place'),' · '+definition.capabilities.join(' · '));
   section.append(type);
-  if(entity.ownerId===state.playerId){
-   const actions=element('div',undefined,'geographic-actions');
-   actions.append(entity.region?button('Edit operating region',()=>this.change(entity,'edit-worksite'),'entity-action'):
-    button('Correct position',()=>this.change(entity,'correct-entity'),'entity-action'));
-   if(definition.category!=='settlement')actions.append(button('Reassign',()=>this.change(entity,'associate-entity'),'entity-action'));
-   if(entity.region&&definition.resourceGroups&&!definition.cultivation){
-    const survey=element('details');
-    survey.append(element('summary','Resource availability and targets'));
-    survey.ontoggle=()=>{
-     if(!survey.open||survey.children.length>1)return;
-     const list=element('div');
-     const selected=entity.resourceTargets??[];
-     if(selected.length)list.append(element('p','Selected targets: '+selected.map(id=>eligibleResources(definition).find(r=>r.id===id)?.name??id).join(', ')));
-     const results=element('div');
-     this.resourceList(results,worksiteResources(this.state,this.world,definition,entity.position,entity.region),selected,null,definition.id);
-     list.append(results,button('Edit resource targets',()=>{
-      this.change(entity,'edit-worksite');
-      $('geographic-resources').open=true;
-     },'entity-action'));
-     survey.append(list);
-    };
-    section.append(survey);
+  // Keep routine overview readable; calculate technical terrain and area
+  // checks only when the player asks for that detail.
+  const details=element('details',undefined,'geographic-site-details');
+  const technical=element('div');
+  if(this.inspectDetails?.id!==entity.id)this.inspectDetails={id:entity.id,open:false};
+  const preference=this.inspectDetails;
+  details.open=preference.open;
+  details.append(element('summary','Site details'),technical);
+  const showTechnical=()=>{
+   if(technical.childElementCount)return;
+   const rows=[['Status',definition.planningOnly?'Planned only · no production yet':entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?'Planned':'Established'],
+    ['Jurisdiction',jurisdiction?.name??'Unclaimed'],['Coordinates',coordinate(entity.position)],['World cell',entity.cell?.toString()??'Unmapped']];
+   if(entity.establishedDay!==null)rows.push(['Established','Campaign day '+(entity.establishedDay+1)]);
+   if(entity.region&&entity.extraterritorial)rows.push(['Territory',borderLabel(distanceOutsideTerritory(this.state,this.world,entity.ownerId,entity.position))]);
+   if(town)rows.push(['Association',entity.associationMode],['Distance to settlement',length(distanceM(entity.position,town.position,this.world.radius))]);
+   if(entity.region){
+    const report=inspectPlacement(this.state,{type:'edit-worksite',id:entity.id},this.world);
+    rows.push(['Designated area',area(report.areaM2)],['Productive area estimate',area(report.productiveM2)],['Intersected cells',report.intersections?.length.toString()]);
+    if(report.errors.length)technical.append(element('p',report.errors.join(' '),'geographic-warning'));
    }
-   if(definition.resource)actions.append(button('Show resource layer',()=>this.api.resource(definition.resource),'entity-action'));
-   const remove=removalLabel(entity);
-   if(remove)actions.append(button(remove,()=>this.remove(entity),'entity-action'));
-   section.append(actions);
-  }
+   stats(technical,rows);
+  };
+  details.ontoggle=()=>{if(!details.isConnected)return;preference.open=details.open;if(details.open)showTechnical();};
+  if(details.open)showTechnical();
+  section.append(details);
+  if(definition.resource)section.append(button('Show resource layer',()=>this.api.resource(definition.resource),'entity-action'));
   if(definition.category==='building'){
    const linked=state.facilities.filter(facility=>facility.settlementId===entity.id||facility.supportId===entity.id);
    if(linked.length){
-    section.append(element('h3','Associated facilities'));
-    for(const facility of linked)section.append(button(facility.name,()=>this.api.select(facility),'entity-action'));
+    const associations=element('details');associations.append(element('summary','Associated facilities ('+linked.length+')'));
+    for(const facility of linked)associations.append(button(facility.name,()=>this.api.select(facility),'entity-action'));
+    section.append(associations);
    }
   }
   return section;

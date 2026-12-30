@@ -534,6 +534,12 @@ export async function checkProduction(browser,url,{cultivation=false}={}){
   await action('Queue construction').click();
   await place(hearth,-61,35);
   await action('Queue construction').click();
+  await click('entity-advisor-tab');
+  assert.equal(await $('entity-advisor-tab').getAttribute('aria-selected'),'true');
+  await inspector.locator('.facility-advice-card').first().waitFor();
+  assert.match(await inspector.innerText(),/Construction advice/);
+  await click('entity-overview-tab');
+  assert.equal(await $('entity-overview-tab').getAttribute('aria-selected'),'true');
   await place(storage,43,69);
   await action('Queue construction').click();
   await place(forest,72,0,'Oak');
