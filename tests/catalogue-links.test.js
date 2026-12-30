@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogueEntries,cataloguePreview,catalogueProductionStatus,catalogueGoodRelationships,catalogueFoodUse,catalogueHarvestGoods} from '../src/game-ui/catalogue.js';
+import {catalogueEntries,cataloguePreview,catalogueProductionStatus,catalogueGoodRelationships,catalogueFoodUse,catalogueHarvestGoods,catalogueDepositGood} from '../src/game-ui/catalogue.js';
 
 test('every Catalogue entry resolves by type and contains a useful preview',()=>{
  const types=new Set();
@@ -82,4 +82,15 @@ test('natural resource previews map to actual primary harvest and separate incid
  assert.match(cataloguePreview('maize','natural').text,/harvested goods, not map abundance/i);
  assert.match(cataloguePreview('copper','natural').text,/no playable extraction method/i);
  assert.ok(cataloguePreview('maize','natural').artSrc?.endsWith('.png'));
+});
+
+test('unextractable mapped deposits may show the corresponding real raw inventory commodity without implying a producer',()=>{
+ assert.equal(catalogueDepositGood('copper'),'copper-ore');
+ assert.equal(catalogueDepositGood('amethyst'),'amethyst-raw');
+ assert.equal(catalogueDepositGood('maize'),null);
+ assert.equal(catalogueDepositGood('copper-ore'),null);
+ assert.equal(catalogueDepositGood('not-a-resource'),null);
+ assert.deepEqual(catalogueHarvestGoods('copper'),[]);
+ assert.match(cataloguePreview('copper','natural').text,/No playable extraction method/);
+ assert.match(cataloguePreview('copper','natural').text,/associated raw commodity, not map abundance/);
 });
