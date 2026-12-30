@@ -10,6 +10,10 @@ World Sim is a local-first ancient civilization strategy game built on the World
 
 ## From Harvest to Hearth
 
+At a Communal Hearth, prepare the available staple grains and potatoes using local fuel and workers. Grain Processing unlocks the Grain Kitchen for more efficient bulk grain preparation. Item tooltips and the World Catalogue explain preparation requirements and link recipes to their actual facilities.
+
+## The First Generation
+
 Choose **Quick Start · The Amber Sound** for a fresh paused campaign, or **Customize sample** for full setup. This original 530-cell island map ships with the offline files. You can also import Azgaar Full JSON or a saved .world archive.
 
 In Nation setup, **Find a suitable starting cell** compares up to four sites. Select one to focus it, or choose your own land on the globe. Patch quantities describe sampled natural stock. They do not predict what will reach the pantry.
