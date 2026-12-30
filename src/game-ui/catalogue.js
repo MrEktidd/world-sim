@@ -197,7 +197,7 @@ function relationshipReferences(row,beforeOpen){
   const link=catalogueLink(id,name,type,beforeOpen);
   if(description){
    link.title=description;
-   link.setAttribute('aria-label',link.textContent+' · '+description);
+   link.setAttribute('aria-description',description);
   }
   return link;
  };
