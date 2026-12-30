@@ -1,4 +1,4 @@
-# World Sim — Alpha 0.4.38 — The First Generation
+# World Sim — Alpha 0.4.39 — From Harvest to Hearth
 
 [The Age of Commerce: markets, trade and industry](docs/commerce.md) · [A Working Economy: adaptive provisioning and trade](docs/working-economy.md) · [Production orders and household demand](docs/industry.md)
 
@@ -8,7 +8,7 @@ World Sim is a local-first ancient civilization strategy game built on the World
 
 **[Play World Sim in your browser](https://mrektidd.github.io/world-sim/)**
 
-## The First Generation
+## From Harvest to Hearth
 
 Choose **Quick Start · The Amber Sound** for a fresh paused campaign, or **Customize sample** for full setup. This original 530-cell island map ships with the offline files. You can also import Azgaar Full JSON or a saved .world archive.
 
