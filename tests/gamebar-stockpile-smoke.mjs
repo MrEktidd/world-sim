@@ -95,6 +95,15 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   assert.equal(await starterFoodIcon.evaluate(img=>img.complete&&img.naturalWidth===32&&img.naturalHeight===32&&img.src.endsWith('/assets/icons/items/dried-apples.png')),true,'starter stockpile displays decoded authored food icon');
 
   await capture('0404-starter-stockpile-hover');
+  // A hover elsewhere in the game must expose exactly the same live inventory
+  // snapshot, not a second simplified (or fabricated) set of item facts.
+  await tip.locator('[data-resource-id=dried-apples] button[data-catalogue-ref]').hover();
+  await expectPreview('Dried apples');
+  const starterMetrics=await secondary.locator('[data-stockpile-field]').evaluateAll(fields=>
+   Object.fromEntries(fields.map(el=>[el.dataset.stockpileField,el.textContent])));
+  assert.equal(Object.keys(starterMetrics).length,8);
+  assert.ok(parseFloat(starterMetrics.stored)>0,'starter food really has stock');
+  await page.keyboard.press('Escape');await secondary.waitFor({state:'hidden'});
   await stock.click();await panel.waitFor();
   assert.equal(await stock.getAttribute('aria-expanded'),'true');
   await capture('0404-starter-stockpile-window');
@@ -103,8 +112,12 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   await hover(food);
   const foodRef=tip.locator('dl:visible button[data-catalogue-ref="good/dried-apples"]');
   await foodRef.hover();await expectPreview('Dried apples');
-  await expectWatermark('dried-apples',{generic:true});
-  await capture('0439-generic-item-watermark');
+  await expectWatermark('dried-apples');
+  assert.equal(await secondary.locator('.stockpile-preview-details').getAttribute('data-stockpile-good'),'dried-apples');
+  for(const [field,value] of Object.entries(starterMetrics)){
+   assert.equal(await secondary.locator('[data-stockpile-field="'+field+'"]').innerText(),value,'food-bar live preview metric '+field);
+  }
+  await capture('0439-food-reference-watermark');
   await page.keyboard.press('Escape');await secondary.waitFor({state:'hidden'});
   assert.equal(await tip.isVisible(),true);
   await page.keyboard.press('Escape');await tip.waitFor({state:'hidden'});
