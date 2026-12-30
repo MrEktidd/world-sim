@@ -232,7 +232,7 @@ const entityInspector = new WorldInspector({
 });
 const layout=new WorkspaceLayout(()=>{dirty=true;},entityInspector);
 const worldCatalogue=new Catalogue($('catalogue-page'),()=>layout.openPage('catalogue'),()=>({
- available:new Set(renderer?.resourceView.query?.byId.keys()??[]),nation:game.state?.nations[0]
+ available:new Set(renderer?.resourceView.query?.byId.keys()??[]),nation:game.state?.nations?.find(n=>n.id===game.state.playerId)
 }));
 preloadMapMarkers(()=>{dirty=true;});
 new GlobalSearch([
