@@ -5,10 +5,10 @@ import {registry,isPlayerResource} from '../resources/registry.js';
 import {goods} from '../definitions/dawn.js';
 import {inventoryTotals} from '../simulation/economy.js';
 import {quantityTicks,quantityFromTicks,formatScaledQuantity} from '../simulation/quantity.js';
-import {dismissHelpTipWithin} from './help-tooltip.js';
+import {dismissHelpTip,dismissHelpTipWithin} from './help-tooltip.js';
 import {economicDays} from '../simulation/economic-history.js';
 import {STOCKPILE_FIELDS,DEFAULT_STOCKPILE_DISPLAY,BUILTIN_STOCKPILE_PRESETS,normalizeStockpileDisplay,loadStockpilePresets,saveStockpilePresets,stockpileTransit,stockpileDisplayStats,formatStockpileField} from './stockpile-display.js';
-import {bindCatalogueReference,catalogueGoodRelationshipPreview} from './catalogue.js';
+import {bindCatalogueReference,catalogueGoodRelationshipPreview,catalogueLink,setCatalogueItemPreviewProvider} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {element,button,readPreference,savePreference} from './ui.js';
 
@@ -77,12 +77,16 @@ const metricShort=Object.fromEntries(STOCKPILE_FIELDS.map(f=>[f.id,f.short]));
 const defaults=()=>normalizeStockpileDisplay(DEFAULT_STOCKPILE_DISPLAY,catalogIds);
 // This breakdown is computed only for the explicitly inspected good. Group physical
 // stock under its associated owned settlement; retain remote/unlinked owned stores.
-export function stockpileStorageLocations(state,report,id,limit=5){
- if(!state?.playerId||!catalogIds.has(id))return {shown:[],remaining:0,remainingStored:0};
- const owned=playerInventories(state,report).filter(inv=>(inv.goods?.[id]??0)>0);
- if(!owned.length)return {shown:[],remaining:0,remainingStored:0};
+function stockpileOwnerHolders(state){
  const towns=new Map((state.settlements??[]).filter(t=>t.ownerId===state.playerId).map(t=>[t.id,t]));
  const holders=new Map([...towns,...(state.facilities??[]).filter(f=>f.ownerId===state.playerId).map(f=>[f.id,f])]);
+ return {towns,holders};
+}
+export function stockpileStorageLocations(state,report,id,limit=5,scope){
+ if(!state?.playerId||!catalogIds.has(id))return {shown:[],remaining:0,remainingStored:0};
+ const owned=(scope?.inventories??playerInventories(state,report)).filter(inv=>(inv.goods?.[id]??0)>0);
+ if(!owned.length)return {shown:[],remaining:0,remainingStored:0};
+ const {towns,holders}=scope??stockpileOwnerHolders(state);
  const grouped=new Map();
  for(const inv of owned){
   const holder=holders.get(inv.holderId),location=towns.get(holder?.settlementId)??holder;
@@ -94,23 +98,40 @@ export function stockpileStorageLocations(state,report,id,limit=5){
  const remaining=rows.slice(limit);
  return {shown,remaining:remaining.length,remainingStored:quantityFromTicks(id,remaining.reduce((n,r)=>n+r.ticks,0))};
 }
-function previewStockpileGood(context,snapshot,id,inspect,openCatalogue){
+function previewStockpileGood(context,snapshot,id,inspect,openCatalogue,{natural=false,otherGoods=[],locations}={}){
  const row=snapshot.entries.get(id);
- if(!row)return {};
+ if(!row)return null;
  const extra=element('div',null,'stockpile-preview-details'),metrics=element('dl',null,'stockpile-preview-metrics');
+ extra.dataset.stockpileGood=id;
+ if(natural){
+  const heading=element('strong','National stockpile · ','stockpile-preview-heading');
+  heading.append(catalogueLink(id,null,'good',openCatalogue));extra.append(heading);
+ }
  metrics.setAttribute('aria-label','National stockpile quantities');
  for(const field of STOCKPILE_FIELDS){
   const value=row[field.id],dd=element('dd',formatStockpileField(row,field.id),'stockpile-'+field.id);
   dd.dataset.stockpileField=field.id;dd.dataset.active=String(Boolean(value));dd.dataset.sign=value>0?'positive':value<0?'negative':'neutral';
   metrics.append(element('dt',field.label),dd);
  }
- extra.append(button('Inspect supply',inspect),metrics);
- const locations=stockpileStorageLocations(context.state,context.report,id);
+ if(inspect)extra.append(button('Inspect supply',inspect));
+ extra.append(metrics);
+ locations??=stockpileStorageLocations(context.state,context.report,id);
  if(locations.shown.length){
   const local=element('dl',null,'stockpile-preview-locations');local.setAttribute('aria-label','Stock by settlement or storage site');
   for(const {name,stored} of locations.shown)local.append(element('dt',name),element('dd',formatScaledQuantity(id,stored)));
   if(locations.remaining)local.append(element('dt',locations.remaining+' other location'+(locations.remaining===1?'':'s')),element('dd',formatScaledQuantity(id,locations.remainingStored)));
   extra.append(element('strong','Stored by settlement or site','stockpile-preview-heading'),local);
+ }
+ if(natural&&otherGoods.length){
+  const other=element('p',null,'stockpile-preview-note');
+  other.append('Other harvested goods on hand: ');
+  otherGoods.forEach((good,i)=>{
+   if(i)other.append(' · ');
+   other.append(catalogueLink(good,null,'good',openCatalogue));
+   const product=snapshot.entries.get(good);
+   if(product)other.append(' '+formatStockpileField(product,'stored'));
+  });
+  extra.append(other);
  }
  const nation=context.state.nations?.find(n=>n.id===context.state.playerId);
  const relationships=catalogueGoodRelationshipPreview(id,nation,openCatalogue);
@@ -154,7 +175,8 @@ function columnHead(display,configurable){
 function categoryLabel(label,count){const row=element('div',null,'stockpile-group-label');row.append(element('strong',label),element('small',count));return row;}
 export function createStockpileGamebar({hoverHost,panelHost,onNavigate,inspectSupply}){
  let context,campaignKey,watch=null,favorites=new Set(),display=defaults(),snapshot,summaryCount=0,summaryInventories,summaryOwner,lastPaint=-Infinity,
- balanceRef,balanceOwner,balances,historyRef,historyOwner,historyDay,rates,routeRef,missionRef,transit,hoverActive=false,anchor,hoverLimit=0,observer;
+ balanceRef,balanceOwner,balances,ownedInventories,holderScope,scopeTowns,scopeFacilities,scopeOwner,
+ historyRef,historyOwner,historyDay,rates,routeRef,missionRef,transit,hoverActive=false,anchor,hoverLimit=0,observer;
  let presets=loadStockpilePresets(catalogIds);
  const panel=element('section',null,'stockpile-floating');panel.id='gamebar-stockpile-panel';panel.dataset.helpSurface='';panel.hidden=true;panel.setAttribute('role','dialog');panel.setAttribute('aria-labelledby','stockpile-window-title');
  const head=element('header',null,'stockpile-window-header'),titleBlock=element('div'),title=element('h2','National stockpile');title.id='stockpile-window-title';
@@ -210,10 +232,25 @@ export function createStockpileGamebar({hoverHost,panelHost,onNavigate,inspectSu
  function toggle(anchorButton){if(!panel.hidden){close();return;}if(!context)return;hideHover();anchor=anchorButton;panel.hidden=false;anchor?.setAttribute('aria-expanded','true');syncControls();paint(true);position();}
  function ensureSnapshot(){
   const {state,report}=context;
-  if(balanceRef!==state.inventories||balanceOwner!==state.playerId||!balances){balanceRef=state.inventories;balanceOwner=state.playerId;balances=inventoryTotals(playerInventories(state,report));snapshot=null;}
+  if(balanceRef!==state.inventories||balanceOwner!==state.playerId||!balances){balanceRef=state.inventories;balanceOwner=state.playerId;ownedInventories=playerInventories(state,report);balances=inventoryTotals(ownedInventories);snapshot=null;}
   if(historyRef!==state.economicHistory||historyOwner!==state.playerId||historyDay!==state.day||!rates){historyRef=state.economicHistory;historyOwner=state.playerId;historyDay=state.day;rates=stockpileRates(state);snapshot=null;}
   if(routeRef!==state.transportRoutes||missionRef!==state.council?.missions||!transit){routeRef=state.transportRoutes;missionRef=state.council?.missions;transit=stockpileTransit(state,report);snapshot=null;}
   snapshot??=stockpileSnapshot(state,report,balances,rates,transit);return snapshot;
+ }
+ function itemPreview(id,inspect,openCatalogue,options={}){
+  if(!context?.state?.playerId||!catalogIds.has(id))return null;
+  const {state,report}=context;
+  if(!state.nations?.some(n=>n.id===state.playerId))return null;
+  const current=ensureSnapshot();
+  let locations={shown:[],remaining:0,remainingStored:0};
+  if((current.entries.get(id)?.stored??0)>0){
+   if(scopeTowns!==state.settlements||scopeFacilities!==state.facilities||scopeOwner!==state.playerId||!holderScope){
+    scopeTowns=state.settlements;scopeFacilities=state.facilities;scopeOwner=state.playerId;
+    holderScope=stockpileOwnerHolders(state);
+   }
+   locations=stockpileStorageLocations(state,report,id,5,{...holderScope,inventories:ownedInventories});
+  }
+  return previewStockpileGood(context,current,id,inspect,openCatalogue,{...options,locations});
  }
  function note(){
   const fields=display.fields,parts=[];
@@ -242,9 +279,9 @@ export function createStockpileGamebar({hoverHost,panelHost,onNavigate,inspectSu
   if(next!==signature){
    signature=next;observer?.disconnect();dismissHelpTipWithin(container);container.replaceChildren();views.clear();
    function appendRows(body,items){
-    const currentSelection=tracked();for(const resource of items){const row=createRow(resource,display,{configurable,onWatch:setWatch,onFavorite:setFavorite,onCatalogue:()=>{close();hideHover();onNavigate?.();},onPreview:id=>context?previewStockpileGood(context,ensureSnapshot(),id,()=>{
+    const currentSelection=tracked();for(const resource of items){const row=createRow(resource,display,{configurable,onWatch:setWatch,onFavorite:setFavorite,onCatalogue:()=>{close();hideHover();onNavigate?.();},onPreview:id=>itemPreview(id,()=>{
      close();hideHover();onNavigate?.();inspectSupply(id);
-    },()=>{close();hideHover();onNavigate?.();}):{}});row.update(snapshot.entries.get(resource.id),currentSelection.has(resource.id),favorites.has(resource.id));views.set(resource.id,row);body.append(row.row);}
+    },()=>{close();hideHover();onNavigate?.();})??{}});row.update(snapshot.entries.get(resource.id),currentSelection.has(resource.id),favorites.has(resource.id));views.set(resource.id,row);body.append(row.row);}
    }
    if(configurable){
     for(const [group,items,allResources] of groupsShown){
@@ -299,8 +336,13 @@ export function createStockpileGamebar({hoverHost,panelHost,onNavigate,inspectSu
  search.oninput=()=>{loaded.clear();paint(true);};showAll.onchange=()=>{loaded.clear();paint(true);};
  function showHover(){if(!panel.hidden)return false;if(hoverActive){paint();return true;}hoverActive=true;hoverHost.hidden=false;hoverLimit=0;signature='';paint(true);return true;}
  function hideHover(){dismissHelpTipWithin(hoverHost);hoverActive=false;observer?.disconnect();signature='';hoverHost.hidden=true;}
- function reset(){context=null;campaignKey=null;watch=null;favorites=new Set();display=defaults();snapshot=null;balances=rates=transit=null;summaryCount=0;summaryInventories=null;summaryOwner=null;lastPaint=-Infinity;signature='';views.clear();expanded.clear();loaded.clear();hoverGroups.replaceChildren();fullGroups.replaceChildren();search.value='';showAll.checked=false;hideHover();close();}
+ function reset(){context=null;campaignKey=null;watch=null;favorites=new Set();display=defaults();snapshot=null;balances=rates=transit=ownedInventories=holderScope=null;summaryCount=0;summaryInventories=null;summaryOwner=null;lastPaint=-Infinity;signature='';views.clear();expanded.clear();loaded.clear();hoverGroups.replaceChildren();fullGroups.replaceChildren();search.value='';showAll.checked=false;hideHover();close();}
  refreshPresets();
+ // Generic Catalogue references lazy-open the exact same item snapshot as
+ // ledger rows, without closing unrelated UI or re-running economic forecasts.
+ setCatalogueItemPreviewProvider((id,options)=>itemPreview(id,inspectSupply?()=>{
+  dismissHelpTip();inspectSupply(id);
+ }:undefined,undefined,options));
  return {update(next){if(!next?.state?.playerId){reset();return;}const key=encodeURIComponent(next.projectId??next.state.id??'campaign')+':'+encodeURIComponent(next.state.playerId);
   if(key!==campaignKey){reset();campaignKey=key;const p=readPreference(preferencePrefix+key);loadConfig(p);}
   context=next;if(summaryInventories!==next.state.inventories||summaryOwner!==next.state.playerId){summaryInventories=next.state.inventories;summaryOwner=next.state.playerId;summaryCount=stockpileKindCount(next.state,next.report);}paint();
