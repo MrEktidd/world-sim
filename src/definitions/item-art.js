@@ -77,6 +77,7 @@ export const naturalItemIconAliases=Object.freeze({
  "rice": "rice-crop",
  "maize": "maize-crop",
  "potatoes": "potatoes-crop",
+ "cooked-potatoes": "potatoes-crop",
  "tomatoes": "tomatoes-crop",
  "flax": "flax-crop",
  "cotton": "cotton-crop",
