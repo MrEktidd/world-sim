@@ -51,6 +51,16 @@ const cook = species.flatMap(({id,group})=>{
 });
 const porridge={id:'make-barley-porridge',name:'Make barley porridge',site:'communal-hearth',workClass:'food',
  knowledge:recipeKnowledge('communal-hearth'),hours:5,days:1,inputs:{'barley-crop':6},ingredients:[timberBillets(1)],outputs:{'barley-porridge':6}};
+// Basic staple preparation is inherited with Fire-making. The grain kitchen
+// remains the larger and more fuel-efficient way to process grain.
+const stapleCooking=['wheat','maize','rice'].map(id=>({
+ id:'cook-'+id,name:'Cook '+id,site:'communal-hearth',workClass:'food',
+ knowledge:recipeKnowledge('communal-hearth'),hours:6,days:1,
+ inputs:{[id+'-crop']:4},ingredients:[timberBillets(1)],outputs:{'cooked-grain':4}
+}));
+const cookedPotatoes={id:'cook-potatoes',name:'Cook potatoes',site:'communal-hearth',workClass:'food',
+ knowledge:recipeKnowledge('communal-hearth'),hours:5,days:1,inputs:{'potatoes-crop':6},
+ ingredients:[timberBillets(1)],outputs:{'cooked-potatoes':6}};
 const toolRecipes=[['stone',1],['limestone-raw',.001],['obsidian-raw',.001],['gypsum-raw',.001]].map(([material,amount])=>({
  id:'haft-'+material,name:'Hafted stone axe · '+material.replaceAll('-',' '),site:'toolmaker',workClass:'manufacturing',
  knowledge:recipeKnowledge('toolmaker'),hours:12,days:2,inputs:{[material]:amount},ingredients:[timberBillets(2)],outputs:{'hafted-stone-axe':1}
@@ -76,6 +86,6 @@ const weave={id:'weave-cloth',name:'Weave cloth',site:'loom-house',workClass:'ma
 const packs={id:'make-pack-frame',name:'Make pack frame',site:'woodworking-shelter',workClass:'manufacturing',
  knowledge:'pack-trains',hours:8,days:1,ingredients:[{goods:saw.flatMap(recipe=>Object.keys(recipe.outputs).filter(id=>id.endsWith('-planks'))),amount:1},
  {goods:['woven-cloth'],amount:1,alternative:{goods:['cordage'],amount:3}}],outputs:{'pack-frame':1}};
-export const processingRecipes=new Map([spears,...saw,...split,...cook,porridge,...toolRecipes,...preserved,...grain,pottery,weave,packs,...industryRecipes.map(recipe=>({...recipe,knowledge:recipeKnowledge(recipe.site)}))].map(recipe=>[recipe.id,recipe]));
+export const processingRecipes=new Map([spears,...saw,...split,...cook,porridge,...stapleCooking,cookedPotatoes,...toolRecipes,...preserved,...grain,pottery,weave,packs,...industryRecipes.map(recipe=>({...recipe,knowledge:recipeKnowledge(recipe.site)}))].map(recipe=>[recipe.id,recipe]));
 export const siteRecipes=Map.groupBy(processingRecipes.values(),recipe=>recipe.site);
 export const plankGoods=saw.map(recipe=>Object.keys(recipe.outputs)[0]);
