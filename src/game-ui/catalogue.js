@@ -381,7 +381,7 @@ export function bindCatalogueReference(control,id,type,activate,previewOptions={
  if(preview.color)control.style.setProperty('--catalogue-resource-color',preview.color);
  const natural=preview.ref.startsWith('natural/');
  const content=natural||preview.ref.startsWith('good/')?()=>itemPreviewContent(id,natural):undefined;
- addHelpPreview(control,{...preview,hint:'Open in World Catalogue',content,...previewOptions});
+ addHelpPreview(control,{...preview,hint:'Open in World Catalogue',content,side:content?'near':undefined,...previewOptions});
  control.addEventListener('click',event=>{
   event.preventDefault();event.stopPropagation();
   if(activate)activate(preview.ref);
