@@ -378,6 +378,14 @@ export async function checkGeographic(browser,url){
   await page.locator('#geographic-resources summary').click();
   await page.getByText(/Blueberries ·/).locator('input').check();
   await page.getByText(/Apples ·/).locator('input').check();
+  const placementTarget=$('geographic-resources').locator('button[data-catalogue-ref="natural/blueberries"]').first();
+  await placementTarget.hover();
+  const placementTip=page.locator('.help-tooltip-preview:visible').filter({has:page.locator('.help-tooltip-title',{hasText:/^Blueberries$/})});
+  await placementTip.locator('[data-stockpile-good="blueberries-crop"] .stockpile-preview-metrics').waitFor();
+  assert.equal(await placementTip.locator('[data-stockpile-field]').count(),8,'placing a site reuses full national stockpile metrics');
+  if(process.env.WORLDBUILDER_VISUAL_DIR)await page.screenshot({path:process.env.WORLDBUILDER_VISUAL_DIR+'/0439-placement-resource-preview.png'});
+  await page.keyboard.press('Escape');await placementTip.waitFor({state:'hidden'});
+  assert.ok(await $('geographic-editor').isVisible(),'closing tooltip preserves placement');
   const placementForecast=$('geographic-editor').locator('.worksite-food-forecast');
   const previewCrew=placementForecast.getByRole('spinbutton',{name:'Preview crew (not assigned)'});
   await placementForecast.getByText('Food forecast',{exact:true}).waitFor();
