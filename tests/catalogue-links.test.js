@@ -94,3 +94,15 @@ test('unextractable mapped deposits may show the corresponding real raw inventor
  assert.match(cataloguePreview('copper','natural').text,/No playable extraction method/);
  assert.match(cataloguePreview('copper','natural').text,/associated raw commodity, not map abundance/);
 });
+
+test('recipe research colours reflect actual nation knowledge, while planned and construction remain distinct',()=>{
+ const rows=(id,nation,group='used-in-recipes')=>catalogueGoodRelationships(id,nation,{limit:Infinity}).find(row=>row.key===group)?.rows??[];
+ const initial=rows('maize-crop',{knowledge:['fire-making']});
+ assert.equal(initial.find(row=>row.siteId==='communal-hearth').researchStatus,'known');
+ assert.equal(initial.find(row=>row.siteId==='grain-kitchen').researchStatus,'locked');
+ assert.equal(rows('maize-crop',{knowledge:['fire-making','grain-processing']}).find(row=>row.siteId==='grain-kitchen').researchStatus,'known');
+ assert.equal(rows('maize-crop',undefined).find(row=>row.siteId==='grain-kitchen').researchStatus,'neutral');
+ assert.equal(rows('flour',{knowledge:[]},'made-by').find(row=>row.id==='mill').researchStatus,'planned');
+ const building=rows('oak-logs',{knowledge:[]},'used-in-construction');
+ assert.ok(building.length>0&&building.every(row=>row.researchStatus==='neutral'));
+});
