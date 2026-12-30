@@ -151,8 +151,10 @@ function relationshipRecord(entry,nation){
  const site=type==='recipe'&&geographicDefinitions.get(def.site);
  const planned=type==='recipe'&&!entry.active;
  const knowledge=type==='recipe'&&entry.active&&def.knowledge?def.knowledge:null;
+ const locked=Boolean(nation&&knowledge&&!nation.knowledge.includes(knowledge));
+ const researchStatus=planned?'planned':locked?'locked':nation&&knowledge?'known':'neutral';
  return {id:def.id,type,name:entryName(entry),siteId:site?.id??null,siteName:site?.name??null,
-  planned,knowledge,locked:Boolean(nation&&knowledge&&!nation.knowledge.includes(knowledge))};
+  planned,knowledge,locked,researchStatus};
 }
 function relationshipRecords(index,key,id,nation){
  const group=(index.get(id)??[]).map(entry=>relationshipRecord(entry,nation));
@@ -173,11 +175,36 @@ export function catalogueGoodRelationships(id,nation,{limit=2}={}){
   return group.length?[{key,label,rows,names:rows.map(row=>row.name+(row.planned?' (planned)':'')),more:group.length-rows.length}]:[];
  });
 }
+function researchMarker(status){
+ const marker=element('span',null,'catalogue-research-marker');
+ marker.dataset.researchStatus=status;marker.setAttribute('aria-hidden','true');
+ return marker;
+}
+function relationshipResearchLegend(){
+ const legend=element('span',null,'catalogue-research-legend');
+ legend.title='Research status only. Actual production still requires appropriate facilities, workers and inputs.';
+ legend.append(researchMarker('known'),' Known · ',researchMarker('locked'),' Needed');
+ return legend;
+}
 function relationshipReferences(row,beforeOpen){
- const span=element('span');
- span.append(catalogueLink(row.id,row.name,row.type,beforeOpen));
- if(row.siteId)span.append(' · ',catalogueLink(row.siteId,row.siteName,'place',beforeOpen));
- if(row.locked)span.append(' · Research required: ',catalogueLink(row.knowledge,null,'knowledge',beforeOpen));
+ const span=element('span',null,'catalogue-relationship-ref'),status=row.researchStatus;
+ span.dataset.researchStatus=status;
+ const knowledgeName=row.knowledge?cataloguePreview(row.knowledge,'knowledge')?.title??pretty(row.knowledge):null;
+ const description=status==='locked'?'Research required: '+knowledgeName:
+  status==='known'?'Research learned: '+knowledgeName+'. Production still requires appropriate facilities, workers and inputs.':
+   status==='planned'?'Planned method; not implemented yet.':null;
+ const reference=(id,name,type)=>{
+  const link=catalogueLink(id,name,type,beforeOpen);
+  if(description){
+   link.title=description;
+   link.setAttribute('aria-label',link.textContent+' · '+description);
+  }
+  return link;
+ };
+ if(status==='locked'||status==='known')span.append(researchMarker(status),' ');
+ span.append(reference(row.id,row.name,row.type));
+ if(row.siteId)span.append(' · ',reference(row.siteId,row.siteName,'place'));
+ if(row.locked)span.append(' · ',reference(row.knowledge,knowledgeName,'knowledge'));
  return span;
 }
 /** Create only the selected good's bounded content; usable in every item
@@ -197,6 +224,10 @@ export function catalogueGoodRelationshipPreview(id,nation,beforeOpen){
   });
   if(more)value.append(element('br'),element('span','+'+more+' more in Catalogue','catalogue-relationship-status'));
   uses.append(element('dt',label),value);
+ }
+ if(relationships.some(group=>group.rows.some(row=>['known','locked'].includes(row.researchStatus)))){
+  const key=element('div',null,'catalogue-research-key'),legend=element('dd');
+  legend.append(relationshipResearchLegend());key.append(element('dt','Research:'),legend);uses.append(key);
  }
  return uses;
 }
@@ -739,13 +770,17 @@ export class Catalogue {
   if(def.description&&def.description!==def.name)hero.append(element('p',def.description,'catalogue-record-description'));
   this.detail.replaceChildren(hero,element('h3','Details','catalogue-record-label'),list);
   if(type==='good'){
-   const groups=itemRelationships.flatMap(([id,label,index])=>{
+   const sections=itemRelationships.flatMap(([id,label,index])=>{
     const group=relationshipRecords(index,id,def.id,nation);
-    return group.length?[relationshipSection(id,label,group)]:[];
+    return group.length?[{id,label,group}]:[];
    });
-   if(groups.length){
+   if(sections.length){
     const container=element('div',undefined,'catalogue-relationships');
-    container.append(...groups);
+    if(sections.some(({group})=>group.some(row=>['known','locked'].includes(row.researchStatus)))){
+     const legend=element('p','Research: ','catalogue-research-key');
+     legend.append(relationshipResearchLegend());container.append(legend);
+    }
+    container.append(...sections.map(({id,label,group})=>relationshipSection(id,label,group)));
     this.detail.append(element('h3','Production & uses','catalogue-record-label'),container);
    }
   }
