@@ -279,6 +279,15 @@ const naturalGoodIds=new Map([...harvestedGoods].map(([id,products])=>[
 const noHarvestGoods=Object.freeze([]);
 /** Inventory goods only, derived from implemented extraction, never mapped abundance. */
 export const catalogueHarvestGoods=id=>naturalGoodIds.get(id)??noHarvestGoods;
+/** A mapped but unextractable deposit may still have a real associated inventory
+ * commodity (e.g. existing/starting/imported goods). Never imply a producer. */
+export function catalogueDepositGood(id){
+ const source=entries.get(key('natural',id))?.definition;
+ if(source?.kind!=='deposit')return null;
+ const commodity=id+(source.group==='Metals'?'-ore':'-raw');
+ const good=entries.get(key('good',commodity))?.definition;
+ return good?.kind==='harvest'&&good.components.storage?commodity:null;
+}
 
 export function cataloguePreview(id,type){
  const entry=type?entries.get(key(type,id)):typeOrder.map(kind=>entries.get(key(kind,id))).find(Boolean);
@@ -323,6 +332,7 @@ export function cataloguePreview(id,type){
   copy+=' '+(catalogueHarvestGoods(id).length?
    'Stockpile figures refer to harvested goods, not map abundance.':
    'No playable extraction method produces an inventory good from this mapped resource yet.');
+  if(!catalogueHarvestGoods(id).length&&catalogueDepositGood(id))copy+=' Stockpile figures refer to the associated raw commodity, not map abundance.';
  }
  if(entry.type==='good'){
   const use=catalogueFoodUse(id);
@@ -341,7 +351,9 @@ let openEntry,previewNation,itemPreviewProvider;
 export function setCatalogueItemPreviewProvider(provider){itemPreviewProvider=provider;}
 
 function itemPreviewContent(id,natural){
- const [good,...otherGoods]=natural?catalogueHarvestGoods(id):[id];
+ const harvest=natural?catalogueHarvestGoods(id):[];
+ const mapped=natural&&!harvest.length?catalogueDepositGood(id):null;
+ const [good,...otherGoods]=natural?(mapped?[mapped]:harvest):[id];
  if(!good)return {};
  const live=itemPreviewProvider?.(good,{natural,otherGoods});
  if(live)return live;
@@ -351,7 +363,7 @@ function itemPreviewContent(id,natural){
  // harvests, without creating a fictitious inventory or displayed zeroes.
  const extra=element('div');
  const heading=element('p');
- heading.append('Harvested good: ',catalogueLink(good,null,'good'));
+ heading.append(mapped?'Associated inventory good: ':'Harvested good: ',catalogueLink(good,null,'good'));
  if(otherGoods.length){
   heading.append(' · Other products: ');
   otherGoods.forEach((item,i)=>{if(i)heading.append(', ');heading.append(catalogueLink(item,null,'good'));});
