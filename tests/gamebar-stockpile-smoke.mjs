@@ -448,6 +448,21 @@ export async function checkGamebarStockpile(browser,url,{captureDir}={}){
   const economy=$("national-economy-page");await economy.waitFor();
   assert.equal(await economy.getByRole("combobox",{name:"Compare a resource"}).inputValue(),good);
   await capture("0437-supply");
+  // The shared relationship links navigate without keeping the inventory overlay open.
+  await stock.click();await panel.waitFor();
+  const maizeAgain=panel.getByRole('searchbox',{name:'Search stockpile goods'});
+  await maizeAgain.fill('maize');
+  await panel.locator('[data-resource-id="maize-crop"] button.stockpile-item-link').hover();
+  await expectPreview('maize crop');
+  const use=secondary.locator('[data-relationship="used-in-recipes"]');
+  assert.match(await use.innerText(),/Communal Hearth/);
+  assert.match(await use.innerText(),/Grain Kitchen/);
+  await use.locator('button[data-catalogue-ref="recipe/cook-maize"]').click();
+  await panel.waitFor({state:'hidden'});await secondary.waitFor({state:'hidden'});
+  await $('catalogue-page').waitFor();
+  assert.match(await $('catalogue-page').locator('.catalogue-detail h2').innerText(),/Cook maize/);
+  await $('catalogue-page').locator('.catalogue-facts button[data-catalogue-ref="place/communal-hearth"]').click();
+  assert.match(await $('catalogue-page').locator('.catalogue-detail h2').innerText(),/Communal Hearth/);
   assert.deepEqual(errors,[]);
   console.log('Gamebar smoke passed: starter and '+filled.count+' goods, multi-column density, all eight fields, favorites, reusable presets across different saves, nested catalogue previews with exact metrics, pointer/keyboard transit, focus/dismissal and responsive layout.');
  }finally{await page.close();}

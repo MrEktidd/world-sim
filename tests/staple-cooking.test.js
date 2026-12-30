@@ -69,7 +69,8 @@ test('every food crop has inherited preparation or is edible as harvested',()=>{
  assert.deepEqual(edible('cooked-potatoes').groups,['vegetables']);
  assert.equal(perishability.get('cooked-potatoes'),shelfLives.prepared);
  assert.equal(perishability.get('potatoes-crop'),shelfLives.produce);
- assert.equal(resolveItemIcon(registry.definitions.get('cooked-potatoes')).src,
+ assert.match(resolveItemIcon(registry.definitions.get('cooked-potatoes')).src,/cooked-potatoes\.png$/);
+ assert.notEqual(resolveItemIcon(registry.definitions.get('cooked-potatoes')).src,
   resolveItemIcon(registry.definitions.get('potatoes-crop')).src);
 });
 
