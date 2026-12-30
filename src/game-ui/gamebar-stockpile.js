@@ -8,7 +8,7 @@ import {quantityTicks,quantityFromTicks,formatScaledQuantity} from '../simulatio
 import {dismissHelpTipWithin} from './help-tooltip.js';
 import {economicDays} from '../simulation/economic-history.js';
 import {STOCKPILE_FIELDS,DEFAULT_STOCKPILE_DISPLAY,BUILTIN_STOCKPILE_PRESETS,normalizeStockpileDisplay,loadStockpilePresets,saveStockpilePresets,stockpileTransit,stockpileDisplayStats,formatStockpileField} from './stockpile-display.js';
-import {bindCatalogueReference,catalogueGoodRelationships} from './catalogue.js';
+import {bindCatalogueReference,catalogueGoodRelationshipPreview} from './catalogue.js';
 import {contentIcon} from './content-icons.js';
 import {element,button,readPreference,savePreference} from './ui.js';
 
@@ -94,7 +94,7 @@ export function stockpileStorageLocations(state,report,id,limit=5){
  const remaining=rows.slice(limit);
  return {shown,remaining:remaining.length,remainingStored:quantityFromTicks(id,remaining.reduce((n,r)=>n+r.ticks,0))};
 }
-function previewStockpileGood(context,snapshot,id,inspect){
+function previewStockpileGood(context,snapshot,id,inspect,openCatalogue){
  const row=snapshot.entries.get(id);
  if(!row)return {};
  const extra=element('div',null,'stockpile-preview-details'),metrics=element('dl',null,'stockpile-preview-metrics');
@@ -112,15 +112,9 @@ function previewStockpileGood(context,snapshot,id,inspect){
   if(locations.remaining)local.append(element('dt',locations.remaining+' other location'+(locations.remaining===1?'':'s')),element('dd',formatScaledQuantity(id,locations.remainingStored)));
   extra.append(element('strong','Stored by settlement or site','stockpile-preview-heading'),local);
  }
- const relationships=catalogueGoodRelationships(id);
- if(relationships.length){
-  const uses=element('dl',null,'stockpile-preview-relationships');uses.setAttribute('aria-label','Production and uses');
-  for(const {key,label,names,more} of relationships){
-   const value=element('dd',names.join(', ')+(more?' · +'+more+' more':''));
-   value.dataset.relationship=key;uses.append(element('dt',label),value);
-  }
-  extra.append(uses);
- }
+ const nation=context.state.nations?.find(n=>n.id===context.state.playerId);
+ const relationships=catalogueGoodRelationshipPreview(id,nation,openCatalogue);
+ if(relationships)extra.append(relationships);
  extra.append(element('p','Stock snapshot when opened. '+(snapshot.span?'Rates: last '+snapshot.span+' completed day'+(snapshot.span===1?'':'s')+'. ':'Rates: awaiting first completed day. ')+'Net excludes trade and losses; supply uses free stock / observed use. — means no recorded rate or estimate.','stockpile-preview-note'));
  return {extra};
 }
@@ -250,7 +244,7 @@ export function createStockpileGamebar({hoverHost,panelHost,onNavigate,inspectSu
    function appendRows(body,items){
     const currentSelection=tracked();for(const resource of items){const row=createRow(resource,display,{configurable,onWatch:setWatch,onFavorite:setFavorite,onCatalogue:()=>{close();hideHover();onNavigate?.();},onPreview:id=>context?previewStockpileGood(context,ensureSnapshot(),id,()=>{
      close();hideHover();onNavigate?.();inspectSupply(id);
-    }):{}});row.update(snapshot.entries.get(resource.id),currentSelection.has(resource.id),favorites.has(resource.id));views.set(resource.id,row);body.append(row.row);}
+    },()=>{close();hideHover();onNavigate?.();}):{}});row.update(snapshot.entries.get(resource.id),currentSelection.has(resource.id),favorites.has(resource.id));views.set(resource.id,row);body.append(row.row);}
    }
    if(configurable){
     for(const [group,items,allResources] of groupsShown){
