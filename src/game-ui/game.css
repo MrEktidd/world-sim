@@ -149,10 +149,19 @@
 
 :is(#roads-overlay,#geographic-overlay,#logistics-journey-overlay) { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 #geographic-editor {
- position:absolute; z-index:9; top:76px; right:12px; width:min(374px,calc(100% - 24px));
- max-height:calc(100% - 96px); overflow:auto; border:1px solid var(--line);
+ /* Anchor to the measured map toolbar rather than a fixed offset. The
+    bottom strip keeps the complete scale ruler (including its label) clear. */
+ --placement-top:var(--map-tools-strip,48px); --placement-bottom:64px;
+ position:absolute; z-index:9; top:var(--placement-top); right:12px; width:min(374px,calc(100% - 24px));
+ max-height:max(0px,calc(100% - var(--placement-top) - var(--placement-bottom)));
+ overflow:auto; overscroll-behavior:contain; border:1px solid var(--line);
  border-radius:0; background:var(--dock-surface); backdrop-filter:var(--frost); color:var(--text); box-shadow:0 12px 30px #0008;
 }
+/* While placing, keep camera controls beside the docked ruler in that strip. */
+#viewport:has(> #geographic-editor:not([hidden])) #map-chrome .nav-controls {
+ display:flex;gap:4px;right:calc(min(148px,36%) + 32px);bottom:8px;
+}
+#viewport:has(> #geographic-editor:not([hidden])) #map-chrome .view-hint {visibility:hidden}
 #geographic-editor > header {
  display:flex; justify-content:space-between; align-items:center; gap:10px; position:sticky; top:0;
  background:var(--panel); border-bottom:1px solid var(--line); padding:10px 14px; z-index:1;
@@ -232,8 +241,14 @@
 #development-entities {padding:0;margin:8px 0}
 #development-entities li {display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:4px 0}
 #development-entities small {color:var(--muted)}
+@media (max-width:960px) {
+ /* A shorter editor leaves a useful globe picking area below on compact screens. */
+ #geographic-editor { max-height:min(52%,max(0px,calc(100% - var(--placement-top) - var(--placement-bottom)))); }
+}
 @media (max-width:760px) {
- #geographic-editor { inset:auto 8px 8px; width:auto; max-height:52%; }
+ #geographic-editor { left:8px;right:8px;width:auto; }
+ #viewport:has(> #geographic-editor:not([hidden])) #map-chrome .nav-controls { right:calc(min(118px,34%) + 22px); }
+ #viewport:has(> #geographic-editor:not([hidden])) #map-chrome .nav-controls button { width:32px;height:32px; }
 }
 
 #viewport :is(#roads-overlay,#politics-overlay,#geographic-overlay,#economic-map-overlay,#logistics-journey-overlay,#military-overlay,#cell-overlay,#azgaar-overlay,#resource-overlay) {
