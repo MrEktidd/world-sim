@@ -423,9 +423,11 @@ export async function checkGeographic(browser,url){
   assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
   assert.equal(await nameInput.inputValue(),'Berry and apple grounds','Unapplied name survives tab changes');
   await action('Save name').click();
+  await page.waitForFunction(()=>document.getElementById('entity-name').textContent==='Berry and apple grounds');
   assert.equal(await $('entity-name').innerText(),'Berry and apple grounds');
   await nameInput.fill(originalSiteName);
   await action('Save name').click();
+  await page.waitForFunction(name=>document.getElementById('entity-name').textContent===name,originalSiteName);
   assert.equal(await $('entity-name').innerText(),originalSiteName);
 
   await click('entity-overview-tab');
@@ -474,6 +476,7 @@ export async function checkGeographic(browser,url){
   await page.mouse.up();
   await assertValid();
   await click('geographic-confirm');
+  await $('entity-edit-tab').waitFor();
   assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true','Region edit returns to the same node Edit tab');
 
   await click('entity-close');
@@ -495,6 +498,7 @@ export async function checkGeographic(browser,url){
   assert.match(await $('geographic-details').innerText(),/Displacement/);
   assert.doesNotMatch(await $('geographic-validation').innerText(),/Empty the inventory/);
   await click('geographic-cancel');
+  await $('entity-edit-tab').waitFor();
   assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true','Cancel returns to the same settlement Edit tab');
   await click('entity-workforce-tab');
   const crewInput=page.getByRole('spinbutton',{name:'Food gathering ground'});
@@ -588,6 +592,7 @@ export async function checkGeographic(browser,url){
   await $('development-search').fill('');
   await page.locator('#development-page details summary').click();
   await action('Eastern stockpile').click();
+  await click('entity-edit-tab');
   page.once('dialog',dialog=>dialog.accept());
   await action('Cancel building plan').click();
   await save();
