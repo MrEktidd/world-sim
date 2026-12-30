@@ -44,7 +44,7 @@ import {seedCohorts} from './demographics.js';
 import {scenarios} from '../definitions/scenarios.js';
 import {dawn} from '../definitions/dawn.js';
 import {claim,settlementPosition} from './foundation.js';
-import {applyGeographicCommand,geographicActions,removeEntity,settlementMetadata,validGeographicState} from './geographic.js';
+import {applyGeographicCommand,geographicActions,removeEntity,renameGeographicEntity,settlementMetadata,validGeographicState} from './geographic.js';
 import {placementTerrain} from '../world/geographic-terrain.js';
 import {validPosition} from '../world/operating-region.js';
 
@@ -82,6 +82,7 @@ function abandonWorksite(state,input,world){
 }
 
 export function command(state,input,world){
+ if(state&&input?.type==='rename-entity')return renameGeographicEntity(state,input);
  if(state&&input?.type==='equip-route-frames')return equipRouteFrames(state,input,world);
  if(input?.type==='set-equipment')return equip(state,input,world);
  if(input?.type==='set-equipment-target')return setEquipmentTarget(state,input,world);

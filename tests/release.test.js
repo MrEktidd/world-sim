@@ -8,6 +8,15 @@ test('static entry point, module graph, workers and offline shell agree',()=>{
  const html=readFileSync('index.html','utf8');
  assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,APP_VERSION);
  assert.ok(html.includes('World Sim — Alpha '+APP_VERSION));
+ assert.ok(html.includes('data-world-sim-release="'+APP_VERSION+'"'));
+ const main=readFileSync('src/main.js','utf8');
+ assert.ok(main.includes("dataset.worldSimRelease!=='"+APP_VERSION+"'"));
+ assert.ok(main.includes("searchParams.get('release')!=='"+APP_VERSION+"'"));
+ assert.ok(main.includes("searchParams.set('release','"+APP_VERSION+"')"));
+ for(const [,stylesheet] of html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)){
+  assert.ok(stylesheet.endsWith('?v='+APP_VERSION),stylesheet+' must use current release marker');
+  assert.ok(OFFLINE_FILES.includes(stylesheet.split('?')[0]),stylesheet+' must be available offline');
+ }
  assert.ok(readFileSync('offline-worker.js','utf8').includes("CACHE=PREFIX+'"+APP_VERSION+"'"));
  const shell=new Set(OFFLINE_FILES);
  assert.equal(shell.size,OFFLINE_FILES.length);

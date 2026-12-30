@@ -20,6 +20,20 @@ const isDay=(day,state)=>Number.isSafeInteger(day)&&day>=0&&day<=state.day;
 export const entityCategory=entity=>geographicDefinitions.get(entity.definitionId)?.category;
 export const geographicEntities=state=>[...state.settlements,...state.facilities];
 export const geographicEntity=(state,id)=>state.settlements.find(town=>town.id===id)??state.facilities.find(site=>site.id===id);
+/** Names are metadata, not geometry. Do not revalidate a placement or reset
+ * a worksite's haul, paid batch, active crop, inventory or labour to rename it. */
+export function renameGeographicEntity(state,input){
+ const entity=geographicEntity(state,input.id);
+ if(!state.playerId||!entity||entity.ownerId!==state.playerId)throw Error('Only your own settlement or facility can be renamed.');
+ if(!isName(input.name))throw Error('Enter a name of 1–60 characters.');
+ const name=input.name.trim();
+ if(name===entity.name)return state;
+ const key=entityCategory(entity)==='settlement'?'settlements':'facilities';
+ return {...state,[key]:state[key].map(row=>row===entity?{...entity,name}:row),
+  events:[...state.events,{type:'rename-entity',day:state.day,entityId:entity.id,ownerId:entity.ownerId,
+   previousName:entity.name,name,text:entity.name+' renamed to '+name+'.'}]};
+}
+
 const spatialCache=new WeakMap(),spacingCache=new WeakMap();
 function nearbyPermanent(state,position,radius,reach){
  let index=spacingCache.get(state.facilities);

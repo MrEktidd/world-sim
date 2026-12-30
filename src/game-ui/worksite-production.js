@@ -136,10 +136,76 @@ function farmDelivery({stage:phase,cycle,crop,position,day,workers,plan,town,tra
   'Arrival is an estimate for the first load, if the crew has time and there is room to unload.':undefined};
 }
 
-export function worksiteProduction(site,getState,world,deliver,abandon,economic,{openStorage,openSupply}={}){
+// The advisor is an alternate view, not an additional simulation forecast.
+// It reads the same current target, shift and delivery facts as the overview.
+function worksiteAdvisor(site,getState,world,{openStorage,openSupply,editTargets,editRegion,openWorkforce}={}){
+ const section=element('section',undefined,'entity-section facility-operation worksite-advisor');
+ section.dataset.production=site.id;
+ const heading=element('h3','Worksite advice','ledger-heading');
+ const list=element('div',undefined,'facility-advice-list');
+ const actions=element('div',undefined,'geographic-actions worksite-target-actions');
+ section.append(heading,list,actions);
+ if(openWorkforce)actions.append(button('Manage workforce',openWorkforce,'entity-action'));
+ if(editTargets)actions.append(button('Edit harvest targets',editTargets,'entity-action'));
+ if(editRegion)actions.append(button('Edit operating region',editRegion,'entity-action'));
+ let lastKey;
+ section.refresh=()=>{
+  const state=getState(),current=economicIndex(state).holders.get(site.id)??site;
+  const definition=geographicDefinitions.get(current.definitionId);
+  const workers=state.assignments[site.id]?.workers??0;
+  const nation=state.nations.find(row=>row.id===current.ownerId),town=economicIndex(state).holders.get(current.settlementId);
+  const plan=worksiteDeliveryPlan(state,world,current,town);
+  const hasRoute=plan.hours>0,activity=state.worksiteActivity[current.id];
+  const advice=[];
+  if(definition.planningOnly)advice.push(['neutral','Planning only','This site has no implemented production yet. Do not assign more workers until that changes.']);
+  else{
+   if(!workers||workers<definition.staffing.required)advice.push(['warning','Insufficient workforce','Assign at least '+definition.staffing.required+' workers to operate this site.']);
+   if(!hasRoute)advice.push(['warning','No delivery route',missingTrail(plan)+'. Field goods cannot reach settlement stores until a valid delivery trail is available.']);
+   if(definition.cultivation){
+    const cycle=state.farmCycles[site.id],phase=farmStage(cycle,state.day),crop=farmCrop(current,cycle?.cropId);
+    if(!cropUnlocked(crop,nation))advice.push(['warning','Research crop knowledge','This crop cannot be planted with the current knowledge.']);
+    else if(phase==='fallow'){
+     const window=farmWindow(crop,site.position,state.day,'sow');
+     if(!window.open)advice.push(['neutral','Waiting for sowing season','The next sowing window opens in '+(window.next-state.day)+' days.']);
+     else if(town){
+      const plot=farmPlot(state,world,current),seed=farmSeedStatus(state,town,world.radius,crop);
+      if(!plot?.valid)advice.push(['warning','Check the field','The current plot is not suitable for sowing. Review its crop and operating region.']);
+      else if(seed.stock<plot.seed)advice.push(['warning','Obtain seed',formatQuantity(crop.seedGood,plot.seed)+' required; '+formatQuantity(crop.seedGood,seed.stock)+' currently available locally.']);
+      else advice.push(['neutral','Ready for sowing','Review the crop and start sowing, or enable repeat sowing from the Overview.']);
+     }
+    }
+   }else{
+    const recipes=extractionRecipes.get(site.definitionId),selected=current.resourceTargets.map(id=>recipes?.get(id)).filter(Boolean);
+    if(!selected.length)advice.push(['warning','Choose harvest targets','A crew only harvests selected resources. Edit targets to choose from local resources.']);
+    else if(selected.some(recipe=>!nation?.knowledge.includes(recipe.knowledge)))advice.push(['warning','Harvest method unavailable','One or more selected resources require research. Review their methods in the Catalogue.']);
+    if(activity?.status==='depleted')advice.push(['warning','Resource supply is low','The last recorded shift found too little accessible stock. Survey alternative targets or another operating region.']);
+   }
+   if(activity?.status==='storage'||activity?.delivery==='blocked')advice.push(['warning','Check storage and delivery','The last recorded shift could not finish normal delivery. Inspect the supporting settlement’s supply and storage.']);
+  }
+  if(!advice.length)advice.push(['neutral','No immediate intervention','Monitor actual harvests, field stock and deliveries before changing the crew or operating region.']);
+  const key=JSON.stringify([town?.id,advice]);
+  if(key===lastKey)return;
+  lastKey=key;
+  list.replaceChildren(...advice.map(([tone,title,copy])=>{
+   const card=element('article',undefined,'facility-advice-card');card.dataset.tone=tone;
+   card.append(element('strong',title),element('p',copy));
+   return card;
+  }));
+  for(const btn of actions.querySelectorAll('.worksite-advisor-supply'))btn.remove();
+  if(town&&site.ownerId===state.playerId){
+   if(openStorage)actions.append(button('Inspect storage',()=>openStorage(town),'entity-action worksite-advisor-supply'));
+   if(openSupply)actions.append(button('Inspect supply',()=>openSupply(town),'entity-action worksite-advisor-supply'));
+  }
+ };
+ section.refresh();return section;
+}
+
+export function worksiteProduction(site,getState,world,deliver,abandon,economic,options={}){
+ const {openStorage,openSupply,editTargets,editRegion,advisorOnly}=options;
+ if(advisorOnly)return worksiteAdvisor(site,getState,world,options);
  const section=element('section',undefined,'entity-section worksite-production');
  section.dataset.production=site.id;
- const rows=element('dl',undefined,'worksite-metrics'),rates=element('ul',undefined,'worksite-output');
+ const rows=element('dl',undefined,'worksite-metrics worksite-primary-metrics'),rates=element('ul',undefined,'worksite-output');
  const history=element('details',undefined,'worksite-history');
  const historyRows=element('dl',undefined,'worksite-metrics');
  history.append(element('summary','Last shift details'),historyRows);
@@ -162,7 +228,12 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
  const recentGoods=element('div');
  recent.append(recentTitle,recentDate,recentGoods);
  recent.hidden=Boolean(definition.planningOnly);
- overview.append(stateLine,rows,recent);
+ const targetActions=element('div',undefined,'geographic-actions worksite-target-actions');
+ if(editTargets)targetActions.append(button('Edit harvest targets',editTargets,'entity-action'));
+ if(editRegion)targetActions.append(button('Edit operating region',editRegion,'entity-action'));
+ overview.append(stateLine,rows);
+ if(targetActions.childElementCount)overview.append(targetActions);
+ overview.append(recent);
  let lastDelivery,lastTown;
  section.append(title,overview,delivery.root,forecast.root,equipment.root,history);
  const farmActions=element('div',undefined,'geographic-actions farm-actions');
@@ -252,12 +323,13 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
    ['Delivery',!hasRoute?deliveryStatus[plan.kind==='no-land-trail'?'no-land-trail':'disconnected']:
     siteActivity?deliveryStatus[siteActivity.delivery]:'Awaiting field goods']];
   if(!definition.cultivation&&!definition.planningOnly){
-   const targets=element('span');
-   selected.forEach((recipe,i)=>{
-    if(i)targets.append(' · ');
-    targets.append(catalogueLink(recipe.resourceId,null,'natural'));
-   });
-   metrics.unshift(['Harvest targets',selected.length?targets:'None selected · open Edit operating region to choose targets']);
+   const targets=element('span',undefined,'worksite-target-links');
+   for(const recipe of selected){
+    const link=button(null,null,'catalogue-inline');
+    link.append(illustratedLabel(recipe.resourceId));
+    bindCatalogueReference(link,recipe.resourceId,'natural');targets.append(link);
+   }
+   metrics.unshift(['Harvest targets',selected.length?targets:'None selected · choose what the crew will harvest']);
    const targetPools=Object.entries(worksiteStockAccess(state,world,current,{poolsOnly:true}));
    if(targetPools.length){
     const summary=element('span');
@@ -373,6 +445,7 @@ export function worksiteProduction(site,getState,world,deliver,abandon,economic,
   const cards=document.createDocumentFragment();
   for(const metric of metrics){
    const card=element('div');
+   card.dataset.metric=metric[0].toLowerCase().replaceAll(' ','-');
    stats(card,[metric]);
    cards.append(card);
   }

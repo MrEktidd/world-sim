@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.391 · The Workplace Inspector
+
+- Manage owned buildings and worksites directly from their map inspector, with compact capability-based tabs and no redundant single-view tab.
+- Read facility production as a visual recipe flow with item icons, input availability, batch progress and actionable operational advice.
+- Rename existing nodes without moving or rebuilding them; edit extraction targets independently of geometry and retain the existing operating-region validation.
+
 ## 0.4.39 · From Harvest to Hearth
 
 - Make staple crop preparation accessible at the Communal Hearth, preserving the Grain Kitchen as the larger-scale upgrade.

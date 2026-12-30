@@ -401,7 +401,58 @@ export async function checkGeographic(browser,url){
   const progress=$('entity-content').locator('.worksite-delivery-progress');
   assert.match(await progress.innerText(),/Next delivery[\s\S]*Estimated next harvest[\s\S]*Haul[\s\S]*Estimated arrival at Harbour/i);
   assert.equal(await progress.locator('progress').count(),0,'An unstaffed worksite should show blockers rather than a running progress bar');
-  assert.match(await $('entity-content').innerText(),/Productive area estimate/);
+  await $('entity-content').getByText('Site details',{exact:true}).click();
+  await $('entity-content').getByText('Productive area estimate',{exact:true}).waitFor();
+  assert.match(await $('entity-content').innerText(),/Productive area estimate/i);
+  // The inspector now exposes discrete, useful working views rather than
+  // a single Overview tab. Exercise real keyboard tab navigation, draft
+  // preservation, and authoritative inline edits before the geometry handoff.
+  await $('entity-edit-tab').waitFor();
+  await $('entity-advisor-tab').waitFor();
+  await click('entity-rename');
+  assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
+  const nameInput=$('geographic-inspector-name');
+  assert.equal(await nameInput.evaluate(el=>document.activeElement===el),true,'Header pencil focuses the inline name field');
+  const originalSiteName=await nameInput.inputValue();
+  await nameInput.fill('Berry and apple grounds');
+  await $('entity-edit-tab').press('ArrowRight');
+  assert.equal(await $('entity-advisor-tab').getAttribute('aria-selected'),'true');
+  await $('entity-content').locator('.worksite-advisor').waitFor();
+  assert.match(await $('entity-content').innerText(),/Worksite advice/i);
+  await $('entity-advisor-tab').press('ArrowLeft');
+  assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
+  assert.equal(await nameInput.inputValue(),'Berry and apple grounds','Unapplied name survives tab changes');
+  await action('Save name').click();
+  await page.waitForFunction(()=>document.getElementById('entity-name').textContent==='Berry and apple grounds');
+  assert.equal(await $('entity-name').innerText(),'Berry and apple grounds');
+  await nameInput.fill(originalSiteName);
+  await action('Save name').click();
+  await page.waitForFunction(name=>document.getElementById('entity-name').textContent===name,originalSiteName);
+  assert.equal(await $('entity-name').innerText(),originalSiteName);
+
+  await click('entity-overview-tab');
+  await action('Edit harvest targets').click();
+  assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
+  assert.equal(await $('entity-content').locator('.geographic-target-editor').evaluate(el=>el.open),true,'Overview target shortcut opens the chooser directly');
+  const appleTarget=$('entity-content').locator('[data-inspector-focus="target-apples"]');
+  await appleTarget.waitFor();
+  assert.ok(await appleTarget.isChecked());
+  await appleTarget.uncheck();
+  await action('Apply targets').click();
+  await save();
+  const oneTarget=(await state()).facilities.find(site=>site.definitionId==='food-gathering');
+  assert.deepEqual(oneTarget.resourceTargets,['blueberries']);
+  await appleTarget.check();
+  await action('Apply targets').click();
+  await save();
+  const bothTargets=(await state()).facilities.find(site=>site.id===oneTarget.id);
+  assert.deepEqual(bothTargets.resourceTargets,['blueberries','apples']);
+  assert.deepEqual(bothTargets.position,oneTarget.position);
+  assert.deepEqual(bothTargets.region,oneTarget.region);
+  assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
+  await click('entity-overview-tab');
+  assert.match(await $('entity-content').innerText(),/Harvest targets[\s\S]*Blueberries[\s\S]*Apples/i);
+  await click('entity-edit-tab');
   await action('Edit operating region').click();
   await click('geographic-focus');
   await $('geographic-shape').selectOption('polygon');
@@ -425,6 +476,8 @@ export async function checkGeographic(browser,url){
   await page.mouse.up();
   await assertValid();
   await click('geographic-confirm');
+  await $('entity-edit-tab').waitFor();
+  assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true','Region edit returns to the same node Edit tab');
 
   await click('entity-close');
   await mapClick(95,0,'right');
@@ -438,12 +491,15 @@ export async function checkGeographic(browser,url){
   await department('atlas');
   await action('Overview').click();
   await click('capital-focus');
+  await click('entity-edit-tab');
   await action('Correct position').click();
   await click('geographic-focus');
   await mapClick(-36,28);
   assert.match(await $('geographic-details').innerText(),/Displacement/);
   assert.doesNotMatch(await $('geographic-validation').innerText(),/Empty the inventory/);
   await click('geographic-cancel');
+  await $('entity-edit-tab').waitFor();
+  assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true','Cancel returns to the same settlement Edit tab');
   await click('entity-workforce-tab');
   const crewInput=page.getByRole('spinbutton',{name:'Food gathering ground'});
   const crewForecast=crewInput.locator('xpath=ancestor::form').locator('.worksite-food-forecast');
@@ -536,6 +592,7 @@ export async function checkGeographic(browser,url){
   await $('development-search').fill('');
   await page.locator('#development-page details summary').click();
   await action('Eastern stockpile').click();
+  await click('entity-edit-tab');
   page.once('dialog',dialog=>dialog.accept());
   await action('Cancel building plan').click();
   await save();

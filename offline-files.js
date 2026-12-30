@@ -20,6 +20,7 @@ export const OFFLINE_FILES = [
  "./src/game-ui/gamebar-government.js",
  "./src/game-ui/gamebar-commerce.js",
  "./src/game-ui/gamebar-commerce.css",
+ "./src/game-ui/facility-operation.css",
  "./src/simulation/market-summary.js",
  "./src/simulation/commercial-production.js",
  "./src/game-ui/industry.js",

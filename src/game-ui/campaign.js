@@ -352,7 +352,9 @@ export class Campaign {
   this.api.projects.update({simulation:this.state});
  }
  geographic(input){
+  const previous=this.state;
   this.state=command(this.state,input,this.record.world);
+  if(this.state===previous)return input.id;
   this.api.projects.update({simulation:this.state});
   this.render();
   this.api.toast(this.state.events.at(-1).text);
