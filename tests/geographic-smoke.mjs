@@ -402,6 +402,7 @@ export async function checkGeographic(browser,url){
   assert.match(await progress.innerText(),/Next delivery[\s\S]*Estimated next harvest[\s\S]*Haul[\s\S]*Estimated arrival at Harbour/i);
   assert.equal(await progress.locator('progress').count(),0,'An unstaffed worksite should show blockers rather than a running progress bar');
   await $('entity-content').getByText('Site details',{exact:true}).click();
+  await $('entity-content').getByText('Productive area estimate',{exact:true}).waitFor();
   assert.match(await $('entity-content').innerText(),/Productive area estimate/i);
   // The inspector now exposes discrete, useful working views rather than
   // a single Overview tab. Exercise real keyboard tab navigation, draft
@@ -432,6 +433,7 @@ export async function checkGeographic(browser,url){
   assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
   assert.equal(await $('entity-content').locator('.geographic-target-editor').evaluate(el=>el.open),true,'Overview target shortcut opens the chooser directly');
   const appleTarget=$('entity-content').locator('[data-inspector-focus="target-apples"]');
+  await appleTarget.waitFor();
   assert.ok(await appleTarget.isChecked());
   await appleTarget.uncheck();
   await action('Apply targets').click();
