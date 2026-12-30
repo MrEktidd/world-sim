@@ -46,7 +46,7 @@ const definitions=[
   description:'Dry fruit, tan hides and smoke game or fish into compact provisions for reserves and land supply routes.',
   recipes:['drying-shed'],unlocks:[place('drying-shed')]},
  {id:'grain-processing',name:'Grain Processing',category:'food',rp:4000,prerequisites:['cultivation','granaries'],
-  description:'Process larger batches of barley, wheat, maize and rice. Fuel and crews are still required.',
+  description:'Process larger, more fuel-efficient batches of barley, wheat, maize and rice. Basic cooking is already available at a Communal Hearth. Fuel and crews are still required.',
   recipes:['grain-kitchen'],unlocks:[place('grain-kitchen')]},
  improvement('field-notes','Field notes','science','Record planting and harvest observations for future studies.',
   ['cultivation'],null,'research',.1,practice(360,'farm')),
