@@ -21,6 +21,7 @@ export const starterFood='dried-apples';
 const edible={
  'smoked-meat':[16,['protein']],
  'smoked-fish':[18,['protein']], 'cooked-grain':[10,['grains']], 'cooked-fish':[11,['protein']], 'cooked-game':[9,['protein']], 'barley-porridge':[12,['grains']],
+ 'cooked-potatoes':[6,['vegetables']],
  food:[1,[]], // Provisions from existing saves.
  'dried-apples':[12,['fruit']],bread:[8,['grains']],
  'tomatoes-crop':[2,['vegetables']], 'carrots-crop':[3,['vegetables']],
@@ -109,6 +110,9 @@ add('ceramic-jar','Storage goods','manufactured','jars');
 add('woven-cloth','Textiles','manufactured','bolts');
 add('pack-frame','Equipment','manufactured','frames');
 goods.push(...industrialGoods);
+// Append new goods to preserve all established catalogue/palette indices.
+goods.push({id:'cooked-potatoes',name:'Cooked potatoes',kind:'processed',group:'Food',unit:'kg',
+ description:'Potatoes prepared at a communal hearth, ready to eat.'});
 
 // Volumes are packed or loose bulk estimates. Livestock volumes represent
 // standing space with clearance. Metal estimates include room between ingots.
