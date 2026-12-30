@@ -859,7 +859,10 @@ export class GeographicEdit {
   const jurisdiction=state.nations.find(nation=>nation.id===entity.jurisdictionId);
   const town=state.settlements.find(record=>record.id===entity.settlementId);
   const support=state.facilities.find(record=>record.id===entity.supportId);
-  const rows=[['Owner',owner?.name]];
+  const phase=entity.construction?.phase;
+  const status=definition.planningOnly?'Planned only · no production yet':entity.lifecycle==='planned'?
+   (!phase||phase==='plan'?'Planned':'Planned · '+facilityPhase[phase]):phase?facilityPhase[phase]:'Established';
+  const rows=[['Status',status],['Owner',owner?.name]];
   if(town)rows.push(['Associated settlement',button(town.name,()=>this.api.select(town),'entity-action')]);
   if(support)rows.push(['Supporting building',button(support.name,()=>this.api.select(support),'entity-action')]);
   if(entity.extraterritorial)rows.push(['Protection','Extraterritorial · unprotected']);
@@ -878,8 +881,7 @@ export class GeographicEdit {
   details.append(element('summary','Site details'),technical);
   const showTechnical=()=>{
    if(technical.childElementCount)return;
-   const rows=[['Status',definition.planningOnly?'Planned only · no production yet':entity.construction?facilityPhase[entity.construction.phase]:entity.lifecycle==='planned'?'Planned':'Established'],
-    ['Jurisdiction',jurisdiction?.name??'Unclaimed'],['Coordinates',coordinate(entity.position)],['World cell',entity.cell?.toString()??'Unmapped']];
+   const rows=[['Jurisdiction',jurisdiction?.name??'Unclaimed'],['Coordinates',coordinate(entity.position)],['World cell',entity.cell?.toString()??'Unmapped']];
    if(entity.establishedDay!==null)rows.push(['Established','Campaign day '+(entity.establishedDay+1)]);
    if(entity.region&&entity.extraterritorial)rows.push(['Territory',borderLabel(distanceOutsideTerritory(this.state,this.world,entity.ownerId,entity.position))]);
    if(town)rows.push(['Association',entity.associationMode],['Distance to settlement',length(distanceM(entity.position,town.position,this.world.radius))]);

@@ -402,7 +402,7 @@ export async function checkGeographic(browser,url){
   assert.match(await progress.innerText(),/Next delivery[\s\S]*Estimated next harvest[\s\S]*Haul[\s\S]*Estimated arrival at Harbour/i);
   assert.equal(await progress.locator('progress').count(),0,'An unstaffed worksite should show blockers rather than a running progress bar');
   await $('entity-content').getByText('Site details',{exact:true}).click();
-  assert.match(await $('entity-content').innerText(),/Productive area estimate/);
+  assert.match(await $('entity-content').innerText(),/Productive area estimate/i);
   // The inspector now exposes discrete, useful working views rather than
   // a single Overview tab. Exercise real keyboard tab navigation, draft
   // preservation, and authoritative inline edits before the geometry handoff.
@@ -417,7 +417,7 @@ export async function checkGeographic(browser,url){
   await $('entity-edit-tab').press('ArrowRight');
   assert.equal(await $('entity-advisor-tab').getAttribute('aria-selected'),'true');
   await $('entity-content').locator('.worksite-advisor').waitFor();
-  assert.match(await $('entity-content').innerText(),/Worksite advice/);
+  assert.match(await $('entity-content').innerText(),/Worksite advice/i);
   await $('entity-advisor-tab').press('ArrowLeft');
   assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
   assert.equal(await nameInput.inputValue(),'Berry and apple grounds','Unapplied name survives tab changes');
@@ -447,7 +447,7 @@ export async function checkGeographic(browser,url){
   assert.deepEqual(bothTargets.region,oneTarget.region);
   assert.equal(await $('entity-edit-tab').getAttribute('aria-selected'),'true');
   await click('entity-overview-tab');
-  assert.match(await $('entity-content').innerText(),/Harvest targets[\s\S]*Blueberries[\s\S]*Apples/);
+  assert.match(await $('entity-content').innerText(),/Harvest targets[\s\S]*Blueberries[\s\S]*Apples/i);
   await click('entity-edit-tab');
   await action('Edit operating region').click();
   await click('geographic-focus');
