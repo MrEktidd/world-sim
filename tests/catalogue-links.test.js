@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogueEntries,cataloguePreview,catalogueProductionStatus,catalogueGoodRelationships,catalogueFoodUse} from '../src/game-ui/catalogue.js';
+import {catalogueEntries,cataloguePreview,catalogueProductionStatus,catalogueGoodRelationships,catalogueFoodUse,catalogueHarvestGoods} from '../src/game-ui/catalogue.js';
 
 test('every Catalogue entry resolves by type and contains a useful preview',()=>{
  const types=new Set();
@@ -70,4 +70,16 @@ test('food use distinguishes actual meal credit, preparation, and missing implem
  assert.equal(catalogueFoodUse('cotton-crop'),null);
  assert.equal(catalogueFoodUse('oak-billets'),null);
  assert.match(cataloguePreview('maize-crop','good').text,/does not feed residents as stored/i);
+});
+test('natural resource previews map to actual primary harvest and separate incidental goods',()=>{
+ assert.deepEqual(catalogueHarvestGoods('maize'),['maize-crop']);
+ assert.deepEqual(catalogueHarvestGoods('oak'),['oak-logs']);
+ assert.deepEqual(catalogueHarvestGoods('wild-sheep'),['wild-sheep-meat','wild-sheep-hide']);
+ assert.deepEqual(catalogueHarvestGoods('bees'),['bees-honey','bees-wax']);
+ assert.deepEqual(catalogueHarvestGoods('apples'),['apples-crop','apples-seed']);
+ assert.deepEqual(catalogueHarvestGoods('copper'),[]);
+ assert.deepEqual(catalogueHarvestGoods('maize-crop'),[]);
+ assert.match(cataloguePreview('maize','natural').text,/harvested goods, not map abundance/i);
+ assert.match(cataloguePreview('copper','natural').text,/no playable extraction method/i);
+ assert.ok(cataloguePreview('maize','natural').artSrc?.endsWith('.png'));
 });
