@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogueEntries,cataloguePreview,catalogueProductionStatus} from '../src/game-ui/catalogue.js';
+import {catalogueEntries,cataloguePreview,catalogueProductionStatus,catalogueGoodRelationships,catalogueFoodUse} from '../src/game-ui/catalogue.js';
 
 test('every Catalogue entry resolves by type and contains a useful preview',()=>{
  const types=new Set();
@@ -43,4 +43,31 @@ test('Catalogue production status distinguishes planned, mapped, acquired and re
  const recipe=[...catalogueEntries().values()].find(e=>e.type==='recipe'&&e.active&&e.definition.outputs['birch-planks']);
  assert.equal(catalogueProductionStatus('birch-planks',noKnowledge).label,'Research required');
  assert.equal(catalogueProductionStatus('birch-planks',{knowledge:[recipe.definition.knowledge]}),null);
+});
+
+test('item relationships pair real recipes with real facilities and preserve planned-only methods',()=>{
+ const maize=catalogueGoodRelationships('maize-crop',{knowledge:['fire-making']},{limit:Infinity});
+ const producers=maize.find(group=>group.key==='made-by').rows;
+ assert.ok(producers.some(row=>row.id==='grow-maize'&&row.siteId==='farm'&&row.siteName==='Farm'));
+ assert.ok(producers.some(row=>row.siteId==='food-gathering'&&!row.planned));
+ const methods=maize.find(group=>group.key==='used-in-recipes').rows;
+ assert.ok(methods.some(row=>row.siteId==='communal-hearth'&&!row.locked&&!row.planned));
+ assert.ok(methods.some(row=>row.siteId==='grain-kitchen'&&row.locked&&row.knowledge==='grain-processing'));
+ const compact=catalogueGoodRelationships('maize-crop',{knowledge:['fire-making']}).find(group=>group.key==='used-in-recipes');
+ assert.equal(compact.rows.length,2);
+ assert.equal(compact.rows[0].siteId,'communal-hearth');
+ assert.equal(compact.more,methods.length-2);
+ const flour=catalogueGoodRelationships('flour').find(group=>group.key==='made-by').rows;
+ assert.ok(flour.some(row=>row.id==='mill'&&row.planned&&row.siteId===null));
+ assert.ok(cataloguePreview('maize-crop','good').artSrc?.endsWith('.png'));
+});
+
+test('food use distinguishes actual meal credit, preparation, and missing implemented food paths',()=>{
+ assert.equal(catalogueFoodUse('apples-crop').kind,'edible');
+ assert.equal(catalogueFoodUse('maize-crop').kind,'preparation');
+ assert.equal(catalogueFoodUse('potatoes-crop').kind,'preparation');
+ assert.equal(catalogueFoodUse('flour').kind,'unavailable');
+ assert.equal(catalogueFoodUse('cotton-crop'),null);
+ assert.equal(catalogueFoodUse('oak-billets'),null);
+ assert.match(cataloguePreview('maize-crop','good').text,/does not feed residents as stored/i);
 });
